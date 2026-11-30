@@ -1,6 +1,6 @@
 # Phase 3–5 路线图
 
-当前验收基线是 [Phase 2 证据关联](phase-2-completion.md) 和 [Web Portal Demo](portal-demo.md)。后续阶段沿用 Finding 的授权范围、证据引用和审计记录，并逐步引入分析、人工批准和受控自动执行。
+当前验收基线是 [Phase 2 证据关联](phase-2-correlation-design.md) 和 [Web Portal Demo](portal-demo.md)。后续阶段沿用 Finding 的授权范围、证据引用和审计记录，并逐步引入分析、人工批准和受控自动执行。
 
 | 阶段 | 交付目标 | 进入条件 | 验收条件 |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@
 
 ## Phase 3 · RCA Agent + Runbook
 
-Holmes 首轮已实现 Zabbix、Alertmanager 告警调查，以及 Finding 复核、事件 RCA 和 Wiki 问答的引擎集成。本地验证使用模拟服务。试点需用实际告警、观测数据、模型和角色验证授权、取证、质量和回退。[部署与验收](install-deployment.md#部署-holmesgpt)
+Holmes 已实现 Zabbix、Alertmanager 和 Webhook 告警调查，以及 Finding 复核、事件 RCA 和 Wiki 问答。Webhook 已接入诊断统计，MCP 支持工具发现、只读授权与待部署配置，证据目录允许保存连接草稿。试点仍需用实际告警、观测数据、模型和角色验证授权、取证、质量以及回退，并确认目标 Holmes 已加载待部署配置。[部署与验收](install-deployment.md#部署-holmesgpt)
 
 | 后续交付 | 验收条件 |
 | --- | --- |
@@ -37,3 +37,5 @@ Holmes 首轮已实现 Zabbix、Alertmanager 告警调查，以及 Finding 复�
 - **5.3 停止与回退。** 提供全局停止开关和失败熔断。监控信号缺失、健康复验失败或超出操作预算时停止自动执行，保留审计记录供值班人员处理。
 
 各阶段独立验收。进入下一阶段前，记录通过的测试、风险边界和操作责任人。
+
+[项目阶段与验收索引](phase-status.md)

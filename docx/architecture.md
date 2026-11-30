@@ -1,19 +1,8 @@
 # kube-aiops Architecture
 
-## Current Phase Model
+## Project Phases
 
-```text
-Phase 1.1 K8sGPT Engine            — Completed
-Phase 1.2 Portal Backend API       — Completed
-Phase 1.3 Web Portal               — Completed
-Phase 1.4 Security Hardening       — Completed
-Phase 2   Observability Correlation — Completed
-Phase 3   RCA Agent + Runbook      — Initial Holmes integration implemented
-Phase 4   HITL Remediation         — Planned
-Phase 5   Controlled Auto Remediation — Planned
-```
-
-See the [Phase 2 completion record](phase-2-completion.md) for the verified runtime baseline and acceptance coverage.
+The [project phase index](phase-status.md) tracks delivery status and acceptance evidence. The [Phase 2 correlation design](phase-2-correlation-design.md) describes the verified observability baseline.
 
 ## End-to-End Architecture
 
