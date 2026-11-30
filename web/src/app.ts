@@ -1,5 +1,5 @@
 import { bindAISkills, loadAISkills } from "./views/ai/skills.ts";
-import { bindAIServices, loadAIServices } from "./views/ai/services.ts";
+import { bindAIServices, loadAIServices, type BindingFeedback } from "./views/ai/services.ts";
 import { bindKnowledgeAsk, renderKnowledgeAsk, type AssistantFinding } from "./views/wiki/wiki-tools.ts";
 import { bindResourceCatalog } from "./views/resources/catalog-workspace.ts";
 import type { Catalog, CatalogFilters } from "./views/resources/catalog-model.ts";
@@ -153,7 +153,7 @@ export class PortalApp {
     void this.route();
   }
 
-  private async route(): Promise<void> {
+  private async route(bindingFeedback?: BindingFeedback): Promise<void> {
     const generation = ++this.renderGeneration;
     this.canUseAssistant = false;
     this.canChatFinding = false;
@@ -244,7 +244,7 @@ export class PortalApp {
             const page = await loadAIServices();
             if (generation !== this.renderGeneration) return;
             this.renderShell(page.html, false, true);
-            bindAIServices(this.root, page.data, () => void this.route(), hash);
+            bindAIServices(this.root, page.data, feedback => void this.route(feedback), hash, bindingFeedback);
           }
         } catch {
           if (generation === this.renderGeneration) this.renderShell(errorState("无法加载 AI 服务配置。"));

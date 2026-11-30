@@ -345,5 +345,6 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 - `api/internal/portal/ai_services.go`、`ai_skills.go` 提供管理员工作区和操作接口，`api/internal/holmes/workspace.go` 负责 SQLite 版本化持久化和调查匹配。`bindings.go` 保存精确范围与默认模型别名，`discovery.go` 发现部署侧已注册的模型。
 - `api/internal/wiki/skill_manual.go` 校验来源手册的发布版本、可见性和适用范围。`web/src/views/ai/` 实现配置和技能页面，运维知识库手册详情提供转化入口。
 - 发布模型配置时重新校验别名，使用版本比较写入生效配置。模型和服务凭据由部署流程维护，见[部署指南](../install-deployment.md#部署-holmesgpt)。
+- 在现有工作区和交互原型实现修改、删除入口及状态，在 Go API 加入版本校验和 SQLite 原子删除，并使用现有管理员授权和审计。
 
 [测试用例](05-unit-test-cases.md#ai-服务管理)

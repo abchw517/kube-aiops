@@ -92,7 +92,14 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			if resource == "ai-skills" {
 				a.AuditChange(w, r, p.Subject, "维护 AI 技能", "中", resource, func(w http.ResponseWriter, r *http.Request) { serveAISkills(w, r, wikis, p) })
 			} else {
-				a.AuditChange(w, r, p.Subject, "维护 AI 服务", "中", resource, func(w http.ResponseWriter, r *http.Request) {
+				action, risk := "维护 AI 服务", "中"
+				switch r.URL.Query().Get("action") {
+				case "update-binding":
+					action = "修改 AI 范围绑定"
+				case "delete-binding":
+					action, risk = "删除 AI 范围绑定", "高"
+				}
+				a.AuditChange(w, r, p.Subject, action, risk, resource, func(w http.ResponseWriter, r *http.Request) {
 					serveAIServices(w, r, func(ctx context.Context, scope holmes.Scope) error {
 						if incidents == nil {
 							return incident.ErrNotFound

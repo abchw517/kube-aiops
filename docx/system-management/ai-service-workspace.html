@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 服务工作区 · kube-aiops</title>
+<title>范围与模型 · kube-aiops 交互原型</title>
 <style>
 :root {
   color-scheme: light;
-  --ink:#203a37; --muted:#516963; --line:#e1ebe5; --white:#fff;
+  --ink:#203a37; --muted:#516963; --line:#e1ebe5; --white:#fffdf9;
   --green:#246657; --mist:#e7f3eb; --sand:#f7edda; --violet:#f1edf9;
   --shadow:0 18px 48px -36px #294b3c60;
   font:15px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  color:var(--ink); background:#f6f8f4;
+  color:var(--ink); background:#f1f5ef;
 }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
@@ -133,6 +133,39 @@ code { overflow-wrap:anywhere; }
   .grid-2 { grid-template-columns:minmax(0,1fr); } .discovery .btn { justify-self:start; } .dialog-body,.dialog-head,.dialog-foot { padding-inline:14px; }
   .dialog-head h2 { font-size:18px; } .dialog-head .btn { min-height:36px; padding:5px 11px; }
 }
+
+.workspace { grid-template-columns:minmax(0,1fr) minmax(218px,258px); }
+#binding-items .item { grid-template-columns:auto minmax(0,1fr) auto; }
+.binding-actions { gap:7px; }
+.binding-actions .binding-edit { background:#eaf3ec; border-color:#d8e9df; color:#245a4d; }
+.binding-actions .binding-edit:hover:enabled { background:#deeee4; }
+.binding-more { position:relative; }
+.binding-more summary { cursor:pointer; list-style:none; min-width:38px; padding-inline:8px; }
+.binding-more summary::-webkit-details-marker { display:none; }
+.binding-more[open] summary { background:#eaf3ec; }
+.binding-menu { position:absolute; top:calc(100% + 7px); right:0; z-index:4; min-width:144px; padding:5px; border-radius:15px; border:1px solid var(--line); background:#fffefa; box-shadow:0 12px 26px #25413823; }
+.binding-menu .btn { display:flex; width:100%; justify-content:flex-start; padding-inline:12px; border-radius:10px; }
+.binding-menu [data-action="delete-binding"] { color:#973c30; }
+.binding-menu [data-action="delete-binding"]:hover { background:#f9ebe5; }
+.binding-context { background:#edf5ee; border-radius:17px; padding:14px 16px; }
+.binding-context h3 { margin-bottom:7px; }
+.binding-context .scope { background:none; padding:0; }
+.binding-note { border-radius:13px; background:#f2f6f2; color:#486358; padding:10px 12px; font-size:13px; }
+.binding-impact { background:#fbede7; color:#77382d; border-radius:16px; padding:13px 15px; }
+.binding-impact ul { margin:5px 0 0; padding-inline-start:19px; }
+.binding-impact li + li { margin-top:4px; }
+.btn.danger { background:#a43d30; border-color:#a43d30; color:#fff; }
+.btn.danger:hover:enabled { background:#893125; }
+@media(max-width:1070px) {
+  .workspace { grid-template-columns:minmax(0,1fr); }
+  .workspace aside.stack { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:680px) {
+  #binding-items .item { grid-template-columns:auto minmax(0,1fr); }
+  #binding-items .binding-actions { grid-column:1/-1; justify-content:flex-start; padding-top:4px; }
+  .binding-actions .btn { min-height:40px; }
+  .workspace aside.stack { grid-template-columns:minmax(0,1fr); }
+}
 </style>
 </head>
 <body>
@@ -154,13 +187,13 @@ code { overflow-wrap:anywhere; }
 <script>
 const $ = (selector, root = document) => root.querySelector(selector);
 const page = $("#page"), modal = $("#modal"), form = $("#form"), fields = $("#fields"), submit = $("#submit");
-const envNames = { prod:"生产", stage:"预发布", test:"测试" };
-const kindNames = { zabbix:"Zabbix 告警", alertmanager:"Alertmanager 告警", finding:"Finding 复核", incident:"事件 RCA", wiki:"知识问答" };
+const envNames = { prod:"生产", dev:"研发", stage:"预发布", test:"测试" };
+const kindNames = { zabbix:"Zabbix 告警", alertmanager:"Alertmanager 告警", finding:"诊断复核", incident:"故障根因分析", wiki:"知识问答" };
 const skillLabels = { review:"待审核", enabled:"已启用", disabled:"已停用" };
 const aliases = ["fast-model","accurate-model","accurate-backup"];
 const endpoint = "http://holmes-pilot-holmes.holmes-pilot.svc";
 const sources = [
-  { id:"zbx-prod", raw:"VULS37GACIR2MXC32GOMUXK7ZABBIXPRODUCTIONGLOBAL", name:"生产全局 Zabbix 监控", kind:"zabbix", env:"prod", business:"平台运维" },
+  { id:"zbx-prod", raw:"VULS37GACIR2MXC32GOMUXK7ZABBIXPRODUCTIONGLOBAL", name:"生产-全局-zabbix监控", kind:"zabbix", env:"prod", business:"kemai" },
   { id:"am-prod", raw:"am-prod-gateway", name:"生产网关告警", kind:"alertmanager", env:"prod", business:"基础平台", cluster:"prod-sh-01" },
   { id:"am-stage", raw:"am-stage-apps", name:"预发布应用告警", kind:"alertmanager", env:"stage", business:"应用平台", cluster:"stage-sh-01" },
   { id:"zbx-test", raw:"zbx-test", name:"测试环境 Zabbix", kind:"zabbix", env:"test", business:"质量平台" },
@@ -172,9 +205,10 @@ const manuals = [
 const state = {
   actor:"林晓", service:"ready", discovery:"ok", env:"", bindingQuery:"", skillQuery:"", skillStatus:"", skillScope:"",
   records:[
-    {...sources[0], key:"a", ns:"", model:"accurate-model", live:{name:"生产全局 Zabbix 监控",provider:"智谱 AI",fast:"fast-model",accurate:"accurate-model",paused:false}, draft:null, version:2, liveVersion:2},
-    {...sources[1], key:"b", ns:"gateway-system", model:"accurate-model", live:null, draft:{name:"生产网关告警",provider:"智谱 AI",fast:"fast-model",accurate:"accurate-model",paused:false}, version:1, liveVersion:0},
-    {...sources[2], key:"c", ns:"apps", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
+    {...sources[0], key:"a", ns:"", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
+    {key:"b", name:"故障根因分析", kind:"incident", env:"dev", business:"kemai", cluster:"local", ns:"dev-bae", model:"accurate-model", live:{name:"故障根因分析",provider:"智谱 AI",fast:"accurate-model",accurate:"accurate-model",paused:false}, draft:null, version:3, liveVersion:3},
+    {key:"c", name:"诊断复核", kind:"finding", cluster:"local", ns:"dev-bae", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
+    {key:"d", name:"知识问答", kind:"wiki", raw:"published-excerpts", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
   ],
   skills:[
     {id:"s1",name:"网关 5xx 快速取证",scope:"b",origin:"手册转化",manual:"网关 5xx 排障手册 · v3",status:"review",author:"周宁",keyword:"5xx",body:manuals[0].body,version:1},
@@ -186,7 +220,7 @@ const esc = (value = "") => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;
 const opt = (value, name, selected) => `<option value="${esc(value)}"${value === selected ? " selected" : ""}>${esc(name)}</option>`;
 const button = (action, label, type = "", id = "") => `<button type="button" class="btn ${type}" data-action="${action}" data-id="${esc(id)}">${label}</button>`;
 const pill = (name, tone = "") => `<span class="pill ${tone}">${esc(name)}</span>`;
-const scopeText = row => [envNames[row?.env],row?.business,row?.cluster,row?.ns].filter(Boolean).join(" / ") || "全局";
+const scopeText = row => [envNames[row?.env],row?.business,row?.cluster,row?.ns].filter(Boolean).join(" / ") || (row?.kind === "wiki" ? "published-excerpts" : row ? "全局" : "绑定已删除");
 const icon = (mark, type = "") => `<span class="icon ${type}" aria-hidden="true">${mark}</span>`;
 const matched = (query, ...cells) => cells.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 const byKey = key => state.records.find(row => row.key === key);
@@ -207,6 +241,7 @@ function openDialog(title, html, label, onSubmit) {
   fields.onchange = null;
   $("#dialog-title").textContent = title;
   fields.innerHTML = html; feedback();
+  submit.className = "btn primary";
   submit.hidden = !onSubmit; submit.disabled = false; submit.textContent = label || "";
   $("#cancel").textContent = onSubmit ? "取消" : "返回";
   form.onsubmit = event => { event.preventDefault(); onSubmit?.(new FormData(form)); };
@@ -214,6 +249,16 @@ function openDialog(title, html, label, onSubmit) {
 }
 for (const id of ["close","cancel"]) $(`#${id}`).onclick = () => modal.close();
 modal.addEventListener("close", () => { dialogCycle++; });
+submit.addEventListener("click", event => {
+  event.preventDefault();
+  if (form.reportValidity()) form.dispatchEvent(new SubmitEvent("submit", {bubbles:true,cancelable:true,submitter:submit}));
+});
+form.addEventListener("keydown", event => {
+  if (event.key === "Enter" && event.target.matches('input:not([type="checkbox"]):not([type="file"])') && !submit.hidden && !submit.disabled) {
+    event.preventDefault();
+    submit.click();
+  }
+});
 $("#actor").onchange = event => { state.actor = event.target.value; render(); };
 
 function configuration() {
@@ -221,7 +266,7 @@ function configuration() {
   const visible = state.records.filter(row => (!state.env || state.env === row.env)
     && matched(state.bindingQuery,row.name,kindNames[row.kind],scopeText(row)));
   return `<div class="page-head row between">
-    <div><h1>AI 服务配置</h1><p class="subtitle">查看 HolmesGPT 服务状态，管理数据范围和生效模型。</p></div>
+    <div><h1>AI 服务配置</h1><p class="subtitle">查看 HolmesGPT 服务状态，管理数据范围和生效模型。 <small>交互原型 · 模拟数据</small></p></div>
     ${button("bind","＋ 新增范围绑定","primary")}
   </div>
   <section class="hero" aria-label="HolmesGPT 服务状态">
@@ -257,11 +302,18 @@ function visibleBindings() {
 }
 function bindingRows(rows) {
   if (!rows.length) return '<div class="empty">当前筛选下没有范围绑定。<div class="actions">' + button("clear-bindings","清除筛选","small") + "</div></div>";
-  return rows.map(row => `<article class="item">${icon(row.kind === "alertmanager" ? "A" : row.kind === "zabbix" ? "Z" : "H",row.kind === "alertmanager" ? "sand" : "")}
-    <div><h3>${esc(row.live?.name || row.name)}</h3><small>${esc(kindNames[row.kind])}</small>
+  return rows.map(row => `<article class="item" data-range="${esc(row.key)}">${icon(row.kind === "alertmanager" ? "A" : row.kind === "zabbix" ? "Z" : "H",row.kind === "alertmanager" ? "sand" : "")}
+    <div><h3>${esc(row.live?.name || row.name)}</h3><small>${esc(kindNames[row.kind])} · Portal 绑定</small>
     <div class="chips"><span class="scope-chip">${esc(scopeText(row))}</span>${row.live?.paused ? pill("已暂停","warn") : row.live ? pill("已发布","good") : pill("使用默认模型")}${row.draft ? pill("有待发布草稿","warn") : ""}</div>
     <div class="models">${row.live && !row.live.paused ? `<span>快速 <b>${esc(row.live.fast)}</b></span><span>深度 <b>${esc(row.live.accurate)}</b></span>` : row.live?.paused ? "" : `<span>绑定模型 <b>${esc(row.model)}</b></span>`}${row.liveVersion ? `<span>生效 v${row.liveVersion}</span>` : ""}</div></div>
-    <div class="actions">${button("probe","测试","small",row.key)}${button("edit",row.live || row.draft ? "编辑档位" : "配置档位","small",row.key)}${row.draft ? button("publish","发布","primary small",row.key) : ""}</div></article>`).join("");
+    <div class="actions binding-actions" role="group" aria-label="${esc(row.name)}的操作">
+      ${button("probe","测试","small",row.key)}${button("edit",row.live || row.draft ? "编辑档位" : "配置档位","small",row.key)}
+      ${button("edit-binding","修改绑定","binding-edit small",row.key)}
+      <details class="binding-more"><summary class="btn quiet small" aria-label="${esc(row.name)}的更多操作" title="更多操作"><span aria-hidden="true">•••</span></summary>
+        <div class="binding-menu">${row.draft ? button("publish","发布档位","quiet small",row.key) : ""}
+          ${button("delete-binding","删除绑定","quiet small",row.key)}</div>
+      </details>
+    </div></article>`).join("");
 }
 
 function skillsPage() {
@@ -416,6 +468,60 @@ function dialogSignal() {
 function detailRows(pairs) {
   return pairs.filter(([,value]) => value).map(([name,value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("");
 }
+function bindingContext(row) {
+  return `<div class="binding-context"><h3>${esc(row.name)}</h3><dl class="scope">${detailRows([
+    ["绑定类型",kindNames[row.kind]],["数据范围",scopeText(row)],["默认模型",row.model]
+  ])}</dl></div>`;
+}
+function focusBindingAction(key, selector) {
+  const row = [...document.querySelectorAll("[data-range]")].find(item => item.dataset.range === key);
+  ((row && $(selector,row)) || $("#binding-search"))?.focus();
+}
+function showBindingEdit(row) {
+  openDialog("修改范围绑定", `
+    ${bindingContext(row)}
+    <label>默认模型<select name="model" required>${aliases.map(name => opt(name,name,row.model)).join("")}</select></label>
+    <p class="binding-note">${row.live?.paused ? "此范围已暂停 Holmes 调用。保存默认模型后，暂停状态仍然生效。"
+      : row.live ? `已发布的 v${row.liveVersion} 继续使用各档位指定的模型。要调整当前生效模型，请使用「编辑档位」。`
+      : "保存后，此范围的后续默认调用将使用所选模型。"}${row.kind === "wiki" ? " 此范围的模型由独立 Wiki Holmes 服务提供。" : ""}</p>
+  `, "保存修改", values => {
+    const model = values.get("model");
+    if (model === row.model || !aliases.includes(model)) return;
+    row.model = model;
+    modal.close();
+    render();
+    focusBindingAction(row.key,'[data-action="edit-binding"]');
+    notify(`已更新「${row.name}」的默认模型`);
+  });
+  const model = $('select[name="model"]',fields);
+  submit.disabled = true;
+  model.onchange = () => { submit.disabled = model.value === row.model; };
+  model.focus();
+}
+function showBindingDelete(row) {
+  const related = state.skills.filter(skill => skill.scope === row.key).length;
+  const rows = visibleBindings();
+  const index = rows.indexOf(row);
+  const nextKey = rows[index + 1]?.key || rows[index - 1]?.key;
+  const use = {zabbix:"Zabbix 告警调查",alertmanager:"Alertmanager 告警调查",incident:"故障根因分析",finding:"诊断复核",wiki:"知识问答"}[row.kind];
+  openDialog("删除范围绑定？", `
+    ${bindingContext(row)}
+    <div class="binding-impact"><b>删除后的影响</b><ul>
+      <li>此范围的${use}将失去这条 Holmes 绑定。</li>
+      ${row.live ? `<li>此范围的已发布档位 v${row.liveVersion} 将停止生效。</li>` : ""}
+      ${row.draft ? "<li>此范围的待发布草稿也会从配置列表移除。</li>" : ""}
+      ${related ? `<li>${related} 项关联技能将显示「绑定已删除」。</li>` : ""}
+      <li>数据源和已有诊断记录会保留。</li>
+    </ul></div>`, "删除绑定", () => {
+    state.records = state.records.filter(item => item.key !== row.key);
+    modal.close();
+    render();
+    focusBindingAction(nextKey,".binding-more summary");
+    notify(`已删除「${row.name}」的范围绑定`);
+  });
+  submit.className = "btn danger";
+  $("#cancel").focus();
+}
 function showEditor(row) {
   const draft = row.draft || row.live || {name:row.name,provider:"智谱 AI",fast:row.model,accurate:row.model,paused:false};
   openDialog(row.live || row.draft ? "编辑模型档位" : "配置模型档位", `
@@ -531,6 +637,7 @@ const simpleActions = {
   probe:row => openDialog("测试范围连接", `<dl class="scope">${detailRows([["范围",scopeText(row)],["服务探测",state.service === "ready" ? "就绪" : "不可达"],
     ["模型接口",state.service === "ready" && state.discovery === "ok" ? `可读取 ${aliases.length} 个别名` : "读取失败"],["当前绑定模型",row.model]])}</dl>`),
   edit:showEditor, publish:showPublish,
+  "edit-binding":showBindingEdit, "delete-binding":showBindingDelete,
   recheck:() => notify(state.service === "ready" ? "Holmes 服务已就绪" : "Holmes 服务不可达，请检查连接"),
   "service-details":() => openDialog("HolmesGPT 服务详情", `<dl class="scope">${detailRows([["状态",state.service === "ready" ? "已就绪" : "不可达"],
     ["试点版本","0.48.0"],["服务地址",endpoint],["就绪探测","/readyz"],["模型接口","/api/model"],["推理接口","/api/chat"],
@@ -547,9 +654,24 @@ page.addEventListener("click", event => {
   const node = event.target.closest("[data-action]");
   if (!node) return;
   const {action,id} = node.dataset;
+  const menu = node.closest(".binding-more");
+  if (menu) { menu.open = false; $("summary",menu).focus(); }
   if (action === "skill-view") { const skill = state.skills.find(item => item.id === id); if (skill) showSkill(skill); return; }
   if (action === "skill-filter") { state.skillStatus = id; render(); return; }
   simpleActions[action]?.(byKey(id));
+});
+document.addEventListener("click", event => {
+  document.querySelectorAll(".binding-more[open]").forEach(menu => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+page.addEventListener("keydown", event => {
+  const menu = event.target.closest(".binding-more[open]");
+  if (event.key === "Escape" && menu) {
+    event.preventDefault();
+    menu.open = false;
+    $("summary",menu).focus();
+  }
 });
 function filterBindings() {
   const rows = visibleBindings();

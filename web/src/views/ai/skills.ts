@@ -18,11 +18,13 @@ export async function loadAISkills() {
   const mine = review.filter(entry => entry.data.author !== data.actor);
   const rows = data.skills.map(({data:s,version}, index) => {
     const canReview = s.status === "review" && s.author !== data.actor;
+    const scopeKey = JSON.stringify(scopeOf(s.scope));
+    const bound = scopes.some(scope => JSON.stringify(scopeOf(scope)) === scopeKey);
     return `<article class="item" data-skill-row="${index}">
       ${icon(s.manualId ? "≡" : "✧","lilac")}<div><h3>${h(s.name)}</h3>
       <small>${s.manualId ? "手册转化" : "Markdown 上传"} · ${h(s.author)}提交 · ${s.status === "review" ? "草稿" : `v${version}`}</small>
       <div class="chips">${pill(labels[s.status],s.status === "review" ? "warn" : s.status === "enabled" ? "good" : "")}
-      <span class="scope-chip">${h(scopeSummary(s.scope))}</span></div>
+      <span class="scope-chip">${h(scopeSummary(s.scope))}</span>${bound ? "" : pill("绑定已删除或不可用","warn")}</div>
       ${s.keyword ? `<div class="models">匹配关键词 <b>${h(s.keyword)}</b></div>` : ""}</div>
       <div class="actions"><button class="btn ${canReview ? "primary" : ""} small" type="button" data-skill-view="${index}">${canReview ? "审核技能" : "查看详情"}</button></div></article>`;
   }).join("");

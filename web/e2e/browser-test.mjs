@@ -2119,6 +2119,44 @@ async function assertRemainingDiagnosticPages(cdp) {
   })()`});
   await assertText(cdp, text => text.includes("服务已就绪") && text.includes("production / ops") && text.includes("生产运维 Zabbix") && text.includes("Portal 绑定"),
     "The saved scope did not appear in AI service configuration");
+  await cdp.send("Runtime.evaluate", {expression: `document.querySelector("[data-ai-edit-binding]").click()`});
+  await assertDOM(cdp, `(() => {
+    const dialog = document.querySelector("[data-ai-dialog]");
+    const select = dialog.querySelector("[name=model]");
+    return dialog.open && !select.disabled && dialog.querySelector('[type=submit]').disabled &&
+      select.value === "accurate-model" && dialog.textContent.includes("production / ops");
+  })()`, "Binding edit did not load models while retaining the selected range");
+  await cdp.send("Emulation.setDeviceMetricsOverride", {width: 375, height: 700, deviceScaleFactor: 1, mobile: false});
+  await assertDOM(cdp, `(() => {
+    const dialog = document.querySelector("[data-ai-dialog]");
+    return dialog.scrollWidth <= dialog.clientWidth + 1;
+  })()`, "Binding edit dialog overflowed on mobile");
+  await cdp.send("Runtime.evaluate", {expression: `(() => {
+    const form = document.querySelector("[data-ai-dialog] form");
+    form.elements.model.value = "fast-model";
+    form.elements.model.dispatchEvent(new Event("change", {bubbles:true}));
+    form.querySelector('[type=submit]').click();
+  })()`});
+  await assertDOM(cdp, `document.querySelector('[data-ai-model-row="production"] .models')?.textContent.includes("fast-model") &&
+    document.querySelector("[data-ai-binding-notice]")?.textContent.includes("已更新")`, "Updated binding was not rendered");
+  const showRemoval = `(() => {
+    document.querySelector(".binding-more summary").click();
+    document.querySelector("[data-ai-delete-binding]").click();
+  })()`;
+  await cdp.send("Runtime.evaluate", {expression: showRemoval});
+  await assertDOM(cdp, `(() => {
+    const dialog = document.querySelector("[data-ai-dialog]");
+    return dialog.open && dialog.textContent.includes("生产运维 Zabbix") &&
+      dialog.textContent.includes("数据源和已有诊断记录会保留") &&
+      document.activeElement === dialog.querySelector("[data-ai-dismiss]") &&
+      dialog.scrollWidth <= dialog.clientWidth + 1;
+  })()`, "Delete confirmation did not identify the scoped impact or focus cancellation");
+  await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-ai-dismiss]").click()'});
+  await assertDOM(cdp, '!document.querySelector("[data-ai-dialog]").open && !!document.querySelector("[data-ai-delete-binding]")', "Cancel should keep the binding");
+  await cdp.send("Runtime.evaluate", {expression: `${showRemoval}; document.querySelector("[data-ai-dialog] button.danger").click()`});
+  await assertDOM(cdp, `document.querySelector("[data-ai-binding-notice]")?.textContent.includes("已删除") &&
+    !document.querySelector("[data-ai-delete-binding]") && !!document.querySelector("[data-ai-model-row]")`, "Deleting a Portal binding should leave the deployment row");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
   await assertPage(cdp, `${origin}/#/resources/datasources`, text => text.includes("生产运维 Zabbix") && text.includes("监控与诊断") && text.includes("资产数据源"), "Could not return to data sources");
   const groupCollapse = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
     document.querySelector('[data-source-filter="grouped"]').click();

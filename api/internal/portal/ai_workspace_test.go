@@ -126,13 +126,13 @@ func TestPortalHolmesBindingWithoutFile(t *testing.T) {
 		case "/readyz":
 			w.WriteHeader(http.StatusOK)
 		case "/api/model":
-			_, _ = w.Write([]byte(`{"model_name":"[\"accurate-model\"]"}`))
+			_, _ = w.Write([]byte(`{"model_name":"[\"accurate-model\",\"fast-model\"]"}`))
 		case "/api/chat":
 			var input struct{ Model string }
-			if json.NewDecoder(r.Body).Decode(&input) != nil || input.Model != "accurate-model" {
+			if json.NewDecoder(r.Body).Decode(&input) != nil {
 				t.Errorf("unexpected model request: %+v", input)
 			}
-			_, _ = w.Write([]byte(`{"analysis":"checked"}`))
+			_ = json.NewEncoder(w).Encode(map[string]string{"analysis": input.Model})
 		default:
 			http.NotFound(w, r)
 		}
@@ -201,8 +201,61 @@ func TestPortalHolmesBindingWithoutFile(t *testing.T) {
 	}
 	ctx = holmes.WithWorkspace(t.Context(), workspace, nil)
 	got, err := holmes.Investigate(ctx, scope, "evidence")
-	if got != "checked" || err != nil {
+	if got != "accurate-model" || err != nil {
 		t.Fatalf("binding did not survive database reopen: %q, %v", got, err)
+	}
+	// Edit the default without restarting the service or touching the data scope.
+	with := func(fields string) string { return strings.TrimSuffix(body, "}") + "," + fields + "}" }
+	updated := strings.Replace(with(`"version":1`), "accurate-model", "fast-model", 1)
+	call("POST", "update-binding", strings.Replace(updated, "fast-model", "unknown", 1), 409)
+	call("POST", "update-binding", updated, 200)
+	call("POST", "update-binding", updated, 409)
+	if got, err := holmes.Investigate(ctx, scope, "evidence"); got != "fast-model" || err != nil {
+		t.Fatalf("changed default model was not applied: %q, %v", got, err)
+	}
+	cfg := `"config":{"name":"Archive me","provider":"vLLM","fast":"fast-model","accurate":"accurate-model"}`
+	call("POST", "save", with(`"bindingVersion":2,`+cfg), 200)
+	call("POST", "publish", with(`"bindingVersion":2,"version":1`), 200)
+	call("POST", "save", with(`"bindingVersion":2,"version":2,`+strings.Replace(cfg, "Archive me", "Draft", 1)), 200)
+	if got, err := holmes.Investigate(ctx, scope, "evidence"); got != "accurate-model" || err != nil {
+		t.Fatalf("published tier should override the binding default: %q, %v", got, err)
+	}
+	call("POST", "delete-binding", with(`"version":1,"connectionVersion":3`), 409)
+	call("POST", "delete-binding", with(`"version":2,"connectionVersion":2`), 409)
+	legacy := filepath.Join(t.TempDir(), "bindings.json")
+	raw, err := json.Marshal([]any{struct {
+		holmes.Scope
+		Endpoint string `json:"endpoint"`
+	}{scope, upstream.URL}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOLMES_BINDINGS_FILE", legacy)
+	call("POST", "delete-binding", with(`"version":2,"connectionVersion":3`), 409)
+	t.Setenv("HOLMES_BINDINGS_FILE", "")
+	skill := holmes.Entry[holmes.Skill]{ID: "associated-skill", Data: holmes.Skill{Scope: scope}}
+	if err := holmes.SaveEntry(ctx, workspace, "skill", skill); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "delete-binding", with(`"version":2,"connectionVersion":3`), 200)
+	call("POST", "delete-binding", with(`"version":2,"connectionVersion":3`), 409)
+	if read := call("GET", "", "", 200); !strings.Contains(read, `"models":[]`) || !strings.Contains(read, `"connections":[]`) {
+		t.Fatalf("deleted binding and tiers should be absent: %s", read)
+	}
+	if entry, err := holmes.GetEntry[holmes.Skill](ctx, workspace, "skill", skill.ID); err != nil || entry.Version == 0 {
+		t.Fatalf("skill data was not retained: %+v, %v", entry, err)
+	}
+	if _, err := holmes.Investigate(ctx, scope, "evidence"); !errors.Is(err, holmes.ErrUnconfigured) {
+		t.Fatalf("deleted scope still routes to Holmes: %v", err)
+	}
+	call("POST", "bind", strings.Replace(body, "accurate-model", "fast-model", 1), 200)
+	call("POST", "delete-binding", with(`"version":2`), 409)
+	call("POST", "save", with(`"bindingVersion":2,`+cfg), 409)
+	if got, err := holmes.Investigate(ctx, scope, "evidence"); got != "fast-model" || err != nil {
+		t.Fatalf("recreated binding inherited the old tier: %q, %v", got, err)
 	}
 	scope.Namespace = "other"
 	if _, err := holmes.Investigate(ctx, scope, "evidence"); !errors.Is(err, holmes.ErrUnconfigured) {

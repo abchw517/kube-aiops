@@ -25,10 +25,10 @@ type Scope struct {
 }
 type binding struct {
 	Scope
-	Endpoint string `json:"endpoint"`
-	APIKey   string `json:"apiKey,omitempty"`
-	Model    string `json:"model,omitempty"`
-	Managed  bool   `json:"-"`
+	Endpoint       string `json:"endpoint"`
+	APIKey         string `json:"apiKey,omitempty"`
+	Model          string `json:"model,omitempty"`
+	BindingVersion int    `json:"-"`
 }
 
 var ErrUnavailable = errors.New("Holmes investigation unavailable")
@@ -46,10 +46,11 @@ func Investigate(ctx context.Context, scope Scope, evidence any) (string, error)
 // ConfiguredModels returns only aliases and their scopes for the administration workspace.
 type ConfiguredModel struct {
 	Scope
-	Model      string `json:"model"`
-	Service    string `json:"service,omitempty"`
-	Credential string `json:"credential,omitempty"`
-	Managed    bool   `json:"managed,omitempty"`
+	Model          string `json:"model"`
+	Service        string `json:"service,omitempty"`
+	Credential     string `json:"credential,omitempty"`
+	Managed        bool   `json:"managed,omitempty"`
+	BindingVersion int    `json:"bindingVersion,omitempty"`
 }
 
 func ConfiguredModels(ctx context.Context) ([]ConfiguredModel, error) {
@@ -61,12 +62,12 @@ func ConfiguredModels(ctx context.Context) ([]ConfiguredModel, error) {
 		}
 		for _, entry := range entries {
 			bindings = slices.DeleteFunc(bindings, func(b binding) bool { return b.Scope == entry.Data.Scope })
-			bindings = append(bindings, entry.Data.resolve())
+			bindings = append(bindings, entry.Data.resolve(entry.Version))
 		}
 	}
 	out := make([]ConfiguredModel, 0, len(bindings))
 	for _, entry := range bindings {
-		view := ConfiguredModel{Scope: entry.Scope, Model: entry.Model, Credential: "集群内连接", Managed: entry.Managed}
+		view := ConfiguredModel{Scope: entry.Scope, Model: entry.Model, Credential: "集群内连接", Managed: entry.BindingVersion > 0, BindingVersion: entry.BindingVersion}
 		if endpoint, err := endpointFor(entry, ""); err == nil {
 			view.Service = (&url.URL{Scheme: endpoint.Scheme, Host: endpoint.Host}).String()
 		}
@@ -104,7 +105,7 @@ func configuredBinding(ctx context.Context, scope Scope) (binding, error) {
 			return binding{}, err
 		}
 		if entry.Version > 0 {
-			return entry.Data.resolve(), nil
+			return entry.Data.resolve(entry.Version), nil
 		}
 	}
 	return legacyBinding(scope)
