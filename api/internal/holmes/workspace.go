@@ -212,7 +212,7 @@ func applyWorkspace(ctx context.Context, scope Scope, model string, record []byt
 			return "", nil, ErrUnconfigured
 		}
 		model = live.Fast
-		if structured || scope.Source == "zabbix" || scope.Source == "alertmanager" {
+		if structured || scope.Source == "zabbix" || scope.Source == "alertmanager" || scope.Source == "webhook" {
 			model = live.Accurate
 		}
 	}

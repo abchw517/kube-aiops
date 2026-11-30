@@ -5,7 +5,7 @@ import { aiDialogMarkup, dialogFooter, icon, options, pill, scopeDetails, search
 export const endpoint = "/api/v1/admin/ai-services";
 export const skillsEndpoint = "/api/v1/admin/ai-skills";
 const sources: Record<string, string> = {
-  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答",
+  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", webhook: "Webhook 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答",
 };
 
 export type Scope = { source: string; sourceId: string; environmentId: string; businessId: string; clusterId?: string; namespace?: string };
@@ -17,6 +17,13 @@ type ServiceStatus = { status: "configured" | "unconfigured" | "invalid"; models
   pilot?: { address?: string; status: "ready" | "unreachable" | "invalid" } };
 export type BindingFeedback = { message: string; query: string; focusScope?: Scope; action: "edit" | "more" };
 type ReloadServices = (feedback?: BindingFeedback) => void;
+
+const alertSources = ["zabbix", "alertmanager", "webhook"];
+
+async function webhookBindings() {
+  const data = await requestAI<{items: {id:string; enabled:boolean; config:{name:string;scope:Omit<Scope,"source"|"sourceId">}}[]}>("/api/v1/diagnostics/webhooks");
+  return data.items.map(item => ({id:item.id,enabled:item.enabled,name:item.config.name,scope:item.config.scope}));
+}
 
 const providers = ["vLLM", "Ollama", "OpenAI", "DeepSeek", "智谱 AI", "OpenAI 兼容"];
 
@@ -52,11 +59,13 @@ function pending(entry?: Entry<Connection>): boolean {
 
 export async function loadAIServices() {
   const data = await requestAI<ServiceStatus>(endpoint);
-  const [zabbix, observability] = await Promise.all([
+  const [zabbix, observability, webhooks] = await Promise.all([
     data.models.some(model => model.source === "zabbix") ? apiClient.listZabbixSources().catch(() => undefined) : undefined,
     data.models.some(model => model.source === "alertmanager") ? apiClient.listObservabilitySources().catch(() => undefined) : undefined,
+    data.models.some(model => model.source === "webhook") ? webhookBindings().catch(() => undefined) : undefined,
   ]);
   const sourceNames = new Map<string, string | undefined>([
+    ...(webhooks ?? []).map(item => [`webhook:${item.id}`,item.name] as const),
     ...(zabbix?.items ?? []).map(item => [`zabbix:${item.id}`,item.name] as const),
     ...(observability?.items ?? []).filter(item => item.kind === "alertmanager").map(item => [`alertmanager:${item.id}`,item.name] as const),
   ]);
@@ -71,7 +80,7 @@ export async function loadAIServices() {
   const waiting = rows.filter(row => row.pending);
   const layout = `<div class="portal-ai-page ai-workspace">
     <div class="page-head row between"><div><h1>AI 服务配置</h1><p class="subtitle">查看 HolmesGPT 服务状态，管理数据范围和生效模型。</p></div>
-      <button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div>
+      <div class="actions"><a class="btn" href="#/ai/mcp">MCP 连接</a><button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div></div>
     <section class="hero" aria-label="HolmesGPT 服务状态">
       <div class="row hero-head">${icon("✦")}<div><div class="row"><h2>HolmesGPT 服务</h2>${pill(pilotStatus ?? "待检查", data.pilot?.status === "ready" ? "good" : "bad")}</div>
       <p class="muted"><code>${h(data.pilot?.address ?? "")}</code></p></div></div>
@@ -304,7 +313,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
   const params = new URLSearchParams(hash.split("?")[1]);
   const source = params.get("bindSource");
   const sourceId = params.get("sourceId");
-  if ((source === "zabbix" || source === "alertmanager") && sourceId) {
+  if (source && alertSources.includes(source) && sourceId) {
     history.replaceState(null, "", "#/ai");
     void openBinding(dialog, reload, source, sourceId);
   }
@@ -450,7 +459,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
     status.dataset.tone = state === "error" ? "bad" : "";
   };
   const updateSave = () => {
-    const needsSource = source.value === "zabbix" || source.value === "alertmanager";
+    const needsSource = alertSources.includes(source.value);
     const picker = fields.querySelector<HTMLSelectElement>("[name=sourceId]");
     save.disabled = saving || !model.value || (needsSource && !picker?.value) || !form.checkValidity();
   };
@@ -465,10 +474,10 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
     choices = [];
     resetModel("请先发现模型");
     feedback("");
-    if (kind === "zabbix" || kind === "alertmanager") {
+    if (alertSources.includes(kind)) {
       fields.textContent = "正在读取已接入的数据源…";
       try {
-        const records = kind === "zabbix" ? (await apiClient.listZabbixSources()).items :
+        const records = kind === "webhook" ? await webhookBindings() : kind === "zabbix" ? (await apiClient.listZabbixSources()).items :
           (await apiClient.listObservabilitySources()).items.filter(item => item.kind === "alertmanager");
         if (version !== selectionVersion || !form.isConnected) return;
         choices = records.filter(item => item.enabled).map(item => ({
@@ -544,7 +553,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
     const values = new FormData(form);
     const field = (name: string) => String(values.get(name) ?? "").trim();
     const picked = choices.find(choice => choice.scope.sourceId === field("sourceId"));
-    if ((kind === "zabbix" || kind === "alertmanager") && !picked) {
+    if (alertSources.includes(kind) && !picked) {
       feedback("请选择已接入并启用的数据源。", "error");
       return;
     }
@@ -552,7 +561,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
       source: kind, sourceId: kind === "wiki" ? "published-excerpts" : field("clusterId"),
       environmentId: field("environmentId"), businessId: field("businessId"), clusterId: field("clusterId"),
     };
-    scope.namespace = field("namespace");
+    if (kind !== "webhook") scope.namespace = field("namespace");
     saving = true;
     updateSave();
     const groups = form.querySelectorAll("fieldset");

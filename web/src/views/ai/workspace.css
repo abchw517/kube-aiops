@@ -167,3 +167,12 @@
   .ai-workspace .item .binding-actions { grid-column:1/-1; justify-content:flex-start; padding-top:4px; }
   .ai-workspace .binding-actions .btn { min-height:40px; }
 }
+
+.int-workspace .int-catalog { margin-top: 15px; }
+.int-workspace .int-filters { margin: 14px 0; align-items: end; }
+.int-workspace .int-filters label { display: grid; gap: 5px; min-width: 0; }
+.int-workspace .int-filters :is(select,input) { max-width: 100%; width: 100%; }
+.int-workspace [data-int-catalog] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:12px; margin-top:12px; }
+.int-workspace .int-card { display:grid; gap:8px; align-content:start; background:#f5faf3; border:1px solid var(--line); border-radius:19px; padding:15px; }
+.int-workspace [data-int-deliveries] { display:grid; gap:8px; }
+.int-workspace .resource-view-tabs { margin-bottom:15px; }

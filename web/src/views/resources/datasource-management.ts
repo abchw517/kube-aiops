@@ -35,7 +35,7 @@ async function readFamily(family: Family, cursor?: string): Promise<Data> {
   return { records: result.items.map(source => ({ family, source })), next: result.pagination.continue };
 }
 
-export async function loadDatasourcesPage(hash: string, canWrite: boolean) {
+export async function loadDatasourcesPage(hash: string, canWrite: boolean, admin = false) {
   const params = new URLSearchParams(hash.split("?")[1]);
   const cursor = params.get("continue") || undefined;
   const tab: Tab = (params.get("view") === "assets" || Boolean(cursor)) && params.get("view") !== "monitor" ? "assets" : "monitor";
@@ -52,10 +52,10 @@ export async function loadDatasourcesPage(hash: string, canWrite: boolean) {
       errors.set(family, family === "zabbix" ? zabbixError(result.reason) : sourceError(result.reason));
     }
   }
-  return { data, errors, scopes, cursor, tab, html: renderFrame(canWrite) };
+  return { data, errors, scopes, cursor, tab, html: renderFrame(canWrite, admin) };
 }
 
-function renderFrame(actions: boolean): string {
+function renderFrame(actions: boolean, admin: boolean): string {
   return `<section data-datasource-workspace>
     <header class="resource-page-head"><div><h1>数据源管理</h1><p>接入诊断信号和云资产，查看验证与同步状态。</p></div>
       ${actions ? '<button type="button" class="button" data-source-add>＋ 新增数据源</button>' : ""}</header>
@@ -63,6 +63,8 @@ function renderFrame(actions: boolean): string {
       <nav class="resource-view-tabs" aria-label="数据源分类">
         <button type="button" data-source-tab="monitor" aria-pressed="true">监控与诊断</button>
         <button type="button" data-source-tab="assets" aria-pressed="false">资产数据源</button>
+        <a class="button secondary" href="#/resources/datasources?view=webhooks">告警接入</a>
+        ${admin ? '<a class="button secondary" href="#/resources/datasources?view=holmes">Holmes 数据源</a>' : ""}
       </nav>
       <div class="resource-list-body">
         <div class="resource-summary">${resourceMetric("all", "已接入")}${resourceMetric("issue", "需处理")}${resourceMetric("paused", "暂停或停用")}</div>

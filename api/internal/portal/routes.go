@@ -28,6 +28,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		if incidents != nil {
 			incidentRoutes := http.NewServeMux()
 			incidents.Register(incidentRoutes)
+			incidents.RegisterWebhookIngress(mux)
 			mux.Handle("/api/v1/diagnostics/", httpapi.WithRequestMetadata(incidentRoutes))
 		}
 	}
@@ -84,9 +85,13 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			http.Error(w, "forbidden", 403)
 			return
 		}
-		if resource == "ai-services" || resource == "ai-skills" {
+		if resource == "ai-services" || resource == "ai-skills" || resource == "ai-connectors" {
 			if !admin || permissions.MustChangePassword(p) {
 				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if resource == "ai-connectors" {
+				a.AuditChange(w, r, p.Subject, "维护 Holmes 数据源与 MCP", "中", resource, serveAIConnectors)
 				return
 			}
 			if resource == "ai-skills" {

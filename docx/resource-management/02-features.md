@@ -218,3 +218,7 @@
 对应用户故事 [RM-US18](03-user-stories.md#rm-us18)
 
 首版范围与 PRD 保持一致。远端主动上报、待接入定时重试、许可证和计费属于后续范围。
+
+## 告警接入和 Holmes 数据源
+
+**RM-F32**。Webhook 管理使用 `/api/v1/diagnostics/webhooks`，生产和测试使用 `/api/v1/webhooks/alerts/{id}` 与 `/api/v1/webhooks/alerts/test/{id}`。事件读取使用 `/api/v1/diagnostics/webhook-alerts`。MCP 及证据草稿使用管理员接口 `/api/v1/admin/ai-connectors`。完整生产发布及证据连接状态以实际部署确认。

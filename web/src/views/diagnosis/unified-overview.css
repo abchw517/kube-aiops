@@ -190,3 +190,4 @@ a.overview-metric:is([aria-current=true], :hover) { background: var(--accent-sof
 .health-investigation dt { color: var(--muted); }
 .health-investigation dd { margin: 0; }
 .health-investigation [data-result] { white-space: pre-wrap; }
+.overview-series-webhook { --series: #73558d; }

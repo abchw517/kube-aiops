@@ -29,6 +29,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 function snapshot(row: RecentRecord) {
+  if (row.webhook) return fields([["发送端告警 ID",row.webhook.externalId],["服务",row.webhook.service],["状态更新时间",formatTimestamp(row.webhook.updatedAt)]]);
   const problem = row.problem;
   const alert = row.alert;
   const start = problem ? Date.parse(problem.startedAt) : NaN;
@@ -45,8 +46,8 @@ function snapshot(row: RecentRecord) {
 }
 
 function scopeOf(row: RecentRecord) {
-  const scope = row.problem?.scope ?? row.alert?.scope;
-  return [scope?.environmentId, scope?.businessId, row.cluster, row.alert?.namespace].filter(Boolean).join(" / ");
+  const scope = row.problem?.scope ?? row.alert?.scope ?? row.webhook?.scope;
+  return [scope?.environmentId, scope?.businessId, row.cluster, row.alert?.namespace ?? row.webhook?.scope.namespace].filter(Boolean).join(" / ");
 }
 
 function healthAnalysis(result: HealthInvestigation, row: RecentRecord) {
@@ -91,7 +92,7 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
   const client = createOverviewClient(signal);
   const finding = row.source === "finding";
   const incident = row.source === "incident";
-  const health = row.source === "zabbix" || row.source === "alertmanager";
+  const health = row.source === "zabbix" || row.source === "alertmanager" || row.source === "webhook";
   const showAI = health || incident || review;
   const incidentURL = incidentHref(row.id, query.toString(), true);
   const findingURL = `#/findings/${encodeURIComponent(row.id)}?${new URLSearchParams({cluster:row.cluster,from:"overview",return:query.toString()})}`;
@@ -120,7 +121,7 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
   const investigation = required(dialog,"[data-investigation-content]");
   const actions = required(dialog,"[data-workbench-actions]");
   const body = required(dialog,".drawer-body");
-  const sourceId = row.problem?.sourceId ?? row.alert?.sourceId;
+  const sourceId = row.problem?.sourceId ?? row.alert?.sourceId ?? row.webhook?.sourceId;
   let aiLoaded = false;
   let activeTab = "detail";
   let request: AbortController | undefined;

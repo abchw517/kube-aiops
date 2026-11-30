@@ -973,3 +973,31 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 清理 Portal 时，先下线两条专用 HTTPRoute，再删除本次发布的 Deployment、Service 和 NetworkPolicy。按发布清单核对资源归属后再删除；共享 Gateway、证书和其他系统的资源由平台维护。
 
 在已有测试集群中，`make clean-demo` 清理故障样例，`make uninstall` 清理 K8sGPT Release、实例和项目 RBAC。默认保留 Secret、Namespace 和 CRD。使用 `PURGE_SECRET=true make uninstall` 可同时删除 Provider Secret。
+
+## 配置 Webhook 告警源和 MCP
+
+### Webhook 投递
+
+在「资源管理 → 数据源管理 → 告警接入」新增 Webhook，选择环境和业务、模板及映射，再保存草稿。页面使用 Portal 当前入口生成 HTTPS 地址，现有 API HTTPRoute 的 `/api/v1` 前缀覆盖接收路由。将测试地址和一次性展示的测试凭据交给发送端，并通过 `Authorization: Bearer <测试凭据>` 发送 JSON。回到页面查询测试结果，确认当前修订通过后启用，再使用生产地址和生产凭据替换发送端配置。测试凭据有效期 30 分钟。生产凭据可轮换，轮换后需立即更新发送端。
+
+使用 Alertmanager 时在 HTTP 客户端配置 Bearer 凭据，启用接收恢复通知，并核对 `fingerprint`、`startsAt` 和 `endsAt`。生产和测试地址分别使用不同凭据。入口应配置 TLS 和适当的流量限制。统计只包含平台成功归一的生产告警。
+
+### MCP 目标登记
+
+由平台运维在 kube-aiops API 部署中设置 `HOLMES_MCP_TARGETS`。每条目标明确所属运行时、环境、业务以及只读工具名。示例使用保留演示域名。
+
+```json
+[
+  {
+    "id": "grafana-ops-reader",
+    "url": "https://mcp.example.test/mcp",
+    "runtime": "holmes-ops-readonly",
+    "environmentId": "production",
+    "businessId": "ops",
+    "tokenEnv": "HOLMES_MCP_TOKEN_GRAFANA",
+    "allowedTools": ["list_dashboards", "get_dashboard"]
+  }
+]
+```
+
+将所需令牌通过部署 Secret 注入 API 及目标 Holmes 实例。页面执行 MCP 握手与工具发现，只有部署名单内且远端声明只读的工具可选择。页面生成的 JSON 文档兼容 YAML，应合并其中的 `mcp_servers` 条目到对应隔离 Holmes 实例的工具集配置文件，再应用 Helm 配置或由授权部署流程触发工具集重载。当前 Portal 将生成修订标为「待部署」。应用后由运维核对工具清单及实际范围。Wiki 专用 Holmes 不使用这些诊断连接。

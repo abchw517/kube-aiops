@@ -57,7 +57,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 		action := r.URL.Query().Get("action")
 		switch action {
 		case "discover-binding":
-			if !slices.Contains([]string{"zabbix", "alertmanager", "finding", "incident", "wiki"}, input.Source) {
+			if !slices.Contains([]string{"zabbix", "alertmanager", "webhook", "finding", "incident", "wiki"}, input.Source) {
 				http.Error(w, "请选择绑定类型", 400)
 				return
 			}
@@ -76,7 +76,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				http.Error(w, "请选择数据源，填写准确的范围并选择模型别名", 400)
 				return
 			}
-			if input.Source == "zabbix" || input.Source == "alertmanager" {
+			if input.Source == "zabbix" || input.Source == "alertmanager" || input.Source == "webhook" {
 				if validateAlert == nil || validateAlert(ctx, input.Scope) != nil {
 					http.Error(w, "数据源不可用或所属范围已变更，请重新选择", 409)
 					return
@@ -237,6 +237,8 @@ func validBindingScope(scope holmes.Scope) bool {
 		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && scope.Cluster == "" && scope.Namespace == ""
 	case "alertmanager":
 		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && scope.Cluster != ""
+	case "webhook":
+		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && (scope.Namespace == "" || scope.Cluster != "")
 	case "finding":
 		return scope.Cluster != "" && scope.SourceID == scope.Cluster && scope.Environment == "" && scope.Business == ""
 	case "incident":

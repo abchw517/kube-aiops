@@ -265,3 +265,7 @@ Kubernetes 集群管理交互参见 [资源管理原型](cluster-onboarding.html
 ### 验证命令
 
 按修改范围运行 `make api-test`、`make api-contract-check`、`make web-check`。以 2 环境和 2 集群试点验收真实采集、凭据和迁移。
+
+## 告警接入和 Holmes 数据源
+
+**RM-T32**。Webhook 在 incident 工作区管理、接收和落库，诊断总览复用趋势与最近诊断。Portal AI 管理接口发现 MCP 工具和持久化连接配置，资源管理目录沿用 HolmesGPT 0.48.0。后续为更多证据供应商逐项接入真实连接验证、托管部署和运行时状态回读。

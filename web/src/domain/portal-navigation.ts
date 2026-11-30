@@ -23,7 +23,7 @@ type PageGroup = { label: string; links: PageLink[] };
 
 function currentPage(path: string, state: PortalNavigationState): [string, string] {
   if (state.mustChangePassword) return ["system.password", "system.password"];
-  if (path === "#/ai" || path === "#/ai/skills") {
+  if (path === "#/ai" || path === "#/ai/skills" || path === "#/ai/mcp") {
     const page = path.endsWith("/skills") ? "ai.skills" : "ai.configuration";
     return [page, page];
   }
@@ -51,6 +51,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     return [page, "diagnosis.incidents"];
   }
   if (path.startsWith("#/findings/")) return ["diagnosis.finding-detail", "diagnosis.findings"];
+  if (path === "#/diagnostics/webhook-alerts") return ["diagnosis.overview", "diagnosis.overview"];
   const view = diagnosticListView(path);
   const page = view === "overview" ? "diagnosis.overview" : view === "events" ? "diagnosis.incidents" : "diagnosis.findings";
   return [page, page];
