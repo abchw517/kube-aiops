@@ -192,6 +192,7 @@ dialog::backdrop{background:#14294295}
   </aside>
   <main>
     <p class="crumb">资源管理 › 数据源管理</p>
+    <div class="actions"><a class="btn" href="integration-workspace.html#alerts">告警接入</a><a class="btn" href="integration-workspace.html#catalog">Holmes 数据源</a></div>
     <header class="page-head">
       <div><h1>数据源管理</h1><p class="muted">接入诊断信号和云资产，查看验证与同步状态。</p></div>
       <button type="button" class="btn primary" id="add-source">＋ 新增数据源</button>
@@ -258,7 +259,7 @@ const baseRows = [
   { id:"g1", kind:"grafana", name:"运维诊断仪表盘", env:"生产", business:"运维", cluster:"prod-k8s-01", state:"ready", time:"09:03", checked:"09:03", auth:"bearer", selections:["Kubernetes 集群","应用可用性"] },
   { id:"z2", kind:"zabbix", name:"预发主机监控", env:"预发", business:"全局", state:"paused", time:"08:24", auth:"password", selections:["预发应用主机"] },
   { id:"a2", kind:"alertmanager", name:"测试集群告警", env:"测试", business:"运维", cluster:"test-k8s-01", state:"pending", auth:"none" },
-  { id:"e1", kind:"ecs", name:"生产杭州 ECS", env:"生产", business:"运维", cluster:"prod-k8s-01", namespace:"ops", state:"good", time:"07:30", checked:"07:30", region:"cn-hangzhou", assetIds:"i-demo12345", sample:"1 台可见资产" },
+  { id:"e1", kind:"ecs", name:"生产杭州 ECS", referenced:true, env:"生产", business:"运维", cluster:"prod-k8s-01", namespace:"ops", state:"good", time:"07:30", checked:"07:30", region:"cn-hangzhou", assetIds:"i-demo12345", sample:"1 台可见资产" },
   { id:"c1", kind:"cvm", name:"预发广州 CVM", env:"预发", business:"云帆", cluster:"pre-k8s-01", namespace:"apps", state:"untested", region:"ap-guangzhou", assetIds:"ins-demo2026" }
 ];
 const detail = by("detail");
@@ -443,6 +444,10 @@ function ask(title,text,label,callback) {
 function rowCommand(row,key,trigger) {
   if(key==="delete"){
     ask("删除「"+row.name+"」？","数据源将停止同步，配置和采集快照将被移除。","删除",()=>{
+      if(row.referenced){
+        notify("该数据源的资产已关联故障，暂不能删除。可先停用该数据源。","bad");
+        return;
+      }
       rows=rows.filter(item=>item.id!==row.id);
       if(detail.open&&detailID===row.id)detail.close();
       render();

@@ -348,3 +348,6 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 - 在现有工作区和交互原型实现修改、删除入口及状态，在 Go API 加入版本校验和 SQLite 原子删除，并使用现有管理员授权和审计。
 
 [测试用例](05-unit-test-cases.md#ai-服务管理)
+
+- SM-T90-A 核对 `api/internal/portal/ai_services.go`、`api/internal/holmes/bindings.go` 及 `web/src/views/ai/services.ts` 的发现、默认模型修改、删除和审计。
+- SM-T90-B MCP 由 `api/internal/portal/ai_connectors.go` 与接入工作区实现。运维将配置合并至登记运行时的工具集配置文件，再按部署流程重载或滚动。SSE 旧端点、Portal 原生 OAuth、直接执行 stdio 及自动发布不属于当前实现。

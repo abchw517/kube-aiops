@@ -84,7 +84,7 @@ function openDialog(heading,body,foot=""){
   if(!modal.open)modal.showModal();
 }
 function render(){
-  const route=location.hash.slice(1)||"alerts";
+  const route=window.__integrationRoute||location.hash.slice(1)||"alerts";
   const current=({alerts:renderSources,catalog:renderCatalog,mcp:renderMCP,diagnosis:renderDiagnosis}[route]||renderSources);
   for(const nav of document.querySelectorAll("[data-route],[data-nav]")){
     const active=nav.dataset.route===route || nav.dataset.nav===(route==="catalog"?"alerts":route);
@@ -106,7 +106,7 @@ function renderSources(){
 function renderCatalog(){
   return title("资源管理　›　数据源管理","Holmes 数据源","查询当前运行时支持的集成，配置告警来源或者调查取证。",label("HolmesGPT 0.48.0"))+tabs("catalog")
     +`<section class="panel"><div class="panel-head between"><h2>已配置连接</h2><small>证据连接与 MCP 连接共享工作区</small></div>
-    <div class="tags">${evidenceRows.map(s=>label(s.name+" · v"+s.version)).join("")} ${mcpRows.map(s=>label(s.name+" · MCP","neutral")).join("")}</div></section>
+    <div class="tags">${evidenceRows.map(s=>label(s.name+(s.draft?" · 草稿 v":" · v")+s.version)).join("")} ${mcpRows.map(s=>label(s.name+" · MCP","neutral")).join("")}</div></section>
     <section class="panel"><div class="panel-head between"><h2>接入目录</h2><small id="catalog-count"></small></div>
     <div class="filters"><label class="field">搜索<input id="catalog-query" type="search" placeholder="产品或能力" value="${escapeHtml(state.catalogQuery)}"></label>
     <label class="field">类别<select id="catalog-category">${opt("","全部类别",state.category)}${[...new Set(catalog.map(x=>x.category))].map(x=>opt(x,x,state.category)).join("")}</select></label>
@@ -120,8 +120,8 @@ function updateCatalog(){
 }
 function renderMCP(){
   return title("AI 服务　›　AI 服务配置","MCP 连接","管理目标服务、只读工具授权和生效范围。",button("＋ 新增 MCP","mcp","primary"))
-    +`<section class="panel"><div class="panel-head between"><h2>已发布连接</h2>${label(mcpRows.length+" 个连接")}</div>
-    ${mcpRows.map((m,i)=>`<article class="record">${icon("M")}<div><h3>${escapeHtml(m.name)}</h3><small>${escapeHtml(m.target)} · ${escapeHtml(m.transport)}</small></div><div><small>${escapeHtml(m.scope)}</small><br>${label("生效 v"+m.version)}</div><div class="actions">${button("查看工具","mcp-detail","small",i)}</div></article>`).join("")}</section>`;
+    +`<section class="panel"><div class="panel-head between"><h2>MCP 连接记录</h2>${label(mcpRows.length+" 个连接")}</div>
+    ${mcpRows.map((m,i)=>`<article class="record">${icon("M")}<div><h3>${escapeHtml(m.name)}</h3><small>${escapeHtml(m.target)} · ${escapeHtml(m.transport)}</small></div><div><small>${escapeHtml(m.scope)}</small><br>${label((m.pending?"待部署 v":"生效 v")+m.version)}</div><div class="actions">${button("查看工具","mcp-detail","small",i)}</div></article>`).join("")}</section>`;
 }
 function renderDiagnosis(){
   return title("诊断控制台　›　诊断总览","告警统计","查看归一后的告警，按来源和范围定位近期问题。",'<a class="btn" href="#alerts">管理告警来源</a>')
@@ -152,8 +152,8 @@ function note(text,tone=""){const el=$("#modal-feedback");el.textContent=text;el
 function dialogButtons(text,action){return button("取消","close")+button(text,action,"primary")}
 function newId(){return "wh-"+Math.random().toString(36).slice(2,9)}
 const defaults={
-  json:{root:"alerts",identity:"id",title:"title",severity:"severity",status:"status",service:"labels.service",time:"startsAt"},
-  am:{root:"alerts",identity:"fingerprint",title:"labels.alertname",severity:"labels.severity",status:"status",service:"labels.service",time:"startsAt"},
+  json:{root:"alerts",identity:"id",title:"title",severity:"severity",status:"status",service:"labels.service",time:"startsAt",recovered:"endsAt"},
+  am:{root:"alerts",identity:"fingerprint",title:"labels.alertname",severity:"labels.severity",status:"status",service:"labels.service",time:"startsAt",recovered:"endsAt"},
 };
 function sample(template,shift=1) {
   const kind=template==="am";
@@ -167,46 +167,40 @@ let webhookDraft=null;
 function showWebhook(id) {
   const saved=sourceConfigs.get(id);
   const key=id||newId();
-  webhookDraft={key,saved:Boolean(saved),tested:"",result:null};
+  webhookDraft={key,saved:Boolean(saved)};
   openDialog(saved?"配置 Webhook":"新增 Webhook",`<form id="webhook-form" class="flow">
     <div class="fields"><label class="field">来源名称<input name="sourceName" required maxlength="60" value="${escapeHtml(saved?.name||"生产 Webhook")}"></label>
     <label class="field">负载模板<select name="template"><option value="json">通用 JSON</option><option value="am">Alertmanager</option></select></label>
-    ${scopes()}<label class="field">接入基址<select name="base"><option value="https://alerts.example.test">平台默认入口</option><option value="https://alerts-internal.example.test">内网入口</option></select></label>
-    <label class="field">投递认证<select name="auth"><option>Bearer 凭据</option><option>HMAC 签名</option><option>mTLS</option></select></label></div>
-    <section class="note flow"><div class="between"><b>接收地址</b>${label("演示地址","neutral")}</div>
+    ${scopes()}<label class="field">集群 ID<input name="cluster"></label><label class="field">命名空间<input name="namespace"></label></div>
+    ${saved ? `<section class="note flow"><div class="between"><b>接收地址</b>${label("演示地址","neutral")}</div>
       <label class="field">生产地址<input id="prod-url" readonly></label>
       <div class="fields"><label class="field">测试地址<input id="test-url" readonly><small>测试通知仅用于预览。</small></label>
-      <div class="actions">${button("复制测试地址","copy","small")}${button("模拟发送端投递","test-webhook","small")}</div></div></section>
+      <div class="actions">${button("复制测试地址","copy","small")}${button("模拟发送端投递","test-webhook","small")}</div></div>
+      <p><small>Bearer 认证 · 此处为演示地址，测试凭据签发后 30 分钟失效。</small></p>
+    </section>` : `<p class="note">保存后获取生产与测试接收地址。改动草稿不会影响上一生效修订。</p>`}
     <section class="flow"><h3>映射字段</h3><div class="fields">
-      ${[["root","事件数组路径"],["identity","告警 ID 路径"],["title","标题路径"],["severity","等级路径"],["status","状态路径"],["service","服务标签路径"],["time","首次发生时间路径"]].map(([k,n])=>`<label class="field">${n}<input name="${k}" required></label>`).join("")}
+      ${[["root","事件数组路径"],["identity","告警 ID 路径"],["title","标题路径"],["severity","等级路径"],["status","状态路径"],["service","服务标签路径"],["time","首次发生时间路径"],["recovered","恢复时间路径"]].map(([k,n])=>`<label class="field">${n}<input name="${k}"${["root","service","recovered"].includes(k)?"":" required"}></label>`).join("")}
       <label class="field">保留等级<select name="ruleSeverity"><option value="">全部等级</option><option value="critical">仅严重</option><option value="warn">严重和警告</option></select></label>
       <label class="field full">保留服务<input name="ruleService" placeholder="例如 payments，留空表示全部"></label>
     </div></section>
     <label class="field">样本负载<textarea name="payload" class="key" spellcheck="false" required></textarea></label>
     <div class="actions">${button("载入模板样本","load-sample","small")}${button("校验样本映射","preview","small")}</div>
     <p class="note" id="modal-feedback" role="status" hidden></p><pre class="preview" id="normalized" hidden></pre>
-  </form>`,(saved?button(saved.enabled?"暂停接收":"恢复接收","toggle-source","small",key):"")+dialogButtons("保存并启用","save-webhook"));
+  </form>`,(saved?(saved.enabled?button("暂停接收","toggle-source","small",key):"")+button("启用已测试版本","enable-webhook","small",key):"")+dialogButtons("保存草稿","save-webhook"));
   const f=$("#webhook-form");
   setFields(f,{...defaults.json,...saved?.fields});
   if(saved)f.elements.payload.value=saved.payload;else f.elements.payload.value=sample(f.elements.template.value);
-  writeURLs(f);
-  const save=$('[data-action="save-webhook"]',modal);
-  save.disabled=true;
-  f.addEventListener("input",()=>{
-    writeURLs(f);
-    save.disabled=webhookDraft.tested!==snapshot(f);
-  });
+  if(saved){
+    $("#prod-url").value="https://alerts.example.test/api/v1/webhooks/alerts/"+key;
+    $("#test-url").value="https://alerts.example.test/api/v1/webhooks/alerts/test/"+key;
+    for(const field of ["env","business","cluster","namespace"])f.elements[field].disabled=true;
+    $('[data-action="enable-webhook"]',modal).disabled=saved.testRevision!==saved.revision;
+  }
   f.elements.template.addEventListener("change",()=>{
     setFields(f,defaults[f.elements.template.value]);
     f.elements.payload.value=sample(f.elements.template.value);
   });
 }
-function writeURLs(f){
-  const base=f.elements.base.value;
-  $("#prod-url").value=base+"/api/v1/webhooks/alerts/"+webhookDraft.key;
-  $("#test-url").value=base+"/api/v1/webhooks/alerts/test/"+webhookDraft.key+"-demo";
-}
-const snapshot=f=>JSON.stringify([...new FormData(f)]);
 function byPath(input,path){
   let value=input;
   for(const key of path.split(".")){if(!key||value===null||typeof value!=="object"||!Object.hasOwn(value,key))return undefined;value=value[key]}
@@ -214,7 +208,7 @@ function byPath(input,path){
 }
 function normalize(fields, payload, id) {
   const input=JSON.parse(payload);
-  const items=byPath(input,fields.root);
+  const items=fields.root?byPath(input,fields.root):[input];
   if(!Array.isArray(items)||!items.length)throw new Error("事件数组路径没有匹配到告警。");
   const out=[];
   let filtered=0;
@@ -224,29 +218,28 @@ function normalize(fields, payload, id) {
     const status=byPath(event,fields.status),at=byPath(event,fields.time),service=byPath(event,fields.service);
     if(typeof external!=="string"||!external||typeof title!=="string"||!title||!severity||!["firing","resolved"].includes(status)||Number.isNaN(Date.parse(at)))throw new Error("样本字段不完整。检查告警 ID、标题、等级、状态及时间。");
     if((fields.ruleSeverity==="critical"&&severity!=="critical")||(fields.ruleSeverity==="warn"&&severity==="info")||(fields.ruleService.trim()&&fields.ruleService.trim()!==service)){filtered++;continue}
-    out.push({id:id+"/"+external,source:id,title,severity,status,scope:fields.env+" / "+fields.business,at:new Date(at).toISOString(),service:typeof service==="string"?service:"未标记"});
+    out.push({id:id+"/"+external+"/"+new Date(at).toISOString(),source:id,title,severity,status,scope:fields.env+" / "+fields.business,at:new Date(at).toISOString(),service:typeof service==="string"?service:"未标记"});
   }
   return {out,filtered};
 }
 function validateWebhook(isDelivery){
   const f=$("#webhook-form");
   if(!f.reportValidity())return;
-  const fields=Object.fromEntries(new FormData(f));
+  const saved=sourceConfigs.get(webhookDraft.key);
+  if(isDelivery&&!saved)return;
+  const fields=saved?.fields||Object.fromEntries(new FormData(f));
   const info={name:fields.sourceName,mode:"测试",at:new Date().toISOString()};
   $("#normalized").hidden=true;
-  $('[data-action="save-webhook"]',modal).disabled=true;
-  webhookDraft.tested="";
   try{
-    const result=normalize(fields,fields.payload,webhookDraft.key);
-    webhookDraft.result=result;
+    const result=normalize(fields,f.elements.payload.value,webhookDraft.key);
     note(`${isDelivery?"模拟收包与鉴权通过。":"样本映射完成。"}入选 ${result.out.length} 条，过滤 ${result.filtered} 条。${isDelivery?"测试投递不进入告警统计。":"可继续模拟发送端投递。"}`);
     const code=$("#normalized");
     code.textContent=result.out.map(a=>`${severityName(a.severity)} / ${stateName(a.status)} · ${a.title}\n${a.scope} · ${a.service} · ${localTime(a.at)}`).join("\n\n")||"过滤规则排除了全部告警。";
     code.hidden=false;
     if(isDelivery){
       deliveries.push({...info,ok:true,accepted:result.out.length,filtered:result.filtered,duplicate:0});
-      webhookDraft.tested=snapshot(f);
-      $('[data-action="save-webhook"]',modal).disabled=false;
+      saved.testRevision=saved.revision;
+      $('[data-action="enable-webhook"]',modal).disabled=false;
     }
   }catch(e){
     if(isDelivery)deliveries.push({...info,ok:false});
@@ -255,21 +248,31 @@ function validateWebhook(isDelivery){
 }
 function saveWebhook(){
   const f=$("#webhook-form");
-  if(webhookDraft.tested!==snapshot(f))return;
+  if(!f.reportValidity())return;
+  const previous=sourceConfigs.get(webhookDraft.key);
   const fields=Object.fromEntries(new FormData(f));
+  if(previous){
+    for(const field of ["env","business","cluster","namespace"])fields[field]=previous.fields[field];
+  }
   const existing=sourceRows.find(x=>x.id===webhookDraft.key);
-  const row={id:webhookDraft.key,name:fields.sourceName,type:"Webhook",scope:scopeVal(f),status:"已启用"};
-  const config={name:row.name,payload:fields.payload,fields,enabled:true};
+  const row={id:webhookDraft.key,name:fields.sourceName,type:"Webhook",scope:[fields.env,fields.business,fields.cluster,fields.namespace].filter(Boolean).join(" / "),status:existing?.status||"未启用"};
+  const config={name:row.name,payload:fields.payload,fields,enabled:previous?.enabled||false,live:previous?.live,revision:(previous?.revision||0)+1,testRevision:0};
   if(existing)Object.assign(existing,row);else sourceRows.push(row);
   sourceConfigs.set(row.id,config);
-  modal.close();render();toast("已启用「"+row.name+"」");
+  render();showWebhook(row.id);note("草稿已保存。请从发送端向测试地址投递此修订。");
+}
+function enableWebhook(id){
+  const cfg=sourceConfigs.get(id),row=sourceRows.find(s=>s.id===id);
+  if(!cfg||cfg.revision!==cfg.testRevision)return;
+  cfg.enabled=true;cfg.live={fields:cfg.fields,payload:cfg.payload};
+  row.status="已启用";modal.close();render();toast("已启用当前测试修订");
 }
 function produce(id){
   const cfg=sourceConfigs.get(id);
   if(!cfg?.enabled){toast("请先恢复接收");return}
   const info={name:cfg.name,mode:"生产",at:new Date().toISOString()};
   try{
-    const {out,filtered}=normalize(cfg.fields,cfg.payload,id);
+    const {out,filtered}=normalize(cfg.live.fields,cfg.live.payload,id);
     let accepted=0,duplicate=0;
     for(const row of out){
       const existing=alerts.find(a=>a.id===row.id);
@@ -297,28 +300,20 @@ function showMCP(provider){
   const tools=toolSamples[name]||["list_resources","get_resource"];
   openDialog("配置 "+escapeHtml(name),`<form id="mcp-form" class="flow"><div class="fields">
   <label class="field">连接名称<input name="name" value="${escapeHtml(provider?.name||"")}" required></label>
-  <label class="field">运行时<select name="runtime"><option>HolmesGPT 0.48.0 · 试点</option></select></label>
-  ${scopes()}<label class="field">传输方式<select name="transport"><option>Streamable HTTP</option><option>SSE（兼容）</option><option>stdio 经 HTTP 网关</option></select></label>
-  <label class="field">认证方式<select name="auth"><option>令牌引用</option><option>OAuth（受管部署）</option><option>服务身份</option></select></label>
-  <label class="field full">MCP URL<input name="url" type="url" placeholder="https://mcp.example.test/api/mcp" value="https://mcp.example.test/api/mcp" required></label>
-  <label class="field full" id="mcp-ref">凭据引用<input name="secret" value="secret://ops/mcp-reader" required></label></div>
-  <p class="note warn" id="oauth-note" hidden>OAuth 需要受支持的 Holmes 认证环境和用户同意流程。</p>
+  <label class="field">部署侧目标<select name="target"><option value="ops-reader">生产 · holmes-ops-readonly</option><option value="staging-reader">预发布 · holmes-staging-readonly</option></select></label></div>
+  <p class="note">HTTPS Streamable HTTP · 认证由部署侧提供。可发现并授权已登记目标的只读工具。</p>
   ${restricted?'<p class="note warn">该模板包含写入操作。可查看部署配置，自动调查发布入口已关闭。</p>':""}
   <div class="actions">${button("测试并发现工具","discover","small")}</div>
   <div class="flow" id="found" hidden><h3>选择允许调用的只读工具</h3>
   ${tools.map(tool=>`<div class="tool"><label><input type="checkbox" name="tools" value="${tool}">${tool}</label>${label("只读")}</div>`).join("")}
   <div class="tool"><label><input type="checkbox" disabled> 修改资源（示例）</label>${label("未开放","warn")}</div></div>
-  <p id="modal-feedback" class="note" role="status" hidden></p></form>`,dialogButtons("发布连接","save-mcp"));
+  <p id="modal-feedback" class="note" role="status" hidden></p></form>`,dialogButtons("生成待部署配置","save-mcp"));
   const f=$("#mcp-form");
   const publish=$('[data-action="save-mcp"]',modal);
   publish.disabled=true;
   f.dataset.restricted=String(restricted);
   f.dataset.provider=name;
   f.addEventListener("input",event=>{
-    const auth=f.elements.auth.value;
-    $("#oauth-note").hidden=!auth.startsWith("OAuth");
-    $("#mcp-ref").hidden=auth!=="令牌引用";
-    f.elements.secret.disabled=auth!=="令牌引用";
     if(event.target.name!=="tools"){
       $("#found").hidden=true;
       for(const check of f.querySelectorAll('[name="tools"]'))check.checked=false;
@@ -330,7 +325,6 @@ function showMCP(provider){
 function discover(){
   const f=$("#mcp-form");
   if(!f.reportValidity())return;
-  if(new URL(f.elements.url.value).protocol!=="https:"){note("请选择 HTTPS 演示端点。","bad");return}
   if(f.dataset.restricted==="true"){note("试点允许保存部署侧配置，写工具不会进入自动调查。","warn");return}
   $("#found").hidden=false;
   note("演示连通并发现工具。勾选允许当前范围使用的工具。");
@@ -339,10 +333,13 @@ function saveMCP(){
   const f=$("#mcp-form"),data=new FormData(f);
   const tools=data.getAll("tools");
   if($("#found").hidden||!tools.length||f.dataset.restricted==="true")return;
-  mcpRows.push({name:data.get("name"),target:f.dataset.provider,transport:data.get("transport"),scope:scopeVal(f),tools,version:1});
-  modal.close();
+  const target=data.get("target");
+  const scope=target==="ops-reader"?"生产 / 平台":"预发布 / 平台";
+  const config={mcp_servers:{[target]:{allowed_tools:tools,config:{mode:"streamable-http",url:"https://mcp.example.test/"+target}}}};
+  mcpRows.push({name:data.get("name"),target:f.dataset.provider,transport:"Streamable HTTP",scope,tools,version:1,pending:true});
   if(location.hash!=="#mcp")location.hash="mcp";else render();
-  toast("MCP 连接已模拟发布");
+  openDialog("待部署 · MCP 配置",`<p class="note">将配置应用到目标 Holmes 实例后，再核对运行时工具及范围。</p><label class="field">配置文档<textarea readonly>${escapeHtml(JSON.stringify(config,null,2))}</textarea></label>`,button("关闭","close"));
+
 }
 const special={
   "Prometheus":["Prometheus API 基址","租户 ID（可选）"],
@@ -372,18 +369,9 @@ function configMenu(row){
       <label class="field">凭据引用<input name="secret" placeholder="secret://ops/reader"></label>`;
   openDialog("配置 "+escapeHtml(row.name),`<form id="provider-form" class="flow" data-provider="${escapeHtml(row.name)}" data-internal="${internal}"><div class="fields">
     <label class="field full">连接名称<input name="name" value="${escapeHtml(row.name)}" required></label>${scopes()}${fields}</div>
-    <p class="note ${internal?"warn":""}">${internal?"需要由平台管理员验证部署前提和工具能力后启用。":"用于当前范围内的只读调查证据。真实字段和授权要求见官方文档。"}</p>
-    <div class="actions">${button("测试并预览","test-provider","small")}<a class="btn quiet small" href="${row.doc}" target="_blank" rel="noopener">官方配置要求 ↗</a>${row.name==="Zabbix"?'<a class="btn small" href="#alerts" data-action="close">查看告警接入</a>':""}</div>
-    <p class="note" role="status" id="modal-feedback" hidden></p></form>`,dialogButtons("保存连接","save-provider"));
-  const save=$('[data-action="save-provider"]',modal);save.disabled=true;
-  $("#provider-form").addEventListener("input",()=>{save.disabled=true;note("")});
-}
-function testProvider(){
-  const f=$("#provider-form");
-  if(!f.reportValidity())return;
-  if(f.dataset.internal==="true"){note("演示：已生成部署校验项。该工具的启用等待平台确认。","warn");return}
-  note("示例验证通过 · 范围内可读取 1 组脱敏证据");
-  $('[data-action="save-provider"]',modal).disabled=false;
+    <p class="note ${internal?"warn":""}">${internal?"需要由平台管理员验证部署前提和工具能力后启用。":"此连接仅保存为草稿。真实连通验证和运行时部署待完成。"}</p>
+    <div class="actions"><a class="btn quiet small" href="${row.doc}" target="_blank" rel="noopener">官方配置要求 ↗</a>${row.name==="Zabbix"?'<a class="btn small" href="#alerts" data-action="close">查看告警接入</a>':""}</div>
+    <p class="note" role="status" id="modal-feedback" hidden></p></form>`,dialogButtons("保存草稿","save-provider"));
 }
 page.addEventListener("input",event=>{
   const key={"catalog-query":"catalogQuery","catalog-category":"category","catalog-kind":"kind","alert-search":"search","alert-source":"source","alert-severity":"severity","alert-status":"alertStatus","alert-window":"window","alert-group":"group","alert-scope":"alertScope"}[event.target.id];
@@ -408,21 +396,23 @@ document.addEventListener("click",async event=>{
     case "preview":validateWebhook(false);break;
     case "test-webhook":validateWebhook(true);break;
     case "save-webhook":saveWebhook();break;
+    case "enable-webhook":enableWebhook(id);break;
     case "produce":produce(id);break;
     case "toggle-source":toggleSource(id);break;
     case "mcp":showMCP();break;
     case "discover":discover();break;
     case "save-mcp":saveMCP();break;
     case "provider":{const row=catalog.find(p=>p.name===id);if(row)configMenu(row);break}
-    case "test-provider":testProvider();break;
     case "save-provider":{
       const form=$("#provider-form");
-      evidenceRows.push({name:form.elements.name.value,target:form.dataset.provider,scope:scopeVal(form),version:1});
+      if(form.dataset.internal==="true"){note("此工具由部署侧管理。","warn");break;}
+      if(!form.reportValidity())break;
+      evidenceRows.push({draft:true,name:form.elements.name.value,target:form.dataset.provider,scope:scopeVal(form),version:1});
       modal.close();render();toast("已保存演示连接");break;
     }
     case "mcp-detail":{
       const row=mcpRows[Number(id)];
-      openDialog(escapeHtml(row.name),`<div class="note">${escapeHtml(row.scope)} · 生效 v${row.version}</div><h3>已授权工具</h3><div class="tags">${row.tools.map(x=>label(x)).join("")}</div>`);break;
+      openDialog(escapeHtml(row.name),`<div class="note">${escapeHtml(row.scope)} · ${row.pending?"待部署":"生效"} v${row.version}</div><h3>已授权工具</h3><div class="tags">${row.tools.map(x=>label(x)).join("")}</div>`);break;
     }
     case "clear":Object.assign(state,{source:"",severity:"",alertStatus:"",search:"",alertScope:"",window:"24",group:"等级"});render();break;
     case "alert":{
@@ -437,7 +427,12 @@ document.addEventListener("click",async event=>{
 });
 modal.addEventListener("submit",event=>event.preventDefault());
 modal.addEventListener("close",render);
-window.addEventListener("hashchange",render);
+window.addEventListener("hashchange",()=>{window.__integrationRoute="";render();});
+window.addEventListener("message",event=>{
+  if(event.source!==parent||event.data?.portalPrototype!=="integration-tab"||!["alerts","catalog","mcp","diagnosis"].includes(event.data.tab))return;
+  window.__integrationRoute=event.data.tab;
+  render();
+});
 render();
 </script>
 </body>

@@ -212,6 +212,8 @@ make portal-demo-check
 
 GitHub Actions 验证平台版本、OpenAPI 和生成客户端、Go 与 Web 测试、容器和浏览器冒烟、RBAC 与 Secret 扫描。[CI 工作流](.github/workflows/ci.yml) · [安全设计](docx/security.md)
 
+[AI、诊断和告警接入开发联调](docx/development-standard.md#portal-ai-与告警接入开发联调)汇总改动入口、检查命令和生产验收边界。
+
 ## 路线图
 
 - Phase 3 · 已交付首轮同步调查和既有 AI 入口集成。接下来验证客户环境的模型、权限和真实数据源，并实施 SSE 工具轨迹、调查历史、健康告警结论留存、告警知识草稿及版本化 Runbook。

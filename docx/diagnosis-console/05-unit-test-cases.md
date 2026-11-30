@@ -162,3 +162,9 @@
 浏览器夹具覆盖 Finding 助手真实请求形状、回复显示、清除上下文，以及健康告警详情的结果和关闭。后端测试覆盖精确绑定与告警权限。现场另验收取消后重试、无绑定提示、跨业务和命名空间拒绝，及同一筛选下的总览数据一致性。
 
 [需求](00-prd.md#诊断助手与-ai-深度调查)
+
+| 用例 | 预期与证据 |
+| --- | --- |
+| DC-UT90-A 生产、测试与恢复 | Webhook 测试投递只出现在投递记录。重复生产投递只计一次，已恢复记录保留；见 `TestWebhookDraftTestDeliveryAndAlertLifecycle`。 |
+| DC-UT90-B 诊断超时与重试 | `TestFindingReviewTimeoutReturnsGatewayTimeout` 及 `TestHealthInvestigationFailureKeepsSafeCodeAndTimeoutStatus` 验证响应分类。浏览器以模拟 API 验证状态显示。前置代理和真实模型另做现场验收。 |
+| DC-UT90-C 统计和详情 | 测试桌面与窄屏的来源筛选、等比分组、详情打开及关闭。核对现有趋势不丢失。完整浏览器套件曾在基线复现 1280px 诊断总览高度断言，保留该限制与本次定向验证区分。 |

@@ -233,3 +233,7 @@ Portal「运维知识库」可手工录入，或选择一份 Markdown/TXT 文件
 知识检索页用现有文档列表和治理流程承接 AI 问答。问答只使用调用者授权范围内的已发布知识，按每条引用导航到指定文档版本及章节。诊断助手的知识模式复用同一问答接口及引用渲染。
 
 [需求](00-prd.md#ai-知识文档与问答) · [页面](01-pages.md#ai-知识文档与问答) · [验收](05-unit-test-cases.md#ai-知识文档与问答)
+
+### Wiki 独立 Holmes 与技能转化
+
+Wiki 问答使用 `wiki / published-excerpts` 固定范围。页面发现模型所需的服务由 `HOLMES_WIKI_ENDPOINT` 提供；独立实例仅接收当前用户授权的已发布摘录。Holmes 不可用或返回无效结果时回退既有 Wiki 模型，继续使用同一批授权摘录和版本化引用。回退模型也失败时按既有错误状态反馈。部署 Wiki 专用实例时关闭外部工具、诊断 MCP 和执行工具。详见[独立 Wiki Holmes 部署](../install-deployment.md)及[技能治理](../system-management/design.md#ai-服务管理)。

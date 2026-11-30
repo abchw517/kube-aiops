@@ -323,3 +323,6 @@ LDAP 连接配置分为常用连接参数、可折叠的用户与组搜索和证
 - `POST ...?action=update-binding` 接收精确范围、绑定 `version` 和模型别名。 `delete-binding` 接收精确范围、绑定 `version` 和 `connectionVersion`，删除时一起移除对应草稿及已发布档位。两项操作仅支持 Portal 绑定，版本变更返回 409。绑定存在期间，已发布档位优先于默认模型。
 
 [用户故事](03-user-stories.md#ai-服务管理)
+
+- SM-F90 补充。 `update-binding` 提交 `version`； `delete-binding` 还提交 `connectionVersion`。过期状态返回 409，删除写入操作审计。Webhook 准入复用告警来源范围校验。
+- `GET /api/v1/admin/ai-connectors` 提供脱敏的登记目标及连接记录。 `POST` 的 `discover` 发现工具，`stage-mcp` 复查并生成 `mcp_servers`，`save-evidence` 仅保存证据草稿。命令行发布及运行时回读尚未纳入 Portal。

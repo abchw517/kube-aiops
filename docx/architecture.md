@@ -66,6 +66,12 @@ The Portal owns record identity, access checks and response rendering. Zabbix an
 
 The current health-alert flow uses a synchronous response. Holmes runs as a separate internal service with credentials matched to its deployment scope. See the [Holmes deployment guide](install-deployment.md#部署-holmesgpt).
 
+The Portal configuration workspace manages exact source-to-model bindings and skill approval. Webhook production deliveries write normalized alert occurrences to SQLite after source authentication and scope checks. Test deliveries validate a specific configuration revision without entering production totals. The diagnostics read path combines those scoped alerts with existing findings and monitoring sources.
+
+MCP discovery uses registered HTTPS targets. The Portal prepares a deployment configuration with the approved read-only tool names, and the deployment process applies it to the scoped Holmes instance. Evidence drafts and pending MCP configurations are displayed separately from operational connectors. The Wiki has a separate Holmes deployment that receives only published excerpts the caller can read.
+
+See the [development and integration checks](development-standard.md#portal-ai-与告警接入开发联调) and [resource integration design](resource-management/design.md#告警接入和-holmes-数据源).
+
 ## Security Composition
 
 Phase 1.4 completed the Portal security boundary:

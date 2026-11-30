@@ -67,3 +67,9 @@
 AI 服务是共享 Portal 外框中的一级业务菜单，位于运维知识库与系统管理之间。配置和技能页沿用既有导航注册表、侧栏与面包屑，维护边界见[系统管理设计](../system-management/design.md#ai-服务管理)。诊断助手使用右下角固定入口和右侧对话抽屉，业务请求由[诊断控制台](../diagnosis-console/design.md#诊断助手与-ai-深度调查)管理。
 
 [需求](00-prd.md#ai-服务导航与诊断助手外框) · [页面](01-pages.md#ai-服务导航与诊断助手外框) · [验收](05-unit-test-cases.md#ai-服务导航与诊断助手外框)
+
+### 接入导航与运维时间
+
+AI 服务配置通过页内「MCP 连接」进入 `#/ai/mcp`。资源管理保持已有监控与资产页，并新增告警接入、Holmes 数据源页签。Webhook 统计归诊断控制台；这些深链接复用同一外框、管理员及来源权限。登录示例见[全站原型](full-portal.html)，事件操作见[接入原型](../resource-management/integration-workspace.html)。
+
+页面诊断时间按 UTC+8 展示。API 应用日志输出 `+08:00`，Web NGINX 容器访问日志输出 `+0800`。业务 API 的时间序列化沿用各自契约；部署核对见[安装指南](../install-deployment.md)。

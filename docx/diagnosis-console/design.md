@@ -226,3 +226,11 @@ Content-Type: application/json
 诊断总览继续聚合 Finding、故障事件及监控告警。健康告警调用受范围限制的 Holmes 调查，Finding 沿用诊断复核，故障事件进入已有 RCA 工作区。助手优先使用当前已授权 Finding 的追问能力，清除上下文后可使用[授权知识问答](../operations-knowledge/design.md#ai-知识文档与问答)。
 
 [需求](00-prd.md#诊断助手与-ai-深度调查) · [页面](01-pages.md#诊断助手与-ai-深度调查) · [验收](05-unit-test-cases.md#诊断助手与-ai-深度调查)
+
+### Webhook 告警与超时恢复
+
+Webhook 作为独立来源计入现有最近记录、趋势及等级分布，保留原有 Finding、故障事件、Zabbix 和 Alertmanager。源配置与接收规则由[资源管理](../resource-management/design.md#告警接入和-holmes-数据源)维护。详情使用服务器已归一的告警；AI 调查要求来源读取、调查权限及精确范围的 Holmes 绑定。Webhook 与 Alertmanager 轮询分别计数。截断视图明确显示结果覆盖状态。
+
+健康告警最多等待 Holmes 45 秒，Gateway 后端／请求时限为 50／55 秒；Finding 默认模型等待 90 秒，可在 5–120 秒间配置，整次复核上限 180 秒。入口 504、上游 504 与无绑定的用户反馈有各自路径。Finding 失败时保留现场观察；取消健康调查后可直接重试。
+
+[最近诊断交互](recent-diagnosis-investigation.html) · [Webhook 筛选统计原型](../resource-management/integration-workspace.html#diagnosis) · [部署时限](../install-deployment.md)

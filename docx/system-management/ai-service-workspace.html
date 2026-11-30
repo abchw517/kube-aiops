@@ -188,11 +188,12 @@ code { overflow-wrap:anywhere; }
 const $ = (selector, root = document) => root.querySelector(selector);
 const page = $("#page"), modal = $("#modal"), form = $("#form"), fields = $("#fields"), submit = $("#submit");
 const envNames = { prod:"生产", dev:"研发", stage:"预发布", test:"测试" };
-const kindNames = { zabbix:"Zabbix 告警", alertmanager:"Alertmanager 告警", finding:"诊断复核", incident:"故障根因分析", wiki:"知识问答" };
+const kindNames = { zabbix:"Zabbix 告警", alertmanager:"Alertmanager 告警", webhook:"Webhook 告警", finding:"诊断复核", incident:"故障根因分析", wiki:"知识问答" };
 const skillLabels = { review:"待审核", enabled:"已启用", disabled:"已停用" };
 const aliases = ["fast-model","accurate-model","accurate-backup"];
 const endpoint = "http://holmes-pilot-holmes.holmes-pilot.svc";
 const sources = [
+  {id:"wh-pay-018",name:"支付告警 Webhook",kind:"webhook",env:"prod",business:"支付"},
   { id:"zbx-prod", raw:"VULS37GACIR2MXC32GOMUXK7ZABBIXPRODUCTIONGLOBAL", name:"生产-全局-zabbix监控", kind:"zabbix", env:"prod", business:"kemai" },
   { id:"am-prod", raw:"am-prod-gateway", name:"生产网关告警", kind:"alertmanager", env:"prod", business:"基础平台", cluster:"prod-sh-01" },
   { id:"am-stage", raw:"am-stage-apps", name:"预发布应用告警", kind:"alertmanager", env:"stage", business:"应用平台", cluster:"stage-sh-01" },
@@ -412,7 +413,7 @@ function showBinding() {
   function updateRange() {
     const kind = type.value;
     const target = $("#scope-fields");
-    if (kind === "zabbix" || kind === "alertmanager") {
+    if (kind === "zabbix" || kind === "alertmanager" || kind === "webhook") {
       target.innerHTML = `<label>数据源<select name="source" required><option value="">选择已接入的数据源</option>
         ${sources.filter(row => row.kind === kind).map(row => opt(row.id,row.name)).join("")}</select></label>
         <dl id="scope-summary" class="scope" hidden></dl>

@@ -47,6 +47,32 @@ python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
 
 使用 `<模块前缀>-Pxx → Fxx → USxx → Txx → UTxx`。允许一对多及多对多关联。编号在模块内保持稳定。工程子任务可加 `-A`、`-B`，细化测试可加 `-01` 等序号。跨文档使用相对链接定位条目。
 
+## Portal AI 与告警接入开发联调
+
+| 变更线 | 开发入口 | 当前交付或联调边界 |
+| --- | --- | --- |
+| AI 服务、Holmes 0.48.0、绑定与技能 | [系统管理开发任务](system-management/04-development-tasks.md#ai-服务管理) | 模型发现、范围绑定、档位和技能审核已实现。独立 Wiki 端点、试点服务与模型凭据由部署维护。 |
+| 诊断总览、助手与调查超时 | [诊断控制台开发任务](diagnosis-console/04-development-tasks.md#诊断助手与-ai-深度调查) | 保留既有统计和回退；同时改动 API、Web 或超时值时联动检查 HTTPRoute。 |
+| 资源编辑删除、Webhook、连接器与工具 | [资源管理开发任务](resource-management/04-development-tasks.md#告警接入和-holmes-数据源) | Webhook 可生产接收，其他证据连接可保存草稿，MCP 配置待部署到目标实例。 |
+| 全站外框与日志 | [前端开发任务](portal-ui/04-development-tasks.md#ai-服务导航与诊断助手外框) | 页面、应用日志与 NGINX 访问日志采用 UTC+8；镜像上集群后分别核对。 |
+| Wiki 证据隔离 | [运维知识库开发任务](operations-knowledge/04-development-tasks.md#ai-知识文档与问答) | Wiki 使用独立 Holmes，继续校验已发布章节、范围及引用。 |
+
+本轮迭代追溯以代码提交为锚点。AI 工作区、智谱部署、Portal 绑定及全站调整对应 #130–#133。调查时限和 API 日志对应 #134，数据源维护及 Web 日志对应 #135。范围绑定修改、删除对应 `e0cae7c`，Webhook 与 Holmes/MCP 接入工作区对应 `67cee35`。历史状态与当前可用能力以模块说明和验收记录为准。
+
+从仓库根目录可先执行定向联调，再运行全量开发检查。浏览器场景使用模拟 API，生产部署的凭据、数据源及模型验收独立记录。
+
+```bash
+go test ./api/internal/diagnosis/... ./api/internal/holmes ./api/internal/portal
+make api-contract-check
+make web-check
+make web-e2e
+python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
+```
+
+调试 Webhook 时先用测试路径验证当前草稿，再检查诊断查询只包含生产投递。调试 MCP 时通过指定目标发起协议握手和工具列表测试，核对部署允许名单。使用 [安装部署指南](install-deployment.md#配置-webhook-告警源和-mcp)配置实际入口，检查日志时不记录凭据或原始告警载荷。
+
+本轮文档同步复验通过六份独立 HTML 打包及新增链接检查。桌面和 375px 下验证 Webhook 草稿、测试、启用、生产去重、统计、证据草稿和 MCP 生成配置。另验证全站演示登录到接入工作区、Webhook 诊断详情、Webhook 模型绑定入口、资产引用保护及 Wiki 问答失败提示。原型使用模拟数据。
+
 ## Coding 执行顺序
 
 1. 页面拆解以当前 PRD 为输入，梳理导航、数据范围和状态。功能拆解补齐各页动作及跨页业务规则。

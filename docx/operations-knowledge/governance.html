@@ -383,7 +383,7 @@ document.addEventListener("click",(event)=>{
   if(action==="close"){dialog.close();return;}
   if(action==="ask" && actor.value!=="guest"){
     overlay("AI 知识问答",'<form id="ask-form" class="stack" data-scope="'+esc(id)+'"><label>问题<input name="question" required placeholder="例如：PVC Pending"></label>'+
-      '<label class="check"><input name="offline" type="checkbox">模拟模型不可用</label><div id="answer" role="status"></div><div class="actions">'+button("关闭","close")+'<button class="btn primary">提问</button></div></form>');
+      '<label class="check"><input name="offline" type="checkbox">模拟 Holmes 与回退模型均不可用</label><p class="meta">使用当前账号可见的已发布章节。独立 Wiki Holmes 不可用时尝试既有问答模型。</p><div id="answer" role="status"></div><div class="actions">'+button("关闭","close")+'<button class="btn primary">提问</button></div></form>');
     return;
   }
   if(!admin()) return;
