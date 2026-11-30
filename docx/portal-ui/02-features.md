@@ -41,3 +41,6 @@
 路由数据随页面注册表渲染。AI 服务页由管理员访问条件控制，助手可见性依据会话状态和当前 Finding 页面能力，前端入口显隐与 API 鉴权分别验证。
 
 [用户故事](03-user-stories.md#ai-服务导航与诊断助手外框)
+
+- `#/ai/mcp`、`#/resources/datasources?view=webhooks|holmes`、`#/diagnostics/webhook-alerts` 由应用路由处理。权限不足呈现统一无权限状态，数据读取失败可重试。
+- API 日志时间由独立 Logger 时区配置处理。Web 容器通过 NGINX 镜像的时区与镜像内时区数据处理访问日志。

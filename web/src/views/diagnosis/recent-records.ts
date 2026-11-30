@@ -4,18 +4,19 @@ import { incidentStatusLabels } from "./incident-filters.ts";
 
 export type RecentRecord = ReturnType<typeof aggregateDiagnostics>["records"][number];
 export const recentFilters = ["recentText", "recentSource", "recentLevel", "recentStatus"] as const;
-export const recentSources = { zabbix: "Zabbix", alertmanager: "Alertmanager", finding: "K8sGPT", incident: "故障事件" } as const;
+export const recentSources = { zabbix: "Zabbix", alertmanager: "Alertmanager", webhook: "Webhook", finding: "K8sGPT", incident: "故障事件" } as const;
 export const recentLevels = { critical: "严重", warning: "警告", info: "信息" } as const;
 const alertStates = { active: "活动", suppressed: "静默或抑制", unprocessed: "待处理", departed: "已离开当前列表" };
 
 export function recordStatus(row: RecentRecord): string {
   if (row.problem) return row.problem.recovered ? "已恢复" : "未恢复";
+  if (row.webhook) return row.webhook.state === "resolved" ? "已恢复" : "未恢复";
   if (row.alert) return alertStates[row.alert.state];
   return row.status ? incidentStatusLabels[row.status] : "未提供";
 }
 
 export function recordTarget(row: RecentRecord): string {
-  return row.problem?.hosts.map(host => host.name).filter(Boolean).join("、") || row.cluster || "—";
+  return row.problem?.hosts.map(host => host.name).filter(Boolean).join("、") || row.webhook?.service || row.cluster || "—";
 }
 
 export function recordTags(row: RecentRecord): string {
@@ -28,7 +29,7 @@ export function filterRecent(rows: RecentRecord[], query: URLSearchParams) {
   const [text, source, level, status] = recentFilters.map(key => query.get(key) || "");
   return rows.flatMap((row, index) => (!source || row.source === source) &&
     (!level || row.severity === level) && (!status || recordStatus(row) === status) &&
-    [row.title, recordTarget(row), row.id, row.problem?.eventId].join(" ").toLowerCase().includes((text ?? "").trim().toLowerCase()) ? [{row, index}] : []);
+    [row.title, recordTarget(row), row.id, row.problem?.eventId, row.webhook?.sourceName].join(" ").toLowerCase().includes((text ?? "").trim().toLowerCase()) ? [{row, index}] : []);
 }
 
 export function recordDate(row: RecentRecord): string {

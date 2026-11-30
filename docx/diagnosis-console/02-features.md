@@ -108,3 +108,7 @@
 有 `diagnosis.health.investigate` 及数据源读取权限的用户才能对健康告警发起调查。服务端按真实来源和范围重取告警，再匹配 Holmes 绑定。Finding 追问携带既有结论版本及对话，后端独立校验权限。取消健康告警中断本次请求，可以重新发起。
 
 [用户故事](03-user-stories.md#诊断助手与-ai-深度调查)
+
+- DC-F90 补充。 `GET /api/v1/diagnostics/webhook-alerts` 按环境、业务、集群及来源权限返回归一记录；默认查询近 90 天，至多返回 5000 项并标记截断。专用 Webhook 页首屏至多展示 100 项，过滤、分组以已返回记录为准。
+- `POST /api/v1/diagnostics/health/webhook/{sourceId}/{id}/investigate` 读取服务器快照并复核会话和精确范围。Finding 路径使用原有 `finding-analysis`。
+- API `504 AI_PROVIDER_TIMEOUT` 和 `HOLMES_CHAT_TIMEOUT` 显示可重试反馈；`HOLMES_SCOPE_UNCONFIGURED` 指向范围配置。带相同来源 ID 的新告警发生批次仍独立展示。

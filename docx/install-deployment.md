@@ -922,7 +922,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=
 
 给试点账号授予目标范围的数据源读取权限和 `diagnosis.health.investigate`。打开 **诊断总览 → 告警详情 → AI 深度调查**，确认返回分析结果。对比启用前后总览的相同筛选条件，统计和最近诊断仍来自原数据源。
 
-健康告警调查最多等待 Holmes 45 秒。[API HTTPRoute](../deploy/api/httproute.yaml) 为 `/api/v1/diagnostics/health/` 的 POST 请求配置 50 秒后端时限与 55 秒请求时限。若域名由前置 NGINX 代理，为此路径设置至少 60 秒的 `proxy_read_timeout`。
+Zabbix、Alertmanager 和已绑定的 Webhook 健康告警调查最多等待 Holmes 45 秒。[API HTTPRoute](../deploy/api/httproute.yaml) 为 `/api/v1/diagnostics/health/` 的 POST 请求配置 50 秒后端时限与 55 秒请求时限。若域名由前置 NGINX 代理，为此路径设置至少 60 秒的 `proxy_read_timeout`。
 
 在 **AI 服务 → AI 技能** 上传 SKILL.md，或从已发布的排障手册转化并提交审核。由另一位管理员审核通过后，匹配范围的调查会使用该技能作为参考。
 
@@ -973,3 +973,38 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 清理 Portal 时，先下线两条专用 HTTPRoute，再删除本次发布的 Deployment、Service 和 NetworkPolicy。按发布清单核对资源归属后再删除；共享 Gateway、证书和其他系统的资源由平台维护。
 
 在已有测试集群中，`make clean-demo` 清理故障样例，`make uninstall` 清理 K8sGPT Release、实例和项目 RBAC。默认保留 Secret、Namespace 和 CRD。使用 `PURGE_SECRET=true make uninstall` 可同时删除 Provider Secret。
+
+## 配置 Webhook 告警源和 MCP
+
+### Webhook 投递
+
+在「资源管理 → 数据源管理 → 告警接入」新增 Webhook，选择环境和业务、模板及映射，再保存草稿。页面使用 Portal 当前入口生成 HTTPS 地址，现有 API HTTPRoute 的 `/api/v1` 前缀覆盖接收路由。将测试地址和一次性展示的测试凭据交给发送端，并通过 `Authorization: Bearer <测试凭据>` 发送 JSON。回到页面查询测试结果，确认当前修订通过后启用，再使用生产地址和生产凭据替换发送端配置。测试凭据有效期 30 分钟。生产凭据可轮换，轮换后需立即更新发送端。
+
+使用 Alertmanager 时在 HTTP 客户端配置 Bearer 凭据，启用接收恢复通知，并核对 `fingerprint`、`startsAt` 和 `endsAt`。生产和测试地址分别使用不同凭据。入口应配置 TLS 和适当的流量限制。统计只包含平台成功归一的生产告警。
+
+### MCP 目标登记
+
+由平台运维在 kube-aiops API 部署中设置 `HOLMES_MCP_TARGETS`。每条目标明确所属运行时、环境、业务以及只读工具名。示例使用保留演示域名。
+
+```json
+[
+  {
+    "id": "grafana-ops-reader",
+    "url": "https://mcp.example.test/mcp",
+    "runtime": "holmes-ops-readonly",
+    "environmentId": "production",
+    "businessId": "ops",
+    "tokenEnv": "HOLMES_MCP_TOKEN_GRAFANA",
+    "allowedTools": ["list_dashboards", "get_dashboard"]
+  }
+]
+```
+
+将所需令牌通过部署 Secret 注入 API 及目标 Holmes 实例。页面执行 MCP 握手与工具发现，只有部署名单内且远端声明只读的工具可选择。页面生成的 JSON 文档兼容 YAML，应合并其中的 `mcp_servers` 条目到对应隔离 Holmes 实例的工具集配置文件，再应用 Helm 配置或由授权部署流程触发工具集重载。当前 Portal 将生成修订标为「待部署」。应用后由运维核对工具清单及实际范围。Wiki 专用 Holmes 不使用这些诊断连接。
+
+
+### 升级核对
+
+- 同步发布 API 和 Web 镜像，确认 API 使用现有 SQLite 持久卷并成功启动。已有 Holmes 文件绑定和 Portal 范围绑定继续可读。
+- Webhook 使用单独的测试地址验收当前草稿；生产地址收到 Alertmanager 触发及恢复通知后，从诊断总览核对来源、范围和统计。Webhook 与轮询当前分别计数。
+- 验证 MCP 待部署配置已加载到指定实例，再检查诊断侧实际工具与范围。目录中暂只支持草稿的证据连接需按供应商部署要求进一步联调。

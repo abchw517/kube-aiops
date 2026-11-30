@@ -2,7 +2,7 @@ import { type aggregateDiagnostics, type OverviewDays, overviewWindows } from ".
 
 type Overview = ReturnType<typeof aggregateDiagnostics>;
 type Day = Overview["daily"][number];
-export const trendLabels = { incident: "故障事件", finding: "K8sGPT", zabbix: "Zabbix", alertmanager: "Alertmanager" } as const;
+export const trendLabels = { incident: "故障事件", finding: "K8sGPT", zabbix: "Zabbix", alertmanager: "Alertmanager", webhook: "Webhook" } as const;
 type Source = keyof typeof trendLabels;
 export type Trend = {
   data: Overview;
@@ -17,12 +17,12 @@ const cutoffTime = new Intl.DateTimeFormat("zh-CN", {
 });
 
 function dayTotal(day: Day): number {
-  return day.incident + day.finding + day.zabbix + day.alertmanager;
+  return day.incident + day.finding + day.zabbix + day.alertmanager + (day.webhook ?? 0);
 }
 
 function legend(sources: Source[], day?: Day): string {
   return sources.map(source =>
-    `<span class="overview-series-${source}">${trendLabels[source]}${day ? ` ${day[source]}` : ""}</span>`).join("");
+    `<span class="overview-series-${source}">${trendLabels[source]}${day ? ` ${day[source] ?? 0}` : ""}</span>`).join("");
 }
 
 function renderReadout(day: Day, today: string, sources: Source[]): string {
@@ -66,9 +66,9 @@ function renderPlot(points: Day[], today: string, sources: Source[]): string {
   const scale = scaleStep * 4;
   const latest = points.reduce((selected, day, index) => dayTotal(day) ? index : selected, 0);
   const buttons = points.map((day, index) => {
-    const label = `${day.date}（UTC+8）共 ${dayTotal(day)} 条${sources.map(key => `，${trendLabels[key]} ${day[key]} 条`).join("")}`;
-    const segments = sources.filter(source => day[source] > 0).map(source =>
-      `<span class="overview-series-${source}" data-overview-bar-height="${day[source] / scale * 100}"></span>`).join("");
+    const label = `${day.date}（UTC+8）共 ${dayTotal(day)} 条${sources.map(key => `，${trendLabels[key]} ${day[key] ?? 0} 条`).join("")}`;
+    const segments = sources.filter(source => (day[source] ?? 0) > 0).map(source =>
+      `<span class="overview-series-${source}" data-overview-bar-height="${(day[source] ?? 0) / scale * 100}"></span>`).join("");
     return `<button type="button" class="overview-trend-day" tabindex="${index === latest ? 0 : -1}"
       data-overview-point="${index}" aria-pressed="${index === latest}" aria-label="${label}" title="${label}">
       <span class="overview-trend-bars" aria-hidden="true">${segments}</span></button>`;

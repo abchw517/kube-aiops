@@ -5,16 +5,26 @@ import { aiDialogMarkup, dialogFooter, icon, options, pill, scopeDetails, search
 export const endpoint = "/api/v1/admin/ai-services";
 export const skillsEndpoint = "/api/v1/admin/ai-skills";
 const sources: Record<string, string> = {
-  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答",
+  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", webhook: "Webhook 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答",
 };
 
 export type Scope = { source: string; sourceId: string; environmentId: string; businessId: string; clusterId?: string; namespace?: string };
-type Model = Scope & { model: string; service?: string; credential?: string; managed?: boolean };
+type Model = Scope & { model: string; service?: string; credential?: string; managed?: boolean; bindingVersion?: number };
 type Settings = { name: string; provider: string; fast: string; accurate: string; disabled: boolean };
 type Connection = { scope: Scope; desired: Settings; effective: Settings; effectiveVersion: number; publishedAt?: string };
 export type Entry<T> = { id: string; version: number; data: T };
 type ServiceStatus = { status: "configured" | "unconfigured" | "invalid"; models: Model[]; connections?: Entry<Connection>[];
   pilot?: { address?: string; status: "ready" | "unreachable" | "invalid" } };
+export type BindingFeedback = { message: string; query: string; focusScope?: Scope; action: "edit" | "more" };
+type ReloadServices = (feedback?: BindingFeedback) => void;
+
+const alertSources = ["zabbix", "alertmanager", "webhook"];
+
+async function webhookBindings() {
+  const data = await requestAI<{items: {id:string; enabled:boolean; config:{name:string;scope:Omit<Scope,"source"|"sourceId">}}[]}>("/api/v1/diagnostics/webhooks");
+  return data.items.map(item => ({id:item.id,enabled:item.enabled,name:item.config.name,scope:item.config.scope}));
+}
+
 const providers = ["vLLM", "Ollama", "OpenAI", "DeepSeek", "智谱 AI", "OpenAI 兼容"];
 
 export async function requestAI<T>(path: string, body?: unknown): Promise<T> {
@@ -49,11 +59,13 @@ function pending(entry?: Entry<Connection>): boolean {
 
 export async function loadAIServices() {
   const data = await requestAI<ServiceStatus>(endpoint);
-  const [zabbix, observability] = await Promise.all([
+  const [zabbix, observability, webhooks] = await Promise.all([
     data.models.some(model => model.source === "zabbix") ? apiClient.listZabbixSources().catch(() => undefined) : undefined,
     data.models.some(model => model.source === "alertmanager") ? apiClient.listObservabilitySources().catch(() => undefined) : undefined,
+    data.models.some(model => model.source === "webhook") ? webhookBindings().catch(() => undefined) : undefined,
   ]);
   const sourceNames = new Map<string, string | undefined>([
+    ...(webhooks ?? []).map(item => [`webhook:${item.id}`,item.name] as const),
     ...(zabbix?.items ?? []).map(item => [`zabbix:${item.id}`,item.name] as const),
     ...(observability?.items ?? []).filter(item => item.kind === "alertmanager").map(item => [`alertmanager:${item.id}`,item.name] as const),
   ]);
@@ -68,7 +80,7 @@ export async function loadAIServices() {
   const waiting = rows.filter(row => row.pending);
   const layout = `<div class="portal-ai-page ai-workspace">
     <div class="page-head row between"><div><h1>AI 服务配置</h1><p class="subtitle">查看 HolmesGPT 服务状态，管理数据范围和生效模型。</p></div>
-      <button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div>
+      <div class="actions"><a class="btn" href="#/ai/mcp">MCP 连接</a><button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div></div>
     <section class="hero" aria-label="HolmesGPT 服务状态">
       <div class="row hero-head">${icon("✦")}<div><div class="row"><h2>HolmesGPT 服务</h2>${pill(pilotStatus ?? "待检查", data.pilot?.status === "ready" ? "good" : "bad")}</div>
       <p class="muted"><code>${h(data.pilot?.address ?? "")}</code></p></div></div>
@@ -76,19 +88,24 @@ export async function loadAIServices() {
         <div class="actions"><button class="btn small" type="button" data-ai-refresh>检查服务</button><button class="btn quiet small" type="button" data-ai-service-details>服务详情</button></div></div>
     </section>
     ${data.status === "invalid" ? '<p role="alert">部分绑定配置读取失败，请检查 API 日志或部署配置。</p>' : ""}
-    <div class="workspace">
+    <p class="binding-toast" role="status" data-ai-binding-notice hidden></p>
+    <div class="workspace binding-workspace">
       <section class="panel" aria-label="范围与模型">
         <div class="row between panel-head"><h2>范围与模型</h2><small data-ai-count>${rows.length} 个范围</small></div>
         <div class="filters"><input class="search" type="search" data-ai-search aria-label="搜索绑定" placeholder="搜索数据源、集群或业务"><select data-ai-environment aria-label="环境"><option value="">全部环境</option>${options(environments.map(name => [name, name]))}</select></div>
-        ${rows.map(({model, entry, name, live, index, pending: draft}) => `<article class="item" data-ai-model-row="${h(model.environmentId)}" data-ai-search-text="${h([name, scopeText(model), model.service].join(" "))}">
+        ${rows.map(({model, entry, name, live, index, pending: draft}) => `<article class="item" data-ai-binding-index="${index}" data-ai-model-row="${h(model.environmentId)}" data-ai-search-text="${h([name, scopeText(model), model.service].join(" "))}">
           ${icon(model.source === "zabbix" ? "Z" : model.source === "alertmanager" ? "A" : "H", model.source === "alertmanager" ? "sand" : "")}
           <div><h3>${h(name)}</h3><small>${h(sources[model.source] ?? model.source)} · ${model.managed ? "Portal 绑定" : "部署绑定"}</small>
           <div class="chips"><span class="scope-chip">${h(scopeSummary(model))}</span>${live?.disabled ? pill("已暂停","warn") : live ? pill("已发布","good") : pill("使用默认模型")}${draft ? pill("有待发布草稿","warn") : ""}</div>
           <div class="models">${live && !live.disabled ? `<span>快速 <b>${h(live.fast)}</b></span><span>深度 <b>${h(live.accurate)}</b></span>` : live?.disabled ? "" : `<span>绑定模型 <b>${h(model.model || "Holmes 默认模型")}</b></span>`}
           ${entry?.data.effectiveVersion ? `<span>生效 v${entry.data.effectiveVersion}</span>` : ""}</div></div>
-          <div class="actions"><button class="btn small" type="button" data-ai-probe="${index}">测试</button>
+          <div class="actions binding-actions" role="group" aria-label="${h(name)}的操作"><button class="btn small" type="button" data-ai-probe="${index}">测试</button>
           <button class="btn small" type="button" data-ai-edit="${index}">${entry ? "编辑档位" : "配置档位"}</button>
-          ${draft ? `<button class="btn primary small" type="button" data-ai-publish="${index}">发布</button>` : ""}</div></article>`).join("")}
+          ${model.managed && model.bindingVersion ? `<button class="btn binding-edit small" type="button" data-ai-edit-binding="${index}">修改绑定</button>
+            <details class="binding-more"><summary class="btn quiet small" aria-label="${h(name)}的更多操作" title="更多操作"><span aria-hidden="true">•••</span></summary>
+              <div class="binding-menu">${draft ? `<button class="btn quiet small" type="button" data-ai-publish="${index}">发布档位</button>` : ""}
+                <button class="btn quiet small" type="button" data-ai-delete-binding="${index}">删除绑定</button></div>
+            </details>` : draft ? `<button class="btn primary small" type="button" data-ai-publish="${index}">发布</button>` : ""}</div></article>`).join("")}
         <div class="empty" data-ai-empty ${rows.length ? "hidden" : ""}>${rows.length ? '当前筛选下没有范围绑定。<div class="actions"><button class="btn small" type="button" data-ai-clear>清除筛选</button></div>' : "从「新增范围绑定」选择已接入的数据源，或指定集群和命名空间。"}</div>
       </section>
       <aside class="stack" aria-label="配置操作">
@@ -160,24 +177,143 @@ function openEditor(dialog: HTMLDialogElement, data: ServiceStatus, reload: () =
       const fields = new FormData(form);
       const config = {name: fields.get("name"), provider: fields.get("provider"), fast: fields.get("fast") ?? "",
         accurate: fields.get("accurate") ?? "", disabled: fields.has("disabled")};
-      await requestAI(`${endpoint}?action=save`, {...scopeOf(selected),version: initial?.version ?? 0, config});
+      await requestAI(`${endpoint}?action=save`, {...scopeOf(selected),version: initial?.version ?? 0,bindingVersion: selected.bindingVersion, config});
       dialog.close();
       reload();
     });
   });
 }
 
-export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: () => void, hash = ""): void {
+function bindingContext(model: Model, name: string) {
+  return `<div class="binding-context"><h3>${h(name)}</h3>${scopeDetails([
+    ["绑定类型", sources[model.source]], ["数据范围", scopeSummary(model)], ["数据源 ID", model.sourceId],
+    ["默认模型", model.model || "Holmes 默认模型"],
+  ])}</div>`;
+}
+
+function openBindingChange(dialog: HTMLDialogElement, model: Model, name: string, entry: Entry<Connection> | undefined,
+  remove: boolean, done: () => void) {
+  const live = entry?.data.effectiveVersion ? entry.data.effective : undefined;
+  const note = live?.disabled ? "此范围已暂停 Holmes 调用。保存默认模型后，暂停状态仍然生效。"
+    : live ? `已发布的 v${entry?.data.effectiveVersion} 继续使用各档位指定的模型。要调整当前生效模型，请使用「编辑档位」。`
+    : "保存后，此范围的后续默认调用将使用所选模型。";
+  const content = remove ? `<div class="binding-impact"><b>删除后的影响</b><ul>
+      <li>此范围的${h(sources[model.source] ?? "诊断")}将失去这条 Holmes 绑定。</li>
+      ${live ? `<li>此范围的已发布档位 v${entry?.data.effectiveVersion} 将停止生效。</li>` : ""}
+      ${pending(entry) ? "<li>此范围的待发布草稿也会从配置列表移除。</li>" : ""}
+      <li>数据源和已有诊断记录会保留。</li></ul></div>`
+    : `<label>默认模型<select name="model" required disabled>
+      <option value="${h(model.model)}">${h(model.model || "Holmes 默认模型")}</option></select></label>
+      <p class="binding-note">${note}${model.source === "wiki" ? " 此范围的模型由独立 Wiki Holmes 服务提供。" : ""}</p>`;
+  aiDialog(dialog, remove ? "删除范围绑定？" : "修改范围绑定", `<form class="ai-form">
+    <div class="dialog-body">${bindingContext(model,name)}${content}
+      <p class="feedback" role="status"></p>
+      ${remove ? "" : '<div class="actions"><button class="btn small" type="button" data-ai-retry-models hidden>重试发现模型</button></div>'}
+    </div>${dialogFooter(`<button class="btn ${remove ? "danger" : "primary"}" type="submit" ${remove ? "" : "disabled"}>${remove ? "删除绑定" : "保存修改"}</button>`)}
+  </form>`);
+  const form = dialog.querySelector<HTMLFormElement>("form");
+  const submit = form?.querySelector<HTMLButtonElement>("[type=submit]");
+  const status = form?.querySelector<HTMLElement>("[role=status]");
+  if (!form || !submit || !status) return;
+  const select = form.querySelector<HTMLSelectElement>("[name=model]");
+  const retry = form.querySelector<HTMLButtonElement>("[data-ai-retry-models]");
+  const open = () => dialog.open && form.isConnected;
+  const showStatus = (message: string, bad = false) => {
+    status.textContent = message;
+    status.dataset.tone = bad ? "bad" : "";
+  };
+  if (select && retry) {
+    const discover = async () => {
+      retry.hidden = true;
+      showStatus("正在发现 Holmes 模型…");
+      try {
+        const {models} = await requestAI<{models: string[]}>(`${endpoint}?action=discover`, scopeOf(model));
+        if (!open()) return;
+        if (!models.length) {
+          retry.hidden = false;
+          showStatus("Holmes 未返回模型别名，请检查模型配置后重试。", true);
+          return;
+        }
+        select.replaceChildren(new Option(model.model || "Holmes 默认模型", model.model),
+          ...models.filter(alias => alias !== model.model).map(alias => new Option(alias, alias)));
+        select.disabled = false;
+        showStatus("");
+        // Leave the current alias selected until the operator chooses a replacement.
+      } catch (error) {
+        if (!open()) return;
+        retry.hidden = false;
+        showStatus(error instanceof Error ? error.message : "无法读取模型，请重试。", true);
+      }
+    };
+    select.addEventListener("change", () => { submit.disabled = !select.value || select.value === model.model; });
+    retry.addEventListener("click", () => void discover());
+    void discover();
+  }
+  form.querySelector<HTMLButtonElement>("[data-ai-dismiss]")?.focus();
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    const controls = [...dialog.querySelectorAll<HTMLButtonElement>("[data-ai-dismiss], [data-ai-close]")];
+    for (const control of controls) control.disabled = true;
+    if (select) select.disabled = true;
+    const preventCancel = (event: Event) => event.preventDefault();
+    dialog.addEventListener("cancel", preventCancel);
+    showStatus(remove ? "正在删除绑定…" : "正在保存修改…");
+    try {
+      await requestAI(`${endpoint}?action=${remove ? "delete-binding" : "update-binding"}`, {
+        ...scopeOf(model), version: model.bindingVersion,
+        ...(remove ? {connectionVersion: entry?.version ?? 0} : {model: select?.value}),
+      });
+      if (!open()) return;
+      dialog.close();
+      done();
+    } catch (error) {
+      showStatus(error instanceof Error ? error.message : "请求失败，请重试。", true);
+    } finally {
+      dialog.removeEventListener("cancel", preventCancel);
+      for (const control of controls) control.disabled = false;
+      if (select) select.disabled = false;
+      submit.disabled = false;
+    }
+  });
+}
+
+function bindRangeMenu(menu: HTMLDetailsElement) {
+  const summary = menu.querySelector("summary");
+  const close = () => { menu.open = false; };
+  const closeOutside = (event: MouseEvent) => {
+    if (event.target instanceof Node && !menu.contains(event.target)) close();
+  };
+  menu.addEventListener("toggle", () => {
+    if (menu.open) document.addEventListener("click", closeOutside);
+    else document.removeEventListener("click", closeOutside);
+  });
+  menu.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !menu.open) return;
+    event.preventDefault();
+    close();
+    summary?.focus();
+  });
+  menu.addEventListener("click", event => {
+    if (!(event.target instanceof Element) || !event.target.closest(".binding-menu button")) return;
+    close();
+    // Move focus before the dialog opens so dismissal restores focus to the row menu.
+    summary?.focus();
+  }, true);
+}
+
+export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: ReloadServices, hash = "", notice?: BindingFeedback): void {
   const dialog = root.querySelector<HTMLDialogElement>("[data-ai-dialog]");
   if (!dialog) return;
-  root.querySelector("[data-ai-refresh]")?.addEventListener("click", reload);
+  root.querySelector("[data-ai-refresh]")?.addEventListener("click", () => reload());
   root.querySelector("[data-ai-architecture]")?.addEventListener("click", () => aiDialog(dialog,
     "HolmesGPT 部署与调用路径", "<p>Web Portal → Go API → 范围绑定的 HolmesGPT 服务 → 已部署的模型提供商。</p><p>发布后，新请求按绑定使用对应档位。模型服务地址和凭据在部署侧配置。</p>"));
   root.querySelector("[data-ai-bind]")?.addEventListener("click", () => void openBinding(dialog, reload));
   const params = new URLSearchParams(hash.split("?")[1]);
   const source = params.get("bindSource");
   const sourceId = params.get("sourceId");
-  if ((source === "zabbix" || source === "alertmanager") && sourceId) {
+  if (source && alertSources.includes(source) && sourceId) {
     history.replaceState(null, "", "#/ai");
     void openBinding(dialog, reload, source, sourceId);
   }
@@ -197,7 +333,10 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: (
   };
   if (filter) {
     const initial = params.get("environment") ?? "";
-    if (Array.from(filter.options).some(option => option.value === initial)) filter.value = initial;
+    if (initial && !Array.from(filter.options).some(option => option.value === initial)) {
+      filter.add(new Option(initial, initial));
+    }
+    filter.value = initial;
     filter.addEventListener("change", () => {
       updateWorkspaceQuery("environment", filter.value);
       update();
@@ -210,7 +349,37 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: (
     if (search) { search.value = ""; search.focus(); }
     update();
   });
+  if (notice && search) search.value = notice.query;
   update();
+  if (notice) {
+    const status = root.querySelector<HTMLElement>("[data-ai-binding-notice]");
+    if (status) {
+      status.hidden = false;
+      status.textContent = notice.message;
+      window.setTimeout(() => { status.hidden = true; }, 4000);
+    }
+    const target = notice.focusScope && JSON.stringify(scopeOf(notice.focusScope));
+    const selected = rows[data.models.findIndex(model => JSON.stringify(scopeOf(model)) === target)];
+    const focus = selected && !selected.hidden && selected.querySelector<HTMLElement>(
+      notice.action === "edit" ? "[data-ai-edit-binding]" : ".binding-more summary");
+    (focus || search)?.focus();
+  }
+  for (const menu of root.querySelectorAll<HTMLDetailsElement>(".binding-more")) bindRangeMenu(menu);
+  for (const trigger of root.querySelectorAll<HTMLButtonElement>("[data-ai-edit-binding], [data-ai-delete-binding]")) {
+    trigger.addEventListener("click", () => {
+      const remove = trigger.dataset.aiDeleteBinding !== undefined;
+      const index = Number(trigger.dataset.aiEditBinding ?? trigger.dataset.aiDeleteBinding);
+      const model = data.models[index];
+      if (!model?.bindingVersion) return;
+      const name = rows[index]?.querySelector("h3")?.textContent || scopeSummary(model);
+      const next = rows.slice(index + 1).find(row => !row.hidden) ?? rows.slice(0, index).reverse().find(row => !row.hidden);
+      openBindingChange(dialog, model, name, connectionFor(data, model), remove, () => reload({
+        message: remove ? `已删除「${name}」的范围绑定` : `已更新「${name}」的默认模型`,
+        query: search?.value ?? "", action: remove ? "more" : "edit",
+        focusScope: remove ? data.models[Number(next?.dataset.aiBindingIndex)] : model,
+      }));
+    });
+  }
   for (const trigger of root.querySelectorAll<HTMLButtonElement>("[data-ai-probe], [data-ai-edit], [data-ai-publish]")) {
     trigger.addEventListener("click", () => {
       if (trigger.dataset.aiEdit !== undefined) { openEditor(dialog, data, reload, Number(trigger.dataset.aiEdit)); return; }
@@ -242,7 +411,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: (
       const confirm = dialog.querySelector<HTMLButtonElement>("[data-ai-confirm]");
       const feedback = dialog.querySelector("[role=status]");
       if (confirm && feedback) confirm.addEventListener("click", () => void showResult(confirm, feedback, async () => {
-        await requestAI(`${endpoint}?action=publish`, {...scopeOf(model),version: entry.version});
+        await requestAI(`${endpoint}?action=publish`, {...scopeOf(model),version: entry.version,bindingVersion: model.bindingVersion});
         dialog.close();
         reload();
       }));
@@ -290,7 +459,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
     status.dataset.tone = state === "error" ? "bad" : "";
   };
   const updateSave = () => {
-    const needsSource = source.value === "zabbix" || source.value === "alertmanager";
+    const needsSource = alertSources.includes(source.value);
     const picker = fields.querySelector<HTMLSelectElement>("[name=sourceId]");
     save.disabled = saving || !model.value || (needsSource && !picker?.value) || !form.checkValidity();
   };
@@ -305,10 +474,10 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
     choices = [];
     resetModel("请先发现模型");
     feedback("");
-    if (kind === "zabbix" || kind === "alertmanager") {
+    if (alertSources.includes(kind)) {
       fields.textContent = "正在读取已接入的数据源…";
       try {
-        const records = kind === "zabbix" ? (await apiClient.listZabbixSources()).items :
+        const records = kind === "webhook" ? await webhookBindings() : kind === "zabbix" ? (await apiClient.listZabbixSources()).items :
           (await apiClient.listObservabilitySources()).items.filter(item => item.kind === "alertmanager");
         if (version !== selectionVersion || !form.isConnected) return;
         choices = records.filter(item => item.enabled).map(item => ({
@@ -384,7 +553,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
     const values = new FormData(form);
     const field = (name: string) => String(values.get(name) ?? "").trim();
     const picked = choices.find(choice => choice.scope.sourceId === field("sourceId"));
-    if ((kind === "zabbix" || kind === "alertmanager") && !picked) {
+    if (alertSources.includes(kind) && !picked) {
       feedback("请选择已接入并启用的数据源。", "error");
       return;
     }
@@ -392,7 +561,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
       source: kind, sourceId: kind === "wiki" ? "published-excerpts" : field("clusterId"),
       environmentId: field("environmentId"), businessId: field("businessId"), clusterId: field("clusterId"),
     };
-    scope.namespace = field("namespace");
+    if (kind !== "webhook") scope.namespace = field("namespace");
     saving = true;
     updateSave();
     const groups = form.querySelectorAll("fieldset");

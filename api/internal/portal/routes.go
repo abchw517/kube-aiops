@@ -28,6 +28,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		if incidents != nil {
 			incidentRoutes := http.NewServeMux()
 			incidents.Register(incidentRoutes)
+			incidents.RegisterWebhookIngress(mux)
 			mux.Handle("/api/v1/diagnostics/", httpapi.WithRequestMetadata(incidentRoutes))
 		}
 	}
@@ -84,15 +85,26 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			http.Error(w, "forbidden", 403)
 			return
 		}
-		if resource == "ai-services" || resource == "ai-skills" {
+		if resource == "ai-services" || resource == "ai-skills" || resource == "ai-connectors" {
 			if !admin || permissions.MustChangePassword(p) {
 				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if resource == "ai-connectors" {
+				a.AuditChange(w, r, p.Subject, "维护 Holmes 数据源与 MCP", "中", resource, serveAIConnectors)
 				return
 			}
 			if resource == "ai-skills" {
 				a.AuditChange(w, r, p.Subject, "维护 AI 技能", "中", resource, func(w http.ResponseWriter, r *http.Request) { serveAISkills(w, r, wikis, p) })
 			} else {
-				a.AuditChange(w, r, p.Subject, "维护 AI 服务", "中", resource, func(w http.ResponseWriter, r *http.Request) {
+				action, risk := "维护 AI 服务", "中"
+				switch r.URL.Query().Get("action") {
+				case "update-binding":
+					action = "修改 AI 范围绑定"
+				case "delete-binding":
+					action, risk = "删除 AI 范围绑定", "高"
+				}
+				a.AuditChange(w, r, p.Subject, action, risk, resource, func(w http.ResponseWriter, r *http.Request) {
 					serveAIServices(w, r, func(ctx context.Context, scope holmes.Scope) error {
 						if incidents == nil {
 							return incident.ErrNotFound

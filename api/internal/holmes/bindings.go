@@ -2,6 +2,7 @@ package holmes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"slices"
@@ -11,8 +12,9 @@ import (
 const pilotEndpoint = "http://holmes-pilot-holmes.holmes-pilot.svc"
 
 var (
-	ErrModelNotFound = errors.New("Holmes 未返回所选模型别名")
-	ErrAlreadyBound  = errors.New("该数据范围已绑定，请在列表中编辑")
+	ErrModelNotFound     = errors.New("Holmes 未返回所选模型别名")
+	ErrAlreadyBound      = errors.New("该数据范围已绑定，请在列表中编辑")
+	ErrDeploymentBinding = errors.New("同一范围存在部署绑定，请先在部署侧处理")
 )
 
 // Only deployment configuration can select a network destination or supply credentials.
@@ -40,9 +42,9 @@ type scopeBinding struct {
 	Model string `json:"model"`
 }
 
-func (b scopeBinding) resolve() binding {
+func (b scopeBinding) resolve(version int) binding {
 	service := portalService(b.Scope.Source)
-	service.Scope, service.Model, service.Managed = b.Scope, b.Model, true
+	service.Scope, service.Model, service.BindingVersion = b.Scope, b.Model, version
 	return service
 }
 
@@ -89,11 +91,86 @@ func BindPortalScope(ctx context.Context, scope Scope, model string) error {
 	if !slices.Contains(aliases, model) {
 		return ErrModelNotFound
 	}
-	err = SaveEntry(ctx, w, "binding", Entry[scopeBinding]{
-		ID: ScopeID(scope), Data: scopeBinding{Scope: scope, Model: model},
-	})
+	doc, err := json.Marshal(scopeBinding{Scope: scope, Model: model})
+	if err != nil {
+		return err
+	}
+	id := ScopeID(scope)
+	result, err := w.db.ExecContext(ctx, `INSERT INTO holmes_workspace (kind,id,version,document)
+		VALUES ('binding', ?, COALESCE(
+			(SELECT version+1 FROM holmes_workspace WHERE kind='binding-retired' AND id=?),1), ?)
+		ON CONFLICT DO NOTHING`, id, id, doc)
+	err = requireWorkspaceWrite(result, err)
 	if errors.Is(err, ErrConflict) {
 		return ErrAlreadyBound
 	}
 	return err
+}
+
+func managedBinding(ctx context.Context, w *Workspace, scope Scope, version int) (Entry[scopeBinding], error) {
+	entry, err := GetEntry[scopeBinding](ctx, w, "binding", ScopeID(scope))
+	if err == nil && (version <= 0 || version != entry.Version || entry.Data.Scope != scope) {
+		err = ErrConflict
+	}
+	return entry, err
+}
+
+func UpdatePortalScope(ctx context.Context, scope Scope, version int, model string) error {
+	w := WorkspaceFrom(ctx)
+	if w == nil {
+		return ErrUnavailable
+	}
+	entry, err := managedBinding(ctx, w, scope, version)
+	if err != nil {
+		return err
+	}
+	aliases, err := DiscoverPortalModels(ctx, scope.Source)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(aliases, model) {
+		return ErrModelNotFound
+	}
+	entry.Data.Model = model
+	return SaveEntry(ctx, w, "binding", entry)
+}
+
+func DeletePortalScope(ctx context.Context, scope Scope, version, connectionVersion int) error {
+	w := WorkspaceFrom(ctx)
+	if w == nil {
+		return ErrUnavailable
+	}
+	entry, err := managedBinding(ctx, w, scope, version)
+	if err != nil {
+		return err
+	}
+	bindings, err := readBindings()
+	if err != nil && !errors.Is(err, ErrUnconfigured) {
+		return err
+	}
+	if slices.ContainsFunc(bindings, func(b binding) bool { return b.Scope == scope }) {
+		return ErrDeploymentBinding
+	}
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `DELETE FROM holmes_workspace
+		WHERE kind='binding' AND id=? AND version=? AND ?=COALESCE(
+			(SELECT version FROM holmes_workspace WHERE kind='connection' AND id=?),0)`,
+		entry.ID, entry.Version, connectionVersion, entry.ID)
+	if err := requireWorkspaceWrite(result, err); err != nil {
+		return err
+	}
+	// Retain only the revision so a later binding of this scope rejects stale requests.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO holmes_workspace (kind,id,version,document)
+		VALUES ('binding-retired', ?, ?, '{}')
+		ON CONFLICT(kind,id) DO UPDATE SET version=max(holmes_workspace.version,excluded.version)`, entry.ID, entry.Version); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM holmes_workspace WHERE kind='connection' AND id=?`, entry.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

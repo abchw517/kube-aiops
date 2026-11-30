@@ -44,9 +44,11 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 	case http.MethodPost:
 		var input struct {
 			holmes.Scope
-			Version int                `json:"version"`
-			Config  holmes.ModelConfig `json:"config"`
-			Model   string             `json:"model"`
+			Version           int                `json:"version"`
+			BindingVersion    *int               `json:"bindingVersion"`
+			ConnectionVersion int                `json:"connectionVersion"`
+			Config            holmes.ModelConfig `json:"config"`
+			Model             string             `json:"model"`
 		}
 		if !adminhttp.Decode(w, r, &input) {
 			http.Error(w, "配置请求格式无效", 400)
@@ -55,7 +57,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 		action := r.URL.Query().Get("action")
 		switch action {
 		case "discover-binding":
-			if !slices.Contains([]string{"zabbix", "alertmanager", "finding", "incident", "wiki"}, input.Source) {
+			if !slices.Contains([]string{"zabbix", "alertmanager", "webhook", "finding", "incident", "wiki"}, input.Source) {
 				http.Error(w, "请选择绑定类型", 400)
 				return
 			}
@@ -69,18 +71,24 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				return
 			}
 			adminhttp.WriteJSON(w, map[string]any{"models": aliases})
-		case "bind":
+		case "bind", "update-binding":
 			if !validBindingScope(input.Scope) || input.Model == "" || len(input.Model) > 256 {
 				http.Error(w, "请选择数据源，填写准确的范围并选择模型别名", 400)
 				return
 			}
-			if input.Source == "zabbix" || input.Source == "alertmanager" {
+			if input.Source == "zabbix" || input.Source == "alertmanager" || input.Source == "webhook" {
 				if validateAlert == nil || validateAlert(ctx, input.Scope) != nil {
 					http.Error(w, "数据源不可用或所属范围已变更，请重新选择", 409)
 					return
 				}
 			}
-			if err := holmes.BindPortalScope(ctx, input.Scope, input.Model); err != nil {
+			var err error
+			if action == "bind" {
+				err = holmes.BindPortalScope(ctx, input.Scope, input.Model)
+			} else {
+				err = holmes.UpdatePortalScope(ctx, input.Scope, input.Version, input.Model)
+			}
+			if err != nil {
 				if errors.Is(err, holmes.ErrUnconfigured) {
 					http.Error(w, "请先配置独立的 Wiki Holmes 服务", 409)
 					return
@@ -93,6 +101,20 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				return
 			}
 			adminhttp.WriteJSON(w, map[string]bool{"bound": true})
+		case "delete-binding":
+			if !validBindingScope(input.Scope) || input.Version <= 0 || input.ConnectionVersion < 0 {
+				http.Error(w, "请提供准确的绑定范围及版本", http.StatusBadRequest)
+				return
+			}
+			if err := holmes.DeletePortalScope(ctx, input.Scope, input.Version, input.ConnectionVersion); err != nil {
+				if errors.Is(err, holmes.ErrDeploymentBinding) {
+					http.Error(w, err.Error(), http.StatusConflict)
+					return
+				}
+				writeAIError(w, err)
+				return
+			}
+			adminhttp.WriteJSON(w, map[string]bool{"deleted": true})
 		case "", "recheck":
 			if err := holmes.CheckService(ctx, input.Scope); err != nil {
 				http.Error(w, "Holmes 就绪检查失败", 503)
@@ -112,12 +134,18 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				return
 			}
 			models, err := holmes.ConfiguredModels(ctx)
-			if !slices.ContainsFunc(models, func(m holmes.ConfiguredModel) bool { return m.Scope == input.Scope }) {
+			idx := slices.IndexFunc(models, func(m holmes.ConfiguredModel) bool { return m.Scope == input.Scope })
+			if idx < 0 {
 				if err != nil {
 					writeAIError(w, err)
 					return
 				}
 				http.NotFound(w, r)
+				return
+			}
+			bindingVersion := models[idx].BindingVersion
+			if input.BindingVersion != nil && *input.BindingVersion != bindingVersion {
+				writeAIError(w, holmes.ErrConflict)
 				return
 			}
 			id := holmes.ScopeID(input.Scope)
@@ -160,7 +188,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				now := time.Now().UTC()
 				entry.Data.Effective, entry.Data.EffectiveVersion, entry.Data.PublishedAt = cfg, entry.Version, &now
 			}
-			if err := holmes.SaveEntry(ctx, workspace, "connection", entry); err != nil {
+			if err := holmes.SaveConnection(ctx, workspace, bindingVersion, entry); err != nil {
 				writeAIError(w, err)
 				return
 			}
@@ -209,6 +237,8 @@ func validBindingScope(scope holmes.Scope) bool {
 		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && scope.Cluster == "" && scope.Namespace == ""
 	case "alertmanager":
 		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && scope.Cluster != ""
+	case "webhook":
+		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && (scope.Namespace == "" || scope.Cluster != "")
 	case "finding":
 		return scope.Cluster != "" && scope.SourceID == scope.Cluster && scope.Environment == "" && scope.Business == ""
 	case "incident":

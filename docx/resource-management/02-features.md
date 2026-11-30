@@ -31,6 +31,8 @@
 | 命名空间管理 | 当前环境下按实例查找，异常实例显示缺数提示 | namespace-business 接口按业务线保存增删；已保存的其他业务不受影响 |
 | 接入维护 | 删除确认包含目标 ID；本地保留恢复入口；轮换上报凭据说明旧凭据立即失效 | 原有 DELETE、reconnect 和 rotate-token 操作 |
 
+- Zabbix 改名使用 `PATCH /api/v1/diagnostics/zabbix/sources/{sourceId}`。Zabbix、观测和资产分别在各自的来源资源路径使用 `DELETE`，携带 `If-Match`。缺版本返回 428、过期返回 412、资产引用冲突返回 409。权限在对应来源范围内核对，成功写事务审计。
+
 ## 可观测数据源接入
 
 连接器契约和部署配置见本节。列表布局与新增入口以集群与数据源工作区为准。
@@ -218,3 +220,11 @@
 对应用户故事 [RM-US18](03-user-stories.md#rm-us18)
 
 首版范围与 PRD 保持一致。远端主动上报、待接入定时重试、许可证和计费属于后续范围。
+
+## 告警接入和 Holmes 数据源
+
+**RM-F32**。Webhook 管理使用 `/api/v1/diagnostics/webhooks`，生产和测试使用 `/api/v1/webhooks/alerts/{id}` 与 `/api/v1/webhooks/alerts/test/{id}`。事件读取使用 `/api/v1/diagnostics/webhook-alerts`。MCP 及证据草稿使用管理员接口 `/api/v1/admin/ai-connectors`。完整生产发布及证据连接状态以实际部署确认。
+
+- `PUT /webhooks/{id}` 和 `POST /webhooks/{id}/{action}` 的版本化操作采用 `If-Match`。可用动作包括 `preview`、`enable`、`pause`、`rotate-test`、`rotate-token`；读取投递使用 `GET /webhooks/{id}/deliveries`。管理接口均以 `/api/v1/diagnostics` 为前缀。
+- 接收路由接受 JSON，使用区分测试／生产的独立凭据。接收校验失败返回错误，成功返回 202 及入选结果。状态恢复保留原条目，迟到触发不得重新打开。标签与配置范围冲突时拒绝解析。投递频率或并发超限返回 429。
+- `diagnosis.connector.read/write/test` 按来源范围分别控制读写和样本预览；仅管理员可以维护 Holmes 证据草稿及 MCP。

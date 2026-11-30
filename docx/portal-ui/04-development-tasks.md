@@ -34,3 +34,6 @@
 `web/src/domain/page-registry.ts` 与 `portal-navigation.ts` 定义菜单、栏目和路由投影。`web/src/app.ts` 挂载助手、处理加载与鉴权。弹层样式在 `web/src/views/ai/ai.css`，问答交互复用 `wiki-tools.ts`。保持键盘、焦点和窄屏回归。
 
 [测试用例](05-unit-test-cases.md#ai-服务导航与诊断助手外框)
+
+- PC-T90 补充。核对 `web/src/app.ts`、`web/src/domain/portal-navigation.ts` 和共享工作区样式的深链与窄屏。维护全站原型及模块场景的导航链接。
+- 日志修复入口为 `api/internal/portal/main.go` 的 Logger 初始化及 `web/Dockerfile` 的 NGINX 时区。API、Web 镜像需分别验证。

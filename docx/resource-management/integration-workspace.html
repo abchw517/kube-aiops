@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接入工作区 · kube-aiops</title>
+<style>
+:root{color-scheme:light;--bg:#f1f5ef;--sheet:#fffdf8;--ink:#193b34;--muted:#4d675e;--accent:#256652;--light:#e1efe5;--line:#dce7dc;--amber:#805022;--amberbg:#f8efdb;--shadow:0 14px 38px -23px #244c3b48;font:15px/1.55 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg)}[hidden]{display:none!important}a{color:var(--accent)}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.48;cursor:default}:focus-visible{outline:3px solid #5c9985;outline-offset:2px}
+h1,h2,h3,p,dl,dd{margin:0}h1{font-size:clamp(30px,5vw,47px);line-height:1.12;letter-spacing:-.06em}h2{font-size:21px}h3{font-size:17px}small,.muted{color:var(--muted)}small{font-size:13px}p,dd,pre{overflow-wrap:anywhere}
+.top{background:var(--sheet);border-bottom:1px solid var(--line)}.top-inner{max-width:1450px;display:flex;align-items:center;gap:25px;margin:auto;padding:13px 27px}.brand{display:flex;gap:10px;align-items:center;font-weight:800;letter-spacing:-.025em;font-size:18px;white-space:nowrap}.mark,.icon{display:grid;place-items:center;flex:none;background:var(--light);color:var(--accent);border-radius:14px;font-weight:750}.mark{color:white;background:var(--accent);width:39px;height:39px;box-shadow:0 8px 17px -7px #154e3f83}.icon{width:40px;height:40px}.top nav,.actions,.tabs,.tags{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.top nav a,.aside a{display:block;text-decoration:none;padding:8px 13px;border-radius:999px;color:var(--muted);font-weight:650}.top nav a[aria-current],.aside a[aria-current]{background:var(--light);color:var(--accent)}.flag{margin-left:auto;white-space:nowrap}
+.frame{max-width:1450px;margin:auto;display:grid;grid-template-columns:181px minmax(0,1fr);gap:29px;padding:30px 27px 48px}.aside{padding-top:7px}.aside strong,.aside small{display:block;padding:4px 13px}.aside small{margin-top:12px}.aside a{margin-top:4px}.crumb{font-size:13px;color:var(--muted);margin-bottom:8px}
+.hero,.panel,.stat{border-radius:27px;border:1px solid var(--line);background:var(--sheet);box-shadow:var(--shadow);min-width:0}.hero{padding:26px 29px;background:radial-gradient(ellipse at 90% 0,#d8ebdc,transparent 66%),linear-gradient(106deg,#fffaf0,#f2f8ee);display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:17px}.hero p{margin-top:8px;color:var(--muted)}.hero .actions{flex:none}
+.btn{border:1px solid #cddfd3;border-radius:999px;background:var(--sheet);padding:9px 15px;min-height:42px;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:670;white-space:nowrap}.btn:hover:enabled{background:#eef6ed}.btn.primary{background:var(--accent);border-color:var(--accent);color:white}.btn.primary:hover:enabled{background:#1c5142}.btn.quiet{border-color:transparent;background:transparent}.btn.small{font-size:13px;min-height:36px;padding:6px 12px}
+.tabs{margin:0 0 15px}.tabs a{text-decoration:none;padding:8px 13px;border-radius:999px;color:var(--muted);font-weight:680}.tabs a[aria-current]{background:var(--light);color:var(--accent)}.panel{padding:19px 22px}.panel+.panel{margin-top:15px}.between{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap}.panel-head{margin-bottom:13px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:0 0 15px}.stat{padding:13px 16px;border-radius:19px}.stat b{font-size:27px;display:block;line-height:1.14;margin-top:5px}.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:680;color:var(--accent);background:var(--light)}.pill.warn{color:var(--amber);background:var(--amberbg)}.pill.neutral{color:var(--muted);background:#eaf0eb}.pill.bad{color:#8b3c33;background:#faebe4}.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start}
+.field,label.field{display:grid;gap:5px;min-width:0;font-weight:650}.field small{font-weight:400}input:not([type=checkbox]),select,textarea{width:100%;min-width:0;min-height:42px;border:1px solid #ccdcd0;border-radius:13px;background:#fcfdfa;padding:8px 11px;font-weight:400}input[readonly]{background:#edf3ee}textarea{resize:vertical;min-height:110px}input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px}.filters{display:grid;grid-template-columns:2fr repeat(3,minmax(0,1fr));gap:9px;margin:0 0 14px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.full{grid-column:1/-1}.flow{display:grid;gap:12px}
+.record{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(108px,.43fr) auto;gap:13px;padding:12px 0;border-top:1px solid var(--line);align-items:center}.record .tags{margin-top:5px}.detail{display:grid;gap:2px}.empty{text-align:center;padding:25px 10px;color:var(--muted)}.catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}.card{border:1px solid var(--line);border-radius:20px;padding:13px;display:grid;gap:8px;background:#f9fcf7;min-width:0}.card h3{overflow-wrap:anywhere}.card .actions{align-self:end}.bars{display:grid;gap:10px;margin-top:15px}.bar{display:grid;grid-template-columns:minmax(75px,1fr) minmax(50px,1.8fr) 2ch;gap:8px;align-items:center}.bar span:first-child{overflow-wrap:anywhere}.track{height:9px;background:#e9f0e8;border-radius:999px;overflow:hidden}.track i{height:100%;display:block;border-radius:999px;background:#74a58f}
+dialog{padding:0;border:1px solid var(--line);border-radius:27px;background:var(--sheet);color:var(--ink);width:min(730px,calc(100% - 22px));max-height:calc(100dvh - 22px);box-shadow:0 32px 90px #153d3552}dialog::backdrop{background:#25463c83}.dialog-head,.dialog-foot{padding:14px 21px;background:var(--sheet);position:sticky;z-index:1}.dialog-head{top:0;border-bottom:1px solid var(--line)}.dialog-body{padding:18px 21px}.dialog-foot{bottom:0;justify-content:flex-end;border-top:1px solid var(--line)}.note,.preview,.tool{border-radius:15px;background:#eef5ed;padding:11px 13px}.note.bad{background:#faebe4;color:#87382f}.note.warn{background:var(--amberbg);color:var(--amber)}.preview{white-space:pre-wrap;margin:0;font-size:13px;max-height:270px;overflow:auto}.tool{display:flex;align-items:center;gap:9px}.tool label{display:flex;gap:7px;align-items:center}.tool span{margin-left:auto}.toast{position:fixed;z-index:4;bottom:20px;right:20px;background:var(--accent);color:white;padding:12px 16px;border-radius:15px;box-shadow:var(--shadow);max-width:calc(100% - 40px)}.key{font-family:ui-monospace,monospace}.count{font-variant-numeric:tabular-nums}
+@media(max-width:1050px){.frame{grid-template-columns:145px minmax(0,1fr);gap:17px}.catalog{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:minmax(0,1fr)}.grid>.panel+.panel{margin-top:0}}
+@media(max-width:740px){.frame{display:block;padding:17px 12px 30px}.aside{display:none}.top-inner{padding:10px 12px;gap:10px;flex-wrap:wrap}.top nav{order:3;width:100%;gap:3px}.top nav a{padding:6px 9px}.hero{display:grid;padding:18px;border-radius:22px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:14px;border-radius:21px}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.record{grid-template-columns:auto minmax(0,1fr);gap:7px 10px}.record .detail,.record>.actions{grid-column:2}.dialog-head,.dialog-foot,.dialog-body{padding-inline:13px}}
+@media(max-width:420px){.catalog,.fields{grid-template-columns:minmax(0,1fr)}.panel .filters{gap:7px}.btn{padding-inline:11px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-inner"><div class="brand"><span class="mark" aria-hidden="true">K</span>kube-aiops</div>
+<nav aria-label="主导航"><a href="#diagnosis" data-nav="diagnosis">诊断控制台</a><a href="#alerts" data-nav="alerts">资源管理</a><a href="#mcp" data-nav="mcp">AI 服务</a></nav>
+<small class="flag">交互原型 · 模拟数据</small></div></header>
+<div class="frame">
+<aside class="aside" aria-label="页面导航"><strong>接入工作区</strong><small>资源管理</small><a href="#alerts" data-route="alerts">告警接入</a><a href="#catalog" data-route="catalog">Holmes 数据源</a><small>AI 服务</small><a href="#mcp" data-route="mcp">MCP 连接</a><small>诊断控制台</small><a href="#diagnosis" data-route="diagnosis">诊断总览</a></aside>
+<main id="page"></main></div>
+<dialog id="modal" aria-labelledby="dialog-title"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+const rawCatalog = [["AWS (MCP)","aws.md"],["Azure (MCP)","azure-mcp.md"],["GCP (MCP)","gcp.md"],["Datadog","datadog.md"],["New Relic","newrelic.md"],["Coralogix","coralogix-logs.md"],["Robusta","robusta.md"],["Prometheus","prometheus.md"],["VictoriaMetrics","victoriametrics.md"],["Grafana Dashboards","grafanadashboards.md"],["Grafana (MCP)","grafana-mcp.md"],["Loki","grafanaloki.md"],["Elasticsearch / OpenSearch","elasticsearch.md"],["Splunk (MCP)","splunk-mcp.md"],["Tempo","grafanatempo.md"],["Sentry (MCP)","sentry-mcp.md"],["VictoriaLogs","victorialogs.md"],["Zabbix","zabbix.md"],["ClickHouse","database-clickhouse.md"],["MariaDB","database-mariadb.md"],["MySQL","database-mysql.md"],["PostgreSQL","database-postgresql.md"],["SQLite","database-sqlite.md"],["SQL Server","database-sqlserver.md"],["Azure SQL Database","database-sqlserver.md#azure-sql-database"],["MongoDB","mongodb.md"],["MongoDB Atlas","mongodb-atlas.md"],["ServiceNow","servicenow.md"],["Atlassian Rovo (MCP)","atlassian-rovo-mcp.md"],["Confluence","confluence.md"],["Confluence (MCP)","confluence-mcp.md"],["GitHub (MCP)","github-mcp.md"],["GitLab (MCP)","gitlab-mcp.md"],["Notion","notion.md"],["Slab","slab.md"],["Kubernetes","kubernetes.md"],["Kubernetes (MCP)","kubernetes-mcp.md"],["Kubernetes Remediation (MCP)","kubernetes-remediation-mcp.md"],["Docker","docker.md"],["Helm","helm.md"],["OpenShift","openshift.md"],["KubeVela","kubevela.md"],["ArgoCD","argocd.md"],["Cilium","cilium.md"],["Crossplane","crossplane.md"],["Inspektor Gadget","inspektor-gadget.md"],["Azure Kubernetes Service","aks.md"],["AKS Node Health","aks-node-health.md"],["Jenkins (MCP)","jenkins-mcp.md"],["Prefect (MCP)","prefect-mcp.md"],["Kafka","kafka.md"],["RabbitMQ","rabbitmq.md"],["Bash","bash.md"],["Connectivity Check","connectivity-check.md"],["Internet","internet.md"]];
+const catalogRoot = "https://holmesgpt.dev/0.48.0/data-sources/";
+const providerCategory = [
+  [3,"云平台"],[18,"可观测"],[27,"数据库"],[28,"工单"],[35,"知识库"],[48,"Kubernetes 与容器"],[49,"CI/CD"],[50,"工作流"],[55,"其他"],
+];
+const catalog = rawCatalog.map(([name,path],i) => {
+  const category = providerCategory.find(([end]) => i < end)[1];
+  const doc = path.replace(".md","/");
+  const kind = name.endsWith("(MCP)") ? "MCP" : "取证";
+  return {name,category,kind,doc:catalogRoot+"builtin-toolsets/"+doc};
+}).concat([
+  {name:"自定义 HTTP",category:"扩展",kind:"扩展",doc:catalogRoot+"api-toolsets/"},
+  {name:"自定义数据库",category:"扩展",kind:"扩展",doc:catalogRoot+"database-connectors/"},
+  {name:"自定义工具集",category:"扩展",kind:"扩展",doc:catalogRoot+"custom-toolsets/"},
+]);
+const sourceRows = [
+  {id:"zabbix",name:"生产 Zabbix",type:"Zabbix",scope:"生产 / 平台",status:"同步正常"},
+  {id:"am",name:"生产 Alertmanager",type:"Alertmanager",scope:"生产 / 平台",status:"同步正常"},
+];
+const sourceConfigs = new Map();
+const mcpRows = [{name:"Grafana 只读取证",target:"Grafana (MCP)",scope:"生产 / 平台",transport:"Streamable HTTP",tools:["list_dashboards","get_dashboard"],version:3}];
+const evidenceRows = [{name:"生产 Prometheus",target:"Prometheus",scope:"生产 / 平台",version:2}];
+const isoRecent = minutes => new Date(Date.now()-minutes*60000).toISOString();
+const alerts = [
+  {source:"zabbix",title:"API 节点 CPU 持续偏高",severity:"warning",status:"firing",service:"gateway",scope:"生产 / 平台",at:isoRecent(35),id:"z-12"},
+  {source:"am",title:"支付服务错误率升高",severity:"critical",status:"firing",service:"payments",scope:"生产 / 平台",at:isoRecent(85),id:"a-7"},
+  {source:"am",title:"网关实例重启已恢复",severity:"warning",status:"resolved",service:"gateway",scope:"生产 / 平台",at:isoRecent(195),id:"a-6"},
+  {source:"am",title:"测试环境磁盘使用率升高",severity:"warning",status:"firing",service:"storage",scope:"测试 / 平台",at:isoRecent(1595),id:"a-5"},
+];
+const deliveries = [];
+const state = {catalogQuery:"",category:"",kind:"",source:"",severity:"",alertStatus:"",alertScope:"",search:"",window:"24",group:"等级",selected:""};
+const $ = (s,root=document) => root.querySelector(s);
+const page=$("#page"), modal=$("#modal");
+const escapeHtml = (v="") => String(v).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const label=(text,tone="")=>`<span class="pill ${tone}">${escapeHtml(text)}</span>`;
+const icon=text=>`<span class="icon" aria-hidden="true">${escapeHtml(text)}</span>`;
+const opt=(value,text,current="")=>`<option value="${escapeHtml(value)}"${value===current?" selected":""}>${escapeHtml(text)}</option>`;
+const button=(text,action,style="",id="")=>`<button type="button" class="btn ${style}" data-action="${action}" data-id="${escapeHtml(id)}">${escapeHtml(text)}</button>`;
+const sourceName=id=>sourceRows.find(s=>s.id===id)?.name || id;
+const severityName=s=>({critical:"严重",warning:"警告",info:"信息"}[s]||s);
+const stateName=s=>({firing:"未恢复",resolved:"已恢复"}[s]||s);
+const localTime=s=>new Date(s).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});
+let toastTimer;
+function toast(text){const t=$("#toast");t.hidden=false;t.textContent=text;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,3400)}
+function title(crumb,heading,summary,actions=""){return `<div class="crumb">${crumb}</div><div class="hero"><div><h1>${heading}</h1><p>${summary}</p></div><div class="actions">${actions}</div></div>`}
+function tabs(which){return '<nav class="tabs" aria-label="数据源工作区">'+[["alerts","告警接入"],["catalog","Holmes 数据源"]].map(([id,name])=>`<a href="#${id}" ${which===id?'aria-current="page"':""}>${name}</a>`).join("")+'</nav>'}
+function stats(items){return '<div class="metrics">'+items.map(([text,n])=>`<div class="stat"><small>${text}</small><b class="count">${n}</b></div>`).join("")+'</div>'}
+function openDialog(heading,body,foot=""){
+  modal.innerHTML=`<header class="dialog-head between"><h2 id="dialog-title">${heading}</h2>${button("关闭","close","quiet small")}</header><div class="dialog-body flow">${body}</div>${foot?`<footer class="dialog-foot actions">${foot}</footer>`:""}`;
+  if(!modal.open)modal.showModal();
+}
+function render(){
+  const route=window.__integrationRoute||location.hash.slice(1)||"alerts";
+  const current=({alerts:renderSources,catalog:renderCatalog,mcp:renderMCP,diagnosis:renderDiagnosis}[route]||renderSources);
+  for(const nav of document.querySelectorAll("[data-route],[data-nav]")){
+    const active=nav.dataset.route===route || nav.dataset.nav===(route==="catalog"?"alerts":route);
+    if(active)nav.setAttribute("aria-current","page");else nav.removeAttribute("aria-current");
+  }
+  page.innerHTML=current();
+  if(route==="catalog")updateCatalog();
+  if(route==="diagnosis")updateDiagnosis();
+}
+function renderSources(){
+  return title("资源管理　›　数据源管理","告警接入","管理主动读取与 Webhook 通知，将归一后的告警交给诊断控制台。",button("＋ 新增 Webhook","webhook","primary"))
+    +tabs("alerts")+stats([["已接入来源",sourceRows.length],["Webhook 来源",sourceRows.filter(s=>s.type==="Webhook").length],["生产成功投递",deliveries.filter(d=>d.mode==="生产"&&d.ok).length],["生产失败投递",deliveries.filter(d=>d.mode==="生产"&&!d.ok).length]])
+    +`<div class="grid"><section class="panel"><div class="panel-head between"><h2>告警来源</h2><a href="#diagnosis">查看告警统计 ↗</a></div>
+    ${sourceRows.map(s=>`<article class="record">${icon(s.type==="Webhook"?"W":s.type[0])}<div><h3>${escapeHtml(s.name)}</h3><small>${escapeHtml(s.type)} · ${escapeHtml(s.scope)}</small></div><div>${label(s.status,s.status==="已暂停"?"warn":"")}</div><div class="actions">${s.type==="Webhook"?button("配置","webhook","small",s.id)+button("模拟生产投递","produce","small",s.id):button("查看","source","small",s.id)}</div></article>`).join("")}
+    </section><section class="panel"><div class="panel-head between"><h2>最近投递</h2>${label("仅 Webhook","neutral")}</div>
+    ${deliveries.length?deliveries.slice().reverse().slice(0,5).map(d=>`<div class="record"><div class="full detail"><b>${escapeHtml(d.name)} · ${d.mode}</b><small>${localTime(d.at)}</small><div>${label(d.ok?`入选 ${d.accepted} · 过滤 ${d.filtered} · 重复 ${d.duplicate}`:"解析失败",d.ok?"":"bad")}</div></div></div>`).join(""):'<p class="empty">暂无投递，创建 Webhook 后发送一条测试通知。</p>'}
+    </section></div>`;
+}
+function renderCatalog(){
+  return title("资源管理　›　数据源管理","Holmes 数据源","查询当前运行时支持的集成，配置告警来源或者调查取证。",label("HolmesGPT 0.48.0"))+tabs("catalog")
+    +`<section class="panel"><div class="panel-head between"><h2>已配置连接</h2><small>证据连接与 MCP 连接共享工作区</small></div>
+    <div class="tags">${evidenceRows.map(s=>label(s.name+(s.draft?" · 草稿 v":" · v")+s.version)).join("")} ${mcpRows.map(s=>label(s.name+" · MCP","neutral")).join("")}</div></section>
+    <section class="panel"><div class="panel-head between"><h2>接入目录</h2><small id="catalog-count"></small></div>
+    <div class="filters"><label class="field">搜索<input id="catalog-query" type="search" placeholder="产品或能力" value="${escapeHtml(state.catalogQuery)}"></label>
+    <label class="field">类别<select id="catalog-category">${opt("","全部类别",state.category)}${[...new Set(catalog.map(x=>x.category))].map(x=>opt(x,x,state.category)).join("")}</select></label>
+    <label class="field">接入方式<select id="catalog-kind">${opt("","全部方式",state.kind)}${["告警","取证","MCP","扩展"].map(x=>opt(x,x,state.kind)).join("")}</select></label></div><div class="catalog" id="catalog-items"></div></section>`;
+}
+function capability(row){return row.name==="Zabbix"?"告警 + 取证":row.kind}
+function updateCatalog(){
+  const found=catalog.filter(row=>(!state.category||row.category===state.category)&&(!state.kind||capability(row).includes(state.kind))&&[row.name,row.category,capability(row)].join(" ").toLowerCase().includes(state.catalogQuery.toLowerCase().trim()));
+  $("#catalog-count").textContent=`显示 ${found.length} 项 · 55 项官方目录 + 3 个扩展入口`;
+  $("#catalog-items").innerHTML=found.map(row=>`<article class="card"><div class="between">${icon(row.name[0])}${label(capability(row),row.kind==="MCP"?"neutral":"")}</div><div><h3>${escapeHtml(row.name)}</h3><small>${escapeHtml(row.category)}</small></div><div class="actions">${button("配置","provider","small",row.name)}<a class="btn quiet small" href="${row.doc}" target="_blank" rel="noopener">官方文档 ↗</a></div></article>`).join("")||'<p class="empty full">没有匹配的集成。</p>';
+}
+function renderMCP(){
+  return title("AI 服务　›　AI 服务配置","MCP 连接","管理目标服务、只读工具授权和生效范围。",button("＋ 新增 MCP","mcp","primary"))
+    +`<section class="panel"><div class="panel-head between"><h2>MCP 连接记录</h2>${label(mcpRows.length+" 个连接")}</div>
+    ${mcpRows.map((m,i)=>`<article class="record">${icon("M")}<div><h3>${escapeHtml(m.name)}</h3><small>${escapeHtml(m.target)} · ${escapeHtml(m.transport)}</small></div><div><small>${escapeHtml(m.scope)}</small><br>${label((m.pending?"待部署 v":"生效 v")+m.version)}</div><div class="actions">${button("查看工具","mcp-detail","small",i)}</div></article>`).join("")}</section>`;
+}
+function renderDiagnosis(){
+  return title("诊断控制台　›　诊断总览","告警统计","查看归一后的告警，按来源和范围定位近期问题。",'<a class="btn" href="#alerts">管理告警来源</a>')
+    +`<div id="summary"></div><section class="panel"><div class="panel-head between"><h2>筛选告警</h2>${button("清除筛选","clear","small")}</div><div class="filters">
+      <label class="field">搜索<input id="alert-search" type="search" placeholder="标题或服务标签" value="${escapeHtml(state.search)}"></label>
+      <label class="field">来源<select id="alert-source">${opt("","全部来源",state.source)}${sourceRows.map(s=> opt(s.id,s.name,state.source)).join("")}</select></label>
+      <label class="field">等级<select id="alert-severity">${opt("","全部等级",state.severity)}${["critical","warning","info"].map(s=>opt(s,severityName(s),state.severity)).join("")}</select></label>
+      <label class="field">状态<select id="alert-status">${opt("","全部状态",state.alertStatus)}${["firing","resolved"].map(s=>opt(s,stateName(s),state.alertStatus)).join("")}</select></label>
+      <label class="field">时间窗口<select id="alert-window">${["1","24","168"].map(s=>opt(s,{1:"最近 1 小时",24:"最近 24 小时",168:"最近 7 天"}[s],state.window)).join("")}</select></label>
+      <label class="field">环境 / 业务<select id="alert-scope">${opt("","全部范围",state.alertScope)}${[...new Set([...sourceRows.map(s=>s.scope),...alerts.map(a=>a.scope)])].map(s=>opt(s,s,state.alertScope)).join("")}</select></label>
+    </div></section><div class="grid" style="margin-top:15px"><section class="panel"><div class="panel-head between"><h2>最近告警</h2><small>UTC+8</small></div><div id="alert-items"></div></section>
+    <section class="panel"><div class="panel-head"><h2>告警分布</h2></div><label class="field">分组维度<select id="alert-group">${["等级","状态","来源","服务"].map(s=>opt(s,s,state.group)).join("")}</select></label><div id="groups" class="bars"></div></section></div>`;
+}
+function updateDiagnosis(){
+  const rows=alerts.filter(a=>(Date.now()-new Date(a.at))<=Number(state.window)*3600000&&(!state.source||state.source===a.source)&&(!state.severity||state.severity===a.severity)&&(!state.alertStatus||state.alertStatus===a.status)&&(!state.alertScope||state.alertScope===a.scope)&&[a.title,a.service,sourceName(a.source)].join(" ").toLowerCase().includes(state.search.toLowerCase().trim())).sort((a,b)=>b.at.localeCompare(a.at));
+  $("#summary").innerHTML=stats([["窗口内告警",rows.length],["未恢复",rows.filter(s=>s.status==="firing").length],["已恢复",rows.filter(s=>s.status==="resolved").length],["严重告警",rows.filter(s=>s.severity==="critical").length]]);
+  $("#alert-items").innerHTML=rows.map(a=>`<article class="record">${icon("!")}<div><h3>${escapeHtml(a.title)}</h3><small>${escapeHtml(sourceName(a.source))} · ${escapeHtml(a.service)}</small></div><div class="detail"><div>${label(severityName(a.severity),a.severity==="critical"?"bad":"warn")} ${label(stateName(a.status),"neutral")}</div><small>${localTime(a.at)}</small></div><div class="actions">${button("查看详情","alert","small",a.id)}</div></article>`).join("")||'<p class="empty">当前筛选条件下没有告警。</p>';
+  const values=new Map();
+  for(const row of rows){const value=({"等级":severityName(row.severity),"状态":stateName(row.status),"来源":sourceName(row.source),"服务":row.service})[state.group];values.set(value,(values.get(value)||0)+1)}
+  $("#groups").innerHTML=[...values].sort((a,b)=>b[1]-a[1]).map(([name,n])=>`<div class="bar"><span>${escapeHtml(name)}</span><div class="track"><i style="width:${n/rows.length*100}%"></i></div><b>${n}</b></div>`).join("")||'<p class="empty">暂无统计。</p>';
+}
+const environments=["生产","预发布","测试"];
+const businesses=["平台","支付","零售"];
+const scopes=()=>`<label class="field">环境<select name="env">${environments.map(x=>opt(x,x)).join("")}</select></label><label class="field">业务<select name="business">${businesses.map(x=>opt(x,x)).join("")}</select></label>`;
+const scopeVal=f=>f.elements.env.value+" / "+f.elements.business.value;
+function setFields(form,values){for(const [key,value] of Object.entries(values)){if(form.elements[key])form.elements[key].value=value}}
+function note(text,tone=""){const el=$("#modal-feedback");el.textContent=text;el.className="note "+tone;el.hidden=!text}
+function dialogButtons(text,action){return button("取消","close")+button(text,action,"primary")}
+function newId(){return "wh-"+Math.random().toString(36).slice(2,9)}
+const defaults={
+  json:{root:"alerts",identity:"id",title:"title",severity:"severity",status:"status",service:"labels.service",time:"startsAt",recovered:"endsAt"},
+  am:{root:"alerts",identity:"fingerprint",title:"labels.alertname",severity:"labels.severity",status:"status",service:"labels.service",time:"startsAt",recovered:"endsAt"},
+};
+function sample(template,shift=1) {
+  const kind=template==="am";
+  return JSON.stringify({alerts:[["payments","critical","支付 API 错误率升高"],["gateway","warning","网关时延偏高"],["inventory","info","库存服务版本更新"]].map(([service,severity,title],i)=>{
+    const id=["evt-pay-"+shift,"evt-gate-"+shift,"evt-inv-"+shift][i];
+    const common={status:"firing",startsAt:isoRecent(i+2)};
+    return kind?{...common,fingerprint:id,labels:{service,severity,alertname:title}}:{...common,id,title,severity,labels:{service}};
+  })},null,2);
+}
+let webhookDraft=null;
+function showWebhook(id) {
+  const saved=sourceConfigs.get(id);
+  const key=id||newId();
+  webhookDraft={key,saved:Boolean(saved)};
+  openDialog(saved?"配置 Webhook":"新增 Webhook",`<form id="webhook-form" class="flow">
+    <div class="fields"><label class="field">来源名称<input name="sourceName" required maxlength="60" value="${escapeHtml(saved?.name||"生产 Webhook")}"></label>
+    <label class="field">负载模板<select name="template"><option value="json">通用 JSON</option><option value="am">Alertmanager</option></select></label>
+    ${scopes()}<label class="field">集群 ID<input name="cluster"></label><label class="field">命名空间<input name="namespace"></label></div>
+    ${saved ? `<section class="note flow"><div class="between"><b>接收地址</b>${label("演示地址","neutral")}</div>
+      <label class="field">生产地址<input id="prod-url" readonly></label>
+      <div class="fields"><label class="field">测试地址<input id="test-url" readonly><small>测试通知仅用于预览。</small></label>
+      <div class="actions">${button("复制测试地址","copy","small")}${button("模拟发送端投递","test-webhook","small")}</div></div>
+      <p><small>Bearer 认证 · 此处为演示地址，测试凭据签发后 30 分钟失效。</small></p>
+    </section>` : `<p class="note">保存后获取生产与测试接收地址。改动草稿不会影响上一生效修订。</p>`}
+    <section class="flow"><h3>映射字段</h3><div class="fields">
+      ${[["root","事件数组路径"],["identity","告警 ID 路径"],["title","标题路径"],["severity","等级路径"],["status","状态路径"],["service","服务标签路径"],["time","首次发生时间路径"],["recovered","恢复时间路径"]].map(([k,n])=>`<label class="field">${n}<input name="${k}"${["root","service","recovered"].includes(k)?"":" required"}></label>`).join("")}
+      <label class="field">保留等级<select name="ruleSeverity"><option value="">全部等级</option><option value="critical">仅严重</option><option value="warn">严重和警告</option></select></label>
+      <label class="field full">保留服务<input name="ruleService" placeholder="例如 payments，留空表示全部"></label>
+    </div></section>
+    <label class="field">样本负载<textarea name="payload" class="key" spellcheck="false" required></textarea></label>
+    <div class="actions">${button("载入模板样本","load-sample","small")}${button("校验样本映射","preview","small")}</div>
+    <p class="note" id="modal-feedback" role="status" hidden></p><pre class="preview" id="normalized" hidden></pre>
+  </form>`,(saved?(saved.enabled?button("暂停接收","toggle-source","small",key):"")+button("启用已测试版本","enable-webhook","small",key):"")+dialogButtons("保存草稿","save-webhook"));
+  const f=$("#webhook-form");
+  setFields(f,{...defaults.json,...saved?.fields});
+  if(saved)f.elements.payload.value=saved.payload;else f.elements.payload.value=sample(f.elements.template.value);
+  if(saved){
+    $("#prod-url").value="https://alerts.example.test/api/v1/webhooks/alerts/"+key;
+    $("#test-url").value="https://alerts.example.test/api/v1/webhooks/alerts/test/"+key;
+    for(const field of ["env","business","cluster","namespace"])f.elements[field].disabled=true;
+    $('[data-action="enable-webhook"]',modal).disabled=saved.testRevision!==saved.revision;
+  }
+  f.elements.template.addEventListener("change",()=>{
+    setFields(f,defaults[f.elements.template.value]);
+    f.elements.payload.value=sample(f.elements.template.value);
+  });
+}
+function byPath(input,path){
+  let value=input;
+  for(const key of path.split(".")){if(!key||value===null||typeof value!=="object"||!Object.hasOwn(value,key))return undefined;value=value[key]}
+  return value;
+}
+function normalize(fields, payload, id) {
+  const input=JSON.parse(payload);
+  const items=fields.root?byPath(input,fields.root):[input];
+  if(!Array.isArray(items)||!items.length)throw new Error("事件数组路径没有匹配到告警。");
+  const out=[];
+  let filtered=0;
+  const lookup={critical:"critical",warning:"warning",info:"info",high:"critical",warn:"warning"};
+  for(const event of items){
+    const external=byPath(event,fields.identity),title=byPath(event,fields.title),severity=lookup[String(byPath(event,fields.severity)).toLowerCase()];
+    const status=byPath(event,fields.status),at=byPath(event,fields.time),service=byPath(event,fields.service);
+    if(typeof external!=="string"||!external||typeof title!=="string"||!title||!severity||!["firing","resolved"].includes(status)||Number.isNaN(Date.parse(at)))throw new Error("样本字段不完整。检查告警 ID、标题、等级、状态及时间。");
+    if((fields.ruleSeverity==="critical"&&severity!=="critical")||(fields.ruleSeverity==="warn"&&severity==="info")||(fields.ruleService.trim()&&fields.ruleService.trim()!==service)){filtered++;continue}
+    out.push({id:id+"/"+external+"/"+new Date(at).toISOString(),source:id,title,severity,status,scope:fields.env+" / "+fields.business,at:new Date(at).toISOString(),service:typeof service==="string"?service:"未标记"});
+  }
+  return {out,filtered};
+}
+function validateWebhook(isDelivery){
+  const f=$("#webhook-form");
+  if(!f.reportValidity())return;
+  const saved=sourceConfigs.get(webhookDraft.key);
+  if(isDelivery&&!saved)return;
+  const fields=saved?.fields||Object.fromEntries(new FormData(f));
+  const info={name:fields.sourceName,mode:"测试",at:new Date().toISOString()};
+  $("#normalized").hidden=true;
+  try{
+    const result=normalize(fields,f.elements.payload.value,webhookDraft.key);
+    note(`${isDelivery?"模拟收包与鉴权通过。":"样本映射完成。"}入选 ${result.out.length} 条，过滤 ${result.filtered} 条。${isDelivery?"测试投递不进入告警统计。":"可继续模拟发送端投递。"}`);
+    const code=$("#normalized");
+    code.textContent=result.out.map(a=>`${severityName(a.severity)} / ${stateName(a.status)} · ${a.title}\n${a.scope} · ${a.service} · ${localTime(a.at)}`).join("\n\n")||"过滤规则排除了全部告警。";
+    code.hidden=false;
+    if(isDelivery){
+      deliveries.push({...info,ok:true,accepted:result.out.length,filtered:result.filtered,duplicate:0});
+      saved.testRevision=saved.revision;
+      $('[data-action="enable-webhook"]',modal).disabled=false;
+    }
+  }catch(e){
+    if(isDelivery)deliveries.push({...info,ok:false});
+    note(e instanceof SyntaxError?"样本不是有效的 JSON。":e.message,"bad");
+  }
+}
+function saveWebhook(){
+  const f=$("#webhook-form");
+  if(!f.reportValidity())return;
+  const previous=sourceConfigs.get(webhookDraft.key);
+  const fields=Object.fromEntries(new FormData(f));
+  if(previous){
+    for(const field of ["env","business","cluster","namespace"])fields[field]=previous.fields[field];
+  }
+  const existing=sourceRows.find(x=>x.id===webhookDraft.key);
+  const row={id:webhookDraft.key,name:fields.sourceName,type:"Webhook",scope:[fields.env,fields.business,fields.cluster,fields.namespace].filter(Boolean).join(" / "),status:existing?.status||"未启用"};
+  const config={name:row.name,payload:fields.payload,fields,enabled:previous?.enabled||false,live:previous?.live,revision:(previous?.revision||0)+1,testRevision:0};
+  if(existing)Object.assign(existing,row);else sourceRows.push(row);
+  sourceConfigs.set(row.id,config);
+  render();showWebhook(row.id);note("草稿已保存。请从发送端向测试地址投递此修订。");
+}
+function enableWebhook(id){
+  const cfg=sourceConfigs.get(id),row=sourceRows.find(s=>s.id===id);
+  if(!cfg||cfg.revision!==cfg.testRevision)return;
+  cfg.enabled=true;cfg.live={fields:cfg.fields,payload:cfg.payload};
+  row.status="已启用";modal.close();render();toast("已启用当前测试修订");
+}
+function produce(id){
+  const cfg=sourceConfigs.get(id);
+  if(!cfg?.enabled){toast("请先恢复接收");return}
+  const info={name:cfg.name,mode:"生产",at:new Date().toISOString()};
+  try{
+    const {out,filtered}=normalize(cfg.live.fields,cfg.live.payload,id);
+    let accepted=0,duplicate=0;
+    for(const row of out){
+      const existing=alerts.find(a=>a.id===row.id);
+      if(!existing){alerts.push(row);accepted++}
+      else if(existing.status==="firing"&&row.status==="resolved"){Object.assign(existing,row);accepted++}
+      else duplicate++;
+    }
+    deliveries.push({...info,ok:true,accepted,filtered,duplicate});
+    toast(`生产演示投递完成，入选 ${accepted} 条，重复 ${duplicate} 条`);
+  }catch(e){deliveries.push({...info,ok:false});toast("投递失败，请检查样本")}
+  render();
+}
+function toggleSource(id){
+  const cfg=sourceConfigs.get(id),row=sourceRows.find(s=>s.id===id);
+  cfg.enabled=!cfg.enabled;row.status=cfg.enabled?"已启用":"已暂停";modal.close();render();toast(row.status+"「"+row.name+"」");
+}
+const toolSamples={
+  "Grafana (MCP)":["list_dashboards","get_dashboard"],
+  "GitHub (MCP)":["search_repositories","get_issue"],
+  "Kubernetes (MCP)":["list_pods","get_events"],
+};
+function showMCP(provider){
+  const name=provider?.name||"自定义 MCP";
+  const restricted=name==="Kubernetes Remediation (MCP)";
+  const tools=toolSamples[name]||["list_resources","get_resource"];
+  openDialog("配置 "+escapeHtml(name),`<form id="mcp-form" class="flow"><div class="fields">
+  <label class="field">连接名称<input name="name" value="${escapeHtml(provider?.name||"")}" required></label>
+  <label class="field">部署侧目标<select name="target"><option value="ops-reader">生产 · holmes-ops-readonly</option><option value="staging-reader">预发布 · holmes-staging-readonly</option></select></label></div>
+  <p class="note">HTTPS Streamable HTTP · 认证由部署侧提供。可发现并授权已登记目标的只读工具。</p>
+  ${restricted?'<p class="note warn">该模板包含写入操作。可查看部署配置，自动调查发布入口已关闭。</p>':""}
+  <div class="actions">${button("测试并发现工具","discover","small")}</div>
+  <div class="flow" id="found" hidden><h3>选择允许调用的只读工具</h3>
+  ${tools.map(tool=>`<div class="tool"><label><input type="checkbox" name="tools" value="${tool}">${tool}</label>${label("只读")}</div>`).join("")}
+  <div class="tool"><label><input type="checkbox" disabled> 修改资源（示例）</label>${label("未开放","warn")}</div></div>
+  <p id="modal-feedback" class="note" role="status" hidden></p></form>`,dialogButtons("生成待部署配置","save-mcp"));
+  const f=$("#mcp-form");
+  const publish=$('[data-action="save-mcp"]',modal);
+  publish.disabled=true;
+  f.dataset.restricted=String(restricted);
+  f.dataset.provider=name;
+  f.addEventListener("input",event=>{
+    if(event.target.name!=="tools"){
+      $("#found").hidden=true;
+      for(const check of f.querySelectorAll('[name="tools"]'))check.checked=false;
+      note("");
+    }
+    publish.disabled=restricted||$("#found").hidden||!f.querySelector('[name="tools"]:checked');
+  });
+}
+function discover(){
+  const f=$("#mcp-form");
+  if(!f.reportValidity())return;
+  if(f.dataset.restricted==="true"){note("试点允许保存部署侧配置，写工具不会进入自动调查。","warn");return}
+  $("#found").hidden=false;
+  note("演示连通并发现工具。勾选允许当前范围使用的工具。");
+}
+function saveMCP(){
+  const f=$("#mcp-form"),data=new FormData(f);
+  const tools=data.getAll("tools");
+  if($("#found").hidden||!tools.length||f.dataset.restricted==="true")return;
+  const target=data.get("target");
+  const scope=target==="ops-reader"?"生产 / 平台":"预发布 / 平台";
+  const config={mcp_servers:{[target]:{allowed_tools:tools,config:{mode:"streamable-http",url:"https://mcp.example.test/"+target}}}};
+  mcpRows.push({name:data.get("name"),target:f.dataset.provider,transport:"Streamable HTTP",scope,tools,version:1,pending:true});
+  if(location.hash!=="#mcp")location.hash="mcp";else render();
+  openDialog("待部署 · MCP 配置",`<p class="note">将配置应用到目标 Holmes 实例后，再核对运行时工具及范围。</p><label class="field">配置文档<textarea readonly>${escapeHtml(JSON.stringify(config,null,2))}</textarea></label>`,button("关闭","close"));
+
+}
+const special={
+  "Prometheus":["Prometheus API 基址","租户 ID（可选）"],
+  "VictoriaMetrics":["查询服务地址","租户 ID（可选）"],
+  "VictoriaLogs":["VictoriaLogs 查询地址","日志筛选范围"],
+  "Zabbix":["Zabbix API 地址","主机组"],
+  "Datadog":["Datadog 站点 API 地址","组织或站点"],
+  "Grafana Dashboards":["Grafana API 地址","组织 ID"],
+  "ServiceNow":["ServiceNow 实例地址","目标表"],
+  "Loki":["Loki 查询地址","租户 ID"],
+  "Tempo":["Tempo 查询地址","租户 ID"],
+  "Confluence":["Confluence 实例地址","空间 Key"],
+};
+function configMenu(row){
+  if(row.kind==="MCP"){showMCP(row);return}
+  const internal=["Bash","Internet","Connectivity Check","Inspektor Gadget"].includes(row.name);
+  const local=row.name==="SQLite";
+  const isDB=row.category==="数据库"||row.name==="自定义数据库";
+  const cluster=row.category==="Kubernetes 与容器";
+  const custom=row.name==="自定义工具集";
+  const [endpoint,scope]=special[row.name]||[isDB?"数据库主机或连接引用":cluster?"关联集群 ID":"服务或部署地址",isDB?"数据库名":cluster?"命名空间":"上游范围或租户"];
+  const fields=internal?`<label class="field full">受管运行时<select><option>HolmesGPT 0.48.0 · 试点</option></select></label>`
+    :local?`<label class="field full">已挂载的只读数据库文件引用<input name="url" placeholder="/data/readonly/sample.db" required></label>`
+    :custom?`<label class="field full">经审核的工具集配置引用<input name="url" placeholder="toolset://ops/inventory-reader" required></label>`
+    :`<label class="field full">${endpoint}<input name="url" placeholder="${isDB?"db.example.test":cluster?"prod-local":"https://evidence.example.test"}" required></label>
+      <label class="field">${scope}<input name="upstream" placeholder="使用部署侧已授权的范围"></label>
+      <label class="field">凭据引用<input name="secret" placeholder="secret://ops/reader"></label>`;
+  openDialog("配置 "+escapeHtml(row.name),`<form id="provider-form" class="flow" data-provider="${escapeHtml(row.name)}" data-internal="${internal}"><div class="fields">
+    <label class="field full">连接名称<input name="name" value="${escapeHtml(row.name)}" required></label>${scopes()}${fields}</div>
+    <p class="note ${internal?"warn":""}">${internal?"需要由平台管理员验证部署前提和工具能力后启用。":"此连接仅保存为草稿。真实连通验证和运行时部署待完成。"}</p>
+    <div class="actions"><a class="btn quiet small" href="${row.doc}" target="_blank" rel="noopener">官方配置要求 ↗</a>${row.name==="Zabbix"?'<a class="btn small" href="#alerts" data-action="close">查看告警接入</a>':""}</div>
+    <p class="note" role="status" id="modal-feedback" hidden></p></form>`,dialogButtons("保存草稿","save-provider"));
+}
+page.addEventListener("input",event=>{
+  const key={"catalog-query":"catalogQuery","catalog-category":"category","catalog-kind":"kind","alert-search":"search","alert-source":"source","alert-severity":"severity","alert-status":"alertStatus","alert-window":"window","alert-group":"group","alert-scope":"alertScope"}[event.target.id];
+  if(!key)return;
+  state[key]=event.target.value;
+  if(event.target.id.startsWith("catalog"))updateCatalog();else updateDiagnosis();
+});
+document.addEventListener("click",async event=>{
+  const link=event.target.closest('a[href^="#"]');
+  if(link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey){
+    event.preventDefault();
+    location.hash=link.getAttribute("href");
+  }
+  const control=event.target.closest("[data-action]");
+  if(!control||control.disabled)return;
+  const {action,id}=control.dataset;
+  switch(action){
+    case "close":modal.close();break;
+    case "webhook":showWebhook(id);break;
+    case "load-sample":{const f=$("#webhook-form");f.elements.payload.value=sample(f.elements.template.value);f.dispatchEvent(new Event("input"));break}
+    case "copy":{const url=$("#test-url");try{await navigator.clipboard.writeText(url.value);toast("已复制测试地址")}catch{url.focus();url.select();note("已选中测试地址，可使用浏览器复制。")}break}
+    case "preview":validateWebhook(false);break;
+    case "test-webhook":validateWebhook(true);break;
+    case "save-webhook":saveWebhook();break;
+    case "enable-webhook":enableWebhook(id);break;
+    case "produce":produce(id);break;
+    case "toggle-source":toggleSource(id);break;
+    case "mcp":showMCP();break;
+    case "discover":discover();break;
+    case "save-mcp":saveMCP();break;
+    case "provider":{const row=catalog.find(p=>p.name===id);if(row)configMenu(row);break}
+    case "save-provider":{
+      const form=$("#provider-form");
+      if(form.dataset.internal==="true"){note("此工具由部署侧管理。","warn");break;}
+      if(!form.reportValidity())break;
+      evidenceRows.push({draft:true,name:form.elements.name.value,target:form.dataset.provider,scope:scopeVal(form),version:1});
+      modal.close();render();toast("已保存演示连接");break;
+    }
+    case "mcp-detail":{
+      const row=mcpRows[Number(id)];
+      openDialog(escapeHtml(row.name),`<div class="note">${escapeHtml(row.scope)} · ${row.pending?"待部署":"生效"} v${row.version}</div><h3>已授权工具</h3><div class="tags">${row.tools.map(x=>label(x)).join("")}</div>`);break;
+    }
+    case "clear":Object.assign(state,{source:"",severity:"",alertStatus:"",search:"",alertScope:"",window:"24",group:"等级"});render();break;
+    case "alert":{
+      const row=alerts.find(a=>a.id===id);
+      openDialog(escapeHtml(row.title),`<div class="tags">${label(severityName(row.severity),"warn")}${label(stateName(row.status),"neutral")}</div><dl class="note"><dt>来源</dt><dd>${escapeHtml(sourceName(row.source))}</dd><dt>数据范围</dt><dd>${escapeHtml(row.scope)}</dd><dt>首次发生 · UTC+8</dt><dd>${localTime(row.at)}</dd></dl>`);break;
+    }
+    case "source":{
+      const row=sourceRows.find(s=>s.id===id);
+      openDialog(escapeHtml(row.name),`<p class="note">${escapeHtml(row.scope)} · ${escapeHtml(row.status)}</p><a href="#diagnosis" data-action="close">查看告警统计</a>`);break;
+    }
+  }
+});
+modal.addEventListener("submit",event=>event.preventDefault());
+modal.addEventListener("close",render);
+window.addEventListener("hashchange",()=>{window.__integrationRoute="";render();});
+window.addEventListener("message",event=>{
+  if(event.source!==parent||event.data?.portalPrototype!=="integration-tab"||!["alerts","catalog","mcp","diagnosis"].includes(event.data.tab))return;
+  window.__integrationRoute=event.data.tab;
+  render();
+});
+render();
+</script>
+</body>
+</html>

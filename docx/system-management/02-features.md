@@ -320,5 +320,9 @@ LDAP 连接配置分为常用连接参数、可折叠的用户与组搜索和证
 - `GET /api/v1/admin/ai-services` 返回试点服务状态、部署及 Portal 范围绑定和模型版本。对应 `POST` 的 `recheck`、`discover`、`save`、`publish` 分别用于检查 `/readyz`、核对 Holmes `/api/model`、保存草稿和发布。`discover-binding` 发现试点模型，`bind` 校验精确范围和别名后写 SQLite。请求只使用已部署的精确范围，版本冲突返回 409。服务就绪及别名存在仍需通过实际推理验证。
 - `GET /api/v1/admin/ai-skills` 列出技能和当前审核者身份。对应 `POST` 的 `upload`、`manual`、`approve`、`disable` 处理送审、独立审核和停用。已启用技能按精确范围和关键词匹配，手册来源对当前请求复查知识库访问权限和发布版本。
 - 管理接口要求管理员，写入校验同源并进入操作审计。模型提供商的服务地址、API Key 和工具授权由部署侧维护。
+- `POST ...?action=update-binding` 接收精确范围、绑定 `version` 和模型别名。 `delete-binding` 接收精确范围、绑定 `version` 和 `connectionVersion`，删除时一起移除对应草稿及已发布档位。两项操作仅支持 Portal 绑定，版本变更返回 409。绑定存在期间，已发布档位优先于默认模型。
 
 [用户故事](03-user-stories.md#ai-服务管理)
+
+- SM-F90 补充。 `update-binding` 提交 `version`； `delete-binding` 还提交 `connectionVersion`。过期状态返回 409，删除写入操作审计。Webhook 准入复用告警来源范围校验。
+- `GET /api/v1/admin/ai-connectors` 提供脱敏的登记目标及连接记录。 `POST` 的 `discover` 发现工具，`stage-mcp` 复查并生成 `mcp_servers`，`save-evidence` 仅保存证据草稿。命令行发布及运行时回读尚未纳入 Portal。

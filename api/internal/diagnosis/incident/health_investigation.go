@@ -2,6 +2,7 @@ package incident
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -40,6 +41,28 @@ func (s *Server) healthEvidence(ctx context.Context, p identity.Principal, sourc
 				return scope, row, nil
 			}
 		}
+	case "webhook":
+		var raw string
+		err := s.Store.db.QueryRowContext(ctx, "SELECT document FROM diagnostic_webhook_alert WHERE id=? AND source_id=?", id, sourceID).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return scope, nil, ErrNotFound
+		}
+		if err != nil {
+			return scope, nil, err
+		}
+		var item WebhookAlert
+		if err := json.Unmarshal([]byte(raw), &item); err != nil {
+			return scope, nil, err
+		}
+		if err := s.webhookPermission(ctx, p, ConnectorRead, item.Scope); err != nil {
+			return scope, nil, err
+		}
+		if err := s.webhookPermission(ctx, p, "diagnosis.health.investigate", item.Scope); err != nil {
+			return scope, nil, err
+		}
+		scope.Environment, scope.Business, scope.Cluster, scope.Namespace = item.Scope.EnvironmentID, item.Scope.BusinessID, item.Scope.ClusterID, item.Scope.Namespace
+		item.Title, item.Service = cleanText(item.Title, 512), cleanText(item.Service, 128)
+		return scope, item, nil
 	case "alertmanager":
 		if s.Observability == nil {
 			return scope, nil, ErrNotFound
@@ -146,6 +169,15 @@ func (s *Server) ValidateHolmesAlertScope(ctx context.Context, p identity.Princi
 		if d.Enabled && d.Scope.Environment == scope.Environment && d.Scope.Business == scope.Business {
 			return nil
 		}
+	case "webhook":
+		d, err := scanWebhook(s.Store.db.QueryRowContext(ctx, "SELECT "+webhookColumns+" FROM diagnostic_webhook WHERE id=?", scope.SourceID))
+		if err != nil {
+			return err
+		}
+		if !d.Enabled || d.Config.Scope != (Scope{EnvironmentID: scope.Environment, BusinessID: scope.Business, ClusterID: scope.Cluster, Namespace: scope.Namespace}) {
+			return ErrBadScope
+		}
+		return s.webhookPermission(ctx, p, ConnectorRead, d.Config.Scope)
 	case "alertmanager":
 		if s.Observability == nil {
 			return ErrNotFound

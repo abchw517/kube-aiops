@@ -112,16 +112,28 @@ func ListEntries[T any](ctx context.Context, w *Workspace, kind string) ([]Entry
 }
 
 func SaveEntry[T any](ctx context.Context, w *Workspace, kind string, entry Entry[T]) error {
+	return saveEntry(ctx, w.db, kind, entry)
+}
+
+type workspaceWriter interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func saveEntry[T any](ctx context.Context, writer workspaceWriter, kind string, entry Entry[T]) error {
 	doc, err := json.Marshal(entry.Data)
 	if err != nil {
 		return err
 	}
 	var result sql.Result
 	if entry.Version == 0 {
-		result, err = w.db.ExecContext(ctx, `INSERT INTO holmes_workspace VALUES (?,?,1,?) ON CONFLICT DO NOTHING`, kind, entry.ID, doc)
+		result, err = writer.ExecContext(ctx, `INSERT INTO holmes_workspace VALUES (?,?,1,?) ON CONFLICT DO NOTHING`, kind, entry.ID, doc)
 	} else {
-		result, err = w.db.ExecContext(ctx, `UPDATE holmes_workspace SET version=version+1,document=? WHERE kind=? AND id=? AND version=?`, doc, kind, entry.ID, entry.Version)
+		result, err = writer.ExecContext(ctx, `UPDATE holmes_workspace SET version=version+1,document=? WHERE kind=? AND id=? AND version=?`, doc, kind, entry.ID, entry.Version)
 	}
+	return requireWorkspaceWrite(result, err)
+}
+
+func requireWorkspaceWrite(result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}
@@ -133,6 +145,27 @@ func SaveEntry[T any](ctx context.Context, w *Workspace, kind string, entry Entr
 		return ErrConflict
 	}
 	return nil
+}
+
+// SaveConnection keeps a tier write tied to the managed binding seen by its caller.
+func SaveConnection(ctx context.Context, w *Workspace, bindingVersion int, entry Entry[Connection]) error {
+	if bindingVersion == 0 {
+		return SaveEntry(ctx, w, "connection", entry)
+	}
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE holmes_workspace SET version=version
+		WHERE kind='binding' AND id=? AND version=?`, entry.ID, bindingVersion)
+	if err := requireWorkspaceWrite(result, err); err != nil {
+		return err
+	}
+	if err := saveEntry(ctx, tx, "connection", entry); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 type ModelConfig struct {
@@ -179,7 +212,7 @@ func applyWorkspace(ctx context.Context, scope Scope, model string, record []byt
 			return "", nil, ErrUnconfigured
 		}
 		model = live.Fast
-		if structured || scope.Source == "zabbix" || scope.Source == "alertmanager" {
+		if structured || scope.Source == "zabbix" || scope.Source == "alertmanager" || scope.Source == "webhook" {
 			model = live.Accurate
 		}
 	}

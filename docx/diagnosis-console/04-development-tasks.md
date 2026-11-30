@@ -232,3 +232,6 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 告警组件 `web/src/views/diagnosis/health-investigation.ts` 调用 `POST /api/v1/diagnostics/health/{source}/{sourceId}/{id}/investigate`。Finding 继续使用 `/api/v1/admin/finding-analysis` 的 `assess` 和 `chat`。故障事件走既有 RCA 路由。联调重点为受控绑定、真实告警和模型回退，见[部署指南](../install-deployment.md#部署-holmesgpt)。
 
 [测试用例](05-unit-test-cases.md#诊断助手与-ai-深度调查)
+
+- DC-T90-A 汇总使用 `web/src/domain/unified-diagnostics.ts`，再由 `unified-overview.ts` 与 `recent-records.ts` 展示；专用统计和详情复用接入工作区的数据。
+- DC-T90-B 服务端以 `webhook.go` 获取告警，`health_investigation.go` 校验来源权限与绑定。保持 `finding_review.go`、Holmes 错误码和 `deploy/api/httproute.yaml` 的等待时限契约。

@@ -30,6 +30,8 @@
 
 开发顺序为真实数据和路由、列表与详情、写入与恢复、测试构建。上线前用 [测试用例](05-unit-test-cases.md#集群与数据源工作区) 逐项核对。
 
+- 维护 `api/internal/diagnosis/incident/datasource_delete.go` 与 `zabbix_store.go` 的版本、授权、资产引用和事务审计；页面更新 `datasource-management.ts` 与各来源编辑器。
+
 ## 可观测数据源接入
 
 连接器契约和部署配置见本节。列表布局与新增入口以集群与数据源工作区为准。
@@ -265,3 +267,13 @@ Kubernetes 集群管理交互参见 [资源管理原型](cluster-onboarding.html
 ### 验证命令
 
 按修改范围运行 `make api-test`、`make api-contract-check`、`make web-check`。以 2 环境和 2 集群试点验收真实采集、凭据和迁移。
+
+## 告警接入和 Holmes 数据源
+
+**RM-T32**。Webhook 在 incident 工作区管理、接收和落库，诊断总览复用趋势与最近诊断。Portal AI 管理接口发现 MCP 工具和持久化连接配置，资源管理目录沿用 HolmesGPT 0.48.0。后续为更多证据供应商逐项接入真实连接验证、托管部署和运行时状态回读。
+
+| 任务 | 源码及联调 |
+| --- | --- |
+| RM-T32-A 接收与存储 | `api/internal/diagnosis/incident/webhook.go`、`schema.go`、`api/internal/portal/routes.go`。校验 SQLite 迁移、前置代理路径、Bearer、生产／测试隔离和重启后持久化。 |
+| RM-T32-B 配置和统计 | `web/src/views/integrations/workspace.ts`、`catalog.ts` 及诊断总览。覆盖草稿版本、空态、权限错误、长字段、响应式及覆盖提示。 |
+| RM-T32-C MCP | `api/internal/portal/ai_connectors.go`。本地用协议夹具验证握手和工具授权，现场用部署目标验证配置加载、命名空间隔离及工具可用性。 |

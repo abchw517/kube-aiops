@@ -364,7 +364,7 @@ window.setFullPortalTab = (tab, manual, binding) => {
 
 
 def full_portal():
-    """Embed the approved recent-diagnosis and AI prototypes in the full shell."""
+    """Embed approved diagnosis, AI and integration workspaces in the full shell."""
     shell = (DOCS / "portal-ui/full-portal.html").read_text(encoding="utf-8")
     form_handler = '<script id="prototype-form-handler">' + shell.split(
         '<script id="prototype-form-handler">', 1
@@ -372,11 +372,12 @@ def full_portal():
     feature_paths = {
         "recent": "diagnosis-console/recent-diagnosis-investigation.html",
         "ai": "system-management/ai-service-workspace.html",
+        "integration": "resource-management/integration-workspace.html",
     }
     frames = {}
     for name, path in feature_paths.items():
         content = (DOCS / path).read_text(encoding="utf-8")
-        feature = RECENT_PORTAL if name == "recent" else AI_PORTAL
+        feature = {"recent": RECENT_PORTAL, "ai": AI_PORTAL}.get(name, "")
         if name == "ai":
             content = content.replace('location.hash === "#skills"', '(window.__fullPortalAITab ? window.__fullPortalAITab === "skills" : location.hash === "#skills")')
         frames[name] = content.replace("</body>", form_handler + feature + FULL_PORTAL_BRIDGE + "</body>", 1)

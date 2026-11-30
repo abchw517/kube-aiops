@@ -1,84 +1,39 @@
-# Project Phase Status
+# 项目阶段与验收索引
 
-## Current State
+从这里查询阶段状态、设计要点和历史验收。当前实施规则以[开发规范](development-standard.md)、[架构](architecture.md)、[安装部署](install-deployment.md)和[平台基线](kubernetes-v1.36-baseline.md)为准。
 
-- Phase 1.1: K8sGPT Engine — **Completed**
-- Phase 1.2: Portal Backend API — **Completed**
-- Platform Baseline: Kubernetes v1.36.4 — **Active / Green**
-- Phase 1.3: Web Portal — **Completed**
-- Phase 1.4: Authentication / Authorization / Audit / Sanitizer / Production Gates — **Completed**
-  - Phase 1.4.1: Identity Contract — **Completed**
-  - Phase 1.4.2: Authorization — **Completed**
-  - Phase 1.4.3: Audit — **Completed**
-  - Phase 1.4.4: Sanitizer — **Completed**
-  - Phase 1.4.5: Production Gates — **Completed**
-- Phase 2: Observability Correlation — **Completed**
-- Phase 3: RCA Agent + Runbook — **In progress**
-  - Initial Holmes integration implemented for Zabbix and Alertmanager alerts, Finding review, incident RCA and Wiki Q&A.
-  - Local Go, Portal and contract checks passed with mocked Holmes. Real data sources, model/tool scope and production rollout remain acceptance items.
+| 阶段 | 状态 | 主要范围与记录 |
+| --- | --- | --- |
+| Phase 1.1–1.3 | 已完成 | K8sGPT 生命周期与部署加固、只读 API 和 Web Portal。见 [Phase 1 交付记录](phase-1-foundation.md)。 |
+| Phase 1.4 | 已完成 | 身份、授权、审计、脱敏及生产启动门禁。见 [Phase 1 安全与验收](phase-1-foundation.md#phase-14-安全加固)。 |
+| Phase 2 | 已完成 | Kubernetes Events、Prometheus、VictoriaLogs 和 Alertmanager 证据关联。见 [Phase 2 设计与验收](phase-2-correlation-design.md)。 |
+| Phase 3 | 进行中 | Holmes 同步调查、Finding 复核、事件 RCA 和 Wiki 问答已实现。Webhooks 与 MCP 工作区的本地实现、实际数据源与运行时验收见 [Phase 3–5 路线图](phase-3-5-roadmap.md)。 |
+| Phase 4–5 | 已规划 | 人工审批修复及受控自动修复，阶段门禁见 [Phase 3–5 路线图](phase-3-5-roadmap.md)。 |
 
-## Phase 1.3 Completion Evidence
+## 历史完成标记
 
-- implementation PR: `#16`
-- merged main commit: `df8dcee8f84fba72ba4264e0e6cc4e435f5eeebb`
-- post-merge main workflow: `kube-aiops CI #59`
-- post-merge workflow conclusion: `success`
+下表保留旧完成标记所记录的 PR、主分支提交及合并后 CI 状态。主分支提交是该阶段当时的验收快照，当前支持版本见[平台基线](kubernetes-v1.36-baseline.md)。
 
-Detailed record: `docx/phase-1.3-completion.md`.
+| 阶段 | PR | 当时的主分支提交 | 合并后 CI | 平台基线 |
+| --- | --- | --- | --- | --- |
+| Phase 1.3 | #16 | `df8dcee8f84fba72ba4264e0e6cc4e435f5eeebb` | #59，通过 | Kubernetes v1.36.4 |
+| Phase 1.4.4 | #24 | `ad1845c97ec783e80763655fd94227e228661871` | #81，通过 | Kubernetes v1.36.4 |
+| Phase 1.4 | #26 | `f3e794784fea1986f731191e4be4aa3153fe292d` | #87，通过 | Kubernetes v1.36.4 |
+| Phase 2 | #33 | `a5a8843e41c25ff2896095437e0684cf24a5cb4d` | [#115](https://github.com/abchw517/kube-aiops/actions/runs/42994549711)，通过 | Kubernetes v1.36.4 |
 
-## Phase 1.4.1 Completion Evidence
+## 原文追溯
 
-- implementation PR: `#18`
-- merged main commit: `7b13b250f035657a1edf24e9590a6560488186bf`
-- post-merge main workflow: `kube-aiops CI #63`
-- post-merge workflow conclusion: `success`
+整合前的 22 份阶段文档和 4 个完成标记均可在[整合前的 GitHub 目录快照](https://github.com/abchw517/kube-aiops/tree/66fc2d8bce9d446070dde5e8c8e1714fc6a0e7fb/docx)中查阅。该快照保留各子阶段的原始需求、设计草案、验收步骤和当时的边界说明。
 
-Detailed record: `docx/phase-1.4.1-identity-contract.md`.
+| 原文件组 | 整合位置 |
+| --- | --- |
+| `phase-1.1-*`、`phase-1.2*`、`phase-1.3-*` | [Phase 1 基础能力和验收](phase-1-foundation.md) |
+| `phase-1.4-*`、`phase-1.4.*` | [Phase 1.4 安全加固](phase-1-foundation.md#phase-14-安全加固) |
+| `phase-2-entry.md`、`phase-2-correlation-design.md`、`phase-2-completion.md` | [Phase 2 设计、交付和验收](phase-2-correlation-design.md) |
+| `.phase-*-completion-marker`、旧 `phase-status.md` | [历史完成标记](#历史完成标记)及各阶段验收表 |
 
-## Phase 1.4.2 Completion Evidence
+在本地按原文件路径读取，例如查看 Phase 1.4 完成标记：
 
-- implementation branch: `phase-1.4.2-authorization`
-- implementation PR: `#20 feat: Phase 1.4.2 Authorization enforcement`
-- merged main commit: `8186bfeff2682677b468ebc397cf248afd2f3213`
-- post-merge main workflow: `kube-aiops CI #70`
-- post-merge workflow conclusion: `success`
-- Required Checks: all green
-  - `Preflight / Lint / RBAC`
-  - `Secret Scan`
-  - `Kubernetes v1.36 Kind E2E`
-
-Detailed record: `docx/phase-1.4.2-authorization.md`.
-
-## Phase 1.4.3 Completion Evidence
-
-- entry transition PR: `#21 docs: close Phase 1.4.2 and enter Phase 1.4.3 Audit`
-- verified entry baseline: `main@1129dc786a3de4400a1ab65cfe3948115c90fd30`
-- implementation branch: `phase-1.4.3-audit`
-- implementation PR: `#22 feat: Phase 1.4.3 structured audit pipeline`
-- implementation PR Required Checks: all green on `7fdb3d5ec30f24fd027896bb20a83069225e51a0`
-- merged main commit: `10e152dd54b0f98d77bd0595e54c4b021d7679f8`
-- post-merge main workflow: `kube-aiops CI #76`
-- post-merge workflow conclusion: `success`
-- Required Checks: all green
-  - `Preflight / Lint / RBAC`
-  - `Secret Scan`
-  - `Kubernetes v1.36 Kind E2E`
-- Kind regression passed Kubernetes `v1.36.4` baseline validation, lifecycle/rollback/concurrency/trusted-uninstall E2E, and the Phase 1.2 read-only API E2E.
-- completed capability includes bounded typed audit events, provider-neutral Sink, request-local Recorder, AuthN/AuthZ outcomes, canonical route patterns, normalized scope, response status/latency, sink-failure isolation and sensitive-data leakage regression tests.
-
-Detailed completion/design record: `docx/phase-1.4.3-audit.md`.
-
-## Historical Phase 1.4.4 Entry
-
-Phase 1.4.4 adds a reusable, allowlist-oriented Sanitizer before response data leaves the backend trust boundary. It is defense in depth: it must not replace safe DTO/OpenAPI projections and must never justify adding Secret reads, Pod Logs, raw Kubernetes objects, raw K8sGPT Result CR payloads or broader Kubernetes permissions.
-
-Detailed design and acceptance boundary: `docx/phase-1.4.4-sanitizer.md`.
-
-See the [Phase 1.4 completion record](phase-1.4-completion.md) for the delivered read-only security boundary.
-
-## Phase 2 Completion Evidence
-
-- Final implementation PR [#33](https://github.com/abchw517/kube-aiops/pull/33).
-- Verified runtime baseline `main@a5a8843e41c25ff2896095437e0684cf24a5cb4d`.
-- Required checks passed on the implementation PR and [post-merge CI #115](https://github.com/abchw517/kube-aiops/actions/runs/42994549711).
-- See the [Phase 2 completion record](phase-2-completion.md) for the five delivered stages and acceptance coverage.
+```bash
+git show 66fc2d8:docx/.phase-1.4-completion-marker
+```

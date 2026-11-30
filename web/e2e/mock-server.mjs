@@ -256,8 +256,21 @@ createServer(async (request, response) => {
           input.environmentId !== "production" || input.businessId !== "ops" || input.model !== "accurate-model") {
         return json(response, 409, {});
       }
-      aiBinding = {...input, managed: true, service: "http://holmes-pilot-holmes.holmes-pilot.svc"};
+      aiBinding = {...input, managed: true, bindingVersion: 1, service: "http://holmes-pilot-holmes.holmes-pilot.svc"};
       return json(response, 200, {bound: true});
+    }
+    if (action === "update-binding" || action === "delete-binding") {
+      if (!aiBinding || aiBinding.sourceId !== input.sourceId || aiBinding.bindingVersion !== input.version) {
+        return json(response, 409, {});
+      }
+      if (action === "update-binding") {
+        if (input.model !== "fast-model") return json(response, 409, {});
+        aiBinding.model = input.model;
+        aiBinding.bindingVersion++;
+        return json(response, 200, {bound: true});
+      }
+      aiBinding = undefined;
+      return json(response, 200, {deleted: true});
     }
     if (action === "save") {
       aiConnection = {id: "model-conf", version: 1, data:{scope, desired: input.config, effective: {}, effectiveVersion: 0}};

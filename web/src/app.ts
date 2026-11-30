@@ -1,5 +1,6 @@
+import { bindIntegration, loadIntegration } from "./views/integrations/workspace.ts";
 import { bindAISkills, loadAISkills } from "./views/ai/skills.ts";
-import { bindAIServices, loadAIServices } from "./views/ai/services.ts";
+import { bindAIServices, loadAIServices, type BindingFeedback } from "./views/ai/services.ts";
 import { bindKnowledgeAsk, renderKnowledgeAsk, type AssistantFinding } from "./views/wiki/wiki-tools.ts";
 import { bindResourceCatalog } from "./views/resources/catalog-workspace.ts";
 import type { Catalog, CatalogFilters } from "./views/resources/catalog-model.ts";
@@ -153,7 +154,7 @@ export class PortalApp {
     void this.route();
   }
 
-  private async route(): Promise<void> {
+  private async route(bindingFeedback?: BindingFeedback): Promise<void> {
     const generation = ++this.renderGeneration;
     this.canUseAssistant = false;
     this.canChatFinding = false;
@@ -228,6 +229,23 @@ export class PortalApp {
         return;
       }
       const path = hash.split("?", 1)[0] ?? "";
+      const integrationView = new URLSearchParams(hash.split("?", 2)[1]).get("view");
+      const integrationMode = path === "#/ai/mcp" ? "mcp" : path === "#/diagnostics/webhook-alerts" ? "statistics" :
+        path === datasourcesPath && (integrationView === "webhooks" || integrationView === "holmes") ? integrationView : undefined;
+      if (!this.mustChangePassword && integrationMode) {
+        const allowed = integrationMode === "mcp" || integrationMode === "holmes" ? this.identityAdmin : this.resourceAccess.datasources;
+        if (!allowed) { this.renderShell(authorizationDeniedState()); return; }
+        this.renderShell(loadingState("正在读取接入工作区。"));
+        try {
+          const page = await loadIntegration(integrationMode, this.diagnosticSettings.datasourceWrite, this.diagnosticSettings.datasourceTest, this.identityAdmin);
+          if (generation !== this.renderGeneration) return;
+          this.renderShell(page.html, false, true);
+          bindIntegration(this.root, page, () => void this.route());
+        } catch (error) {
+          if (generation === this.renderGeneration) this.renderShell(errorState(error instanceof Error ? error.message : "无法加载接入工作区。"));
+        }
+        return;
+      }
       if (!this.mustChangePassword && (path === "#/ai" || path === "#/ai/skills")) {
         if (!this.identityAdmin) {
           this.renderShell(authorizationDeniedState());
@@ -244,7 +262,7 @@ export class PortalApp {
             const page = await loadAIServices();
             if (generation !== this.renderGeneration) return;
             this.renderShell(page.html, false, true);
-            bindAIServices(this.root, page.data, () => void this.route(), hash);
+            bindAIServices(this.root, page.data, feedback => void this.route(feedback), hash, bindingFeedback);
           }
         } catch {
           if (generation === this.renderGeneration) this.renderShell(errorState("无法加载 AI 服务配置。"));
@@ -448,7 +466,7 @@ export class PortalApp {
     try {
       const refresh = () => void this.route();
       if (datasources) {
-        const page = await loadDatasourcesPage(hash, this.diagnosticSettings.datasourceWrite);
+        const page = await loadDatasourcesPage(hash, this.diagnosticSettings.datasourceWrite, this.identityAdmin);
         if (generation !== this.renderGeneration) return;
         this.renderShell(page.html, false, true);
         bindDatasourcesWorkspace(this.root, page, {

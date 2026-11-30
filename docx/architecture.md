@@ -1,19 +1,8 @@
 # kube-aiops Architecture
 
-## Current Phase Model
+## Project Phases
 
-```text
-Phase 1.1 K8sGPT Engine            — Completed
-Phase 1.2 Portal Backend API       — Completed
-Phase 1.3 Web Portal               — Completed
-Phase 1.4 Security Hardening       — Completed
-Phase 2   Observability Correlation — Completed
-Phase 3   RCA Agent + Runbook      — Initial Holmes integration implemented
-Phase 4   HITL Remediation         — Planned
-Phase 5   Controlled Auto Remediation — Planned
-```
-
-See the [Phase 2 completion record](phase-2-completion.md) for the verified runtime baseline and acceptance coverage.
+The [project phase index](phase-status.md) tracks delivery status and acceptance evidence. The [Phase 2 correlation design](phase-2-correlation-design.md) describes the verified observability baseline.
 
 ## End-to-End Architecture
 
@@ -65,6 +54,12 @@ flowchart TD
 The Portal owns record identity, access checks and response rendering. Zabbix and Alertmanager use authorized source snapshots. Finding assessment and incident RCA use structured output and existing evidence validation. Wiki passes only published excerpts visible to the requester and rechecks citations before returning. The fallback applies to existing Finding, RCA and Wiki flows. For health alerts, an engine failure is returned to the caller.
 
 The current health-alert flow uses a synchronous response. Holmes runs as a separate internal service with credentials matched to its deployment scope. See the [Holmes deployment guide](install-deployment.md#部署-holmesgpt).
+
+The Portal configuration workspace manages exact source-to-model bindings and skill approval. Webhook production deliveries write normalized alert occurrences to SQLite after source authentication and scope checks. Test deliveries validate a specific configuration revision without entering production totals. The diagnostics read path combines those scoped alerts with existing findings and monitoring sources.
+
+MCP discovery uses registered HTTPS targets. The Portal prepares a deployment configuration with the approved read-only tool names, and the deployment process applies it to the scoped Holmes instance. Evidence drafts and pending MCP configurations are displayed separately from operational connectors. The Wiki has a separate Holmes deployment that receives only published excerpts the caller can read.
+
+See the [development and integration checks](development-standard.md#portal-ai-与告警接入开发联调) and [resource integration design](resource-management/design.md#告警接入和-holmes-数据源).
 
 ## Security Composition
 

@@ -1,3 +1,4 @@
+import type { WebhookAlert } from "../views/integrations/workspace.ts";
 import type { Finding, Incident, IncidentSeverity, ObservabilityAlert, Severity, ZabbixProblem } from "../api/generated.ts";
 
 export const diagnosticLevels = { critical: "严重", warning: "警告", info: "信息" } as const;
@@ -44,7 +45,7 @@ export function overviewSearch(query: URLSearchParams): URLSearchParams {
     if (value) result.set(key, value);
   }
   const source = query.get("source");
-  if (source === "incident" || source === "finding" || source === "zabbix" || source === "alertmanager") result.set("source", source);
+  if (source === "incident" || source === "finding" || source === "zabbix" || source === "alertmanager" || source === "webhook") result.set("source", source);
   if (query.get("recent") === "true") result.set("recent", "true");
   if (query.get("alertRecent") === "true") result.set("alertRecent", "true");
   if (days !== 7) result.set("trendDays", String(days));
@@ -64,7 +65,8 @@ type DiagnosticRecord = {
   cluster: string;
   title: string;
   severity: Severity | "";
-  source: "incident" | "finding" | "zabbix" | "alertmanager";
+  source: "incident" | "finding" | "zabbix" | "alertmanager" | "webhook";
+  webhook?: WebhookAlert;
   alert?: ObservabilityAlert;
   problem?: ZabbixProblem;
   origin: string;
@@ -72,7 +74,7 @@ type DiagnosticRecord = {
   observed?: string;
 };
 
-type Day = { date: string; incident: number; finding: number; zabbix: number; alertmanager: number };
+type Day = { date: string; incident: number; finding: number; zabbix: number; alertmanager: number; webhook?: number };
 const dayMs = 86_400_000;
 const utc8OffsetMs = 8 * 3_600_000;
 
@@ -103,7 +105,7 @@ function timestamp(value: string | undefined): number | undefined {
 }
 
 export function aggregateDiagnostics(incidents: Incident[], findings: Finding[], severity?: Severity, now = Date.now(),
-  days: OverviewDays = 7, problems: ZabbixProblem[] = [], alerts: ObservabilityAlert[] = []) {
+  days: OverviewDays = 7, problems: ZabbixProblem[] = [], alerts: ObservabilityAlert[] = [], webhooks: WebhookAlert[] = []) {
   const incidentByID = new Map(incidents.map((item) => [item.id, item]));
   const linked = new Set(incidents.flatMap(({ scope, findingId }) =>
     findingId ? [findingKey(scope.clusterId, findingId)] : []));
@@ -128,6 +130,10 @@ export function aggregateDiagnostics(incidents: Incident[], findings: Finding[],
     rows.push({ id: alert.id, cluster: alert.scope.clusterId, title: alert.title, severity: alert.severity,
       source: "alertmanager", origin: "Alertmanager", observed: alert.startedAt, alert });
   }
+  for (const webhook of webhooks) {
+    rows.push({ id: webhook.id, cluster: webhook.scope.clusterId, title: webhook.title, severity: webhook.severity,
+      source: "webhook", origin: webhook.sourceName, observed: webhook.startedAt, webhook });
+  }
   const daily = new Map<string, Day>();
   for (let offset = days - 1; offset >= 0; offset--) {
     const date = utc8Date(now - offset * dayMs);
@@ -146,7 +152,7 @@ export function aggregateDiagnostics(incidents: Incident[], findings: Finding[],
       continue;
     }
     const bucket = daily.get(utc8Date(record.time));
-    if (bucket && record.time <= now) bucket[record.source]++;
+    if (bucket && record.time <= now) bucket[record.source] = (bucket[record.source] ?? 0) + 1;
   }
   return { total: records.length, counts, daily: [...daily.values()], undated, records };
 }
