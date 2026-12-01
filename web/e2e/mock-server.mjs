@@ -11,6 +11,7 @@ if (!contentSecurityPolicy) throw new Error("Missing Portal Content-Security-Pol
 const longRegistryURL = `https://registry.example.com/v2/library/${"registry-path".repeat(28)}/manifests/1.36?ns=docker.io`;
 
 let aiConnection;
+const modelRegistry = {version: 0, defaultId: "", items: []};
 let aiBinding;
 const mockMCP = { endpoint: "/api/v1/mcp", version: 0, enabled: false, tools: [], catalogue: [{name:"get_incident_summary",description:"查询故障摘要"}], grants: [] };
 const mockMCPConnections = [];
@@ -273,6 +274,24 @@ createServer(async (request, response) => {
   if (url.pathname === "/api/v1/admin/ai-services" && adminSession) {
     const model = {source: "finding", sourceId: "local", environmentId: "", businessId: "", clusterId: "local", namespace: "default", model: "accurate-model", service: "https://holmes.example"};
     const {model: _model, service: _service, ...scope} = model;
+    if (url.searchParams.get("action") === "models") {
+      if (request.method === "GET") return json(response, 200, modelRegistry);
+      const bytes = [];
+      for await (const chunk of request) bytes.push(chunk);
+      const input = JSON.parse(Buffer.concat(bytes).toString());
+      if (input.version !== modelRegistry.version) return json(response, 409, {});
+      if (input.action === "save" && input.apiKey === "fixture-model-key") {
+        modelRegistry.items.push({...input.model, id: "test-model", alias: "portal-model-fixture"});
+      } else if (input.action === "verify" && input.id === "test-model") {
+        modelRegistry.items[0].checkedAt = "2026-11-30T00:00:00Z";
+      } else if (input.action === "export" && input.id === "test-model") {
+        return json(response, 200, {modelList: { "portal-model-fixture": { api_key: "envRef:PORTAL_MODEL_FIXTURE" } }});
+      } else {
+        return json(response, 400, {});
+      }
+      modelRegistry.version++;
+      return json(response, 200, {saved: true});
+    }
     if (request.method === "GET") return json(response, 200, {
       status: "configured", pilot: { status: "ready", address: "http://holmes-pilot-holmes.holmes-pilot.svc" },
       models: aiBinding ? [model, aiBinding] : [model], connections: aiConnection ? [aiConnection] : [],

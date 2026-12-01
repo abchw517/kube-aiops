@@ -247,6 +247,7 @@ const manuals = [
 ];
 const state = {
   actor:"林晓", service:"ready", discovery:"ok", env:"", bindingQuery:"", skillQuery:"", skillStatus:"", skillScope:"",
+  modelConnections: [], defaultConnection: "",
   records:[
     {...sources[0], key:"a", ns:"", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
     {key:"b", name:"故障根因分析", kind:"incident", env:"dev", business:"kemai", cluster:"local", ns:"dev-bae", model:"accurate-model", live:{name:"故障根因分析",provider:"智谱 AI",fast:"accurate-model",accurate:"accurate-model",paused:false}, draft:null, version:3, liveVersion:3},
@@ -304,6 +305,32 @@ form.addEventListener("keydown", event => {
 });
 $("#actor").onchange = event => { state.actor = event.target.value; render(); };
 
+function modelPanel() {
+  return `<section class="panel" style="margin-bottom:18px" aria-label="模型连接"><div class="row between">
+    <div><h2>第三方模型接入</h2><p class="muted">测试提供商连接，再部署到 Holmes 并回读别名。</p></div>${button("model-new","测试并接入","primary")}</div>
+    ${state.modelConnections.map(model => `<article class="item model-demo-item"><div><h3>${esc(model.name)}</h3><small>${esc(model.provider+" · "+model.alias)}</small>
+      ${model.ready ? pill("已回读别名","good") : pill("待部署","warn")}</div><div class="actions">${button("model-export","部署配置","small",model.alias)}
+      ${button("model-verify","检查 Holmes","small",model.alias)}${model.ready ? button("model-default","设为默认","small",model.alias) : ""}</div></article>`).join("") || '<p class="empty">暂无第三方模型连接。</p>'}
+  </section>`;
+}
+function scopeAliases(row) {
+  return [...aliases,...state.modelConnections.filter(model => model.scope === row.key && model.ready).map(model => model.alias)];
+}
+function showModelConnection() {
+  openDialog("第三方模型接入",`<div class="grid-2">
+    <label>提供商<select name="provider"><option>DeepSeek</option><option>智谱 AI</option><option>OpenAI 兼容</option></select></label>
+    <label>连接名称<input name="name" value="第三方诊断模型" required></label>
+    <label>模型 ID<input name="model" value="diagnosis-demo" required></label>
+    <label>Base URL<input name="base" type="url" value="https://provider.example.test/v1" required></label>
+    <label>API Key<input name="key" type="password" placeholder="演示值 demo-key" required></label>
+    <label>目标 Holmes 范围<select name="scope" required>${state.records.map(row => opt(row.key,row.name)).join("")}</select></label>
+  </div>`,"测试并接入",values => {
+    if (values.get("key") !== "demo-key") { feedback("模拟鉴权失败，请输入 demo-key。","bad"); return; }
+    const alias = "portal-model-"+(state.modelConnections.length+1);
+    state.modelConnections.push({name:values.get("name"),provider:values.get("provider"),alias,scope:values.get("scope"),ready:false});
+    modal.close();render();notify("测试通过。请打开部署配置。");
+  });
+}
 function configuration() {
   const waiting = state.records.filter(row => row.draft);
   const visible = state.records.filter(row => (!state.env || state.env === row.env)
@@ -323,6 +350,7 @@ function configuration() {
       <div class="stat"><strong>${waiting.length}</strong><small>待发布草稿</small></div>
     </div><div class="actions">${button("recheck","检查服务","small")}${button("service-details","服务详情","quiet small")}</div></div>
   </section>
+  ${modelPanel()}
   <div class="workspace">
     <section class="panel" aria-label="范围与模型">
       <div class="row between panel-head"><h2>范围与模型</h2><small data-binding-count>${visible.length} 个范围</small></div>
@@ -350,7 +378,7 @@ function bindingRows(rows) {
     <div class="chips"><span class="scope-chip">${esc(scopeText(row))}</span>${row.live?.paused ? pill("已暂停","warn") : row.live ? pill("已发布","good") : pill("使用默认模型")}${row.draft ? pill("有待发布草稿","warn") : ""}</div>
     <div class="models">${row.live && !row.live.paused ? `<span>快速 <b>${esc(row.live.fast)}</b></span><span>深度 <b>${esc(row.live.accurate)}</b></span>` : row.live?.paused ? "" : `<span>绑定模型 <b>${esc(row.model)}</b></span>`}${row.liveVersion ? `<span>生效 v${row.liveVersion}</span>` : ""}</div></div>
     <div class="actions binding-actions" role="group" aria-label="${esc(row.name)}的操作">
-      ${button("probe","测试","small",row.key)}${button("edit",row.live || row.draft ? "编辑档位" : "配置档位","small",row.key)}
+      ${button("probe","测试","small",row.key)}${button("edit",row.live || row.draft ? "编辑档位" : "配置档位","small",row.key)}${row.previous ? button("rollback","回滚","small",row.key) : ""}
       ${button("edit-binding","修改绑定","binding-edit small",row.key)}
       <details class="binding-more"><summary class="btn quiet small" aria-label="${esc(row.name)}的更多操作" title="更多操作"><span aria-hidden="true">•••</span></summary>
         <div class="binding-menu">${row.draft ? button("publish","发布档位","quiet small",row.key) : ""}
@@ -572,39 +600,44 @@ function showBindingDelete(row) {
   $("#cancel").focus();
 }
 function showEditor(row) {
+  const available = scopeAliases(row);
   const draft = row.draft || row.live || {name:row.name,provider:"智谱 AI",fast:row.model,accurate:row.model,paused:false};
   openDialog(row.live || row.draft ? "编辑模型档位" : "配置模型档位", `
     <dl class="scope">${detailRows([["绑定范围",scopeText(row)],["生效版本",row.liveVersion ? `v${row.liveVersion}` : "绑定默认模型"]])}</dl>
     <fieldset class="group"><legend>模型档位</legend>
       <div class="grid-2"><label>连接名称<input name="name" required maxlength="60" value="${esc(draft.name)}"></label>
       <label>提供商<select name="provider">${["智谱 AI","vLLM","Ollama","OpenAI","DeepSeek","OpenAI 兼容"].map(name => opt(name,name,draft.provider)).join("")}</select></label></div>
-      <div class="grid-2"><label>快速模型<select name="fast" required>${aliases.map(name => opt(name,name,draft.fast)).join("")}</select></label>
-      <label>深度模型<select name="accurate" required>${aliases.map(name => opt(name,name,draft.accurate)).join("")}</select></label></div>
+      <div class="grid-2"><label>快速模型<select name="fast" required>${available.map(name => opt(name,name,draft.fast)).join("")}</select></label>
+      <label>深度模型<select name="accurate" required>${available.map(name => opt(name,name,draft.accurate)).join("")}</select></label></div>
       <label class="check"><input type="checkbox" name="paused" ${draft.paused ? "checked" : ""}>暂停此范围的 Holmes 调用</label>
       <small>保存草稿后，可在发布时确认影响范围和模型差异。</small>
+      ${available.includes(state.defaultConnection) ? '<label class="check"><input type="checkbox" name="use-default">用默认模型填入快速档位</label>' : ""}
     </fieldset>`, "保存草稿", values => {
     const name = String(values.get("name")).trim();
     if (!name) { feedback("请填写连接名称。","bad"); return; }
-    row.draft = {name,provider:values.get("provider"),fast:values.get("fast"),
+    row.draft = {name,provider:values.get("provider"),fast:values.has("use-default") ? state.defaultConnection : values.get("fast"),
       accurate:values.get("accurate"),paused:values.has("paused")};
     row.version++; modal.close(); render(); notify("草稿已保存，等待发布");
   });
 }
-function showPublish(row) {
-  const draft = row.draft;
+function showPublish(row, rollback = false) {
+  const draft = rollback ? row.previous : row.draft;
   if (!draft) return;
-  openDialog("确认发布配置", `
-    <dl class="scope">${detailRows([["影响范围",scopeText(row)],["当前生效",row.liveVersion ? `v${row.liveVersion}` : "绑定默认模型"],["待发布",`草稿 v${row.version}`]])}</dl>
+  openDialog(rollback ? "确认回滚档位" : "确认发布配置", `
+    <dl class="scope">${detailRows([["影响范围",scopeText(row)],["当前生效",row.liveVersion ? `v${row.liveVersion}` : "绑定默认模型"],["待发布",rollback ? "上次生效档位" : `草稿 v${row.version}`]])}</dl>
     <fieldset class="group"><legend>生效值 → 草稿值</legend>
       <dl class="scope">${detailRows([["快速模型",`${row.live?.fast || row.model} → ${draft.fast}`],["深度模型",`${row.live?.accurate || row.model} → ${draft.accurate}`],
         ["调用状态",`${row.live?.paused ? "暂停" : "启用"} → ${draft.paused ? "暂停" : "启用"}`]])}</dl>
-    </fieldset>`, "确认发布", () => {
-    if (!draft.paused && (state.service !== "ready" || state.discovery !== "ok")) {
+    </fieldset>`, rollback ? "确认回滚" : "确认发布", () => {
+    if (!draft.paused && (state.service !== "ready" || state.discovery !== "ok" || ![draft.fast,draft.accurate].every(alias => scopeAliases(row).includes(alias)))) {
       feedback("发布校验失败。当前生效版本继续服务，草稿可重试。","bad");
       if (state.discovery === "once") state.discovery = "ok";
       return;
     }
-    row.live = draft; row.liveVersion = row.version; row.draft = null;
+    row.previous = row.live ?? {name:row.name,provider:draft.provider,fast:row.model,accurate:row.model,paused:false};
+    if (rollback) row.version++;
+    row.live = draft; row.liveVersion = row.version;
+    if (!rollback) row.draft = null;
     modal.close(); render(); notify(`v${row.liveVersion} 已发布`);
   });
 }
@@ -707,6 +740,21 @@ page.addEventListener("click", event => {
   if (menu) { menu.open = false; $("summary",menu).focus(); }
   if (action === "skill-view") { const skill = state.skills.find(item => item.id === id); if (skill) showSkill(skill); return; }
   if (action === "skill-filter") { state.skillStatus = id; render(); return; }
+  if (action === "model-new") { showModelConnection(); return; }
+  if (action === "rollback") { const row = byKey(id); if (row) showPublish(row,true); return; }
+  const provider = state.modelConnections.find(model => model.alias === id);
+  if (provider && action === "model-export") {
+    openDialog("部署模型配置",`<p>合并目标 Holmes 的 modelList 与 Secret 环境变量配置。</p><code>${esc(provider.alias)}</code>`,"模拟完成部署",() => {
+      provider.deployed = true;modal.close();notify("已模拟部署，请检查 Holmes");
+    });return;
+  }
+  if (provider && action === "model-verify") {
+    if (!provider.deployed || state.service !== "ready") { notify("目标 Holmes 尚未返回模型别名"); return; }
+    provider.ready = true;render();notify("Holmes 已回读模型别名");return;
+  }
+  if (provider && action === "model-default") {
+    state.defaultConnection = provider.alias;notify("已设为档位编辑的快捷选项");return;
+  }
   if (action.startsWith("mcp-")) { mcpDemoAction(action,id); return; }
   simpleActions[action]?.(byKey(id));
 });

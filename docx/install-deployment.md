@@ -982,6 +982,14 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 使用 Alertmanager 时在 HTTP 客户端配置 Bearer 凭据，启用接收恢复通知，并核对 `fingerprint`、`startsAt` 和 `endsAt`。生产和测试地址分别使用不同凭据。入口应配置 TLS 和适当的流量限制。统计只包含平台成功归一的生产告警。
 
+### 第三方模型接入与档位
+
+1. 在 Portal API Deployment 设置 `HOLMES_MODEL_ALLOWED_BASE_URLS`，以逗号分隔允许的 HTTPS Base URL。例如 `https://api.deepseek.com,https://open.bigmodel.cn/api/paas/v4`。按实际网络策略允许 Portal API 及目标 Holmes 连接这些地址。Portal API 的测试请求不会跟随重定向。
+2. 在「AI 服务 → AI 服务配置」填写模型参数，选择已有范围，点击「测试并接入」。Portal 的测试凭据以密文保存在 SQLite，同目录的 `*.ai-model-credentials.key` 一并备份。
+3. 从模型连接打开「部署配置」，将 `modelList` 与 `additionalEnvVars` 片段合并到目标 Holmes 的 Helm values，保留已有条目。按片段内的 Secret 名称和键，在目标 Holmes 命名空间配置相同的 API Key，再沿用该实例的 Helm 发布流程。
+4. 回到 Portal 点击「检查 Holmes」。回读成功后，在目标范围配置快、深两个档位，保存草稿并确认发布。若目标实例尚未加载该别名，发布失败，原有档位继续运行。
+5. 在「范围与模型」检查生效别名。如需撤回本次变更，使用「回滚」预览并发布上一次生效的组合。删除 Portal 连接后，目标 Helm 配置仍由其部署流程维护，移除时须核对共享实例上的其他范围。
+
 ### MCP 目标登记
 
 由平台运维在 kube-aiops API 部署中设置 `HOLMES_MCP_TARGETS`。每条目标明确所属运行时、环境、业务以及只读工具名。示例使用保留演示域名。

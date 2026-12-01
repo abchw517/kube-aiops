@@ -128,7 +128,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				return
 			}
 			adminhttp.WriteJSON(w, map[string]any{"models": aliases})
-		case "save", "publish":
+		case "save", "publish", "rollback", "probe-tier":
 			if workspace == nil {
 				http.Error(w, "AI 工作区或部署绑定不可用", 503)
 				return
@@ -158,6 +158,22 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				writeAIError(w, holmes.ErrConflict)
 				return
 			}
+			if action == "probe-tier" {
+				cfg := entry.Data.Effective
+				if entry.Data.EffectiveVersion == 0 {
+					cfg = holmes.ModelConfig{Fast: models[idx].Model, Accurate: models[idx].Model}
+				}
+				if cfg.Disabled {
+					http.Error(w, "此范围的 Holmes 调用已暂停", 409)
+					return
+				}
+				if err := verifyTierAliases(ctx, input.Scope, cfg); err != nil {
+					writeTierError(w, err)
+					return
+				}
+				adminhttp.WriteJSON(w, map[string]any{"fast": cfg.Fast, "accurate": cfg.Accurate})
+				return
+			}
 			if action == "save" {
 				cfg := input.Config
 				cfg.Name = strings.TrimSpace(cfg.Name)
@@ -174,16 +190,26 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 					return
 				}
 				cfg := entry.Data.Desired
-				if !cfg.Disabled {
-					aliases, err := holmes.DiscoverModels(ctx, input.Scope)
-					if err != nil {
-						writeDiscoveryError(w, err)
+				if action == "rollback" {
+					if entry.Data.Previous == nil {
+						http.Error(w, "没有可回滚的档位", 409)
 						return
 					}
-					if !slices.Contains(aliases, cfg.Fast) || !slices.Contains(aliases, cfg.Accurate) {
-						http.Error(w, "发布校验失败，Holmes 未返回所选模型。现行版本继续生效。", 409)
-						return
-					}
+					cfg = *entry.Data.Previous
+				}
+				if err := verifyTierAliases(ctx, input.Scope, cfg); err != nil {
+					writeTierError(w, err)
+					return
+				}
+				if entry.Data.EffectiveVersion > 0 {
+					previous := entry.Data.Effective
+					entry.Data.Previous = &previous
+				} else if alias := models[idx].Model; alias != "" {
+					entry.Data.Previous = &holmes.ModelConfig{Name: cfg.Name, Provider: cfg.Provider, Fast: alias, Accurate: alias}
+				}
+				// Preserve an unpublished edit on rollback; otherwise keep the draft in sync.
+				if action == "rollback" && entry.Data.Desired == entry.Data.Effective {
+					entry.Data.Desired = cfg
 				}
 				now := time.Now().UTC()
 				entry.Data.Effective, entry.Data.EffectiveVersion, entry.Data.PublishedAt = cfg, entry.Version, &now
@@ -201,6 +227,28 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 		w.Header().Set("Allow", "GET, POST")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+func verifyTierAliases(ctx context.Context, scope holmes.Scope, cfg holmes.ModelConfig) error {
+	if cfg.Disabled {
+		return nil
+	}
+	aliases, err := holmes.DiscoverModels(ctx, scope)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(aliases, cfg.Fast) || !slices.Contains(aliases, cfg.Accurate) {
+		return holmes.ErrModelNotFound
+	}
+	return nil
+}
+
+func writeTierError(w http.ResponseWriter, err error) {
+	if errors.Is(err, holmes.ErrModelNotFound) {
+		http.Error(w, "档位校验失败，Holmes 未返回所选模型。现行版本继续生效。", 409)
+		return
+	}
+	writeDiscoveryError(w, err)
 }
 
 func validAIProvider(value string) bool {

@@ -118,6 +118,14 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 					action, risk = "删除 AI 范围绑定", "高"
 				}
 				a.AuditChange(w, r, p.Subject, action, risk, resource, func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Query().Get("action") == "models" {
+						if managed == nil {
+							writeAIError(w, holmes.ErrUnavailable)
+							return
+						}
+						serveModelRegistry(w, r, managed.store.Path()+".ai-model-credentials.key")
+						return
+					}
 					serveAIServices(w, r, func(ctx context.Context, scope holmes.Scope) error {
 						if incidents == nil {
 							return incident.ErrNotFound

@@ -1,5 +1,7 @@
 import { escapeHtml as h } from "../../components/html.ts";
 
+export const aiServicesEndpoint = "/api/v1/admin/ai-services";
+
 export const pill = (label: string, tone = "") => `<span class="pill ${tone}">${h(label)}</span>`;
 export const icon = (mark: string, tone = "") => `<span class="icon ${tone}" aria-hidden="true">${h(mark)}</span>`;
 export const stat = (count: number, label: string) => `<div class="stat"><strong>${count}</strong><small>${h(label)}</small></div>`;
