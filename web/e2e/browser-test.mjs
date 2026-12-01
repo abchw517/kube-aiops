@@ -1355,6 +1355,7 @@ try {
 
     await assertIncidentLifecycle(cdp);
     await assertRemainingDiagnosticPages(cdp);
+    await assertDatasourceTabs(cdp, "http://127.0.0.1:4173");
     await assertPortalFollowupPrototypes(cdp);
     await assertPermissionPrototype(cdp);
   } finally {
@@ -1888,6 +1889,50 @@ async function assertIncidentDashboard(cdp) {
   await assertDOM(cdp, `document.querySelectorAll(".unified-recent .record").length === 7 &&
     location.hash.includes("recentPageSize=7") && !location.hash.includes("recentPage=2")`, "Custom limit did not return to the first page");
   await cdp.send("Runtime.evaluate", { expression: "window.fetch = window.originalPagedFetch; delete window.originalPagedFetch" });
+}
+
+async function assertDatasourceTabs(cdp, origin) {
+  const links = ["监控与诊断", "资产数据源", "告警接入", "Holmes 数据源"];
+  for (const [view, index] of [["", 0], ["?view=assets", 1], ["?view=webhooks", 2], ["?view=holmes", 3]]) {
+    await assertPage(cdp, `${origin}/#/resources/datasources${view}`,
+      text => text.includes("数据源管理") && links.every(label => text.includes(label)), "Datasource tabs did not load");
+    await assertDOM(cdp, `(() => {
+      const tabs = [...document.querySelectorAll('.resource-list-panel > .resource-view-tabs > *')];
+      const selected = tabs.filter(tab => tab.matches('[aria-pressed="true"], [aria-current="page"]'));
+      return tabs.map(tab => tab.textContent.trim()).join('|') === ${JSON.stringify(links.join("|"))} &&
+        selected.length === 1 && selected[0] === tabs[${index}] &&
+        tabs.every(tab => getComputedStyle(tab).borderRadius === getComputedStyle(tabs[0]).borderRadius && getComputedStyle(tab).minHeight === '40px');
+    })()`, "Datasource tabs must share the same order, styling and exactly one active item");
+
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 720, deviceScaleFactor: 1, mobile: true });
+    await assertDOM(cdp, "document.documentElement.scrollWidth <= document.documentElement.clientWidth", "Datasource tabs overflow at 390 px");
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+
+    if (index === 2) {
+      await cdp.send("Runtime.evaluate", { expression: `(() => {
+        const form = document.querySelector('[data-integration-directory] form');
+        form.elements.query.value = '支付';
+        form.elements.query.dispatchEvent(new Event('input', {bubbles: true}));
+        form.elements.grouped.click();
+      })()` });
+      await assertDOM(cdp, `document.querySelector('[data-int-directory-count]').textContent.includes('1 / 2') &&
+        document.querySelector('[data-int-directory-group]').textContent.includes('Webhook')`, "Webhook filters did not narrow and group results");
+      await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-integration-directory] button[type="reset"]').click()` });
+      await assertDOM(cdp, `document.querySelector('[data-int-directory-count]').textContent.includes('2 / 2') &&
+        document.querySelector('[name="grouped"]').checked`, "Reset did not clear Webhook filters and keep grouping");
+      await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-int-action="webhook"][data-id="live"]').click()` });
+      await assertDOM(cdp, `document.querySelector('dialog[open] input[name="name"]').value === "生产支付告警"`, "Webhook configuration did not open");
+      await cdp.send("Runtime.evaluate", { expression: `document.querySelector('dialog[open]').close()` });
+    }
+    if (index === 3) {
+      await assertDOM(cdp, `document.querySelector('tbody').textContent.includes('集群指标草稿') &&
+        !document.querySelector('tbody').textContent.includes('外部 MCP 工具')`, "Holmes evidence list showed the wrong connector records");
+      await cdp.send("Runtime.evaluate", { expression: `document.querySelector('.resource-page-head [data-int-action="open-catalog"]').click()` });
+      await assertDOM(cdp, `document.querySelector('.int-catalog').open && document.activeElement.matches('[data-int-query]')`, "Holmes catalog did not open and focus search");
+    }
+  }
+  await cdp.send("Runtime.evaluate", { expression: `document.querySelector('.resource-view-tabs a[href$="?view=assets"]').click()` });
+  await assertDOM(cdp, `document.querySelector('[data-source-tab="assets"][aria-pressed="true"]') !== null`, "Asset tab was unreachable from Holmes");
 }
 
 async function assertRemainingDiagnosticPages(cdp) {
