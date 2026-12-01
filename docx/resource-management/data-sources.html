@@ -1061,33 +1061,33 @@ by("confirm-act").addEventListener("click",()=>{
   confirmed?.();
 });
 const sourceTabs=["monitor","asset","alerts","holmes"];
-const integrationTypes={alerts:["Webhook","Zabbix","Alertmanager"],holmes:["Prometheus","VictoriaLogs","Grafana","Kubernetes"]};
+const integrationTypes={alerts:["Webhook"],holmes:["Prometheus","VictoriaLogs","Grafana","Kubernetes"]};
 const integrationRows={
   alerts:[
-    {id:"alert-a",name:"生产支付告警",type:"Webhook",env:"生产",business:"支付",status:"good",at:"2026/11/30 17:42:01",activity:"上次接收告警"},
-    {id:"alert-b",name:"生产 Zabbix 告警",type:"Zabbix",env:"生产",business:"运维",status:"good",at:"2026/11/30 17:43:14",activity:"上次成功同步"},
+    {id:"alert-a",name:"生产支付告警",type:"Webhook",env:"生产",business:"支付",status:"good",tested:true,activity:"配置 v1 · 测试投递通过"},
+    {id:"alert-b",name:"生产运维告警",type:"Webhook",env:"生产",business:"运维",status:"paused",tested:true,activity:"配置 v1 · 已暂停"},
     {id:"alert-c",name:"预发网关告警",type:"Webhook",env:"预发",business:"运维",status:"issue",activity:"等待测试投递"},
   ],
   holmes:[
-    {id:"holmes-a",name:"生产集群指标",type:"Prometheus",env:"生产",business:"运维",status:"good",at:"2026/11/30 17:42:38",activity:"上次连接验证"},
-    {id:"holmes-b",name:"测试应用日志",type:"VictoriaLogs",env:"测试",business:"运维",status:"issue",activity:"等待连接验证"},
-    {id:"holmes-c",name:"预发诊断仪表盘",type:"Grafana",env:"预发",business:"运维",status:"paused",at:"2026/11/30 16:47:08",activity:"已暂停"},
+    {id:"holmes-a",name:"生产集群指标",type:"Prometheus",env:"生产",business:"运维",status:"issue",activity:"草稿 v1"},
+    {id:"holmes-b",name:"测试应用日志",type:"VictoriaLogs",env:"测试",business:"运维",status:"issue",activity:"草稿 v2"},
+    {id:"holmes-c",name:"预发诊断仪表盘",type:"Grafana",env:"预发",business:"运维",status:"issue",activity:"草稿 v1"},
   ],
 };
-const integrationStatus={good:["接收正常","连接正常"],issue:["待测试投递","待验证"],paused:["已暂停","已停用"]};
+const integrationStatus={good:["接收中",""],issue:["待测试投递","待部署"],paused:["未启用",""]};
 const addedSourceTitle={alerts:"新增 Webhook",holmes:"新增 Holmes 数据源"};
 let integrationNextID=0;
 const extraPanel=by("integration-panel");
 const extraDialog=by("integration-dialog");
 const extraTab=()=>side==="alerts"||side==="holmes";
 function integrationRow(row){
-  const text=integrationStatus[row.status][side==="alerts"?0:1];
-  const available=side==="alerts"?row.type==="Webhook":true;
+  const text=side==="alerts"?integrationStatus[row.status][0]:"待部署";
+  const webhook=side==="alerts";
   const act=(label,kind,style="")=>`<button class="btn small ${style}" type="button" data-extra="${kind}" data-record="${esc(row.id)}">${label}</button>`;
   return `<tr><td><button type="button" class="source-link" data-extra="detail" data-record="${esc(row.id)}">${esc(row.name)}</button><small class="cell-sub">${esc(row.type)}</small></td>
     <td data-label="所属范围">${esc(scopeLabel(row))}</td><td data-label="状态"><span class="state ${row.status}">${text}</span></td>
     <td data-label="最近活动"><div class="time">${esc(row.at||"—")}</div><small class="cell-sub">${esc(row.activity)}</small></td>
-    <td><div class="actions">${available?`${row.status!=="paused"?act(side==="alerts"?"测试投递":"测试连接","test"):""}${act("编辑","edit")}${act(row.status==="paused"?"恢复":"暂停","toggle","weak")}`:act("查看","detail")}</div></td></tr>`;
+    <td><div class="actions">${webhook?act("配置","edit")+act("投递记录","detail"):act("编辑草稿","edit")}</div></td></tr>`;
 }
 function renderExtra() {
   const data=integrationRows[side], options=filters[side], query=(options.search||"").trim().toLocaleLowerCase();
@@ -1122,7 +1122,7 @@ function syncExtra() {
 function renderExtraTab(){
   by("extra-kind").innerHTML='<option value="">全部类型</option>'+integrationTypes[side].map(type=>`<option>${esc(type)}</option>`).join("");
   by("extra-context").innerHTML=side==="alerts"
-    ? '<a href="integration-workspace.html#diagnosis" class="btn weak small">查看告警统计 ↗</a>'
+    ? '<a href="integration-workspace.html#diagnosis" class="btn weak small">查看告警统计 ↗</a> <a href="integration-workspace.html#alerts" class="btn weak small">Webhook 完整配置演示 ↗</a>'
     : '<button type="button" class="btn weak small" data-extra="catalog">浏览接入目录</button>';
   syncExtra();
 }
@@ -1141,9 +1141,9 @@ function openIntegrationForm(row,preset){
       <div class="field"><label for="extra-type">类型</label><select id="extra-type" name="type">${options(types,type)}</select></div>
       <div class="field"><label for="extra-env-form">环境</label><select id="extra-env-form" name="env">${options(envOptions,row?.env||"生产")}</select></div>
       <div class="field"><label for="extra-business">业务线</label><select id="extra-business" name="business">${options(["运维","支付","全局"],row?.business||"运维")}</select></div>
-      ${side==="holmes"?`<div class="field"><label for="extra-address">连接地址或部署引用</label><input id="extra-address" name="address" required value="${esc(row?.address||"")}" placeholder="https://prometheus.example.test"></div>`:""}
-      <p class="hint">保存后可在列表中执行${side==="alerts"?"测试投递":"测试连接"}。此原型使用示例数据。</p>
-    </form>`,'<button type="submit" form="extra-form" class="btn primary">保存</button>');
+      ${side==="holmes"?`<div class="field"><label for="extra-address">连接地址或部署引用</label><input id="extra-address" name="address" required value="${esc(row?.address||"")}" placeholder="https://prometheus.example.test"></div><div class="field"><label for="extra-credential">凭据引用</label><input id="extra-credential" name="credential" value="${esc(row?.credential||"")}" placeholder="secret://ops/reader"></div>`:""}
+      <p class="hint">${side==="alerts"?"测试投递通过后才可启用生产接收。":"证据草稿需要按连接器文档部署和验证。"}</p>
+    </form>`,(row&&side==="alerts"?`<button type="button" class="btn weak" data-extra="test" data-record="${esc(row.id)}">测试投递</button>${row.tested||row.status==="good"?`<button type="button" class="btn weak" data-extra="toggle" data-record="${esc(row.id)}">${row.status==="good"?"暂停接收":"启用接收"}</button>`:""}`:"")+'<button type="submit" form="extra-form" class="btn primary">保存</button>');
 }
 function openIntegrationCatalog(){
   showIntegrationDialog("Holmes 接入目录",`<label class="control">搜索目录<input type="search" id="extra-catalog-search" placeholder="搜索集成名称"></label>
@@ -1162,11 +1162,12 @@ function handleExtraClick(event) {
   if(extra==="group"){if(groupState.has(record))groupState.delete(record);else groupState.add(record);renderExtra();extraPanel.querySelector(`[data-record="${CSS.escape(record)}"]`)?.focus();}
   if(extra==="detail"&&row)showIntegrationDialog(row.name,`<dl><dt>类型</dt><dd>${esc(row.type)}</dd><dt>所属范围</dt><dd>${esc(scopeLabel(row))}</dd><dt>最近活动</dt><dd>${esc(row.activity)} · ${esc(row.at||"—")}</dd></dl>`);
   if(extra==="edit"&&row)openIntegrationForm(row);
-  if(extra==="toggle"&&row){row.status=row.status==="paused"?(row.at?"good":"issue"):"paused";renderExtra();}
+  if(extra==="toggle"&&row&&(row.tested||row.status==="good")){row.status=row.status==="good"?(row.tested?"paused":"issue"):"good";renderExtra();openIntegrationForm(row);}
   if(extra==="test"&&row) {
-    row.status="good";
+    row.tested=true;
+    if(row.status!=="good")row.status="paused";
     row.at=new Date().toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});
-    row.activity=side==="alerts"?"模拟测试投递通过":"模拟连接验证通过";
+    row.activity="模拟测试投递通过";
     renderExtra();
     showIntegrationDialog(row.activity,`<p>${esc(row.name)} · ${esc(scopeLabel(row))}</p><p class="hint">模拟结果 · ${esc(row.at)} · UTC+8</p>`);
   }
@@ -1196,14 +1197,17 @@ extraDialog.addEventListener("submit",event=>{
   const name=String(values.get("name")||"").trim();
   if(!name){form.elements.name.focus();return;}
   const row=integrationRows[side].find(item=>item.id===form.dataset.record);
-  const saved={name,type:String(values.get("type")),env:String(values.get("env")),business:String(values.get("business")),address:String(values.get("address")||""),
-    status:"issue",at:"",activity:side==="alerts"?"等待测试投递":"等待连接验证"};
+  const saved={name,type:String(values.get("type")),env:String(values.get("env")),business:String(values.get("business")),address:String(values.get("address")||""),credential:String(values.get("credential")||""),
+    status:side==="alerts"&&row?.status==="good"?"good":"issue",tested:false,at:"",activity:side==="alerts"?"草稿等待测试投递":"草稿待部署"};
   if(row)Object.assign(row,saved);else integrationRows[side].push({id:"integration-"+(++integrationNextID),...saved});
   filters[side]={};
   extraDialog.close();
   syncExtra();
 });
 
+window.setFullPortalSourceTab=tab=>{
+  if(sourceTabs.includes(tab)&&tab!==side)switchTab(tab);
+};
 const initialTab=location.hash.slice(1);
 switchTab(sourceTabs.includes(initialTab)?initialTab:"monitor");
 </script>

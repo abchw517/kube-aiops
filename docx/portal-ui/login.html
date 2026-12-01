@@ -7,22 +7,22 @@
 <title>kube-aiops · 登录页背景原型</title>
 <style>
 :root {
-  --ink: #18243a;
-  --muted: #526078;
-  --accent: #484bc2;
-  --accent-strong: #373a9e;
-  --field: #a5b1c9;
+  --ink: #203a34;
+  --muted: #516960;
+  --accent: #275f52;
+  --accent-strong: #193f36;
+  --field: #a4bcb0;
   --white: #fff;
   --header-height: 65px;
   font: 100%/1.55 Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   color: var(--ink);
-  background: #f2f5fb;
+  background: #f3f6f2;
   font-synthesis: none;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
 button, input { font: inherit; }
-:focus-visible { outline: 3px solid #6d69e6; outline-offset: 2px; }
+:focus-visible { outline: 3px solid #4f8d75; outline-offset: 2px; }
 .topbar {
   min-height: var(--header-height);
   display: flex;
@@ -30,8 +30,8 @@ button, input { font: inherit; }
   justify-content: space-between;
   gap: 12px;
   padding: 10px clamp(16px, 2.1vw, 34px);
-  background: #ffffffed;
-  border-bottom: 1px solid #dee5f3;
+  background: #fffefaed;
+  border-bottom: 1px solid #dfe9e1;
 }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 1.125rem; font-weight: 760; white-space: nowrap; letter-spacing: -.02em; }
 .brand-mark {
@@ -41,9 +41,9 @@ button, input { font: inherit; }
   place-items: center;
   border-radius: 12px;
   color: white;
-  background: linear-gradient(145deg, #6568de, #4344b6);
+  background: linear-gradient(145deg, #427e6d, #275f52);
   font-size: 1rem;
-  box-shadow: 0 3px 10px #4344b62d;
+  box-shadow: 0 3px 10px #275f522d;
 }
 .prototype-label { color: var(--muted); font-size: .8125rem; text-align: end; }
 .workspace {
@@ -53,10 +53,10 @@ button, input { font: inherit; }
   place-items: center;
   min-height: calc(100svh - var(--header-height));
   padding: clamp(32px, 7vh, 86px) 18px clamp(44px, 15vh, 148px);
-  background: radial-gradient(ellipse at 53% 40%, #fbfaff 0%, #f2f2fd00 54%),
-    radial-gradient(ellipse at 7% 78%, #d8e9ff 0%, #e0e8ff00 51%),
-    radial-gradient(ellipse at 98% 30%, #e0dbfb 0%, #e9e5ff00 55%),
-    linear-gradient(130deg, #f5f7ff 10%, #e9effc 65%, #e8f6ff 100%);
+  background: radial-gradient(ellipse at 53% 40%, #fffefa 0%, #f3f6f200 54%),
+    radial-gradient(ellipse at 7% 78%, #dbece0 0%, #dbece000 51%),
+    radial-gradient(ellipse at 98% 30%, #e5edda 0%, #e5edda00 55%),
+    linear-gradient(130deg, #f7f7ec 10%, #e9f1e5 65%, #edf5e9 100%);
 }
 .scene {
   position: absolute;
@@ -70,17 +70,17 @@ button, input { font: inherit; }
   inset: 0;
   content: "";
   opacity: .52;
-  background: radial-gradient(circle at 1px 1px, #7489c176 1px, transparent 1.35px) 0 0 / 26px 26px;
+  background: radial-gradient(circle at 1px 1px, #739c8776 1px, transparent 1.35px) 0 0 / 26px 26px;
   mask-image: radial-gradient(ellipse at 51% 37%, transparent 0 26%, #0007 55%, #000 92%);
 }
 .scene canvas { display: block; width: 100%; height: 100%; }
 .login {
   width: min(100%, 426px);
   padding: clamp(23px, 5vw, 35px);
-  background: #fff;
-  border: 1px solid #dce3f1;
+  background: #fffefa;
+  border: 1px solid #dfe9e1;
   border-radius: 25px;
-  box-shadow: 0 22px 70px rgb(74 68 140 / 13%), 0 4px 15px rgb(52 73 115 / 5%);
+  box-shadow: 0 22px 70px rgb(39 95 82 / 13%), 0 4px 15px rgb(32 58 52 / 5%);
 }
 .login h1 { margin: 0; font-size: clamp(1.625rem, 4vw, 1.95rem); letter-spacing: -.025em; line-height: 1.22; text-align: center; }
 .explainer { margin: 8px 0 22px; color: var(--muted); font-size: .9375rem; text-align: center; }
@@ -93,12 +93,12 @@ form { display: grid; gap: 13px; }
   padding: 8px 11px;
   border: 1px solid var(--field);
   border-radius: 12px;
-  background: #fbfcff;
+  background: #fbfdf9;
   color: var(--ink);
   font-size: 1rem;
   font-weight: 480;
 }
-.field input::placeholder { color: #65728a; }
+.field input::placeholder { color: #557067; }
 .field input[aria-invalid="true"] { border-color: #a52b4a; }
 .provider {
   display: flex;
@@ -116,7 +116,7 @@ form { display: grid; gap: 13px; }
   background: var(--accent);
   color: var(--white);
   font-weight: 690;
-  box-shadow: 0 4px 12px rgb(72 75 194 / 16%);
+  box-shadow: 0 4px 12px rgb(39 95 82 / 16%);
   cursor: pointer;
 }
 .submit:hover { border-color: var(--accent-strong); background: var(--accent-strong); }
@@ -184,11 +184,11 @@ function paintBackground() {
   canvas.height = Math.round(height * scale);
   ink.setTransform(scale, 0, 0, scale, 0, 0);
   const light = ink.createLinearGradient(0, height, width, height * .15);
-  light.addColorStop(0, 'rgba(71,112,214,.34)');
-  light.addColorStop(.31, 'rgba(119,111,220,.19)');
+  light.addColorStop(0, 'rgba(71,125,105,.34)');
+  light.addColorStop(.31, 'rgba(100,140,110,.19)');
   light.addColorStop(.5, 'rgba(127,137,226,.08)');
-  light.addColorStop(.75, 'rgba(96,118,215,.28)');
-  light.addColorStop(1, 'rgba(52,119,185,.38)');
+  light.addColorStop(.75, 'rgba(96,143,121,.28)');
+  light.addColorStop(1, 'rgba(52,119,89,.38)');
   ink.strokeStyle = light;
   ink.lineWidth = .85;
 
@@ -205,7 +205,7 @@ function paintBackground() {
   }
 
   function translateTrail(points, alpha) {
-    ink.strokeStyle = 'rgba(105,112,194,' + alpha + ')';
+    ink.strokeStyle = 'rgba(89,133,105,' + alpha + ')';
     ink.lineWidth = 1;
     ink.beginPath();
     for (const [i, [x, y]] of points.entries()) {

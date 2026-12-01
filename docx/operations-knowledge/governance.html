@@ -350,12 +350,13 @@ document.addEventListener("submit",(event)=>{
     const q=String(data.get("question")).trim();
     if(!q) return;
     const target=document.querySelector("#answer");
-    if(data.get("offline")){target.innerHTML='<p class="notice warn">模型暂不可用。可关闭问答，继续使用当前关键词搜索。</p>';return;}
+    if(data.get("runtime")==="offline"){target.innerHTML='<p class="notice warn">模型暂不可用。可关闭问答，继续使用当前关键词搜索。</p>';return;}
     const params=new URLSearchParams(form.dataset.scope);
     const search=new URLSearchParams(params);search.set("q",q);
     const hit=getSearch(search)[0]?.doc;
     const doc=hit?.versionState==="生效中"?hit:null;
-    target.innerHTML=doc?'<div class="inset"><strong>来自已发布手册的检查建议</strong><p>'+esc(doc.body[doc.type==="排障手册"?2:0])+'</p>'+
+    const fallback=data.get("runtime")==="fallback" ? '<p class="notice">独立 Wiki Holmes 暂不可用，已使用既有问答模型。</p>' : "";
+    target.innerHTML=doc?fallback+'<div class="inset"><strong>来自已发布手册的检查建议</strong><p>'+esc(doc.body[doc.type==="排障手册"?2:0])+'</p>'+
       '<a href="#/wiki/'+esc(doc.id)+'?revision='+doc.rev+'">'+esc(doc.title)+' · v'+doc.rev+'</a></div>':'<p class="notice">当前筛选范围内缺少可支持回答的知识。</p>';
   }
   if(form.id==="upload-form"&&admin()){
@@ -383,7 +384,7 @@ document.addEventListener("click",(event)=>{
   if(action==="close"){dialog.close();return;}
   if(action==="ask" && actor.value!=="guest"){
     overlay("AI 知识问答",'<form id="ask-form" class="stack" data-scope="'+esc(id)+'"><label>问题<input name="question" required placeholder="例如：PVC Pending"></label>'+
-      '<label class="check"><input name="offline" type="checkbox">模拟 Holmes 与回退模型均不可用</label><p class="meta">使用当前账号可见的已发布章节。独立 Wiki Holmes 不可用时尝试既有问答模型。</p><div id="answer" role="status"></div><div class="actions">'+button("关闭","close")+'<button class="btn primary">提问</button></div></form>');
+      '<label>演示运行状态<select name="runtime"><option value="ready">独立 Wiki Holmes 就绪</option><option value="fallback">独立服务不可用，使用既有问答模型</option><option value="offline">Holmes 与回退模型均不可用</option></select></label><p class="meta">使用当前账号可见的已发布章节。独立 Wiki Holmes 不可用时尝试既有问答模型。</p><div id="answer" role="status"></div><div class="actions">'+button("关闭","close")+'<button class="btn primary">提问</button></div></form>');
     return;
   }
   if(!admin()) return;

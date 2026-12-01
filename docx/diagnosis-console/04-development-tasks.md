@@ -202,6 +202,8 @@ T01、T03 与 T04 在 `feat/diagnostic-center-v2` 分支交付。T02 已随 [PR 
 
 ### Holmes 健康告警调查接入
 
+从「AI 服务配置 → 新增范围绑定」选择已经接入的数据源。下文的文件方式适用于部署侧维护的绑定或兼容验证，日常新增 Portal 绑定在页面完成。
+
 总览保留原始统计和数据源链接。Zabbix 与 Alertmanager 记录可在详情内发起一次同步调查。API 根据数据源 ID 和记录 ID 重新读取授权快照。Zabbix 以环境和业务授权，Alertmanager 还验证集群和命名空间。角色需要数据源读取和 `diagnosis.health.investigate`。关闭弹窗会终止浏览器请求。
 
 在 Portal API 容器中通过 Secret 只读挂载 JSON 文件，将 `HOLMES_BINDINGS_FILE` 设为其绝对路径。每行绑定的 Holmes 服务应部署在客户环境中，工具凭据的读取权限须与该行范围一致。下例使用虚构的实例 ID，接入时取自对应告警的 sourceId。可选 apiKey 通过 X-API-Key 传给内部网关。可选 model 使用 Holmes 的模型配置名。
@@ -226,6 +228,8 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 ```
 
 ## 诊断助手与 AI 深度调查
+
+排查故障时先读取业务响应的错误码，再按路径比对 API、Holmes 和网关日志。同步升级 API、Web 和 HTTPRoute；健康告警走 45／50／55 秒调用、后端和请求时限，Finding 走独立的 180／190／195 秒窗口。
 
 **DC-T90**
 

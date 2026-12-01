@@ -7,7 +7,7 @@
 | 前端 UI | 全局外框、导航、视觉、响应式、登录页 | [文档](portal-ui/design.md) | [原型](portal-ui/prototype.html) |
 | 诊断控制台 | 诊断总览与分页、故障事件、诊断结果、证据、AI 复核、拓扑和策略 | [文档](diagnosis-console/design.md) | [原型](diagnosis-console/prototype.html) |
 | 运维知识库 | 检索、快速预览、全文、治理、版本、问答、反馈、导入与同步 | [文档](operations-knowledge/design.md) | [原型](operations-knowledge/prototype.html) |
-| 系统管理 | 用户、用户组、角色、权限、LDAP/AD、会话策略、密码和审计 | [文档](system-management/design.md) | [原型](system-management/prototype.html) |
+| 系统管理 | 用户、角色、LDAP/AD、会话与审计；AI 服务配置、MCP 双端及技能 | [文档](system-management/design.md) | [原型](system-management/prototype.html) |
 | 资源管理 | 环境与业务线、Kubernetes 集群与命名空间、监控诊断及资产数据源 | [文档](resource-management/design.md) | [原型](resource-management/prototype.html) |
 
 ## 打开与交付原型
@@ -51,13 +51,25 @@ python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
 
 | 变更线 | 开发入口 | 当前交付或联调边界 |
 | --- | --- | --- |
-| AI 服务、Holmes 0.48.0、绑定与技能 | [系统管理开发任务](system-management/04-development-tasks.md#ai-服务管理) | 模型发现、范围绑定、档位和技能审核已实现。独立 Wiki 端点、试点服务与模型凭据由部署维护。 |
+| AI 服务、Holmes 0.48.0、绑定与技能 | [系统管理开发任务](system-management/04-development-tasks.md#ai-服务管理) | 模型发现、绑定维护、第三方连接及档位发布回滚、MCP 双端和技能审核已实现。真实端点、模型凭据及 Holmes 部署由运维维护。 |
 | 诊断总览、助手与调查超时 | [诊断控制台开发任务](diagnosis-console/04-development-tasks.md#诊断助手与-ai-深度调查) | 保留既有统计和回退；同时改动 API、Web 或超时值时联动检查 HTTPRoute。 |
-| 资源编辑删除、Webhook、连接器与工具 | [资源管理开发任务](resource-management/04-development-tasks.md#告警接入和-holmes-数据源) | Webhook 可生产接收，其他证据连接可保存草稿，MCP 配置待部署到目标实例。 |
+| 资源编辑删除、Webhook、连接器与工具 | [资源管理开发任务](resource-management/04-development-tasks.md#告警接入和-holmes-数据源) | 四类数据源共享目录。Webhook 的生产接收按测试及启用修订确定，Holmes 证据连接保存草稿。 |
 | 全站外框与日志 | [前端开发任务](portal-ui/04-development-tasks.md#ai-服务导航与诊断助手外框) | 页面、应用日志与 NGINX 访问日志采用 UTC+8；镜像上集群后分别核对。 |
 | Wiki 证据隔离 | [运维知识库开发任务](operations-knowledge/04-development-tasks.md#ai-知识文档与问答) | Wiki 使用独立 Holmes，继续校验已发布章节、范围及引用。 |
 
-本轮迭代追溯以代码提交为锚点。AI 工作区、智谱部署、Portal 绑定及全站调整对应 #130–#133。调查时限和 API 日志对应 #134，数据源维护及 Web 日志对应 #135。范围绑定修改、删除对应 `e0cae7c`，Webhook 与 Holmes/MCP 接入工作区对应 `67cee35`。历史状态与当前可用能力以模块说明和验收记录为准。
+### 版本与验收追溯
+
+| 代码或文档基线 | 交付范围 | 对应文档 |
+| --- | --- | --- |
+| #130–#132、`8fd73ab` | AI 服务和技能、智谱试点、Portal 页面绑定、Holmes 0.48.0 模型发现兼容和弹窗修复 | [系统管理](system-management/design.md#ai-服务管理) · [部署](install-deployment.md#部署-holmesgpt) |
+| #133 | 暖白柔绿全站外框及登录、AI 工作区、最近诊断、诊断助手 | [前端 UI](portal-ui/design.md) · [诊断控制台](diagnosis-console/design.md#诊断助手与-ai-深度调查) |
+| #134–#135 | 健康调查不可用反馈、Finding 超时恢复、API 和 Web 日志时区、数据源编辑删除、Wiki 独立服务配置 | [诊断验收](diagnosis-console/05-unit-test-cases.md#诊断助手与-ai-深度调查) · [部署指南](install-deployment.md) |
+| #136、`e0cae7c`、`67cee35`、`70e6d22`、`f2ed657` | 范围绑定修改删除，Webhook 投递与统计、Holmes 目录；文档、架构及 Phase 归档 | [资源管理](resource-management/design.md#告警接入和-holmes-数据源) · [阶段状态](phase-status.md) |
+| [#137](https://github.com/abchw517/kube-aiops/pull/137) · `bf9e5ff` | 数据源管理四页签统一与窄屏回归 | [资源原型](resource-management/data-sources.html) · [测试用例](resource-management/05-unit-test-cases.md#告警接入和-holmes-数据源) |
+| [#138](https://github.com/abchw517/kube-aiops/pull/138) · `9c5ace5` | MCP 客户端内置／第三方、Streamable HTTP／Legacy SSE、多范围；服务端配置折叠、令牌和只读工具发布差异 | [MCP 双端设计](system-management/design.md#mcp-客户端与服务端) |
+| [#139](https://github.com/abchw517/kube-aiops/pull/139) · `60bc554` | 第三方模型连接、部署配置、别名回读、快速／深度档位及回滚 | [AI 服务原型](system-management/ai-service-workspace.html) · [测试用例](system-management/05-unit-test-cases.md#ai-服务管理) |
+
+#137–#139 已合并且 GitHub CI 已通过。以上 SHA 是仓库代码基线，现场镜像、实际提供商和 Holmes/Egress、Webhook 发送端及 MCP 外部客户端的验收按部署环境记录。
 
 从仓库根目录可先执行定向联调，再运行全量开发检查。浏览器场景使用模拟 API，生产部署的凭据、数据源及模型验收独立记录。
 
@@ -69,9 +81,24 @@ make web-e2e
 python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
 ```
 
-调试 Webhook 时先用测试路径验证当前草稿，再检查诊断查询只包含生产投递。调试 MCP 时通过指定目标发起协议握手和工具列表测试，核对部署允许名单。使用 [安装部署指南](install-deployment.md#配置-webhook-告警源和-mcp)配置实际入口，检查日志时不记录凭据或原始告警载荷。
+调试 Webhook 时先用测试路径验证当前草稿，再检查诊断查询只包含生产投递。调试 MCP 客户端时先分清本地已就绪目录与第三方协议握手，再核对范围和部署允许名单；服务端用限范围令牌核对已发布工具，并复验撤销后的请求。使用 [安装部署指南](install-deployment.md#配置-webhook-告警源和-mcp)配置实际入口，检查日志时不记录凭据或原始告警载荷。
 
-本轮文档同步复验通过六份独立 HTML 打包及新增链接检查。桌面和 375px 下验证 Webhook 草稿、测试、启用、生产去重、统计、证据草稿和 MCP 生成配置。另验证全站演示登录到接入工作区、Webhook 诊断详情、Webhook 模型绑定入口、资产引用保护及 Wiki 问答失败提示。原型使用模拟数据。
+六份独立 HTML 由同一打包入口生成。全站继续使用演示登录，并复用资源四页签、AI 服务和调查原型；各业务场景的测试条件见对应模块。原型使用模拟数据。
+
+文档回归覆盖全站 1440 px 与 390 px 的演示登录、助手、数据源四页签、Webhook 统计、MCP 双端、模型登记与档位发布回滚。五份模块包各已执行受影响场景的交互检查，另验证健康调查不可用后重试、Webhook 测试投递后启用及独立 Wiki Holmes 回退反馈。Portal 浏览器 E2E 通过。
+
+### 原型与源码对照
+
+| 校验场景 | 源码入口及规则 | 交互原型定位 |
+| --- | --- | --- |
+| 导航、登录与诊断助手 | [页面注册表](../web/src/domain/page-registry.ts)、[导航投影](../web/src/domain/portal-navigation.ts)、[Portal 入口](../web/src/app.ts)。按会话和权限显示导航，诊断助手位于诊断控制台。 | [全站](portal-ui/full-portal.html) · [登录专题](portal-ui/login.html) |
+| 最近诊断、证据与失败分支 | [诊断抽屉](../web/src/views/diagnosis/health-investigation.ts)、[健康调查 API](../api/internal/diagnosis/incident/health_investigation.go)。按来源区分健康调查、Finding 复核和事件 RCA，Finding 的事件、指标、日志、告警各自展示证据及来源状态。 | [最近诊断](diagnosis-console/recent-diagnosis-investigation.html) · [Finding 复核](diagnosis-console/finding-review.html) |
+| 资源目录与 Webhook | [四页签](../web/src/views/resources/datasource-layout.ts)、[接入工作区](../web/src/views/integrations/workspace.ts)、[Webhook API](../api/internal/diagnosis/incident/webhook.go)。对照供数来源、生产与测试凭据、映射与过滤、草稿修订和投递记录。 | [数据源目录](resource-management/data-sources.html#alerts) · [完整 Webhook 演示](resource-management/integration-workspace.html#alerts) |
+| 模型连接、范围档位 | [模型列表与表单](../web/src/views/ai/model-registry.ts)、[绑定与档位](../web/src/views/ai/services.ts)、[模型注册 API](../api/internal/portal/ai_model_registry.go)。对照高级参数、测试、增改删、Secret 引用、别名回读及默认／草稿／生效值。 | [AI 服务配置](system-management/ai-service-workspace.html#configuration) |
+| MCP 双端 | [客户端工作区](../web/src/views/integrations/workspace.ts)、[服务端工作区](../web/src/views/ai/mcp-server.ts)、[客户端配置生成](../api/internal/portal/ai_connectors.go)、[服务端令牌与发布](../api/internal/portal/mcp_server.go)。对照外部工具测试、停用后删除、发布差异、限范围签发和撤销。 | [MCP 客户端](system-management/ai-service-workspace.html#mcp-client) · [MCP 服务端](system-management/ai-service-workspace.html#mcp-server) |
+| Wiki 独立服务与问答回退 | [绑定入口](../web/src/views/ai/services.ts)、[Wiki 对话](../web/src/views/wiki/wiki-tools.ts)、[Wiki 源码与部署边界](operations-knowledge/04-development-tasks.md#holmes-知识问答接入)。验证缺少独立端点的配置反馈及模型回退后仍使用可见的已发布摘录。 | [AI 服务绑定](system-management/ai-service-workspace.html#configuration) · [Wiki 问答](operations-knowledge/governance.html) |
+
+原型中的部署、模型调用、凭据、Webhook 发送端和 MCP 握手使用模拟数据。Webhook 完整演示拥有单独的演示数据，四页签中的简要操作与完整演示各自保存本次页面状态。
 
 ## Coding 执行顺序
 

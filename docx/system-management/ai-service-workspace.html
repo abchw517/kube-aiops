@@ -166,7 +166,8 @@ code { overflow-wrap:anywhere; }
   .binding-actions .btn { min-height:40px; }
   .workspace aside.stack { grid-template-columns:minmax(0,1fr); }
 }
- .model-demo-item { grid-template-columns:minmax(0,1fr) minmax(0,auto); overflow-wrap:anywhere; }
+ .model-demo-panel { margin-bottom: 18px; }
+.model-demo-item { grid-template-columns:minmax(0,1fr) minmax(0,auto); overflow-wrap:anywhere; }
 @media (max-width:660px) {
   .model-demo-item { grid-template-columns:minmax(0,1fr); }
   .model-demo-item .actions { justify-content:flex-start; flex-wrap:wrap; }
@@ -247,7 +248,7 @@ const manuals = [
 ];
 const state = {
   actor:"林晓", service:"ready", discovery:"ok", env:"", bindingQuery:"", skillQuery:"", skillStatus:"", skillScope:"",
-  modelConnections: [], defaultConnection: "",
+  modelConnections: [], defaultConnection: "", nextModel: 1, wikiEndpoint: "ready", registryAvailable: true,
   records:[
     {...sources[0], key:"a", ns:"", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
     {key:"b", name:"故障根因分析", kind:"incident", env:"dev", business:"kemai", cluster:"local", ns:"dev-bae", model:"accurate-model", live:{name:"故障根因分析",provider:"智谱 AI",fast:"accurate-model",accurate:"accurate-model",paused:false}, draft:null, version:3, liveVersion:3},
@@ -305,31 +306,109 @@ form.addEventListener("keydown", event => {
 });
 $("#actor").onchange = event => { state.actor = event.target.value; render(); };
 
+const providerExamples = { DeepSeek:"https://api.deepseek.com", "智谱 AI":"https://open.bigmodel.cn/api/paas/v4" };
 function modelPanel() {
-  return `<section class="panel" style="margin-bottom:18px" aria-label="模型连接"><div class="row between">
-    <div><h2>第三方模型接入</h2><p class="muted">测试提供商连接，再部署到 Holmes 并回读别名。</p></div>${button("model-new","测试并接入","primary")}</div>
-    ${state.modelConnections.map(model => `<article class="item model-demo-item"><div><h3>${esc(model.name)}</h3><small>${esc(model.provider+" · "+model.alias)}</small>
-      ${model.ready ? pill("已回读别名","good") : pill("待部署","warn")}</div><div class="actions">${button("model-export","部署配置","small",model.alias)}
-      ${button("model-verify","检查 Holmes","small",model.alias)}${model.ready ? button("model-default","设为默认","small",model.alias) : ""}</div></article>`).join("") || '<p class="empty">暂无第三方模型连接。</p>'}
+  if (!state.registryAvailable) return '<section class="panel model-demo-panel"><h2>模型连接</h2><p class="muted">当前无法读取模型连接。</p></section>';
+  return `<section class="panel model-demo-panel" aria-label="第三方模型接入"><div class="row between">
+    <div><h2>第三方模型接入</h2><p class="muted">测试提供商连接，再部署到 Holmes 并回读别名。</p></div>
+    ${state.records.length ? button("model-new","测试并接入","primary") : ""}</div>
+    ${state.records.length ? "" : '<p class="binding-note">新增范围绑定后，可选择对应的 Holmes 服务。</p>'}
+    ${state.modelConnections.map(model => `<article class="item model-demo-item" data-model-alias="${esc(model.alias)}"><div>
+      <h3>${esc(model.name)} ${model.alias === state.defaultConnection ? pill("默认","good") : ""}</h3>
+      <small>${esc(model.provider)} · ${esc(byKey(model.scope) ? scopeText(byKey(model.scope)) : "范围已移除")}</small>
+      <p><code>${esc(model.model)}</code> · ${esc(model.base)}</p>
+      ${model.ready ? pill("已回读别名","good") : pill("待部署","warn")} <small>${esc(model.alias)}</small></div><div class="actions">
+      ${button("model-test","测试连接","small",model.alias)}${button("model-export","部署配置","small",model.alias)}
+      ${button("model-verify","检查 Holmes","small",model.alias)}${model.alias !== state.defaultConnection ? button("model-default","设为默认","small",model.alias) : ""}
+      ${button("model-edit","编辑","small",model.alias)}${button("model-delete","删除","small",model.alias)}</div></article>`).join("") || '<p class="empty">暂无第三方模型连接。</p>'}
   </section>`;
 }
 function scopeAliases(row) {
-  return [...aliases,...state.modelConnections.filter(model => model.scope === row.key && model.ready).map(model => model.alias)];
+  return [...aliases,...state.modelConnections.filter(model => model.scope === row.key && model.deployed).map(model => model.alias)];
 }
-function showModelConnection() {
-  openDialog("第三方模型接入",`<div class="grid-2">
-    <label>提供商<select name="provider"><option>DeepSeek</option><option>智谱 AI</option><option>OpenAI 兼容</option></select></label>
-    <label>连接名称<input name="name" value="第三方诊断模型" required></label>
-    <label>模型 ID<input name="model" value="diagnosis-demo" required></label>
-    <label>Base URL<input name="base" type="url" value="https://provider.example.test/v1" required></label>
-    <label>API Key<input name="key" type="password" placeholder="演示值 demo-key" required></label>
-    <label>目标 Holmes 范围<select name="scope" required>${state.records.map(row => opt(row.key,row.name)).join("")}</select></label>
-  </div>`,"测试并接入",values => {
-    if (values.get("key") !== "demo-key") { feedback("模拟鉴权失败，请输入 demo-key。","bad"); return; }
-    const alias = "portal-model-"+(state.modelConnections.length+1);
-    state.modelConnections.push({name:values.get("name"),provider:values.get("provider"),alias,scope:values.get("scope"),ready:false});
-    modal.close();render();notify("测试通过。请打开部署配置。");
+function modelInUse(alias) {
+  return state.records.some(row => row.model === alias || [row.live,row.draft,row.previous].some(tier => [tier?.fast,tier?.accurate].includes(alias)));
+}
+function showModelConnection(current) {
+  openDialog(current ? "编辑模型连接" : "第三方模型接入",`<div class="grid-2">
+    <label>提供商<select name="provider">${["DeepSeek","智谱 AI","OpenAI 兼容"].map(name=>opt(name,name,current?.provider ?? "DeepSeek")).join("")}</select></label>
+    <label>模型名称<input name="name" value="${esc(current?.name ?? "第三方诊断模型")}" required maxlength="120"></label>
+    <label>模型 ID<input name="model" value="${esc(current?.model ?? "diagnosis-demo")}" required maxlength="200"></label>
+    <label>Base URL<input name="base" type="url" value="${esc(current?.base ?? providerExamples.DeepSeek)}" required></label>
+    <label>API Key<input name="key" type="password" autocomplete="new-password" placeholder="${current ? "留空保留原凭据" : "演示值 demo-key"}" ${current ? "" : "required"}></label>
+    <label>目标 Holmes 范围<select name="scope" required>${state.records.map(row => opt(row.key,row.name,current?.scope)).join("")}</select></label>
+  </div><details><summary>高级参数</summary><div class="grid-2">
+    <label>推理强度<select name="effort">${[["","提供商默认"],["low","低"],["medium","中"],["high","高"]].map(([id,label])=>opt(id,label,current?.effort ?? "")).join("")}</select></label>
+    <label>最大输出 tokens<input name="maxTokens" type="number" min="1" max="999999" value="${current?.maxTokens ?? ""}" placeholder="提供商默认"></label>
+  </div></details>${current ? '<p class="binding-note">档位已引用的连接可修改名称。更换配置时先新建连接，再发布新的档位。</p>' : ""}`,
+  current ? "保存配置" : "测试并接入",values => {
+    const name=String(values.get("name")).trim(), base=String(values.get("base")).trim().replace(/\/+$/,"");
+    const key=values.get("key");
+    let url;
+    try {url=new URL(base);} catch {feedback("请填写有效的 HTTPS Base URL。","bad");return;}
+    if (url.protocol!=="https:" || url.username || url.password || url.search || url.hash || url.pathname.endsWith("/chat/completions")) {
+      feedback("请填写允许名单内的 HTTPS Base URL。","bad");return;
+    }
+    if (!name || state.modelConnections.some(item=>item!==current && item.name===name)) {feedback("请填写未使用的模型名称。","bad");return;}
+    const config={provider:values.get("provider"),model:String(values.get("model")).trim(),base,scope:values.get("scope"),effort:values.get("effort"),maxTokens:Number(values.get("maxTokens"))||undefined};
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(config.model)) {feedback("请核对模型 ID。","bad");return;}
+    const same=current && Object.entries(config).every(([field,value])=>current[field]===value);
+    if (same && !key) current.name=name;
+    else {
+      if (current && modelInUse(current.alias)) {feedback("此模型已被范围引用，请新建连接并发布新的档位。","bad");return;}
+      if ((!current || current.base!==base || key) && key !== "demo-key") {feedback("模拟鉴权失败，请输入 demo-key。","bad");return;}
+      const alias = "portal-model-"+state.nextModel++;
+      if (current && state.defaultConnection===current.alias) state.defaultConnection=alias;
+      const next={...config,name,alias,ready:false,deployed:false};
+      if (current) Object.assign(current,next);
+      else state.modelConnections.push(next);
+    }
+    modal.close();render();notify(same&&!key?"已保存模型名称":"测试通过。请打开部署配置。");
   });
+  form.elements.provider.onchange=()=>{
+    const base=form.elements.base;
+    if (!base.value || Object.values(providerExamples).includes(base.value)) base.value=providerExamples[form.elements.provider.value] || "";
+  };
+}
+function modelConfiguration(model) {
+  const credential="PORTAL_MODEL_"+model.alias.replace("portal-model-","");
+  const config={model:"openai/"+model.model,api_base:model.base,api_key:"envRef:"+credential};
+  if (model.effort) config.reasoning_effort=model.effort;
+  if (model.maxTokens) config.max_tokens=model.maxTokens;
+  return JSON.stringify({modelList:{[model.alias]:config},additionalEnvVars:[{name:credential,valueFrom:{secretKeyRef:{name:model.alias,key:"api-key"}}}]},null,2);
+}
+function handleModelAction(action,model) {
+  const context=`<dl class="scope">${detailRows([["模型连接",model.name],["Holmes 别名",model.alias]])}</dl>`;
+  if (action==="model-edit") showModelConnection(model);
+  else if (action==="model-test") {
+    openDialog("测试模型连接",context);
+    feedback("提供商推理测试通过（模拟）。","good");
+  } else if (action==="model-export") {
+    openDialog("部署模型配置",context+`<p>将配置合并到目标 Holmes 的 Helm values，在 Secret 中单独配置 API Key。</p>
+      <label>Helm 配置（JSON）<textarea readonly rows="12">${esc(modelConfiguration(model))}</textarea></label>`,"模拟完成部署",()=>{
+      model.deployed=true;modal.close();notify("已模拟部署，请检查 Holmes");
+    });
+  } else if (action==="model-verify" || action==="model-default") {
+    const verify=action==="model-verify";
+    const update=()=>{
+      if (!model.deployed || state.service!=="ready" || state.discovery!=="ok" || !byKey(model.scope)) {
+        feedback("目标 Holmes 尚未返回此模型别名，请部署配置后重试。","bad");return;
+      }
+      if (verify) model.ready=true;
+      else state.defaultConnection=model.alias;
+      modal.close();render();notify(verify?"Holmes 已回读模型别名":"已设为档位编辑的快捷选项");
+    };
+    openDialog(verify?"检查 Holmes 模型":"设置默认连接",context+(verify?"":"<p>默认连接用于编辑时快捷填入，已发布档位继续按生效版本运行。</p>"),verify?"重新检查":"确认设置",update);
+    if (verify) update();
+  } else if (action==="model-delete") {
+    openDialog("删除模型连接",context+"<p>此操作删除 Portal 的连接记录。目标 Holmes 的模型配置由 Helm 部署流程维护。</p>","确认删除",()=>{
+      if (model.alias===state.defaultConnection || modelInUse(model.alias)) {
+        feedback("请先解除此模型的范围、回滚或默认引用。","bad");return;
+      }
+      state.modelConnections=state.modelConnections.filter(item=>item!==model);
+      modal.close();render();notify("已删除模型连接");
+    });
+  }
 }
 function configuration() {
   const waiting = state.records.filter(row => row.draft);
@@ -378,7 +457,7 @@ function bindingRows(rows) {
     <div class="chips"><span class="scope-chip">${esc(scopeText(row))}</span>${row.live?.paused ? pill("已暂停","warn") : row.live ? pill("已发布","good") : pill("使用默认模型")}${row.draft ? pill("有待发布草稿","warn") : ""}</div>
     <div class="models">${row.live && !row.live.paused ? `<span>快速 <b>${esc(row.live.fast)}</b></span><span>深度 <b>${esc(row.live.accurate)}</b></span>` : row.live?.paused ? "" : `<span>绑定模型 <b>${esc(row.model)}</b></span>`}${row.liveVersion ? `<span>生效 v${row.liveVersion}</span>` : ""}</div></div>
     <div class="actions binding-actions" role="group" aria-label="${esc(row.name)}的操作">
-      ${button("probe","测试","small",row.key)}${button("edit",row.live || row.draft ? "编辑档位" : "配置档位","small",row.key)}${row.previous ? button("rollback","回滚","small",row.key) : ""}
+      ${button("probe",row.live ? "测试档位" : "测试","small",row.key)}${button("edit",row.live || row.draft ? "编辑档位" : "配置档位","small",row.key)}${row.previous ? button("rollback","回滚","small",row.key) : ""}
       ${button("edit-binding","修改绑定","binding-edit small",row.key)}
       <details class="binding-more"><summary class="btn quiet small" aria-label="${esc(row.name)}的更多操作" title="更多操作"><span aria-hidden="true">•••</span></summary>
         <div class="binding-menu">${row.draft ? button("publish","发布档位","quiet small",row.key) : ""}
@@ -439,7 +518,8 @@ function skillRows() {
 }
 function render() {
   const views = {"#skills":skillsPage,"#mcp-client":mcpDemoClientPage,"#mcp-server":mcpDemoServerPage};
-  const active = Object.hasOwn(views,location.hash) ? location.hash : "#configuration";
+  const requested = window.__fullPortalAITab ? "#" + window.__fullPortalAITab : location.hash;
+  const active = Object.hasOwn(views,requested) ? requested : "#configuration";
   document.querySelectorAll(".top nav a").forEach(link => {
     if (link.hash === active) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
@@ -505,7 +585,7 @@ function showBinding() {
       target.innerHTML = '<p class="muted">知识问答使用独立的 Wiki Holmes 服务，服务地址由部署配置提供。</p>';
     } else {
       target.innerHTML = `<div class="grid-2"><label>集群 ID<input name="cluster" required maxlength="128"></label><label>命名空间<input name="ns" maxlength="128"></label></div>
-      ${kind === "incident" ? `<div class="grid-2"><label>环境<select name="env" required><option value="">选择环境</option>${Object.entries(envNames).map(([id,label]) => opt(id,label)).join("")}</select></label><label>业务 ID<input name="business" maxlength="128"></label></div>` : ""}`;
+      ${kind === "incident" ? `<div class="grid-2"><label>环境 ID<input name="env" maxlength="128"></label><label>业务 ID<input name="business" maxlength="128"></label></div>` : ""}`;
     }
     model.replaceChildren(new Option("等待读取",""));
     model.disabled = true; feedback(); updateSave();
@@ -522,6 +602,9 @@ function showBinding() {
     if (!modal.open || cycle !== dialogCycle) return;
     trigger.disabled = false;
     if (kind !== type.value) return;
+    if (kind === "wiki" && state.wikiEndpoint !== "ready") {
+      feedback("请先配置独立的 Wiki Holmes 服务。","bad"); return;
+    }
     if (state.service !== "ready" || state.discovery !== "ok") {
       const message = {
         auth:"模型接口鉴权失败（HTTP 401）。请核对 Holmes 服务访问凭据，再点击发现模型。",
@@ -557,13 +640,13 @@ function focusBindingAction(key, selector) {
 function showBindingEdit(row) {
   openDialog("修改范围绑定", `
     ${bindingContext(row)}
-    <label>默认模型<select name="model" required>${aliases.map(name => opt(name,name,row.model)).join("")}</select></label>
+    <label>默认模型<select name="model" required>${scopeAliases(row).map(name => opt(name,name,row.model)).join("")}</select></label>
     <p class="binding-note">${row.live?.paused ? "此范围已暂停 Holmes 调用。保存默认模型后，暂停状态仍然生效。"
       : row.live ? `已发布的 v${row.liveVersion} 继续使用各档位指定的模型。要调整当前生效模型，请使用「编辑档位」。`
       : "保存后，此范围的后续默认调用将使用所选模型。"}${row.kind === "wiki" ? " 此范围的模型由独立 Wiki Holmes 服务提供。" : ""}</p>
   `, "保存修改", values => {
     const model = values.get("model");
-    if (model === row.model || !aliases.includes(model)) return;
+    if (model === row.model || !scopeAliases(row).includes(model)) return;
     row.model = model;
     modal.close();
     render();
@@ -716,8 +799,17 @@ function showSkill(skill) {
 
 const simpleActions = {
   bind:showBinding, upload:() => showSkillDraft("upload"), manual:() => showSkillDraft("manual"),
-  probe:row => openDialog("测试范围连接", `<dl class="scope">${detailRows([["范围",scopeText(row)],["服务探测",state.service === "ready" ? "就绪" : "不可达"],
-    ["模型接口",state.service === "ready" && state.discovery === "ok" ? `可读取 ${aliases.length} 个别名` : "读取失败"],["当前绑定模型",row.model]])}</dl>`),
+  probe:row => {
+    openDialog("测试范围连接", `<dl class="scope">${detailRows([["范围",scopeText(row)],["当前绑定模型",row.model]])}</dl>`);
+    const available=scopeAliases(row);
+    if (row.live?.paused) feedback("此范围的 Holmes 调用已暂停。","bad");
+    else if (state.service!=="ready" || state.discovery!=="ok" || (row.kind==="wiki"&&state.wikiEndpoint!=="ready"))
+      feedback("无法读取目标 Holmes 的模型别名。","bad");
+    else if (row.live) {
+      if (![row.live.fast,row.live.accurate].every(alias=>available.includes(alias))) feedback("Holmes 未返回当前档位的模型别名。","bad");
+      else feedback(`Holmes 已加载当前档位 · 快速 ${row.live.fast} · 深度 ${row.live.accurate}`,"good");
+    } else feedback(`服务已就绪 · ${available.length} 个模型`,"good");
+  },
   edit:showEditor, publish:showPublish,
   "edit-binding":showBindingEdit, "delete-binding":showBindingDelete,
   recheck:() => notify(state.service === "ready" ? "Holmes 服务已就绪" : "Holmes 服务不可达，请检查连接"),
@@ -729,8 +821,11 @@ const simpleActions = {
   "clear-skills":() => { state.skillStatus = ""; state.skillQuery = ""; state.skillScope = ""; render(); },
   "filter-review":() => { state.skillStatus = "review"; state.skillQuery = ""; state.skillScope = ""; render(); },
   scenarios:() => openDialog("切换演示状态", `<label>服务状态<select name="service">${opt("ready","服务已就绪",state.service)}${opt("offline","服务不可达",state.service)}</select></label>
-    <label>模型发现<select name="discovery">${[["ok","成功"],["once","首次超时，重试成功"],["auth","鉴权失败"],["empty","无可用模型"]].map(([id,name]) => opt(id,name,state.discovery)).join("")}</select></label>`,
-    "应用演示状态", values => { state.service = values.get("service"); state.discovery = values.get("discovery"); modal.close(); render(); notify("演示状态已切换"); }),
+    <label>模型发现<select name="discovery">${[["ok","成功"],["once","首次超时，重试成功"],["auth","鉴权失败"],["empty","无可用模型"]].map(([id,name]) => opt(id,name,state.discovery)).join("")}</select></label>
+    <label>Wiki Holmes<select name="wikiEndpoint">${[["ready","独立服务已配置"],["missing","未配置或与诊断试点共用地址"]].map(([id,name])=>opt(id,name,state.wikiEndpoint)).join("")}</select></label>
+    <label>第三方模型连接列表<select name="registry">${opt("ready","可读取",state.registryAvailable?"ready":"error")}${opt("error","读取失败",state.registryAvailable?"ready":"error")}</select></label>`,
+    "应用演示状态", values => { state.service = values.get("service"); state.discovery = values.get("discovery");
+      state.wikiEndpoint=values.get("wikiEndpoint");state.registryAvailable=values.get("registry")==="ready"; modal.close(); render(); notify("演示状态已切换"); }),
 };
 page.addEventListener("click", event => {
   const node = event.target.closest("[data-action]");
@@ -743,18 +838,7 @@ page.addEventListener("click", event => {
   if (action === "model-new") { showModelConnection(); return; }
   if (action === "rollback") { const row = byKey(id); if (row) showPublish(row,true); return; }
   const provider = state.modelConnections.find(model => model.alias === id);
-  if (provider && action === "model-export") {
-    openDialog("部署模型配置",`<p>合并目标 Holmes 的 modelList 与 Secret 环境变量配置。</p><code>${esc(provider.alias)}</code>`,"模拟完成部署",() => {
-      provider.deployed = true;modal.close();notify("已模拟部署，请检查 Holmes");
-    });return;
-  }
-  if (provider && action === "model-verify") {
-    if (!provider.deployed || state.service !== "ready") { notify("目标 Holmes 尚未返回模型别名"); return; }
-    provider.ready = true;render();notify("Holmes 已回读模型别名");return;
-  }
-  if (provider && action === "model-default") {
-    state.defaultConnection = provider.alias;notify("已设为档位编辑的快捷选项");return;
-  }
+  if (provider && action.startsWith("model-")) { handleModelAction(action,provider); return; }
   if (action.startsWith("mcp-")) { mcpDemoAction(action,id); return; }
   simpleActions[action]?.(byKey(id));
 });
@@ -842,7 +926,7 @@ function mcpDemoServerPage() {
   const {selected} = mcpDemoDiff();
   return `<div class="page-head row between"><div><h1>MCP 服务端</h1><p class="subtitle">向外部 MCP 客户端开放 kube-aiops 的只读工具。</p></div><small class="muted">原型演示 · 模拟数据</small></div>
   <div class="mcp-server-flow">
-    <section class="hero" aria-label="MCP 服务状态"><div><h2>kube-aiops 平台工具</h2><div class="chips">${pill(mcpDemo.enabled?"运行中":"已停用",mcpDemo.enabled?"good":"warn")}${pill("Streamable HTTP")}${pill(mcpDemo.published.length+" 项已发布")}</div></div>
+    <section class="hero" aria-label="MCP 服务状态"><div><h2>kube-aiops 平台工具</h2><div class="chips">${pill(mcpDemo.enabled?"已启用":"已停用",mcpDemo.enabled?"good":"warn")}${pill("Streamable HTTP")}${pill((mcpDemo.enabled?mcpDemo.published.length:0)+" 项开放工具")}</div></div>
     <div class="actions">${button("mcp-server-test","测试连接")}${button("mcp-server-toggle",mcpDemo.enabled?"停用服务":"启用服务",mcpDemo.enabled?"":"primary")}</div></section>
     <section class="panel mcp-access" aria-labelledby="mcp-access-title"><div class="row between"><h2 id="mcp-access-title">接入地址</h2>${pill("Bearer 令牌","good")}</div>
       <div class="mcp-address"><code>${esc(mcpDemoURL)}</code>${button("mcp-copy-url","复制地址","small")}</div>
@@ -1020,12 +1104,32 @@ function clientDemoParams(values) {
      (auth==="bearer"&&!/^HOLMES_MCP_TOKEN_[A-Z0-9_]{1,64}$/.test(tokenEnv))) return null;
   return {url:url.href,mode:String(values.get("mode")),auth,tokenEnv,runtime:String(values.get("runtime")),scopes:values.getAll("scopes")};
 }
-function mcpDemoClientConfig(entry) {
+function mcpDemoClientValues(entry) {
   const config={url:entry.url,mode:entry.mode};
   if(entry.auth==="bearer") config.headers={Authorization:"Bearer {{ env."+entry.tokenEnv+" }}"};
-  const value = {mcp_servers:{["portal-"+entry.id]:entry.enabled?{enabled:true,config,allowed_tools:entry.tools}:{enabled:false}}};
+  const registration={description:entry.name,enabled:entry.enabled};
+  if(entry.enabled) Object.assign(registration,{config,allowed_tools:entry.tools});
+  return JSON.stringify({mcp_servers:{["portal-"+entry.id]:registration}},null,2);
+}
+function mcpDemoClientConfig(entry) {
   openDialog("待部署 · MCP 配置",`<p>部署目标 <strong>${esc(entry.runtime)}</strong></p><p>适用范围：${esc(clientScopeSummary(entry))}</p>
-    <label>部署配置<textarea readonly rows="10">${esc(JSON.stringify(value,null,2))}</textarea></label>`);
+    <label>部署配置<textarea readonly rows="10">${esc(mcpDemoClientValues(entry))}</textarea></label>`);
+}
+function mcpDemoClientDetail(entry) {
+  openDialog("客户端连接详情",`<dl class="scope">${detailRows([["连接",entry.name],["服务地址",entry.url],["传输",entry.mode],["运行时",entry.runtime],["范围",clientScopeSummary(entry)]])}</dl>
+    <p>授权工具：${esc(entry.tools.join("、"))}</p><div class="actions">
+    ${button("mcp-client-test","测试工具发现")}${button("mcp-client-config","查看部署配置")}</div>
+    <label id="mcp-client-config" hidden>Holmes 配置<textarea readonly rows="10"></textarea></label>`);
+  $('[data-action="mcp-client-test"]',fields).onclick=()=>{
+    const unavailable=new URL(entry.url).hostname.startsWith("offline.");
+    feedback(unavailable?"握手失败，请核对目标服务。":`模拟握手通过 · ${entry.tools.length} 项授权工具可用。`,unavailable?"bad":"good");
+  };
+  $('[data-action="mcp-client-config"]',fields).onclick=()=>{
+    const label=$("#mcp-client-config",fields);
+    $("textarea",label).value=mcpDemoClientValues(entry);
+    label.hidden=false;
+    feedback("部署配置已生成。","good");
+  };
 }
 async function mcpDemoCopy(value,label) {
   try {await navigator.clipboard.writeText(value);notify("已复制。");}
@@ -1039,7 +1143,7 @@ function mcpDemoAction(action,id) {
   if(action==="mcp-new") mcpDemoOpenClient();
   else if(action==="mcp-edit"&&entry) mcpDemoOpenClient(entry);
   else if(action==="mcp-detail"&&entry?.origin==="builtin") openDialog("Holmes 内置数据源",`<p><b>${esc(entry.name)}</b></p><p>${esc(entry.runtime)} · ${esc(clientScopeSummary(entry))}</p><p class="muted">使用目标实例已启用的配置。</p>`);
-  else if(action==="mcp-detail"&&entry) openDialog("客户端连接详情",`<p><code>${esc(entry.url)}</code></p><p>${esc(entry.runtime)} · ${esc(clientScopeSummary(entry))} · ${esc(entry.mode)}</p><p>授权工具：${esc(entry.tools.join("、"))}</p>`,"查看部署配置",()=>mcpDemoClientConfig(entry));
+  else if(action==="mcp-detail"&&entry) mcpDemoClientDetail(entry);
   else if(action==="mcp-toggle"&&entry) openDialog(entry.enabled?"停用客户端连接":"启用客户端连接","<p>确认后生成新配置，部署到 Holmes 后生效。</p>","生成配置",()=>{entry.enabled=!entry.enabled;modal.close();render();mcpDemoClientConfig(entry);});
   else if(action==="mcp-delete"&&entry) {
     if(entry.origin==="builtin"){
@@ -1066,17 +1170,18 @@ function mcpDemoAction(action,id) {
     });
   } else if(action==="mcp-issue") {
     if(!mcpDemo.published.length){openDialog("签发令牌","<p>请先发布至少一项工具。</p>");return;}
-    openDialog("签发令牌",`<label>令牌名称<input name="name" required></label><div class="grid-2"><label>环境 ID<input value="production" name="env" required></label>
+    openDialog("签发令牌",`<label>令牌名称<input name="name" required maxlength="100"></label><div class="grid-2"><label>环境 ID<input value="production" name="env" required></label>
     <label>业务 ID<input value="ops" name="biz" required></label></div><label>有效天数<input type="number" min="1" max="90" name="days" value="7" required></label>
-    ${mcpDemo.published.map(tool=>`<label class="check"><input name="tool" type="checkbox" value="${tool}" checked>${tool}</label>`).join("")}`,"签发",values=>{
+    ${mcpDemo.published.map(tool=>`<label class="check"><input name="tool" type="checkbox" value="${tool}">${tool}</label>`).join("")}`,"签发",values=>{
       const tools=values.getAll("tool");
       if(!tools.length){feedback("请选择授权工具。","bad");return;}
       const id=crypto.randomUUID();mcpDemo.grants.push({id,name:values.get("name"),scope:values.get("env")+" / "+values.get("biz"),tools,expires:Date.now()+Number(values.get("days"))*86400000});
-      render();openDialog("保存演示令牌",`<label>访问令牌<textarea readonly rows="2">demo-${id}</textarea></label><p>此令牌仅在本原型内使用。</p>`);
+      render();openDialog("保存新令牌",`<label>访问令牌<textarea readonly rows="2">demo-${id}</textarea></label><p>演示令牌只在签发时显示。</p>`);
     });
   } else if(action==="mcp-revoke") openDialog("撤销令牌","<p>撤销后该令牌立即失效。</p>","确认撤销",()=>{mcpDemo.grants=mcpDemo.grants.filter(item=>item.id!==id);modal.close();render();});
-  else if(action==="mcp-server-test") openDialog("测试连接",'<label>访问令牌<input name="token" required placeholder="粘贴演示令牌"></label>',"测试握手与工具列表",values=>{
+  else if(action==="mcp-server-test") openDialog("测试连接",'<label>访问令牌<input name="token" type="password" autocomplete="new-password" required placeholder="粘贴演示令牌"></label>',"测试握手与工具列表",values=>{
     const grant=mcpDemo.grants.find(item=>"demo-"+item.id===values.get("token")&&Date.now()<item.expires);
+    form.elements.token.value="";
     feedback(!mcpDemo.enabled?"服务端已停用。":!grant?"令牌无效或已过期。":`模拟握手通过 · 可见 ${grant.tools.filter(t=>mcpDemo.published.includes(t)).length} 项工具。`,mcpDemo.enabled&&grant?"good":"bad");
   });
   else if(action==="mcp-copy-url") void mcpDemoCopy(mcpDemoURL,"复制接入地址");

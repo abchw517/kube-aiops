@@ -10,7 +10,7 @@
 
 ## Phase 3 · RCA Agent + Runbook
 
-Holmes 已实现 Zabbix、Alertmanager 和 Webhook 告警调查，以及 Finding 复核、事件 RCA 和 Wiki 问答。Webhook 已接入诊断统计，MCP 支持工具发现、只读授权与待部署配置，证据目录允许保存连接草稿。试点仍需用实际告警、观测数据、模型和角色验证授权、取证、质量以及回退，并确认目标 Holmes 已加载待部署配置。[部署与验收](install-deployment.md#部署-holmesgpt)
+Holmes 已实现 Zabbix、Alertmanager 和 Webhook 告警调查，以及 Finding 复核、事件 RCA 和 Wiki 问答。Webhook 已接入诊断统计，MCP 客户端支持内置源与第三方只读工具授权，MCP 服务端支持限范围令牌和工具清单发布。第三方模型连接和档位发布回滚已合并，证据目录允许保存连接草稿。试点仍需用实际告警、观测数据、模型和角色验证授权、取证、质量以及回退，并确认目标 Holmes 已加载待部署配置。[部署与验收](install-deployment.md#部署-holmesgpt)
 
 | 后续交付 | 验收条件 |
 | --- | --- |

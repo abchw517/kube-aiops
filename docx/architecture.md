@@ -51,13 +51,13 @@ flowchart TD
     Legacy --> View
 ```
 
-The Portal owns record identity, access checks and response rendering. Zabbix and Alertmanager use authorized source snapshots. Finding assessment and incident RCA use structured output and existing evidence validation. Wiki passes only published excerpts visible to the requester and rechecks citations before returning. The fallback applies to existing Finding, RCA and Wiki flows. For health alerts, an engine failure is returned to the caller.
+The Portal owns record identity, access checks and response rendering. Zabbix, Alertmanager and Webhook alerts use authorized source records. Finding assessment and incident RCA use structured output and existing evidence validation. Wiki passes only published excerpts visible to the requester and rechecks citations before returning. The fallback applies to existing Finding, RCA and Wiki flows. For health alerts, an engine failure is returned to the caller.
 
 The current health-alert flow uses a synchronous response. Holmes runs as a separate internal service with credentials matched to its deployment scope. See the [Holmes deployment guide](install-deployment.md#部署-holmesgpt).
 
-The Portal configuration workspace manages exact source-to-model bindings and skill approval. Webhook production deliveries write normalized alert occurrences to SQLite after source authentication and scope checks. Test deliveries validate a specific configuration revision without entering production totals. The diagnostics read path combines those scoped alerts with existing findings and monitoring sources.
+The Portal configuration workspace manages exact source-to-model bindings, skill approval and model tiers. A third-party provider connection is tested and exported with a Secret reference. Operators deploy it to Holmes, and the Portal validates the loaded aliases before publishing or rolling back the tiers. Webhook production deliveries write normalized alert occurrences to SQLite after source authentication and scope checks. Test deliveries validate a specific configuration revision without entering production totals. The diagnostics read path combines those scoped alerts with existing findings and monitoring sources.
 
-MCP discovery uses registered HTTPS targets. The Portal prepares a deployment configuration with the approved read-only tool names, and the deployment process applies it to the scoped Holmes instance. Evidence drafts and pending MCP configurations are displayed separately from operational connectors. The Wiki has a separate Holmes deployment that receives only published excerpts the caller can read.
+The MCP client can reference a ready Holmes data source or discover approved read-only tools from a registered or allowed third-party endpoint using Streamable HTTP or Legacy SSE. Operators apply instance-level configuration to the target Holmes runtime. The MCP server accepts external clients at `/api/v1/mcp` and exposes only published tools allowed by the scoped token. Evidence drafts are tracked separately from operational connectors. Wiki uses an independent Holmes instance that receives only published excerpts visible to the caller.
 
 See the [development and integration checks](development-standard.md#portal-ai-与告警接入开发联调) and [resource integration design](resource-management/design.md#告警接入和-holmes-数据源).
 

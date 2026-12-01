@@ -223,6 +223,8 @@
 
 ## 告警接入和 Holmes 数据源
 
+Webhook 测试通过只标记当前草稿修订；显式启用后才接收生产。Holmes 证据草稿在列表显示待部署。Zabbix、Alertmanager 轮询连接仍维护在监控与诊断。编辑／删除的版本、引用保护和授权规则以对应功能为准。
+
 告警和 Holmes 列表支持搜索、环境、类型、状态筛选和按类型分组。Webhook 保留投递记录和配置操作，Holmes 保留目录筛选与草稿编辑。草稿以待部署状态展示。
 
 **RM-F32**。Webhook 管理使用 `/api/v1/diagnostics/webhooks`，生产和测试使用 `/api/v1/webhooks/alerts/{id}` 与 `/api/v1/webhooks/alerts/test/{id}`。事件读取使用 `/api/v1/diagnostics/webhook-alerts`。MCP 及证据草稿使用管理员接口 `/api/v1/admin/ai-connectors`。完整生产发布及证据连接状态以实际部署确认。

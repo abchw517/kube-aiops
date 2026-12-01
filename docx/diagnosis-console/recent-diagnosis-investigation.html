@@ -137,10 +137,14 @@ function detailRows(pairs) {
 function evidence(row,key="") {
   const eventName=finding(row)?"Kubernetes 事件":incident(row)?"关联告警与变更":row.source+" 告警快照";
   return `<section class="card" aria-label="关联证据"><h3>关联证据</h3>
-    <details class="evidence" id="source-observed"${key==="observed"?" open":""}><summary>${safe(eventName)} · 1 条</summary>
+    <details class="evidence" id="source-observed"${key==="observed"?" open":""}><summary>${safe(eventName)} · 1 条${finding(row)?" · 可用":""}</summary>
       <div class="inside"><p>${safe(row.metric)}</p><small>${safe(row.time)} · UTC+8 · ${safe(row.target)}</small></div></details>
-    <details class="evidence" id="source-missing"><summary>${finding(row)?"容器日志与指标":"补充日志与指标"} · 未取得</summary>
-      <div class="inside"><p>${safe(row.gap)}</p></div></details></section>`;
+    ${finding(row) ? [
+      ["prometheus","Prometheus","暂不可用",row.gap],
+      ["victorialogs","VictoriaLogs","已禁用","该来源未启用，未采集日志。"],
+      ["alertmanager","Alertmanager","已禁用","该来源未启用，未采集告警。"],
+    ].map(([id,name,state,description])=>`<details class="evidence" id="source-${id}"><summary>${name} · 0 条 · ${state}</summary>
+      <div class="inside"><p>${safe(description)}</p></div></details>`).join("") : `<details class="evidence" id="source-missing"><summary>补充日志与指标 · 未取得</summary><div class="inside"><p>${safe(row.gap)}</p></div></details>`}</section>`;
 }
 function detailView(row,key) {
   return `<section class="card"><h3>问题详情</h3><dl class="meta">${detailRows([
@@ -169,6 +173,7 @@ function aiView(row,flow) {
   const feedback = blocked ? `<p class="notice bad" role="status">${permissionText[blocked]}</p>` :
     flow.phase==="running" ? '<p class="notice" role="status"><span class="pulse" aria-hidden="true"></span>正在读取证据并生成分析…</p>' :
     flow.phase==="timeout" ? `<p class="notice warn" role="status">${finding(row)?"模型响应超时，现场观察已保留，可重新复核。":"Holmes 调查超时，可重试本次调查。"}</p>` :
+    flow.phase==="unavailable" ? '<p class="notice warn" role="status">Portal 无法完成 Holmes 调查。请检查范围、服务连接及 API 日志后重试。</p>' :
     flow.phase==="cancelled" ? '<p class="notice warn" role="status">调查已取消，可重新发起。</p>' : "";
   return {
     html:`<section class="card"><div class="row between"><h3>${mode(row)}</h3>${tag("只读证据","ai")}</div>
@@ -179,7 +184,7 @@ function aiView(row,flow) {
         <textarea id="obs" rows="3" maxlength="4000" ${flow.phase==="running"?"readonly":""} placeholder="例如：10 分钟前同一 Pod 仍在 CrashLoopBackOff">${safe(flow.obs)}</textarea></section>`:""}
       ${!blocked&&flow.result?resultView(row,flow):""}`,
     action:blocked?"":flow.phase==="running"?button("cancel","取消调查","danger"):
-      button("run",flow.phase==="timeout"?"重试调查":flow.result?"重新调查":actionLabel,"primary"),
+      button("run",["timeout","unavailable"].includes(flow.phase)?"重试调查":flow.result?"重新调查":actionLabel,"primary"),
   };
 }
 function renderDrawer(key="") {
@@ -223,8 +228,8 @@ function run() {
   flow.phase="running"; flow.result=null; renderDrawer();
   $("#record-foot [data-action=cancel]")?.focus();
   flow.timer=setTimeout(()=>{
-    if (state.scenario==="timeout"&&flow.outcomes===0) {
-      flow.phase="timeout";
+    if (["timeout","unavailable"].includes(state.scenario)&&flow.outcomes===0) {
+      flow.phase=state.scenario;
     } else {
       flow.phase="success";
       flow.result={judgment:`${row.metric} 现有证据支持这一现象，具体原因仍待核实。`};
@@ -246,7 +251,7 @@ function showRelated(source) {
 }
 function showScenario() {
   showAux("切换演示场景",`<form id="scenario-form" class="aux-list"><label>调查场景<select name="scene">
-    ${[["success","正常调查"],["timeout","首次模型超时，重试成功"],["unbound","告警范围未绑定 Holmes"],["forbidden","缺少调查权限"]]
+    ${[["success","正常调查"],["timeout","首次模型超时，重试成功"],["unavailable","首轮调查服务不可用，重试成功"],["unbound","告警范围未绑定 Holmes"],["forbidden","缺少调查权限"]]
       .map(([value,name])=>`<option value="${value}"${value===state.scenario?" selected":""}>${name}</option>`).join("")}</select></label>
     <p class="muted">应用后重置本次会话的模拟调查状态。</p><div class="actions"><button type="submit" class="btn primary">应用场景</button></div></form>`);
   $("#scenario-form").onsubmit=event=>{

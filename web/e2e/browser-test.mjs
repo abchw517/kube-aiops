@@ -1418,6 +1418,7 @@ try {
     await assertDatasourceTabs(cdp, "http://127.0.0.1:4173");
     await assertPortalFollowupPrototypes(cdp);
     await assertPermissionPrototype(cdp);
+    await assertAIIntegrationPrototypes(cdp);
   } finally {
     cdp.close();
   }
@@ -2717,6 +2718,51 @@ async function assertPermissionPrototype(cdp) {
     return !document.getElementById("grants").textContent.includes("待保存");
   })()` });
   if (!result.result?.value) throw new Error("HTML role prototype did not preserve pending permissions and confirm both grants");
+}
+
+async function assertAIIntegrationPrototypes(cdp) {
+  const ai = new URL("../../docx/system-management/ai-service-workspace.html", import.meta.url);
+  await assertPage(cdp, ai.href, text => text.includes("第三方模型接入"), "AI services prototype did not load");
+  await cdp.send("Runtime.evaluate", { expression: `(() => {
+    document.querySelector('[data-action="model-new"]').click();
+    const form = document.querySelector('dialog[open] form');
+    form.elements.key.value = "demo-key";
+    form.elements.effort.value = "high";
+    form.elements.maxTokens.value = "256";
+    document.querySelector("#submit").click();
+    document.querySelector('[data-action="model-export"]').click();
+  })()` });
+  await assertDOM(cdp, `(() => {
+    const value = document.querySelector('dialog[open] textarea')?.value;
+    const model = value && JSON.parse(value).modelList["portal-model-1"];
+    return Boolean(model && model.api_key.startsWith("envRef:") && !value.includes("demo-key") &&
+      model.reasoning_effort === "high" && model.max_tokens === 256);
+  })()`, "Model prototype lost its advanced options or safe Helm export");
+
+  ai.hash = "mcp-client";
+  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("#cancel").click()' });
+  await assertPage(cdp, ai.href, text => text.includes("MCP 客户端") && text.includes("Grafana 观测工具"), "MCP client prototype did not load");
+  await cdp.send("Runtime.evaluate", { expression: `(() => {
+    document.querySelector('[data-action="mcp-detail"]').click();
+    document.querySelector('[data-action="mcp-client-test"]').click();
+    document.querySelector('[data-action="mcp-client-config"]').click();
+  })()` });
+  await assertDOM(cdp, `(() => {
+    const value = document.querySelector('#mcp-client-config textarea')?.value;
+    return Boolean(value && JSON.parse(value).mcp_servers["portal-grafana"].allowed_tools.includes("get_dashboard"));
+  })()`, "MCP client detail lost its configuration export");
+
+  const webhook = new URL("../../docx/resource-management/integration-workspace.html#alerts", import.meta.url);
+  await assertPage(cdp, webhook.href, text => text.includes("生产支付告警"), "Webhook configuration prototype did not load");
+  await cdp.send("Runtime.evaluate", { expression: `(() => {
+    document.querySelector('[data-action="webhook"][data-id="wh-pay-018"]').click();
+    document.querySelector('[data-action="issue-test"]').click();
+    document.querySelector('[data-action="test-webhook"]').click();
+    document.querySelector('[data-action="test-status"]').click();
+  })()` });
+  await assertDOM(cdp, `document.querySelector("#modal-feedback")?.textContent.includes("当前草稿已通过测试投递") === true &&
+    document.querySelector("#demo-credentials input")?.value.startsWith("demo-test-") === true`,
+    "Webhook prototype did not demonstrate credential issue and test revision");
 }
 
 async function assertPage(cdp, url, predicate, failureMessage) {
