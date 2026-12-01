@@ -6,6 +6,7 @@ import { datasourcesPath } from "../../domain/resource-routes.ts";
 import { bindObservabilityEditor, observabilityDescriptions, observabilityNames } from "../diagnosis/observability-sources.ts";
 import { bindZabbixEditor, zabbixError } from "../diagnosis/zabbix-sources.ts";
 import { bindAssetSourceEditor, showInventory } from "./asset-source-editor.ts";
+import { datasourceHeader, datasourceTabs } from "./datasource-layout.ts";
 import { sourceError } from "./datasource-errors.ts";
 import { cloudNames, isSync, sourceActivity, sourceKey, sourceKind, sourceName, type SourceRecord, sourceScope, sourceStatus, sourceTime } from "./datasource-rows.ts";
 import { bindResourceMenus, resourceCell, resourceDetail, resourceMetric, resourceOptions, resourceState, restoreResourceFocus } from "./resource-workspace.ts";
@@ -52,20 +53,14 @@ export async function loadDatasourcesPage(hash: string, canWrite: boolean, admin
       errors.set(family, family === "zabbix" ? zabbixError(result.reason) : sourceError(result.reason));
     }
   }
-  return { data, errors, scopes, cursor, tab, html: renderFrame(canWrite, admin) };
+  return { data, errors, scopes, cursor, tab, html: renderFrame(canWrite, admin, tab) };
 }
 
-function renderFrame(actions: boolean, admin: boolean): string {
+function renderFrame(actions: boolean, admin: boolean, tab: Tab): string {
   return `<section data-datasource-workspace>
-    <header class="resource-page-head"><div><h1>数据源管理</h1><p>接入诊断信号和云资产，查看验证与同步状态。</p></div>
-      ${actions ? '<button type="button" class="button" data-source-add>＋ 新增数据源</button>' : ""}</header>
+    ${datasourceHeader(actions ? '<button type="button" class="button" data-source-add>＋ 新增数据源</button>' : "")}
     <div class="panel resource-list-panel">
-      <nav class="resource-view-tabs" aria-label="数据源分类">
-        <button type="button" data-source-tab="monitor" aria-pressed="true">监控与诊断</button>
-        <button type="button" data-source-tab="assets" aria-pressed="false">资产数据源</button>
-        <a class="button secondary" href="#/resources/datasources?view=webhooks">告警接入</a>
-        ${admin ? '<a class="button secondary" href="#/resources/datasources?view=holmes">Holmes 数据源</a>' : ""}
-      </nav>
+      ${datasourceTabs(tab, admin)}
       <div class="resource-list-body">
         <div class="resource-summary">${resourceMetric("all", "已接入")}${resourceMetric("issue", "需处理")}${resourceMetric("paused", "暂停或停用")}</div>
         <div class="resource-filters">

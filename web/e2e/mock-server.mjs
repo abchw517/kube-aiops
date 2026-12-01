@@ -234,6 +234,12 @@ createServer(async (request, response) => {
     diagnosticPolicies: incidentMode, diagnosticPolicyWrite: incidentMode,
     wikiAsk: true, findingChat: true, findingAI: true, manageEnvironments: true, manageBusinessLines: true,
   });
+  if (url.pathname === "/api/v1/admin/ai-connectors" && adminSession && request.method === "GET") {
+    return json(response, 200, {targets: [], items: [
+      {id: "prometheus-draft", version: 2, data: {name: "集群指标草稿", provider: "Prometheus", endpoint: "https://metrics.example", environmentId: "prod", businessId: "ops"}},
+      {id: "mcp-demo", version: 1, data: {name: "外部 MCP 工具", provider: "Grafana (MCP)", target: "demo", environmentId: "prod", businessId: "ops"}},
+    ]});
+  }
   if (url.pathname === "/api/v1/admin/ai-services" && adminSession) {
     const model = {source: "finding", sourceId: "local", environmentId: "", businessId: "", clusterId: "local", namespace: "default", model: "accurate-model", service: "https://holmes.example"};
     const {model: _model, service: _service, ...scope} = model;
@@ -670,6 +676,15 @@ function matchingIncidentFixture(query) {
 async function incidents(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics".length);
   const method = request.method;
+  if (path === "/webhooks" && method === "GET") {
+    const scope = { environmentId: "prod", businessId: "ops", clusterId: "", namespace: "" };
+    const webhook = (id, name, enabled) => ({
+      id, config: { name, scope, mapping: {}, minSeverity: "warning", service: "" },
+      revision: 1, testRevision: enabled ? 1 : 0, enabled, path: `/receive/${id}`,
+      testPath: `/test/${id}`, testUntil: "2026-11-30T09:00:00Z",
+    });
+    return json(response, 200, {items: [webhook("live", "生产支付告警", true), webhook("draft", "网关告警草稿", false)]});
+  }
   if (path === "/overview") {
     if (url.searchParams.get("q") === "订单" && url.searchParams.get("severity") === "P1") {
       return json(response, 503, { error: { message: "fixture severity unavailable" } });

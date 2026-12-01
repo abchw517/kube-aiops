@@ -175,4 +175,4 @@
 .int-workspace [data-int-catalog] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:12px; margin-top:12px; }
 .int-workspace .int-card { display:grid; gap:8px; align-content:start; background:#f5faf3; border:1px solid var(--line); border-radius:19px; padding:15px; }
 .int-workspace [data-int-deliveries] { display:grid; gap:8px; }
-.int-workspace .resource-view-tabs { margin-bottom:15px; }
+.int-workspace .int-catalog > summary { color: var(--accent); cursor: pointer; font-weight: 700; }

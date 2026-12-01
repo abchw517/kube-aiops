@@ -5,7 +5,7 @@
 .resource-page-head p, .resource-overlay-head p { margin: 0; color: var(--muted); font-size: var(--text-control); }
 .resource-list-panel { padding: 0; }
 .resource-view-tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
-.resource-view-tabs :is(button, a) { min-height: 40px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--control-radius); background: transparent; color: var(--muted); font-size: var(--text-control); cursor: pointer; }
+.resource-view-tabs :is(button, a) { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 40px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--control-radius); background: transparent; color: var(--muted); font-size: var(--text-control); cursor: pointer; }
 .resource-view-tabs :is(button, a):hover { background: var(--surface-soft); text-decoration: none; }
 .resource-view-tabs :is([aria-pressed=true], [aria-current=page]) { background: var(--accent-soft); color: var(--accent-hover); font-weight: 700; }
 .resource-list-body { padding: 13px 15px 15px; }
@@ -23,6 +23,10 @@
 .resource-result { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; margin: 9px 0 7px; color: var(--muted); font-size: 13px; }
 .resource-result label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
 .resource-result input { accent-color: var(--accent); }
+.resource-filters .resource-result { flex: 1 0 100%; margin: 0; }
+[data-datasource-workspace] .catalog-actions { flex-wrap: wrap; }
+.resource-filters .resource-result label { display: flex; min-width: auto; }
+.resource-filters .resource-result input { width: auto; min-height: auto; }
 .resource-table-wrap { min-width: 0; border: 1px solid var(--line); border-radius: var(--section-radius); }
 .resource-table { width: 100%; min-width: 0; text-align: left; table-layout: fixed; border-collapse: collapse; }
 .resource-table th { background: var(--surface-soft); color: var(--muted); font-size: var(--text-label); }
@@ -156,6 +160,7 @@
   .resource-summary strong { font-size: 1rem; }
   .resource-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .resource-filters label { min-width: 0; }
+  .resource-filters .resource-result { grid-column: 1 / -1; }
   .resource-filters label:first-child { grid-column: 1 / -1; max-width: none; }
   .resource-table, .resource-table tbody { display: block; }
   .resource-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

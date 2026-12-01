@@ -178,12 +178,38 @@ dialog::backdrop{background:#14294295}
  .dialog-foot{display:grid;grid-template-columns:minmax(0,1fr)}
  .form-grid,.pick-grid,.setup-columns{grid-template-columns:minmax(0,1fr)}
 }
+
+/* All four tabs share the resource workspace skin. */
+:root{color:#193b34;background:#f0f4ef;--ink:#193b34;--muted:#506d62;--line:#d7e5db;--blue:#235e50;--blue-dark:#225b4b;--paper:#fffdf8;--soft:#eef4ed}
+:focus-visible{outline-color:#5c9985}
+.top{background:var(--paper);color:var(--ink);border-color:var(--line)}
+.logo-icon{background:var(--blue);border:0;color:white;border-radius:12px;width:36px;height:36px}
+.top-links{gap:9px;flex-wrap:wrap}.top-links span,.top-links strong{padding:8px 12px}
+.top-links strong{border:0;border-radius:999px;background:#deede2;color:var(--ink);align-self:center}
+.sidebar{color:var(--ink);background:transparent;border-color:transparent}
+.sidebar strong{background:#deede2;color:var(--blue-dark);border-radius:13px}
+.page-head h1{font-size:clamp(28px,4vw,38px)}.btn{border-color:#a9c5b6;border-radius:999px;background:var(--paper);color:var(--ink)}
+.btn:hover:not(:disabled){background:#eef5ee}.btn.primary{background:var(--blue);color:white;border-color:var(--blue)}.btn.primary:hover:not(:disabled){background:#194b3e}
+.workspace{background:var(--paper);border-radius:23px;box-shadow:0 18px 34px -26px #23483b52;min-width:0}
+.tabbar{gap:4px;padding-block:8px;flex-wrap:wrap}.tabbar button{border:0;padding:8px 11px;border-radius:13px;color:var(--muted);min-height:39px}
+.tabbar button[aria-selected=true]{background:#deede2;color:var(--blue-dark)}.tabbar button:hover{background:#edf5ed}
+.stat{color:var(--muted);border-radius:12px}.stat[aria-pressed=true]{background:#deeee3;border-color:#b4d7c1}
+.control span,.field>label{color:var(--ink)}
+.control input,.control select,.field input:not([type=checkbox]),.field select,.field textarea{border-color:#abc5b6;border-radius:11px;background:#fcfdf9;min-height:40px}
+.table-wrap{border-radius:13px}th{background:#eef4ed;color:#36564a}td{border-top-color:var(--line)}
+tbody tr:not(.group-row):hover{background:#f6faf4}.source-link{color:var(--blue-dark)}
+.state.ready,.signal.ready{color:var(--blue-dark);background:#e3f0e7}.menu>summary{color:var(--blue-dark)}
+#integration-dialog{background:var(--paper);color:var(--ink);border-color:var(--line)}
+#integration-dialog .dialog-body{padding:16px 22px;display:grid;gap:12px}#extra-form{display:grid;gap:12px}
+#extra-form .field{display:grid;gap:4px}.integration-options{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+#integration-dialog dl{display:grid;grid-template-columns:auto 1fr;gap:10px}
+@media(max-width:600px){.top{height:auto;min-height:61px;gap:8px;flex-wrap:wrap;padding:9px 12px}.top-links span,.top-links strong{padding:5px 7px}.tabbar button{padding-inline:9px}.integration-options{justify-content:flex-start}}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="logo"><span class="logo-icon">K</span>kube-aiops</div>
-  <div class="top-links"><span>诊断控制台</span><strong>资源管理</strong><span>运维知识库</span><span>系统管理</span></div>
+  <div class="top-links"><span>诊断控制台</span><strong>资源管理</strong><span>运维知识库</span><span>AI 服务</span><span>系统管理</span></div>
 </header>
 <div class="shell">
   <aside class="sidebar">
@@ -192,7 +218,6 @@ dialog::backdrop{background:#14294295}
   </aside>
   <main>
     <p class="crumb">资源管理 › 数据源管理</p>
-    <div class="actions"><a class="btn" href="integration-workspace.html#alerts">告警接入</a><a class="btn" href="integration-workspace.html#catalog">Holmes 数据源</a></div>
     <header class="page-head">
       <div><h1>数据源管理</h1><p class="muted">接入诊断信号和云资产，查看验证与同步状态。</p></div>
       <button type="button" class="btn primary" id="add-source">＋ 新增数据源</button>
@@ -201,6 +226,8 @@ dialog::backdrop{background:#14294295}
       <div class="tabbar" role="tablist" aria-label="数据源分类">
         <button type="button" data-tab="monitor" id="tab-monitor" role="tab" aria-controls="source-panel" aria-selected="true">监控与诊断</button>
         <button type="button" data-tab="asset" id="tab-asset" role="tab" aria-controls="source-panel" aria-selected="false" tabindex="-1">资产数据源</button>
+        <button type="button" data-tab="alerts" id="tab-alerts" role="tab" aria-controls="integration-panel" aria-selected="false" tabindex="-1">告警接入</button>
+        <button type="button" data-tab="holmes" id="tab-holmes" role="tab" aria-controls="integration-panel" aria-selected="false" tabindex="-1">Holmes 数据源</button>
       </div>
       <div class="workspace-body" id="source-panel" role="tabpanel" aria-labelledby="tab-monitor">
         <div class="summary" aria-label="当前页签统计">
@@ -224,10 +251,32 @@ dialog::backdrop{background:#14294295}
         <p id="notice" class="signal ready" role="status" hidden></p>
         <details id="deployment" class="deployment"><summary>部署配置 <small class="muted">· 1 项</small></summary><p class="hint">Prometheus · 由部署参数维护</p></details>
       </div>
+      <div class="workspace-body" id="integration-panel" role="tabpanel" aria-labelledby="tab-alerts" hidden>
+        <div class="summary" aria-label="当前页签统计">
+          <button type="button" class="stat" data-extra-stat="" aria-pressed="true">已接入<b>0</b></button>
+          <button type="button" class="stat" data-extra-stat="issue" aria-pressed="false">需处理<b>0</b></button>
+          <button type="button" class="stat" data-extra-stat="paused" aria-pressed="false">暂停或停用<b>0</b></button>
+        </div>
+        <div class="filters" aria-label="筛选连接">
+          <label class="control search"><span>搜索</span><input type="search" placeholder="搜索数据源名称" data-extra-filter="search"></label>
+          <label class="control"><span>环境</span><select data-extra-filter="env"><option value="">全部环境</option><option>生产</option><option>预发</option><option>测试</option><option>研发</option></select></label>
+          <label class="control"><span>类型</span><select id="extra-kind" data-extra-filter="kind"></select></label>
+          <label class="control"><span>状态</span><select data-extra-filter="state"><option value="">全部状态</option><option value="good">正常</option><option value="issue">需处理</option><option value="paused">暂停或停用</option></select></label>
+          <button type="button" class="btn weak" data-extra="clear">清空筛选</button>
+        </div>
+        <div class="results-bar"><span id="extra-count" role="status"></span><div class="integration-options">
+          <span id="extra-context"></span><label class="group-label"><input type="checkbox" data-extra-filter="group">按类型分组</label>
+        </div></div>
+        <div class="table-wrap" id="extra-table">
+          <table aria-label="接入连接列表"><thead><tr><th scope="col">名称 / 类型</th><th scope="col">所属范围</th><th scope="col">状态</th><th scope="col">最近活动 <span class="muted">· UTC+8</span></th><th scope="col">操作</th></tr></thead><tbody id="extra-rows"></tbody></table>
+        </div>
+        <div class="empty" id="extra-empty" hidden><h3>没有匹配的数据源</h3><p>调整搜索或筛选条件后再试。</p><button class="btn" type="button" data-extra="clear">清空筛选</button></div>
+      </div>
     </section>
     <div class="demo"><label for="demo-view">原型场景</label><select id="demo-view"><option value="normal">已有数据源</option><option value="empty">尚未接入</option><option value="error">资产加载失败</option></select><span>使用示例数据</span></div>
   </main>
 </div>
+<dialog id="integration-dialog" class="modal" aria-labelledby="integration-title"></dialog>
 <dialog id="detail" class="drawer" aria-labelledby="detail-title"></dialog>
 <dialog id="setup" class="modal" aria-labelledby="setup-title"></dialog>
 <dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
@@ -267,7 +316,7 @@ const setup = by("setup");
 const confirmDialog = by("confirm");
 const groupState = new Set();
 const running = new Set();
-const filters = { monitor:{}, asset:{} };
+const filters = { monitor:{}, asset:{}, alerts:{}, holmes:{} };
 let rows = structuredClone(baseRows);
 let side = "monitor";
 let scene = "normal";
@@ -359,6 +408,15 @@ function switchTab(tab, focus=false) {
     btn.tabIndex=active?0:-1;
     btn.setAttribute("aria-selected",String(active));
     if(active&&focus)btn.focus();
+  }
+  const extra=extraTab();
+  by("source-panel").hidden=extra;
+  by("integration-panel").hidden=!extra;
+  by("add-source").textContent="＋ "+(extra?addedSourceTitle[tab]:"新增数据源");
+  if(extra){
+    by("integration-panel").setAttribute("aria-labelledby","tab-"+tab);
+    renderExtraTab();
+    return;
   }
   by("source-panel").setAttribute("aria-labelledby","tab-"+tab);
   by("type-filter").innerHTML='<option value="">全部类型</option>'+Object.entries(types).filter(([,t])=>t.side===tab)
@@ -860,7 +918,7 @@ function goBack() {
   if(flow.dirty)ask("返回类型选择？","这一步已经填写的内容将被丢弃。","返回选择",returnToPicker);
   else returnToPicker();
 }
-by("add-source").addEventListener("click",event=>openSetup("pick",undefined,event.currentTarget));
+by("add-source").addEventListener("click",event=>{if(extraTab())openIntegrationForm();else openSetup("pick",undefined,event.currentTarget);});
 by("clear-filters").addEventListener("click",clearFilters);
 for(const [id,key] of [["search","search"],["environment","env"],["type-filter","kind"],["state-filter","state"],["group-view","group"]]){
   by(id).addEventListener("input",event=>{
@@ -890,7 +948,9 @@ document.querySelector(".tabbar").addEventListener("click",event=>{
 document.querySelector(".tabbar").addEventListener("keydown",event=>{
   if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
   event.preventDefault();
-  switchTab(event.key==="Home"?"monitor":event.key==="End"?"asset":side==="monitor"?"asset":"monitor",true);
+  const pos=sourceTabs.indexOf(side);
+  const next=event.key==="Home"?0:event.key==="End"?sourceTabs.length-1:(pos+(event.key==="ArrowRight"?1:-1)+sourceTabs.length)%sourceTabs.length;
+  switchTab(sourceTabs[next],true);
 });
 by("source-panel").addEventListener("click",event=>{
   const target=event.target.closest("button");
@@ -1000,7 +1060,152 @@ by("confirm-act").addEventListener("click",()=>{
   confirmDialog.close();
   confirmed?.();
 });
-switchTab("monitor");
+const sourceTabs=["monitor","asset","alerts","holmes"];
+const integrationTypes={alerts:["Webhook","Zabbix","Alertmanager"],holmes:["Prometheus","VictoriaLogs","Grafana","Kubernetes"]};
+const integrationRows={
+  alerts:[
+    {id:"alert-a",name:"生产支付告警",type:"Webhook",env:"生产",business:"支付",status:"good",at:"2026/11/30 17:42:01",activity:"上次接收告警"},
+    {id:"alert-b",name:"生产 Zabbix 告警",type:"Zabbix",env:"生产",business:"运维",status:"good",at:"2026/11/30 17:43:14",activity:"上次成功同步"},
+    {id:"alert-c",name:"预发网关告警",type:"Webhook",env:"预发",business:"运维",status:"issue",activity:"等待测试投递"},
+  ],
+  holmes:[
+    {id:"holmes-a",name:"生产集群指标",type:"Prometheus",env:"生产",business:"运维",status:"good",at:"2026/11/30 17:42:38",activity:"上次连接验证"},
+    {id:"holmes-b",name:"测试应用日志",type:"VictoriaLogs",env:"测试",business:"运维",status:"issue",activity:"等待连接验证"},
+    {id:"holmes-c",name:"预发诊断仪表盘",type:"Grafana",env:"预发",business:"运维",status:"paused",at:"2026/11/30 16:47:08",activity:"已暂停"},
+  ],
+};
+const integrationStatus={good:["接收正常","连接正常"],issue:["待测试投递","待验证"],paused:["已暂停","已停用"]};
+const addedSourceTitle={alerts:"新增 Webhook",holmes:"新增 Holmes 数据源"};
+let integrationNextID=0;
+const extraPanel=by("integration-panel");
+const extraDialog=by("integration-dialog");
+const extraTab=()=>side==="alerts"||side==="holmes";
+function integrationRow(row){
+  const text=integrationStatus[row.status][side==="alerts"?0:1];
+  const available=side==="alerts"?row.type==="Webhook":true;
+  const act=(label,kind,style="")=>`<button class="btn small ${style}" type="button" data-extra="${kind}" data-record="${esc(row.id)}">${label}</button>`;
+  return `<tr><td><button type="button" class="source-link" data-extra="detail" data-record="${esc(row.id)}">${esc(row.name)}</button><small class="cell-sub">${esc(row.type)}</small></td>
+    <td data-label="所属范围">${esc(scopeLabel(row))}</td><td data-label="状态"><span class="state ${row.status}">${text}</span></td>
+    <td data-label="最近活动"><div class="time">${esc(row.at||"—")}</div><small class="cell-sub">${esc(row.activity)}</small></td>
+    <td><div class="actions">${available?`${row.status!=="paused"?act(side==="alerts"?"测试投递":"测试连接","test"):""}${act("编辑","edit")}${act(row.status==="paused"?"恢复":"暂停","toggle","weak")}`:act("查看","detail")}</div></td></tr>`;
+}
+function renderExtra() {
+  const data=integrationRows[side], options=filters[side], query=(options.search||"").trim().toLocaleLowerCase();
+  const visible=data.filter(row=>(!query||[row.name,row.type].join(" ").toLocaleLowerCase().includes(query))
+    &&(!options.env||options.env===row.env)&&(!options.kind||options.kind===row.type)&&(!options.state||options.state===row.status));
+  for(const box of extraPanel.querySelectorAll("[data-extra-stat]")){
+    const status=box.dataset.extraStat;
+    box.querySelector("b").textContent=data.filter(row=>!status||row.status===status).length;
+    box.setAttribute("aria-pressed",String(status===(options.state||"")));
+  }
+  by("extra-count").textContent=`显示 ${visible.length} / ${data.length} 个数据源`;
+  by("extra-table").hidden=!visible.length;
+  by("extra-empty").hidden=Boolean(visible.length);
+  const tableBody=by("extra-rows");
+  tableBody.innerHTML=options.group?integrationTypes[side].map(kind=>{
+    const records=visible.filter(row=>row.type===kind);
+    if(!records.length)return "";
+    const key=side+":"+kind;
+    const open=!groupState.has(key);
+    return `<tr class="group-row"><td colspan="5"><button class="group-toggle" type="button" aria-expanded="${open}" data-extra="group" data-record="${esc(key)}"><span class="chevron" aria-hidden="true">›</span>${esc(kind)}<small>${records.length} 个</small></button></td></tr>${open?records.map(integrationRow).join(""):""}`;
+  }).join(""):visible.map(integrationRow).join("");
+}
+function syncExtra() {
+  const options=filters[side];
+  for(const control of extraPanel.querySelectorAll("[data-extra-filter]")){
+    const field=control.dataset.extraFilter;
+    if(control.type==="checkbox")control.checked=Boolean(options[field]);
+    else control.value=options[field]||"";
+  }
+  renderExtra();
+}
+function renderExtraTab(){
+  by("extra-kind").innerHTML='<option value="">全部类型</option>'+integrationTypes[side].map(type=>`<option>${esc(type)}</option>`).join("");
+  by("extra-context").innerHTML=side==="alerts"
+    ? '<a href="integration-workspace.html#diagnosis" class="btn weak small">查看告警统计 ↗</a>'
+    : '<button type="button" class="btn weak small" data-extra="catalog">浏览接入目录</button>';
+  syncExtra();
+}
+function showIntegrationDialog(title,content,footer=""){
+  extraDialog.innerHTML=`<div class="dialog-head"><h2 id="integration-title">${esc(title)}</h2><button class="icon-button" type="button" aria-label="关闭" data-extra="close">×</button></div>
+   <div class="dialog-body">${content}</div><div class="dialog-foot actions"><button class="btn" type="button" data-extra="close">关闭</button>${footer}</div>`;
+  if(!extraDialog.open)extraDialog.showModal();
+}
+function openIntegrationForm(row,preset){
+  const types=side==="alerts"?["Webhook"]:integrationTypes[side];
+  const type=row?.type||preset||types[0];
+  const options=(items,value)=>items.map(item=>`<option${item===value?" selected":""}>${esc(item)}</option>`).join("");
+  showIntegrationDialog(row?"编辑 "+row.name:addedSourceTitle[side],
+    `<form id="extra-form" data-record="${esc(row?.id||"")}">
+      <div class="field"><label for="extra-name">名称</label><input id="extra-name" name="name" required maxlength="80" value="${esc(row?.name||"")}"></div>
+      <div class="field"><label for="extra-type">类型</label><select id="extra-type" name="type">${options(types,type)}</select></div>
+      <div class="field"><label for="extra-env-form">环境</label><select id="extra-env-form" name="env">${options(envOptions,row?.env||"生产")}</select></div>
+      <div class="field"><label for="extra-business">业务线</label><select id="extra-business" name="business">${options(["运维","支付","全局"],row?.business||"运维")}</select></div>
+      ${side==="holmes"?`<div class="field"><label for="extra-address">连接地址或部署引用</label><input id="extra-address" name="address" required value="${esc(row?.address||"")}" placeholder="https://prometheus.example.test"></div>`:""}
+      <p class="hint">保存后可在列表中执行${side==="alerts"?"测试投递":"测试连接"}。此原型使用示例数据。</p>
+    </form>`,'<button type="submit" form="extra-form" class="btn primary">保存</button>');
+}
+function openIntegrationCatalog(){
+  showIntegrationDialog("Holmes 接入目录",`<label class="control">搜索目录<input type="search" id="extra-catalog-search" placeholder="搜索集成名称"></label>
+    <div class="actions" id="extra-catalog-items">${integrationTypes.holmes.map(kind=>`<button type="button" class="btn small" data-extra="catalog-pick" data-record="${esc(kind)}">${esc(kind)}</button>`).join("")}</div>
+    <p class="hint"><a href="integration-workspace.html#catalog">查看完整演示目录 ↗</a></p>`);
+}
+function handleExtraClick(event) {
+  const button=event.target.closest("[data-extra]");
+  if(!button)return;
+  const {extra,record}=button.dataset;
+  const row=integrationRows[side]?.find(item=>item.id===record);
+  if(extra==="close")extraDialog.close();
+  if(extra==="clear"){filters[side]={};syncExtra();}
+  if(extra==="catalog")openIntegrationCatalog();
+  if(extra==="catalog-pick")openIntegrationForm(null,record);
+  if(extra==="group"){if(groupState.has(record))groupState.delete(record);else groupState.add(record);renderExtra();extraPanel.querySelector(`[data-record="${CSS.escape(record)}"]`)?.focus();}
+  if(extra==="detail"&&row)showIntegrationDialog(row.name,`<dl><dt>类型</dt><dd>${esc(row.type)}</dd><dt>所属范围</dt><dd>${esc(scopeLabel(row))}</dd><dt>最近活动</dt><dd>${esc(row.activity)} · ${esc(row.at||"—")}</dd></dl>`);
+  if(extra==="edit"&&row)openIntegrationForm(row);
+  if(extra==="toggle"&&row){row.status=row.status==="paused"?(row.at?"good":"issue"):"paused";renderExtra();}
+  if(extra==="test"&&row) {
+    row.status="good";
+    row.at=new Date().toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});
+    row.activity=side==="alerts"?"模拟测试投递通过":"模拟连接验证通过";
+    renderExtra();
+    showIntegrationDialog(row.activity,`<p>${esc(row.name)} · ${esc(scopeLabel(row))}</p><p class="hint">模拟结果 · ${esc(row.at)} · UTC+8</p>`);
+  }
+}
+extraPanel.addEventListener("click",event=>{
+  const stat=event.target.closest("[data-extra-stat]");
+  if(stat){filters[side].state=stat.dataset.extraStat;syncExtra();return;}
+  handleExtraClick(event);
+});
+extraPanel.addEventListener("input",event=>{
+  const control=event.target, field=control.dataset.extraFilter;
+  if(!field)return;
+  filters[side][field]=control.type==="checkbox"?control.checked:control.value;
+  renderExtra();
+});
+extraDialog.addEventListener("click",handleExtraClick);
+extraDialog.addEventListener("input",event=>{
+  if(event.target.id!=="extra-catalog-search")return;
+  const value=event.target.value.trim().toLocaleLowerCase();
+  for(const button of extraDialog.querySelectorAll('[data-extra="catalog-pick"]'))button.hidden=!button.textContent.toLocaleLowerCase().includes(value);
+});
+extraDialog.addEventListener("submit",event=>{
+  const form=event.target;
+  if(form.id!=="extra-form"||!extraTab())return;
+  event.preventDefault();
+  const values=new FormData(form);
+  const name=String(values.get("name")||"").trim();
+  if(!name){form.elements.name.focus();return;}
+  const row=integrationRows[side].find(item=>item.id===form.dataset.record);
+  const saved={name,type:String(values.get("type")),env:String(values.get("env")),business:String(values.get("business")),address:String(values.get("address")||""),
+    status:"issue",at:"",activity:side==="alerts"?"等待测试投递":"等待连接验证"};
+  if(row)Object.assign(row,saved);else integrationRows[side].push({id:"integration-"+(++integrationNextID),...saved});
+  filters[side]={};
+  extraDialog.close();
+  syncExtra();
+});
+
+const initialTab=location.hash.slice(1);
+switchTab(sourceTabs.includes(initialTab)?initialTab:"monitor");
 </script>
 </body>
 </html>

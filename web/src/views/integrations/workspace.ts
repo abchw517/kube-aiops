@@ -1,5 +1,6 @@
 import { apiClient } from "../../api/client.ts";
 import { escapeHtml as h } from "../../components/html.ts";
+import { datasourcesPath } from "../../domain/resource-routes.ts";
 import { aiDialog } from "../ai/services.ts";
 import {
 	aiDialogMarkup,
@@ -9,11 +10,17 @@ import {
 	scopeDetails,
 	stat,
 } from "../ai/workspace.ts";
+import {
+	bindIntegrationDirectory,
+	datasourceHeader,
+	datasourceTabs,
+	integrationDirectory,
+	type IntegrationSourceRow,
+} from "../resources/datasource-layout.ts";
 import { integrations } from "./catalog.ts";
 
 const api = "/api/v1/diagnostics/webhooks";
 const ai = "/api/v1/admin/ai-connectors";
-const hub = "#/resources/datasources";
 const docs = "https://holmesgpt.dev/0.48.0/data-sources/";
 const utc = (value: string) =>
 	new Date(value).toLocaleString("zh-CN", {
@@ -138,11 +145,6 @@ export function readWebhookAlerts(
 		signal,
 	);
 }
-export const integrationTabs = (
-	admin: boolean,
-) => `<nav class="resource-view-tabs" aria-label="接入工作区">
-  <a class="btn small" href="${hub}">监控与诊断</a><a class="btn small" href="${hub}?view=webhooks">告警接入</a>
-  ${admin ? `<a class="btn small" href="${hub}?view=holmes">Holmes 数据源</a>` : ""}</nav>`;
 const button = (label: string, action: string, kind = "small", id = "") =>
 	`<button type="button" class="btn ${kind}" data-int-action="${action}" data-id="${h(id)}">${label}</button>`;
 const footer = (label: string) =>
@@ -175,28 +177,62 @@ export async function loadIntegration(
 		statistics: "按来源、范围和状态核对已归一的告警。",
 	};
 	const header = `<div class="page-head row between"><div><h1>${titles[mode]}</h1><p class="subtitle">${intro[mode]}</p></div><div class="actions">
-    ${mode === "webhooks" ? `${canWrite ? button("＋ 新增 Webhook", "new", "primary") : ""} <a class="btn" href="#/diagnostics/webhook-alerts">查看统计</a>` : ""}
     ${mode === "mcp" ? `${button("＋ 新增 MCP", "mcp", "primary")} <a class="btn" href="#/ai">AI 服务配置</a>` : ""}
   </div></div>`;
-	const webhookRows = (webhook?.items ?? [])
-		.map(
-			(d) =>
-				`<article class="item"><span class="icon">W</span><div><h3>${h(d.config.name)}</h3><small>${h(scopeText(d.config.scope))}</small><div class="chips">${pill(d.enabled ? "接收中" : "未启用", d.enabled ? "good" : "warn")}${pill(`草稿 v${d.revision}`)}${d.testRevision === d.revision ? pill("测试投递通过", "good") : ""}</div></div><div class="actions">${button(canWrite ? "配置" : "查看", "webhook", "small", d.id)}${button("投递记录", "deliveries", "small", d.id)}${admin && d.enabled ? `<a class="btn small" href="#/ai?bindSource=webhook&sourceId=${encodeURIComponent(d.id)}">绑定 Holmes</a>` : ""}</div></article>`,
-		)
-		.join("");
+	const directoryButton = (label: string, action: string, css: string, id = "") =>
+		`<button type="button" class="${css}" data-int-action="${action}" data-id="${h(id)}">${h(label)}</button>`;
+	const webhookRows: IntegrationSourceRow[] = (webhook?.items ?? []).map((source) => {
+		const { name, scope } = source.config;
+		const tested = source.testRevision === source.revision;
+		const action = directoryButton(canWrite ? "配置" : "查看", "webhook", "button secondary", source.id);
+		return {
+			name,
+			kind: "Webhook",
+			environment: scope.environmentId,
+			scope: scopeText(scope),
+			state: source.enabled ? "good" : tested ? "paused" : "issue",
+			status: source.enabled ? "接收中" : tested ? "未启用" : "待测试投递",
+			activity: `配置 v${source.revision}${tested ? " · 测试投递通过" : ""}`,
+			titleAction: directoryButton(name, "webhook", "resource-name", source.id),
+			actions: action + directoryButton("投递记录", "deliveries", "button secondary", source.id) +
+				(admin && source.enabled ? `<a class="button secondary" href="#/ai?bindSource=webhook&amp;sourceId=${encodeURIComponent(source.id)}">绑定 Holmes</a>` : ""),
+		};
+	});
+	const holmesRows: IntegrationSourceRow[] = (config?.items ?? [])
+		.filter(({ data }) => !data.target)
+		.map(({ id, version, data }) => ({
+			name: data.name,
+			kind: data.provider,
+			environment: data.environmentId,
+			scope: [data.environmentId, data.businessId].filter(Boolean).join(" / "),
+			state: "issue",
+			status: "待部署",
+			activity: `草稿 v${version}`,
+			titleAction: directoryButton(data.name, "evidence-entry", "resource-name", id),
+			actions: directoryButton("编辑草稿", "evidence-entry", "button secondary", id),
+		}));
+	const directoryRows = mode === "webhooks" ? webhookRows : holmesRows;
 	const configured = (config?.items ?? [])
-		.filter((x) => (mode === "mcp" ? Boolean(x.data.target) : !x.data.target))
+		.filter((x) => Boolean(x.data.target))
 		.map(
 			({ id, version, data }) =>
 				`<article class="item"><span class="icon">${data.target ? "M" : "H"}</span><div><h3>${h(data.name)}</h3><small>${h(data.provider)} · ${h([data.environmentId, data.businessId].join(" / "))}</small><div class="chips">${pill((data.target ? "待部署 v" : "草稿 v") + version, "warn")}</div></div><div class="actions">${button(data.target ? "编辑工具授权" : "编辑草稿", data.target ? "mcp-entry" : "evidence-entry", "small", id)}</div></article>`,
 		)
 		.join("");
 	const groups = [...new Set(integrations.map(([, , group]) => group))];
-	const body =
-		mode === "webhooks"
-			? `${integrationTabs(admin)}<section class="hero"><div><h2>告警来源</h2><p class="muted">Zabbix、Alertmanager 等轮询来源仍在监控与诊断页管理。</p></div><div class="inline-stats">${stat(webhook?.items.length ?? 0, "Webhook")}${stat(webhook?.items.filter((s) => s.enabled).length ?? 0, "接收中")}</div></section>
-    <section class="panel">${webhookRows || '<p class="empty">暂无 Webhook 来源。</p>'}</section>`
-			: mode === "statistics"
+	const directoryView = mode === "webhooks" || mode === "holmes";
+	const directoryHeader = mode === "webhooks"
+		? canWrite ? directoryButton("＋ 新增 Webhook", "new", "button") : ""
+		: directoryButton("＋ 新增 Holmes 数据源", "open-catalog", "button");
+	const directoryContext = mode === "webhooks"
+		? '<a class="button secondary" href="#/diagnostics/webhook-alerts">查看告警统计</a>'
+		: directoryButton("浏览接入目录", "open-catalog", "button secondary");
+	const body = directoryView
+		? `${datasourceHeader(directoryHeader)}<div class="panel resource-list-panel">
+      ${datasourceTabs(mode, admin)}
+      ${integrationDirectory(directoryRows, mode === "webhooks" ? "暂无 Webhook 来源。Zabbix 和 Alertmanager 可在监控与诊断中管理。" : "暂无 Holmes 数据源草稿。可从接入目录选择集成。", directoryContext)}
+    </div>`
+		: mode === "statistics"
 				? `<section class="panel"><div class="filters int-filters">
        <label>来源<select data-int-filter="sourceId"></select></label><label>范围<select data-int-filter="scope"></select></label>
        <label>等级<select data-int-filter="severity">${options([["", "全部"], ...Object.entries(levels)])}</select></label>
@@ -219,12 +255,11 @@ export async function loadIntegration(
 				])}</select></label>
        <label>搜索<input type="search" data-int-filter="search" placeholder="标题或服务"></label></div>
        ${stats?.truncated ? '<p class="feedback">记录达到查询上限，当前统计仅覆盖返回的数据。</p>' : ""}<div data-int-stats></div></section>`
-				: `${mode === "holmes" ? integrationTabs(admin) : ""}<section class="panel"><h2>${mode === "holmes" ? "已保存证据配置" : "MCP 连接"}</h2>
+				: `<section class="panel"><h2>${titles.mcp}</h2>
       ${configured || '<p class="empty">尚未保存连接。</p>'}
-      ${mode === "mcp" ? "<small>部署侧登记目标后可发现工具。生成的配置需部署到对应范围的 Holmes 实例。</small>" : ""}</section>${
-				mode === "holmes"
-					? `
-      <section class="panel int-catalog"><div class="row between"><h2>接入目录</h2>${pill("HolmesGPT 0.48.0")}</div><div class="filters int-filters">
+      <small>部署侧登记目标后可发现工具。生成的配置需部署到对应范围的 Holmes 实例。</small></section>`;
+	const providerCatalog = mode === "holmes"
+		? `<div class="ai-workspace"><details class="panel int-catalog"><summary>接入目录 · HolmesGPT 0.48.0</summary><div class="filters int-filters">
       <label>搜索<input type="search" data-int-query placeholder="产品或能力"></label><label>类别<select data-int-category>${options([["", "全部类别"], ...groups.map((x) => [x, x] as [string, string]), ["扩展", "扩展"]])}</select></label>
       <label>接入方式<select data-int-kind>${options([
 				["", "全部"],
@@ -233,11 +268,13 @@ export async function loadIntegration(
 				["告警", "告警"],
 				["扩展", "扩展"],
 			])}</select></label></div>
-      <p class="muted" data-int-count></p><div data-int-catalog></div></section>`
-					: ""
-			}`;
+      <p class="muted" data-int-count></p><div data-int-catalog></div></details></div>`
+		: "";
 	return {
-		html: `<section class="portal-ai-page ai-workspace int-workspace">${header}${body}${aiDialogMarkup}</section>`,
+		html: directoryView
+			? `<section class="int-workspace resource-workspace" data-datasource-workspace>${body}${providerCatalog}<div class="ai-workspace">${aiDialogMarkup}</div></section>`
+			: `<section class="portal-ai-page ai-workspace int-workspace">${header}${body}${aiDialogMarkup}</section>`,
+		directoryRows,
 		webhook: webhook?.items ?? [],
 		config,
 		stats,
@@ -311,6 +348,7 @@ export function bindIntegration(
 	const shell = root.querySelector<HTMLElement>(".int-workspace");
 	const dialog = shell?.querySelector<HTMLDialogElement>("[data-ai-dialog]");
 	if (!shell || !dialog) return;
+	bindIntegrationDirectory(shell, view.directoryRows);
 	const panel = shell.querySelector<HTMLElement>("[data-int-catalog]");
 	const drawCatalog = () => {
 		if (!panel) return;
@@ -357,6 +395,14 @@ export function bindIntegration(
 		const source = view.webhook.find((s) => s.id === id);
 		const entry = view.config?.items.find((item) => item.id === id);
 		switch (intAction) {
+			case "open-catalog": {
+				const catalog = shell.querySelector<HTMLDetailsElement>(".int-catalog");
+				if (catalog) {
+					catalog.open = true;
+					catalog.querySelector<HTMLInputElement>("[data-int-query]")?.focus();
+				}
+				break;
+			}
 			case "new":
 				openWebhook(dialog, undefined, view.canWrite, view.canTest, reload);
 				break;
@@ -726,7 +772,7 @@ function openEvidence(
 		dialog,
 		`配置 ${provider}`,
 		`<form class="ai-form"><div class="dialog-body">
-    ${native.has(provider) ? `<p class="binding-note">该产品也可使用现有数据源连接器。<a href="${hub}" data-ai-dismiss>打开原有数据源管理</a></p>` : ""}
+    ${native.has(provider) ? `<p class="binding-note">该产品也可使用现有数据源连接器。<a href="${datasourcesPath}" data-ai-dismiss>打开原有数据源管理</a></p>` : ""}
     <label>连接名称<input name="name" required value="${h(info?.name ?? provider)}"></label>
     <div class="grid-2"><label>环境 ID<input name="environmentId" required value="${h(info?.environmentId)}"></label>
     <label>业务 ID<input name="businessId" required value="${h(info?.businessId)}"></label></div>
