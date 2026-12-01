@@ -415,6 +415,21 @@ try {
       "Draft did not enter the review queue");
     await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
       text => text.includes("AI 服务配置") && text.includes("accurate-model"), "AI service configuration did not show the configured mapping");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      document.querySelector("[data-model-new]").click();
+      const form = document.querySelector("[data-model-create]");
+      form.elements.name.value = "第三方诊断模型";
+      form.elements.model.value = "fixture-model";
+      form.elements.apiKey.value = "fixture-model-key";
+      form.elements.scope.value = "0";
+      form.requestSubmit();
+    })()`});
+    await assertText(cdp, text => text.includes("第三方诊断模型") && text.includes("待部署"), "Third-party model did not enter the deployment queue");
+    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-model-action=export]").click()'});
+    await assertDOM(cdp, 'document.querySelector("[data-model-export] textarea")?.value.includes("envRef:PORTAL_MODEL_FIXTURE")',
+      "Model deployment fragment did not reference a Secret");
+    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-ai-close]").click(); document.querySelector("[data-model-action=verify]").click()'});
+    await assertText(cdp, text => text.includes("已回读别名"), "Runtime verification did not refresh the model connection");
     await assertPage(cdp,"http://127.0.0.1:4173/#/ai/mcp/client",
       text => text.includes("MCP 客户端") && text.includes("Grafana MCP") && text.includes("1 项工具"), "MCP client listing did not render");
     await cdp.send("Runtime.evaluate", {expression:`(() => {
@@ -458,8 +473,7 @@ try {
       document.querySelector('[data-mcp-server="confirm"]').click();
     })()`});
     await assertText(cdp, text => text.includes("1 项开放工具"), "MCP server did not publish the selected tool");
-    await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
-      text => text.includes("AI 服务配置") && text.includes("范围与模型"), "AI service configuration was unreachable from MCP");
+    await assertPage(cdp,"http://127.0.0.1:4173/#/ai", text => text.includes("第三方诊断模型"), "AI model configuration did not survive MCP navigation");
 
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       const input = document.querySelector("[data-ai-search]");

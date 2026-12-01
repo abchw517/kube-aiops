@@ -183,11 +183,12 @@ type ModelConfig struct {
 }
 
 type Connection struct {
-	Scope            Scope       `json:"scope"`
-	Desired          ModelConfig `json:"desired"`
-	Effective        ModelConfig `json:"effective"`
-	EffectiveVersion int         `json:"effectiveVersion"`
-	PublishedAt      *time.Time  `json:"publishedAt,omitempty"`
+	Scope            Scope        `json:"scope"`
+	Desired          ModelConfig  `json:"desired"`
+	Effective        ModelConfig  `json:"effective"`
+	EffectiveVersion int          `json:"effectiveVersion"`
+	Previous         *ModelConfig `json:"previous,omitempty"`
+	PublishedAt      *time.Time   `json:"publishedAt,omitempty"`
 }
 
 type Skill struct {

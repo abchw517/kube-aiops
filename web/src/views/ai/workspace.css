@@ -177,6 +177,57 @@
 .int-workspace [data-int-deliveries] { display:grid; gap:8px; }
 .int-workspace .int-catalog > summary { color: var(--accent); cursor: pointer; font-weight: 700; }
 
+.ai-workspace .model-registry {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.ai-workspace .model-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ai-workspace .model-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ai-workspace .model-fields :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+
+.ai-workspace .model-connection {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(125px, 1fr) minmax(105px, .8fr) minmax(160px, 1.4fr);
+  gap: 12px;
+  align-items: start;
+  padding-top: 12px;
+  border-top: 1px solid #dbe6dc;
+  overflow-wrap: anywhere;
+}
+
+.ai-workspace .model-connection small {
+  display: block;
+}
+
+@media (max-width: 850px) {
+  .ai-workspace .model-connection,
+  .ai-workspace .model-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .ai-workspace .model-connection,
+  .ai-workspace .model-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .ai-workspace .mcp-section {
   margin-top: 16px;
   display: grid;

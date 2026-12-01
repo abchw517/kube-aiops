@@ -340,6 +340,8 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 
 **SM-T93 → SM-US93**。维护 `ai_connector_runtime.go` 的运行时目录、范围校验和配置修订；实现 Streamable HTTP 和 Legacy SSE 发现，SSE POST 必须保持同源。前端以同一新增入口承载两种模式。保留旧连接、MCP 服务端和证据草稿流程。
 
+**SM-T91 → SM-US91**。在 `api/internal/portal/ai_model_registry.go` 实现允许名单、凭据保护、模型测试、待部署配置与别名回读；在 `web/src/views/ai/model-registry.ts` 实现接入和维护交互；复用档位版本和范围路由执行回滚。部署使用 Helm，由试点验收记录实际安装后的模型回读和请求结果。
+
 使用现有服务、技能 API 与 Portal 权限，改造 `web/src/views/ai/` 的页面模板及表单。页面专用样式随窄屏切换布局。
 
 更新 Holmes 模型列表解析、范围绑定表单和移动宽度回归，验收失败后的重试与保存门槛。

@@ -1,8 +1,10 @@
 import { apiClient } from "../../api/client.ts";
 import { escapeHtml as h } from "../../components/html.ts";
-import { aiDialogMarkup, dialogFooter, icon, options, pill, scopeDetails, searchMatches, stat, updateWorkspaceQuery } from "./workspace.ts";
+import { aiDialogMarkup, aiServicesEndpoint, dialogFooter, icon, options, pill, scopeDetails, searchMatches, stat, updateWorkspaceQuery } from "./workspace.ts";
 
-export const endpoint = "/api/v1/admin/ai-services";
+import { bindModelRegistry, modelRegistryMarkup, registryEndpoint, type ModelRegistry } from "./model-registry.ts";
+
+export const endpoint = aiServicesEndpoint;
 export const skillsEndpoint = "/api/v1/admin/ai-skills";
 const sources: Record<string, string> = {
   zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", webhook: "Webhook 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答",
@@ -11,9 +13,10 @@ const sources: Record<string, string> = {
 export type Scope = { source: string; sourceId: string; environmentId: string; businessId: string; clusterId?: string; namespace?: string };
 type Model = Scope & { model: string; service?: string; credential?: string; managed?: boolean; bindingVersion?: number };
 type Settings = { name: string; provider: string; fast: string; accurate: string; disabled: boolean };
-type Connection = { scope: Scope; desired: Settings; effective: Settings; effectiveVersion: number; publishedAt?: string };
+type Connection = { scope: Scope; desired: Settings; effective: Settings; effectiveVersion: number; previous?: Settings; publishedAt?: string };
 export type Entry<T> = { id: string; version: number; data: T };
 type ServiceStatus = { status: "configured" | "unconfigured" | "invalid"; models: Model[]; connections?: Entry<Connection>[];
+  registry?: ModelRegistry;
   pilot?: { address?: string; status: "ready" | "unreachable" | "invalid" } };
 export type BindingFeedback = { message: string; query: string; focusScope?: Scope; action: "edit" | "more" };
 type ReloadServices = (feedback?: BindingFeedback) => void;
@@ -58,7 +61,10 @@ function pending(entry?: Entry<Connection>): boolean {
 }
 
 export async function loadAIServices() {
-  const data = await requestAI<ServiceStatus>(endpoint);
+  const [data, registry] = await Promise.all([
+    requestAI<ServiceStatus>(endpoint), requestAI<ModelRegistry>(registryEndpoint).catch(() => undefined),
+  ]);
+  if (registry && Array.isArray(registry.items) && Number.isInteger(registry.version)) data.registry = registry;
   const [zabbix, observability, webhooks] = await Promise.all([
     data.models.some(model => model.source === "zabbix") ? apiClient.listZabbixSources().catch(() => undefined) : undefined,
     data.models.some(model => model.source === "alertmanager") ? apiClient.listObservabilitySources().catch(() => undefined) : undefined,
@@ -89,6 +95,7 @@ export async function loadAIServices() {
     </section>
     ${data.status === "invalid" ? '<p role="alert">部分绑定配置读取失败，请检查 API 日志或部署配置。</p>' : ""}
     <p class="binding-toast" role="status" data-ai-binding-notice hidden></p>
+    ${modelRegistryMarkup(data.registry, data.models)}
     <div class="workspace binding-workspace">
       <section class="panel" aria-label="范围与模型">
         <div class="row between panel-head"><h2>范围与模型</h2><small data-ai-count>${rows.length} 个范围</small></div>
@@ -99,8 +106,9 @@ export async function loadAIServices() {
           <div class="chips"><span class="scope-chip">${h(scopeSummary(model))}</span>${live?.disabled ? pill("已暂停","warn") : live ? pill("已发布","good") : pill("使用默认模型")}${draft ? pill("有待发布草稿","warn") : ""}</div>
           <div class="models">${live && !live.disabled ? `<span>快速 <b>${h(live.fast)}</b></span><span>深度 <b>${h(live.accurate)}</b></span>` : live?.disabled ? "" : `<span>绑定模型 <b>${h(model.model || "Holmes 默认模型")}</b></span>`}
           ${entry?.data.effectiveVersion ? `<span>生效 v${entry.data.effectiveVersion}</span>` : ""}</div></div>
-          <div class="actions binding-actions" role="group" aria-label="${h(name)}的操作"><button class="btn small" type="button" data-ai-probe="${index}">测试</button>
+          <div class="actions binding-actions" role="group" aria-label="${h(name)}的操作"><button class="btn small" type="button" data-ai-probe="${index}">${live ? "测试档位" : "测试"}</button>
           <button class="btn small" type="button" data-ai-edit="${index}">${entry ? "编辑档位" : "配置档位"}</button>
+          ${entry?.data.previous ? `<button class="btn small" type="button" data-ai-rollback="${index}">回滚</button>` : ""}
           ${model.managed && model.bindingVersion ? `<button class="btn binding-edit small" type="button" data-ai-edit-binding="${index}">修改绑定</button>
             <details class="binding-more"><summary class="btn quiet small" aria-label="${h(name)}的更多操作" title="更多操作"><span aria-hidden="true">•••</span></summary>
               <div class="binding-menu">${draft ? `<button class="btn quiet small" type="button" data-ai-publish="${index}">发布档位</button>` : ""}
@@ -143,6 +151,7 @@ function openEditor(dialog: HTMLDialogElement, data: ServiceStatus, reload: () =
   const initial = connectionFor(data, selected);
   const settings = initial?.data.desired;
   const alias = selected.model;
+  const preferred = data.registry?.items.find(model => model.id === data.registry?.defaultId)?.alias;
   aiDialog(dialog, initial ? "编辑模型档位" : "配置模型档位", `<form class="ai-form">
     <div class="dialog-body">${scopeDetails([["绑定范围",scopeSummary(selected)],["生效版本",initial?.data.effectiveVersion ? `v${initial.data.effectiveVersion}` : "绑定默认模型"]])}
     <fieldset class="group"><legend>模型档位</legend>
@@ -151,7 +160,7 @@ function openEditor(dialog: HTMLDialogElement, data: ServiceStatus, reload: () =
     <div class="grid-2"><label>快速模型<select name="fast">${settings?.fast || alias ? `<option>${h(settings?.fast || alias)}</option>` : ""}</select></label>
     <label>深度模型<select name="accurate">${settings?.accurate || alias ? `<option>${h(settings?.accurate || alias)}</option>` : ""}</select></label></div>
     <label class="check"><input type="checkbox" name="disabled" ${settings?.disabled ? "checked" : ""}>暂停此范围的 Holmes 调用</label>
-    <div class="actions"><button class="btn small" type="button" data-ai-discover>发现模型</button></div>
+    <div class="actions"><button class="btn small" type="button" data-ai-discover>发现模型</button>${preferred ? '<button class="btn small" type="button" data-ai-preferred disabled>用默认连接填入快速档位</button>' : ""}</div>
     <small>保存草稿后，可在发布时确认影响范围和模型差异。</small>
     </fieldset><p class="feedback" role="status"></p></div>
     ${dialogFooter('<button class="btn primary" type="submit">保存草稿</button>')}</form>`);
@@ -161,6 +170,11 @@ function openEditor(dialog: HTMLDialogElement, data: ServiceStatus, reload: () =
   const status = form?.querySelector("[role=status]");
   if (!form || !discover || !save || !status) return;
   const selects = [...form.querySelectorAll<HTMLSelectElement>("[name=fast], [name=accurate]")];
+  const prefer = form.querySelector<HTMLButtonElement>("[data-ai-preferred]");
+  prefer?.addEventListener("click", () => {
+    const fast = selects[0];
+    if (fast && preferred && Array.from(fast.options).some(option => option.value === preferred)) fast.value = preferred;
+  });
   discover.addEventListener("click", () => void showResult(discover, status, async () => {
     const {models} = await requestAI<{models: string[]}>(`${endpoint}?action=discover`, scopeOf(selected));
     if (!dialog.open || !form.isConnected) return;
@@ -169,6 +183,7 @@ function openEditor(dialog: HTMLDialogElement, data: ServiceStatus, reload: () =
       select.replaceChildren(...models.map(m => new Option(m, m)));
       if (models.includes(previous)) select.value = previous;
     }
+    if (prefer) prefer.disabled = !preferred || !models.includes(preferred);
     status.textContent = models.length ? `已发现 ${models.length} 个可用模型别名` : "Holmes 未返回模型别名";
   }));
   form.addEventListener("submit", event => {
@@ -306,9 +321,10 @@ function bindRangeMenu(menu: HTMLDetailsElement) {
 export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: ReloadServices, hash = "", notice?: BindingFeedback): void {
   const dialog = root.querySelector<HTMLDialogElement>("[data-ai-dialog]");
   if (!dialog) return;
+  bindModelRegistry(root, dialog, data.registry, data.models, reload);
   root.querySelector("[data-ai-refresh]")?.addEventListener("click", () => reload());
   root.querySelector("[data-ai-architecture]")?.addEventListener("click", () => aiDialog(dialog,
-    "HolmesGPT 部署与调用路径", "<p>Web Portal → Go API → 范围绑定的 HolmesGPT 服务 → 已部署的模型提供商。</p><p>发布后，新请求按绑定使用对应档位。模型服务地址和凭据在部署侧配置。</p>"));
+    "HolmesGPT 部署与调用路径", "<p>Web Portal → Go API → 范围绑定的 HolmesGPT 服务 → 已部署的模型提供商。</p><p>发布后，新请求按绑定使用对应档位。第三方模型连接可在 Portal 测试，Holmes 模型定义和凭据由目标实例的部署流程应用。</p>"));
   root.querySelector("[data-ai-bind]")?.addEventListener("click", () => void openBinding(dialog, reload));
   const params = new URLSearchParams(hash.split("?")[1]);
   const source = params.get("bindSource");
@@ -380,38 +396,48 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
       }));
     });
   }
-  for (const trigger of root.querySelectorAll<HTMLButtonElement>("[data-ai-probe], [data-ai-edit], [data-ai-publish]")) {
+  for (const trigger of root.querySelectorAll<HTMLButtonElement>("[data-ai-probe], [data-ai-edit], [data-ai-publish], [data-ai-rollback]")) {
     trigger.addEventListener("click", () => {
       if (trigger.dataset.aiEdit !== undefined) { openEditor(dialog, data, reload, Number(trigger.dataset.aiEdit)); return; }
-      const model = data.models[Number(trigger.dataset.aiProbe ?? trigger.dataset.aiPublish)];
+      const model = data.models[Number(trigger.dataset.aiProbe ?? trigger.dataset.aiPublish ?? trigger.dataset.aiRollback)];
       if (!model) return;
+      const entry = connectionFor(data, model);
       if (trigger.dataset.aiProbe !== undefined) {
         aiDialog(dialog, "测试范围连接", `<div class="dialog-body">${scopeDetails([["范围", scopeSummary(model)],["服务地址",model.service],["当前绑定模型",model.model]])}
           <p role="status" class="feedback"></p></div>`);
         const status = dialog.querySelector("[role=status]");
         if (status) void showResult(trigger, status, async () => {
+          if (entry?.data.effectiveVersion) {
+            const result = await requestAI<{fast: string; accurate: string}>(`${endpoint}?action=probe-tier`, {
+              ...scopeOf(model), version: entry.version, bindingVersion: model.bindingVersion,
+            });
+            status.textContent = `Holmes 已加载当前档位 · 快速 ${result.fast} · 深度 ${result.accurate}`;
+            return;
+          }
           await requestAI(`${endpoint}?action=recheck`, scopeOf(model));
           const {models} = await requestAI<{models: string[]}>(`${endpoint}?action=discover`, scopeOf(model));
           status.textContent = `服务已就绪 · ${models.length} 个模型`;
         });
         return;
       }
-      const entry = connectionFor(data, model);
       if (!entry) return;
-      const { desired, effective, effectiveVersion } = entry.data;
+      const rollback = trigger.dataset.aiRollback !== undefined;
+      const desired = rollback ? entry.data.previous : entry.data.desired;
+      if (!desired) return;
+      const { effective, effectiveVersion } = entry.data;
       const before = effectiveVersion ? effective : { fast: model.model, accurate: model.model, disabled: false };
-      aiDialog(dialog, "确认发布配置", `<div class="dialog-body">${scopeDetails([["影响范围",scopeSummary(model)],
-        ["当前生效", effectiveVersion ? `v${effectiveVersion}` : "绑定默认模型"],["待发布",`草稿 v${entry.version}`]])}
+      aiDialog(dialog, rollback ? "确认回滚档位" : "确认发布配置", `<div class="dialog-body">${scopeDetails([["影响范围",scopeSummary(model)],
+        ["当前生效", effectiveVersion ? `v${effectiveVersion}` : "绑定默认模型"],["待发布", rollback ? "上次生效档位" : `草稿 v${entry.version}`]])}
         <fieldset class="group"><legend>生效值 → 草稿值</legend>${scopeDetails([
           ["快速模型", `${before.fast || "Holmes 默认模型"} → ${desired.fast || "—"}`],
           ["深度模型", `${before.accurate || "Holmes 默认模型"} → ${desired.accurate || "—"}`],
           ["调用状态", `${before.disabled ? "暂停" : "启用"} → ${desired.disabled ? "暂停" : "启用"}`],
         ])}</fieldset><p role="status" class="feedback"></p></div>
-        ${dialogFooter('<button class="btn primary" type="button" data-ai-confirm>确认发布</button>')}`);
+        ${dialogFooter(`<button class="btn primary" type="button" data-ai-confirm>${rollback ? "确认回滚" : "确认发布"}</button>`)}`);
       const confirm = dialog.querySelector<HTMLButtonElement>("[data-ai-confirm]");
       const feedback = dialog.querySelector("[role=status]");
       if (confirm && feedback) confirm.addEventListener("click", () => void showResult(confirm, feedback, async () => {
-        await requestAI(`${endpoint}?action=publish`, {...scopeOf(model),version: entry.version,bindingVersion: model.bindingVersion});
+        await requestAI(`${endpoint}?action=${rollback ? "rollback" : "publish"}`, {...scopeOf(model),version: entry.version,bindingVersion: model.bindingVersion});
         dialog.close();
         reload();
       }));
