@@ -336,6 +336,8 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 
 ## AI 服务管理
 
+MCP 双端交付见 [PR #138](https://github.com/abchw517/kube-aiops/pull/138)，第三方模型和档位见 [PR #139](https://github.com/abchw517/kube-aiops/pull/139)。API、Web 需基于同一包含相应功能的版本部署。现场记录实际提供商、目标 Holmes 配置版本、别名回读和回滚结果。
+
 **SM-T92 → SM-US92**。在 `ai_connectors.go` 补齐客户端生命周期并继续部署侧授权，在 `mcp_server.go` 提供平台发布、令牌与 Streamable HTTP，在 `mcp_summary.go` 复用诊断数据并投影脱敏摘要。Portal 提供双端导航，保留旧 `#/ai/mcp` 到客户端的入口。
 
 **SM-T93 → SM-US93**。维护 `ai_connector_runtime.go` 的运行时目录、范围校验和配置修订；实现 Streamable HTTP 和 Legacy SSE 发现，SSE POST 必须保持同源。前端以同一新增入口承载两种模式。保留旧连接、MCP 服务端和证据草稿流程。
@@ -356,4 +358,4 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 [测试用例](05-unit-test-cases.md#ai-服务管理)
 
 - SM-T90-A 核对 `api/internal/portal/ai_services.go`、`api/internal/holmes/bindings.go` 及 `web/src/views/ai/services.ts` 的发现、默认模型修改、删除和审计。
-- SM-T90-B MCP 由 `api/internal/portal/ai_connectors.go` 与接入工作区实现。运维将配置合并至登记运行时的工具集配置文件，再按部署流程重载或滚动。SSE 旧端点、Portal 原生 OAuth、直接执行 stdio 及自动发布不属于当前实现。
+- SM-T90-B MCP 由 `api/internal/portal/ai_connectors.go` 与接入工作区实现。运维将配置合并至登记运行时的工具集配置文件，再按部署流程重载或滚动。自定义远程端点可使用 Streamable HTTP 或 Legacy SSE。Portal 原生 OAuth、直接执行 stdio 及自动发布不属于当前实现。

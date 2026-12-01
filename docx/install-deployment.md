@@ -984,6 +984,9 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 ### 第三方模型接入与档位
 
+该入口的代码基线是 `60bc554`（[PR #139](https://github.com/abchw517/kube-aiops/pull/139)）。上线时同时更新 Portal API 与 Web 镜像，核对 Deployment 对应的镜像版本和 rollout 状态。模型卡位于「AI 服务配置」的 Holmes 状态卡下。先建立目标范围绑定，再打开「测试并接入」。完成提供商测试、Holmes 部署和别名回读后，在「范围与模型」发布档位。
+
+
 1. 在 Portal API Deployment 设置 `HOLMES_MODEL_ALLOWED_BASE_URLS`，以逗号分隔允许的 HTTPS Base URL。例如 `https://api.deepseek.com,https://open.bigmodel.cn/api/paas/v4`。按实际网络策略允许 Portal API 及目标 Holmes 连接这些地址。Portal API 的测试请求不会跟随重定向。
 2. 在「AI 服务 → AI 服务配置」填写模型参数，选择已有范围，点击「测试并接入」。Portal 的测试凭据以密文保存在 SQLite，同目录的 `*.ai-model-credentials.key` 一并备份。
 3. 从模型连接打开「部署配置」，将 `modelList` 与 `additionalEnvVars` 片段合并到目标 Holmes 的 Helm values，保留已有条目。按片段内的 Secret 名称和键，在目标 Holmes 命名空间配置相同的 API Key，再沿用该实例的 Helm 发布流程。

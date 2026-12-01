@@ -31,11 +31,15 @@ SOURCES = {
         ("角色选择、接口授权、范围与保存预览", "web/src/views/permissions/platform-admin.ts"),
         ("LDAP 测试与认证配置", "web/src/views/permissions/identity-admin.ts"),
         ("会话策略与过期时间", "web/src/views/permissions/session-policy.ts"),
-        ("Holmes 模型连接与发布", "web/src/views/ai/services.ts"),
+        ("Holmes 范围档位与发布", "web/src/views/ai/services.ts"),
+        ("第三方模型接入", "web/src/views/ai/model-registry.ts"),
+        ("MCP 客户端", "web/src/views/integrations/workspace.ts"),
+        ("MCP 服务端", "web/src/views/ai/mcp-server.ts"),
         ("技能上传、手册转化与审核", "web/src/views/ai/skills.ts"),
     ],
     "resource-management": [
-        ("数据源类型、页签和维护动作", "web/src/views/resources/datasource-management.ts"),
+        ("数据源维护动作", "web/src/views/resources/datasource-management.ts"),
+        ("四页签布局与接入列表", "web/src/views/resources/datasource-layout.ts"),
         ("集群列表、录入与维护", "web/src/views/resources/resource-management.ts"),
         ("环境和业务线目录交互", "web/src/views/resources/catalog-workspace.ts"),
     ],
@@ -285,16 +289,25 @@ body.prototype-dialog-open > main,body.prototype-dialog-open > .layout { visibil
   document.addEventListener("click", event => {
     const go = event.target.closest("a[href]");
     const href = go?.getAttribute("href");
-    if (href === "#configuration" || href === "#skills") {
-      event.preventDefault();
-      send("route", {route: href === "#skills" ? "ai/skills" : "ai"});
-    }
+    const routes = {
+      "#configuration": "ai", "#skills": "ai/skills",
+      "#mcp-client": "ai/mcp/client", "#mcp-server": "ai/mcp/server",
+      "integration-workspace.html#diagnosis": "diagnostics/webhook-alerts",
+      "integration-workspace.html#catalog": "resources/holmes/catalog",
+      "integration-workspace.html#alerts": "resources/webhooks/configuration",
+    };
+    const route = go?.dataset.portalRoute ?? routes[href];
+    if (!route) return;
+    event.preventDefault();
+    document.querySelector("dialog[open]")?.close();
+    send("route", {route});
   });
   addEventListener("message", event => {
     if (event.source !== parent || !event.data?.portalPrototype) return;
     const {portalPrototype:type} = event.data;
     if (type === "scenario") document.querySelector(".demo[data-action=scenario]")?.click();
     if (type === "recent-filter" && typeof updateFullPortalScope === "function") updateFullPortalScope(event.data);
+    if (type === "sources-tab" && typeof window.setFullPortalSourceTab === "function") window.setFullPortalSourceTab(event.data.tab);
     if (type === "ai-tab" && typeof window.setFullPortalTab === "function") window.setFullPortalTab(event.data.tab,event.data.manual,event.data.binding);
     syncHeight();
   });
@@ -373,13 +386,12 @@ def full_portal():
         "recent": "diagnosis-console/recent-diagnosis-investigation.html",
         "ai": "system-management/ai-service-workspace.html",
         "integration": "resource-management/integration-workspace.html",
+        "sources": "resource-management/data-sources.html",
     }
     frames = {}
     for name, path in feature_paths.items():
         content = (DOCS / path).read_text(encoding="utf-8")
         feature = {"recent": RECENT_PORTAL, "ai": AI_PORTAL}.get(name, "")
-        if name == "ai":
-            content = content.replace('location.hash === "#skills"', '(window.__fullPortalAITab ? window.__fullPortalAITab === "skills" : location.hash === "#skills")')
         frames[name] = content.replace("</body>", form_handler + feature + FULL_PORTAL_BRIDGE + "</body>", 1)
     encoded = json.dumps(frames, ensure_ascii=False).replace("<", "\\u003c")
     return shell.replace("__APPROVED_PROTOTYPES__", encoded, 1)

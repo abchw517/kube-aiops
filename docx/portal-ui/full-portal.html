@@ -36,7 +36,7 @@ dialog{width:min(650px,calc(100% - 22px));max-height:calc(100dvh - 18px);border:
 </section></main>
 <section id="login" class="login-page" hidden></section>
 <div id="work" class="work" hidden><aside class="rail" id="rail"></aside><main class="content" id="content">
-  <div id="page"></div><div class="frame-slot" id="recent-frame" hidden></div><div class="frame-slot" id="ai-frame" hidden></div><div class="frame-slot" id="integration-frame" hidden></div>
+  <div id="page"></div><div class="frame-slot" id="recent-frame" hidden></div><div class="frame-slot" id="ai-frame" hidden></div><div class="frame-slot" id="integration-frame" hidden></div><div class="frame-slot" id="sources-frame" hidden></div>
   <footer id="foot" class="foot"></footer>
 </main></div>
 <dialog id="dialog" aria-labelledby="dialog-title"><form>
@@ -97,9 +97,9 @@ const textArea = (label,name,value="")=>`<label class="full">${label}<textarea n
 const empty = () => '<div class="empty">当前筛选下没有记录。<br>'+btn("reset","清除筛选","small")+'</div>';
 const registry = [
   ["诊断控制台","diagnostics",[["诊断工作区",[["diagnostics","诊断总览"],["diagnostics/webhook-alerts","Webhook 告警统计"],["diagnostics/events","故障事件"],["findings","原有诊断结果"]]],["诊断配置",[["diagnostics/policies","诊断策略"]]]]],
-  ["资源管理","resources/clusters",[["集群资源",[["resources/clusters","Kubernetes 集群管理"]]],["平台目录",[["resources/environments","环境管理"],["resources/business-lines","业务线管理"],["resources/datasources","数据源管理"],["resources/webhooks","告警接入"],["resources/holmes","Holmes 数据源"]]]]],
+  ["资源管理","resources/clusters",[["集群资源",[["resources/clusters","Kubernetes 集群管理"]]],["平台目录",[["resources/environments","环境管理"],["resources/business-lines","业务线管理"],["resources/datasources","数据源管理"]]]]],
   ["运维知识库","wiki",[["知识工作区",[["wiki","知识检索"],["wiki/governance","知识治理"]]]]],
-  ["AI 服务","ai",[["服务配置",[["ai","AI 服务配置"],["ai/mcp","MCP 连接"]]],["能力管理",[["ai/skills","AI 技能"]]]]],
+  ["AI 服务","ai",[["服务配置",[["ai","AI 服务配置"],["ai/mcp/client","MCP 客户端"],["ai/mcp/server","MCP 服务端"]]],["能力管理",[["ai/skills","AI 技能"]]]]],
   ["系统管理","admin/ldap",[["身份与访问",[["admin/ldap","认证配置"],["admin/users","用户管理"],["admin/access","权限管理"],["admin/password","修改密码"]]],["审计",[["admin/operations","操作审计"]]]]],
 ];
 const labels = Object.fromEntries(registry.flatMap(([, ,groups])=>groups.flatMap(([,links])=>links)));
@@ -136,6 +136,7 @@ const db = {
 };
 function tone(status){return /严重|失败/.test(status)?"bad":/待|警告|处理中/.test(status)?"warn":/已启用|已恢复|成功|已发布|运行正常|已关联/.test(status)?"good":""}
 const route = ()=>location.hash.replace(/^#\/?/,"").split("?")[0] || "diagnostics";
+const routeAliases = {"ai/mcp":"ai/mcp/client","resources/webhooks":"resources/datasources","resources/holmes":"resources/datasources","resources/holmes/catalog":"resources/datasources","resources/webhooks/configuration":"resources/datasources"};
 const topGroup = path=>registry.find(([,base,groups])=>base===path||groups.some(([,items])=>items.some(([address])=>address===path)))||registry[0];
 const display = (name,copy,actions="")=>`<div class="heading row between"><div><h1>${safe(name)}</h1><p>${safe(copy)}</p></div><div class="actions">${actions}</div></div>`;
 function notify(message){
@@ -254,7 +255,7 @@ function diagOverview(){
   return display("诊断总览","按当前范围查看诊断统计、趋势和最近诊断。",btn("jump-recent","跳到最近诊断","primary"))+
     `<section class="hero row between"><div><h2>当前诊断范围</h2><p>当前环境 ${safe(s.diagEnv||"全部环境")} · ${safe(s.diagSource||"全部来源")} · UTC+8</p></div>
       <form id="diag-filter" class="actions"><select name="env" aria-label="总览环境"><option value="">全部环境</option>${envs.map(i=>option(i,i,s.diagEnv)).join("")}</select>
-      <select name="source" aria-label="总览来源"><option value="">全部来源</option>${["Zabbix","Alertmanager","K8sGPT","故障事件"].map(i=>option(i,i,s.diagSource)).join("")}</select><button class="btn" type="submit">应用筛选</button></form></section>
+      <select name="source" aria-label="总览来源"><option value="">全部来源</option>${["Zabbix","Alertmanager","Webhook","K8sGPT","故障事件"].map(i=>option(i,i,s.diagSource)).join("")}</select><button class="btn" type="submit">应用筛选</button></form></section>
     <div class="stats" aria-label="诊断指标">${[["","诊断记录"],["严重","严重"],["警告","警告"],["提示","提示"]].map(([key,name])=>`<button type="button" class="stat" data-do="diag-level" data-id="${key}" aria-pressed="${edited===key}"><strong>${count(key)}</strong><small>${name}</small></button>`).join("")}</div>
     <div class="grouped"><section class="panel"><div class="row between panel-head"><h2>诊断趋势</h2><div class="tabs" style="margin:0" aria-label="趋势时间窗">${[7,14,30].map(i=>`<button type="button" data-do="trend-window" data-id="${i}" aria-pressed="${i===windowSize}">${i} 天</button>`).join("")}</div></div>
       <div class="chart" style="--bars:${windowSize}" aria-label="首次发现日趋势">${vals.map((n,i)=>{
@@ -265,7 +266,7 @@ function diagOverview(){
       <section class="panel"><h2 class="panel-head">严重度分布</h2><div class="distribution">${["严重","警告","提示"].map(name=>`<button type="button" class="row between" aria-pressed="${edited===name}" data-do="diag-level" data-id="${name}">${badge(name,tone(name))}<b>${count(name)} 条</b></button>`).join("")}</div><p class="chart-note">点击级别筛选最近诊断。</p></section></div>`;
 }
 function askContent(){
-  return `<section class="block"><h3>AI 知识问答</h3><p class="muted">输入问题，从已发布的运维知识查找依据。</p></section>
+  return `<section class="block"><h3>AI 知识问答</h3><p class="muted">在当前授权范围内，从已发布的运维知识查找依据并查看引用。</p></section>
     <label class="form-label">问题<input id="question" placeholder="例如：网关 5xx 如何定位？" required></label>
     <div id="ask-result"></div>`;
 }
@@ -309,8 +310,6 @@ function renderPage(){
     case "diagnostics":return diagOverview();
     case "resources/clusters":return display(labels[s.page],"按环境查看集群、连接状态和命名空间归属。",btn("create",getTab("clusters")==="clusters"?"＋ 接入集群":"修改命名空间归属","primary"))+
       pairTabs([["clusters","集群列表"],["namespaces","命名空间"]],getTab("clusters"))+listPanel(listKey());
-    case "resources/datasources":return display(labels[s.page],"接入诊断信号和云资产，查看验证与同步状态。",btn("create","＋ 新增数据源","primary"))+
-      pairTabs([["monitor","监控与诊断"],["assets","资产数据源"]],getTab("monitor"))+listPanel(listKey());
     case "wiki":return display("知识检索","搜索已发布的排障手册与运行规范。",btn("ask","✦ 知识问答","ai"))+
       `<div class="grouped">${listPanel("wiki")}<aside class="stack"><section class="panel"><div class="row"><span class="icon lilac">✦</span><h2>按证据排障</h2></div><p class="muted" style="margin:8px 0 12px">查看知识版本，也可从已发布手册转化为 AI 技能。</p>${link("wiki/governance","知识治理","small")}</section></aside></div>`;
     case "wiki/governance":return display("知识治理","审核待发布内容，管理知识来源与同步。",btn("create",listKey()==="drafts"?"＋ 新建知识草稿":"＋ 新增知识来源","primary"))+
@@ -523,42 +522,46 @@ const references = {
 };
 let approved={};
 try{approved=JSON.parse($("#approved-prototypes").textContent)}catch{/* Repository source resolves neighboring prototypes. */}
-const integrationRoutes={"resources/webhooks":"alerts","resources/holmes":"catalog","ai/mcp":"mcp","diagnostics/webhook-alerts":"diagnosis"};
-const frameMap={integration:"../resource-management/integration-workspace.html",recent:"../diagnosis-console/recent-diagnosis-investigation.html",ai:"../system-management/ai-service-workspace.html"};
+const aiRoutes={ai:"configuration","ai/skills":"skills","ai/mcp/client":"mcp-client","ai/mcp/server":"mcp-server"};
+const sourceViews={assets:"asset",webhooks:"alerts",holmes:"holmes"};
+const sourceView = () => route()==="resources/webhooks" ? "alerts" : route()==="resources/holmes" ? "holmes" :
+  sourceViews[new URLSearchParams(location.hash.split("?")[1]).get("view")] || "monitor";
+const integrationRoutes={"resources/webhooks/configuration":"alerts","resources/holmes/catalog":"catalog","diagnostics/webhook-alerts":"diagnosis"};
+const frameMap={sources:"../resource-management/data-sources.html",integration:"../resource-management/integration-workspace.html",recent:"../diagnosis-console/recent-diagnosis-investigation.html",ai:"../system-management/ai-service-workspace.html"};
 function sendFrame(which,type,data={}){
   document.querySelector(`#${which}-frame iframe`)?.contentWindow?.postMessage({portalPrototype:type,...data},"*");
 }
 function frameMessage(which){
   if(which==="integration"){
-    sendFrame(which,"integration-tab",{tab:integrationRoutes[s.page]});
+    sendFrame(which,"integration-tab",{tab:integrationRoutes[route()]});
   }else if(which==="ai"){
     const search=new URLSearchParams(location.hash.split("?")[1]||"");
-    sendFrame(which,"ai-tab",{tab:s.page==="ai/skills"?"skills":"configuration",manual:search.get("manual"),binding:search.get("bind")});
+    sendFrame(which,"ai-tab",{tab:aiRoutes[s.page],manual:search.get("manual"),binding:search.get("bind")});
+  } else if(which==="sources"){
+    sendFrame(which,"sources-tab",{tab:sourceView()});
   } else {
     sendFrame(which,"recent-filter",{source:s.diagSource||"",environment:s.diagEnv||"",level:s.scopeLevel||""});
   }
 }
 function ensureFrame(which){
   const host=$("#"+which+"-frame");
+  const tab=which==="ai"?aiRoutes[s.page]:which==="sources"?sourceView():which==="integration"?integrationRoutes[route()]:"";
+  const path=frameMap[which]+(tab?"#"+tab:"");
   if(host.firstElementChild){
-    if(!approved[which]&&which==="ai"){
-      const path=frameMap[which]+(s.page==="ai/skills"?"#skills":"#configuration");
-      const frame=host.firstElementChild;
-      if(frame.getAttribute("src")!==path)frame.src=path;
-    }
+    if(!approved[which]&&host.firstElementChild.getAttribute("src")!==path)host.firstElementChild.src=path;
     frameMessage(which);return;
   }
   const frame=document.createElement("iframe");
   frame.className="iframe";
-  frame.title=which==="ai"?"AI 服务工作区":which==="integration"?"告警与 Holmes 接入工作区":"最近诊断与调查";
+  frame.title=which==="sources"?"数据源管理":which==="ai"?"AI 服务工作区":which==="integration"?"告警与 Holmes 接入工作区":"最近诊断与调查";
   frame.style.height=which==="recent"?"610px":"720px";
   frame.addEventListener("load",()=>frameMessage(which));
   if(approved[which])frame.srcdoc=approved[which];
-  else frame.src=frameMap[which]+(which==="ai"&&s.page==="ai/skills"?"#skills":"");
+  else frame.src=path;
   host.append(frame);
 }
 window.addEventListener("message",event=>{
-  const which=["ai","recent","integration"].find(key=>document.querySelector(`#${key}-frame iframe`)?.contentWindow===event.source);
+  const which=["ai","recent","integration","sources"].find(key=>document.querySelector(`#${key}-frame iframe`)?.contentWindow===event.source);
   if(!which)return;
   const message=event.data;
   if(message?.portalPrototype==="height"&&Number.isFinite(message.height)&&message.height>120&&message.height<5000){
@@ -576,11 +579,11 @@ window.addEventListener("message",event=>{
   }else if(which==="recent"&&s.signedIn&&s.page==="diagnostics"&&message?.portalPrototype==="assistant-finding"){
     const item=db.findings.find(finding=>finding.id===message.id);
     if(item)openAssistant(item);
-  }else if(message?.portalPrototype==="route"&&["ai","ai/skills","findings","diagnostics/events"].includes(message.route))go(message.route);
+  }else if(message?.portalPrototype==="route"&&["ai","ai/skills","ai/mcp/client","ai/mcp/server","findings","diagnostics/events","diagnostics/webhook-alerts","resources/holmes/catalog","resources/webhooks/configuration","resources/datasources?view=webhooks"].includes(message.route))go(message.route);
 });
 function render(scroll=true){
   const previous=s.page;
-  s.page=s.signedIn?(s.forcePassword?"admin/password":labels[route()]?route():"diagnostics"):"login";
+  s.page=s.signedIn?(s.forcePassword?"admin/password":(routeAliases[route()] || (labels[route()]?route():"diagnostics"))):"login";
   const canUseAssistant=s.signedIn&&!s.forcePassword&&topGroup(s.page)===registry[0];
   $("#assistant-launch").hidden=!canUseAssistant;
   if(previous!==s.page){
@@ -599,15 +602,16 @@ function render(scroll=true){
   $("#rail").classList.toggle("open",s.menu);
   $("#rail").innerHTML=`<nav aria-label="模块栏目"><h2>${module}</h2>${groups.map(([name,items])=>
     `<p class="rail-label">${name}</p>${items.map(([path,label])=>`<a href="#/${path}" ${path===s.page?'aria-current="page"':""}>${label}</a>`).join("")}`).join("")}</nav>`;
-  const isAI=s.page==="ai"||s.page==="ai/skills";
+  const isAI=Object.hasOwn(aiRoutes,s.page);
   const overview=s.page==="diagnostics";
-  const integration=Boolean(integrationRoutes[s.page]);
+  const integration=Object.hasOwn(integrationRoutes,route());
+  const sources=s.page==="resources/datasources"&&!integration;
   $("#page").innerHTML=`<p class="crumb">${module} / ${labels[s.page]}</p>`+
-    (isAI||integration?"":renderPage())+
+    (isAI||integration||sources?"":renderPage())+
     (overview?'<div class="split-scroll row jump" style="justify-content:flex-end">'+btn("recent-scenario","演示调查异常","quiet small")+'</div>':"");
   $("#recent-frame").hidden=!overview;$("#ai-frame").hidden=!isAI;
-  $("#integration-frame").hidden=!integration;
-  if(overview)ensureFrame("recent"); if(isAI)ensureFrame("ai"); if(integration)ensureFrame("integration");
+  $("#integration-frame").hidden=!integration;$("#sources-frame").hidden=!sources;
+  if(overview)ensureFrame("recent"); if(isAI)ensureFrame("ai"); if(integration)ensureFrame("integration"); if(sources)ensureFrame("sources");
   $("#foot").hidden=s.forcePassword;
   $("#foot").innerHTML=`<details><summary>原型说明与实现依据</summary><p>全站使用演示数据。更改仅在本次打开期间生效。</p>
     <a href="https://github.com/abchw517/kube-aiops/blob/main/${references[module]}" target="_blank" rel="noopener">${module}实现</a>

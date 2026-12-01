@@ -7,7 +7,7 @@
 | Phase 1.1–1.3 | 已完成 | K8sGPT 生命周期与部署加固、只读 API 和 Web Portal。见 [Phase 1 交付记录](phase-1-foundation.md)。 |
 | Phase 1.4 | 已完成 | 身份、授权、审计、脱敏及生产启动门禁。见 [Phase 1 安全与验收](phase-1-foundation.md#phase-14-安全加固)。 |
 | Phase 2 | 已完成 | Kubernetes Events、Prometheus、VictoriaLogs 和 Alertmanager 证据关联。见 [Phase 2 设计与验收](phase-2-correlation-design.md)。 |
-| Phase 3 | 进行中 | Holmes 同步调查、Finding 复核、事件 RCA 和 Wiki 问答已实现。Webhooks 与 MCP 工作区的本地实现、实际数据源与运行时验收见 [Phase 3–5 路线图](phase-3-5-roadmap.md)。 |
+| Phase 3 | 进行中 | Holmes 同步调查、Finding 复核、事件 RCA 和 Wiki 问答已实现。Webhook、MCP 双端及第三方模型档位的已合并交付、实际数据源与运行时验收见 [Phase 3–5 路线图](phase-3-5-roadmap.md)。 |
 | Phase 4–5 | 已规划 | 人工审批修复及受控自动修复，阶段门禁见 [Phase 3–5 路线图](phase-3-5-roadmap.md)。 |
 
 ## 历史完成标记

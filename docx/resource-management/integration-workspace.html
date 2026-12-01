@@ -24,10 +24,10 @@ dialog{padding:0;border:1px solid var(--line);border-radius:27px;background:var(
 </head>
 <body>
 <header class="top"><div class="top-inner"><div class="brand"><span class="mark" aria-hidden="true">K</span>kube-aiops</div>
-<nav aria-label="主导航"><a href="#diagnosis" data-nav="diagnosis">诊断控制台</a><a href="#alerts" data-nav="alerts">资源管理</a><a href="#mcp" data-nav="mcp">AI 服务</a></nav>
+<nav aria-label="主导航"><a href="#diagnosis" data-nav="diagnosis">诊断控制台</a><a href="#alerts" data-nav="alerts">资源管理</a><a href="../system-management/ai-service-workspace.html#mcp-client">AI 服务</a></nav>
 <small class="flag">交互原型 · 模拟数据</small></div></header>
 <div class="frame">
-<aside class="aside" aria-label="页面导航"><strong>接入工作区</strong><small>资源管理</small><a href="#alerts" data-route="alerts">告警接入</a><a href="#catalog" data-route="catalog">Holmes 数据源</a><small>AI 服务</small><a href="#mcp" data-route="mcp">MCP 连接</a><small>诊断控制台</small><a href="#diagnosis" data-route="diagnosis">诊断总览</a></aside>
+<aside class="aside" aria-label="页面导航"><strong>接入工作区</strong><small>资源管理</small><a href="#alerts" data-route="alerts">告警接入</a><a href="#catalog" data-route="catalog">Holmes 数据源</a><small>AI 服务</small><a href="../system-management/ai-service-workspace.html#mcp-client">MCP 客户端</a><small>诊断控制台</small><a href="#diagnosis" data-route="diagnosis">Webhook 告警统计</a></aside>
 <main id="page"></main></div>
 <dialog id="modal" aria-labelledby="dialog-title"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -47,19 +47,16 @@ const catalog = rawCatalog.map(([name,path],i) => {
   {name:"自定义数据库",category:"扩展",kind:"扩展",doc:catalogRoot+"database-connectors/"},
   {name:"自定义工具集",category:"扩展",kind:"扩展",doc:catalogRoot+"custom-toolsets/"},
 ]);
-const sourceRows = [
-  {id:"zabbix",name:"生产 Zabbix",type:"Zabbix",scope:"生产 / 平台",status:"同步正常"},
-  {id:"am",name:"生产 Alertmanager",type:"Alertmanager",scope:"生产 / 平台",status:"同步正常"},
-];
+const sourceRows = [{id:"wh-pay-018",name:"生产支付告警",type:"Webhook",scope:"生产 / 支付",status:"接收中"}];
 const sourceConfigs = new Map();
 const mcpRows = [{name:"Grafana 只读取证",target:"Grafana (MCP)",scope:"生产 / 平台",transport:"Streamable HTTP",tools:["list_dashboards","get_dashboard"],version:3}];
 const evidenceRows = [{name:"生产 Prometheus",target:"Prometheus",scope:"生产 / 平台",version:2}];
 const isoRecent = minutes => new Date(Date.now()-minutes*60000).toISOString();
 const alerts = [
-  {source:"zabbix",title:"API 节点 CPU 持续偏高",severity:"warning",status:"firing",service:"gateway",scope:"生产 / 平台",at:isoRecent(35),id:"z-12"},
-  {source:"am",title:"支付服务错误率升高",severity:"critical",status:"firing",service:"payments",scope:"生产 / 平台",at:isoRecent(85),id:"a-7"},
-  {source:"am",title:"网关实例重启已恢复",severity:"warning",status:"resolved",service:"gateway",scope:"生产 / 平台",at:isoRecent(195),id:"a-6"},
-  {source:"am",title:"测试环境磁盘使用率升高",severity:"warning",status:"firing",service:"storage",scope:"测试 / 平台",at:isoRecent(1595),id:"a-5"},
+  {source:"wh-pay-018",title:"API 节点 CPU 持续偏高",severity:"warning",status:"firing",service:"gateway",scope:"生产 / 支付",at:isoRecent(35),id:"z-12"},
+  {source:"wh-pay-018",title:"支付服务错误率升高",severity:"critical",status:"firing",service:"payments",scope:"生产 / 支付",at:isoRecent(85),id:"a-7"},
+  {source:"wh-pay-018",title:"网关实例重启已恢复",severity:"warning",status:"resolved",service:"gateway",scope:"生产 / 支付",at:isoRecent(195),id:"a-6"},
+  {source:"wh-pay-018",title:"测试环境磁盘使用率升高",severity:"warning",status:"firing",service:"storage",scope:"生产 / 支付",at:isoRecent(1595),id:"a-5"},
 ];
 const deliveries = [];
 const state = {catalogQuery:"",category:"",kind:"",source:"",severity:"",alertStatus:"",alertScope:"",search:"",window:"24",group:"等级",selected:""};
@@ -95,18 +92,18 @@ function render(){
   if(route==="diagnosis")updateDiagnosis();
 }
 function renderSources(){
-  return title("资源管理　›　数据源管理","告警接入","管理主动读取与 Webhook 通知，将归一后的告警交给诊断控制台。",button("＋ 新增 Webhook","webhook","primary"))
+  return title("资源管理　›　数据源管理","告警接入","管理 Webhook 推送、测试投递与归一后的告警。轮询来源在监控与诊断维护。",button("＋ 新增 Webhook","webhook","primary"))
     +tabs("alerts")+stats([["已接入来源",sourceRows.length],["Webhook 来源",sourceRows.filter(s=>s.type==="Webhook").length],["生产成功投递",deliveries.filter(d=>d.mode==="生产"&&d.ok).length],["生产失败投递",deliveries.filter(d=>d.mode==="生产"&&!d.ok).length]])
     +`<div class="grid"><section class="panel"><div class="panel-head between"><h2>告警来源</h2><a href="#diagnosis">查看告警统计 ↗</a></div>
-    ${sourceRows.map(s=>`<article class="record">${icon(s.type==="Webhook"?"W":s.type[0])}<div><h3>${escapeHtml(s.name)}</h3><small>${escapeHtml(s.type)} · ${escapeHtml(s.scope)}</small></div><div>${label(s.status,s.status==="已暂停"?"warn":"")}</div><div class="actions">${s.type==="Webhook"?button("配置","webhook","small",s.id)+button("模拟生产投递","produce","small",s.id):button("查看","source","small",s.id)}</div></article>`).join("")}
+    ${sourceRows.map(s=>`<article class="record">${icon(s.type==="Webhook"?"W":s.type[0])}<div><h3>${escapeHtml(s.name)}</h3><small>${escapeHtml(s.type)} · ${escapeHtml(s.scope)}</small></div><div>${label(s.status,s.status==="已暂停"?"warn":"")}</div><div class="actions">${s.type==="Webhook"?button("配置","webhook","small",s.id)+button("投递记录","show-deliveries","small",s.id)+button("模拟生产投递","produce","small",s.id):button("查看","source","small",s.id)}</div></article>`).join("")}
     </section><section class="panel"><div class="panel-head between"><h2>最近投递</h2>${label("仅 Webhook","neutral")}</div>
     ${deliveries.length?deliveries.slice().reverse().slice(0,5).map(d=>`<div class="record"><div class="full detail"><b>${escapeHtml(d.name)} · ${d.mode}</b><small>${localTime(d.at)}</small><div>${label(d.ok?`入选 ${d.accepted} · 过滤 ${d.filtered} · 重复 ${d.duplicate}`:"解析失败",d.ok?"":"bad")}</div></div></div>`).join(""):'<p class="empty">暂无投递，创建 Webhook 后发送一条测试通知。</p>'}
     </section></div>`;
 }
 function renderCatalog(){
   return title("资源管理　›　数据源管理","Holmes 数据源","查询当前运行时支持的集成，配置告警来源或者调查取证。",label("HolmesGPT 0.48.0"))+tabs("catalog")
-    +`<section class="panel"><div class="panel-head between"><h2>已配置连接</h2><small>证据连接与 MCP 连接共享工作区</small></div>
-    <div class="tags">${evidenceRows.map(s=>label(s.name+(s.draft?" · 草稿 v":" · v")+s.version)).join("")} ${mcpRows.map(s=>label(s.name+" · MCP","neutral")).join("")}</div></section>
+    +`<section class="panel"><div class="panel-head between"><h2>已配置连接</h2><small>证据配置草稿</small></div>
+    <div class="tags">${evidenceRows.map(s=>label(s.name+(s.draft?" · 草稿 v":" · v")+s.version)).join("")}</div></section>
     <section class="panel"><div class="panel-head between"><h2>接入目录</h2><small id="catalog-count"></small></div>
     <div class="filters"><label class="field">搜索<input id="catalog-query" type="search" placeholder="产品或能力" value="${escapeHtml(state.catalogQuery)}"></label>
     <label class="field">类别<select id="catalog-category">${opt("","全部类别",state.category)}${[...new Set(catalog.map(x=>x.category))].map(x=>opt(x,x,state.category)).join("")}</select></label>
@@ -119,12 +116,12 @@ function updateCatalog(){
   $("#catalog-items").innerHTML=found.map(row=>`<article class="card"><div class="between">${icon(row.name[0])}${label(capability(row),row.kind==="MCP"?"neutral":"")}</div><div><h3>${escapeHtml(row.name)}</h3><small>${escapeHtml(row.category)}</small></div><div class="actions">${button("配置","provider","small",row.name)}<a class="btn quiet small" href="${row.doc}" target="_blank" rel="noopener">官方文档 ↗</a></div></article>`).join("")||'<p class="empty full">没有匹配的集成。</p>';
 }
 function renderMCP(){
-  return title("AI 服务　›　AI 服务配置","MCP 连接","管理目标服务、只读工具授权和生效范围。",button("＋ 新增 MCP","mcp","primary"))
+  return title("AI 服务　›　AI 服务配置","已登记目标接入演示","演示既有部署目标的发现与授权。内置数据源、自定义连接和多范围选择见 MCP 客户端。",button("＋ 新增 MCP","mcp","primary"))
     +`<section class="panel"><div class="panel-head between"><h2>MCP 连接记录</h2>${label(mcpRows.length+" 个连接")}</div>
     ${mcpRows.map((m,i)=>`<article class="record">${icon("M")}<div><h3>${escapeHtml(m.name)}</h3><small>${escapeHtml(m.target)} · ${escapeHtml(m.transport)}</small></div><div><small>${escapeHtml(m.scope)}</small><br>${label((m.pending?"待部署 v":"生效 v")+m.version)}</div><div class="actions">${button("查看工具","mcp-detail","small",i)}</div></article>`).join("")}</section>`;
 }
 function renderDiagnosis(){
-  return title("诊断控制台　›　诊断总览","告警统计","查看归一后的告警，按来源和范围定位近期问题。",'<a class="btn" href="#alerts">管理告警来源</a>')
+  return title("诊断控制台　›　诊断工作区","Webhook 告警统计","查看归一后的告警，按来源和范围定位近期问题。",'<a class="btn" href="#alerts" data-portal-route="resources/datasources?view=webhooks">管理告警来源</a>')
     +`<div id="summary"></div><section class="panel"><div class="panel-head between"><h2>筛选告警</h2>${button("清除筛选","clear","small")}</div><div class="filters">
       <label class="field">搜索<input id="alert-search" type="search" placeholder="标题或服务标签" value="${escapeHtml(state.search)}"></label>
       <label class="field">来源<select id="alert-source">${opt("","全部来源",state.source)}${sourceRows.map(s=> opt(s.id,s.name,state.source)).join("")}</select></label>
@@ -175,7 +172,10 @@ function showWebhook(id) {
     ${saved ? `<section class="note flow"><div class="between"><b>接收地址</b>${label("演示地址","neutral")}</div>
       <label class="field">生产地址<input id="prod-url" readonly></label>
       <div class="fields"><label class="field">测试地址<input id="test-url" readonly><small>测试通知仅用于预览。</small></label>
-      <div class="actions">${button("复制测试地址","copy","small")}${button("模拟发送端投递","test-webhook","small")}</div></div>
+      <div class="actions">${button("复制生产地址","copy-prod","small")}${button("复制测试地址","copy","small")}
+      ${button("签发测试凭据","issue-test","small")}${button("轮换生产凭据","rotate-production","small")}
+      ${button("查询测试结果","test-status","small")}${button("模拟发送端投递","test-webhook","small")}</div></div>
+      <div id="demo-credentials"></div>
       <p><small>Bearer 认证 · 此处为演示地址，测试凭据签发后 30 分钟失效。</small></p>
     </section>` : `<p class="note">保存后获取生产与测试接收地址。改动草稿不会影响上一生效修订。</p>`}
     <section class="flow"><h3>映射字段</h3><div class="fields">
@@ -183,7 +183,7 @@ function showWebhook(id) {
       <label class="field">保留等级<select name="ruleSeverity"><option value="">全部等级</option><option value="critical">仅严重</option><option value="warn">严重和警告</option></select></label>
       <label class="field full">保留服务<input name="ruleService" placeholder="例如 payments，留空表示全部"></label>
     </div></section>
-    <label class="field">样本负载<textarea name="payload" class="key" spellcheck="false" required></textarea></label>
+    <label class="field">样本负载<textarea name="payload" class="key" spellcheck="false" ></textarea></label>
     <div class="actions">${button("载入模板样本","load-sample","small")}${button("校验样本映射","preview","small")}</div>
     <p class="note" id="modal-feedback" role="status" hidden></p><pre class="preview" id="normalized" hidden></pre>
   </form>`,(saved?(saved.enabled?button("暂停接收","toggle-source","small",key):"")+button("启用已测试版本","enable-webhook","small",key):"")+dialogButtons("保存草稿","save-webhook"));
@@ -212,12 +212,13 @@ function normalize(fields, payload, id) {
   if(!Array.isArray(items)||!items.length)throw new Error("事件数组路径没有匹配到告警。");
   const out=[];
   let filtered=0;
+  const serviceFilter=String(fields.ruleService ?? "").trim();
   const lookup={critical:"critical",warning:"warning",info:"info",high:"critical",warn:"warning"};
   for(const event of items){
     const external=byPath(event,fields.identity),title=byPath(event,fields.title),severity=lookup[String(byPath(event,fields.severity)).toLowerCase()];
     const status=byPath(event,fields.status),at=byPath(event,fields.time),service=byPath(event,fields.service);
     if(typeof external!=="string"||!external||typeof title!=="string"||!title||!severity||!["firing","resolved"].includes(status)||Number.isNaN(Date.parse(at)))throw new Error("样本字段不完整。检查告警 ID、标题、等级、状态及时间。");
-    if((fields.ruleSeverity==="critical"&&severity!=="critical")||(fields.ruleSeverity==="warn"&&severity==="info")||(fields.ruleService.trim()&&fields.ruleService.trim()!==service)){filtered++;continue}
+    if((fields.ruleSeverity==="critical"&&severity!=="critical")||(fields.ruleSeverity==="warn"&&severity==="info")||(serviceFilter&&serviceFilter!==service)){filtered++;continue}
     out.push({id:id+"/"+external+"/"+new Date(at).toISOString(),source:id,title,severity,status,scope:fields.env+" / "+fields.business,at:new Date(at).toISOString(),service:typeof service==="string"?service:"未标记"});
   }
   return {out,filtered};
@@ -228,7 +229,7 @@ function validateWebhook(isDelivery){
   const saved=sourceConfigs.get(webhookDraft.key);
   if(isDelivery&&!saved)return;
   const fields=saved?.fields||Object.fromEntries(new FormData(f));
-  const info={name:fields.sourceName,mode:"测试",at:new Date().toISOString()};
+  const info={source:webhookDraft.key,name:fields.sourceName,mode:"测试",at:new Date().toISOString()};
   $("#normalized").hidden=true;
   try{
     const result=normalize(fields,f.elements.payload.value,webhookDraft.key);
@@ -246,6 +247,19 @@ function validateWebhook(isDelivery){
     note(e instanceof SyntaxError?"样本不是有效的 JSON。":e.message,"bad");
   }
 }
+let demoCredentialVersion=0;
+function showWebhookCredential(kind) {
+  const label=kind==="test"?"测试凭据":"生产凭据";
+  const value="demo-"+kind+"-"+(++demoCredentialVersion);
+  $("#demo-credentials").innerHTML='<label class="field">'+label+'（仅本次显示）<input readonly></label>';
+  $("#demo-credentials input").value=value;
+  $("#demo-credentials input").select();
+  note(kind==="test"?"测试凭据已签发，30 分钟有效（模拟）。":"生产凭据已轮换，原凭据失效（模拟）。");
+}
+function showWebhookDeliveries(id) {
+  const recent=deliveries.filter(item=>item.source===id).slice(-30).reverse();
+  openDialog("投递记录",recent.length?recent.map(item=>`<p class="note">${item.mode} · ${localTime(item.at)} · ${item.ok?`入选 ${item.accepted} · 过滤 ${item.filtered} · 重复 ${item.duplicate}`:"解析失败"}</p>`).join(""):'<p class="empty">暂无投递记录。</p>' );
+}
 function saveWebhook(){
   const f=$("#webhook-form");
   if(!f.reportValidity())return;
@@ -259,18 +273,22 @@ function saveWebhook(){
   const config={name:row.name,payload:fields.payload,fields,enabled:previous?.enabled||false,live:previous?.live,revision:(previous?.revision||0)+1,testRevision:0};
   if(existing)Object.assign(existing,row);else sourceRows.push(row);
   sourceConfigs.set(row.id,config);
-  render();showWebhook(row.id);note("草稿已保存。请从发送端向测试地址投递此修订。");
+  render();showWebhook(row.id);
+  if(!previous) {
+    $("#demo-credentials").innerHTML='<label class="field">生产凭据（仅本次显示）<input readonly value="demo-production-initial"></label><label class="field">测试凭据（仅本次显示）<input readonly value="demo-test-initial"></label>';
+  }
+  note("草稿已保存。请从发送端向测试地址投递此修订。");
 }
 function enableWebhook(id){
   const cfg=sourceConfigs.get(id),row=sourceRows.find(s=>s.id===id);
   if(!cfg||cfg.revision!==cfg.testRevision)return;
   cfg.enabled=true;cfg.live={fields:cfg.fields,payload:cfg.payload};
-  row.status="已启用";modal.close();render();toast("已启用当前测试修订");
+  row.status="接收中";modal.close();render();toast("已启用当前测试修订");
 }
 function produce(id){
   const cfg=sourceConfigs.get(id);
   if(!cfg?.enabled){toast("请先恢复接收");return}
-  const info={name:cfg.name,mode:"生产",at:new Date().toISOString()};
+  const info={source:id,name:cfg.name,mode:"生产",at:new Date().toISOString()};
   try{
     const {out,filtered}=normalize(cfg.live.fields,cfg.live.payload,id);
     let accepted=0,duplicate=0;
@@ -392,7 +410,16 @@ document.addEventListener("click",async event=>{
     case "close":modal.close();break;
     case "webhook":showWebhook(id);break;
     case "load-sample":{const f=$("#webhook-form");f.elements.payload.value=sample(f.elements.template.value);f.dispatchEvent(new Event("input"));break}
-    case "copy":{const url=$("#test-url");try{await navigator.clipboard.writeText(url.value);toast("已复制测试地址")}catch{url.focus();url.select();note("已选中测试地址，可使用浏览器复制。")}break}
+    case "copy":
+    case "copy-prod":{const url=$(action==="copy"?"#test-url":"#prod-url");try{await navigator.clipboard.writeText(url.value);toast("已复制接收地址")}catch{url.focus();url.select();note("已选中接收地址，可使用浏览器复制。")}break}
+    case "issue-test":showWebhookCredential("test");break;
+    case "rotate-production":showWebhookCredential("production");break;
+    case "test-status":{
+      const cfg=sourceConfigs.get(webhookDraft.key);
+      note(cfg.testRevision===cfg.revision?"当前草稿已通过测试投递。":"当前草稿尚未通过测试投递。");
+      break;
+    }
+    case "show-deliveries":showWebhookDeliveries(id);break;
     case "preview":validateWebhook(false);break;
     case "test-webhook":validateWebhook(true);break;
     case "save-webhook":saveWebhook();break;
@@ -427,6 +454,9 @@ document.addEventListener("click",async event=>{
 });
 modal.addEventListener("submit",event=>event.preventDefault());
 modal.addEventListener("close",render);
+const seededPayload=sample("json");
+const seededFields={...defaults.json,sourceName:"生产支付告警",template:"json",env:"生产",business:"支付",cluster:"",namespace:""};
+sourceConfigs.set("wh-pay-018",{name:seededFields.sourceName,payload:seededPayload,fields:seededFields,enabled:true,live:{fields:seededFields,payload:seededPayload},revision:1,testRevision:1});
 window.addEventListener("hashchange",()=>{window.__integrationRoute="";render();});
 window.addEventListener("message",event=>{
   if(event.source!==parent||event.data?.portalPrototype!=="integration-tab"||!["alerts","catalog","mcp","diagnosis"].includes(event.data.tab))return;
