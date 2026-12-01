@@ -115,6 +115,12 @@ func SaveEntry[T any](ctx context.Context, w *Workspace, kind string, entry Entr
 	return saveEntry(ctx, w.db, kind, entry)
 }
 
+// DeleteEntry removes exactly the revision shown to the administrator.
+func DeleteEntry(ctx context.Context, w *Workspace, kind, id string, version int) error {
+	result, err := w.db.ExecContext(ctx, `DELETE FROM holmes_workspace WHERE kind=? AND id=? AND version=?`, kind, id, version)
+	return requireWorkspaceWrite(result, err)
+}
+
 type workspaceWriter interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }

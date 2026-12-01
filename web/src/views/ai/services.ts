@@ -80,7 +80,7 @@ export async function loadAIServices() {
   const waiting = rows.filter(row => row.pending);
   const layout = `<div class="portal-ai-page ai-workspace">
     <div class="page-head row between"><div><h1>AI 服务配置</h1><p class="subtitle">查看 HolmesGPT 服务状态，管理数据范围和生效模型。</p></div>
-      <div class="actions"><a class="btn" href="#/ai/mcp">MCP 连接</a><button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div></div>
+      <div class="actions"><a class="btn" href="#/ai/mcp/client">MCP 客户端</a><a class="btn" href="#/ai/mcp/server">MCP 服务端</a><button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div></div>
     <section class="hero" aria-label="HolmesGPT 服务状态">
       <div class="row hero-head">${icon("✦")}<div><div class="row"><h2>HolmesGPT 服务</h2>${pill(pilotStatus ?? "待检查", data.pilot?.status === "ready" ? "good" : "bad")}</div>
       <p class="muted"><code>${h(data.pilot?.address ?? "")}</code></p></div></div>

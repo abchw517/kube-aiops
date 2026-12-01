@@ -3,8 +3,8 @@ import { escapeHtml as h } from "../../components/html.ts";
 export const pill = (label: string, tone = "") => `<span class="pill ${tone}">${h(label)}</span>`;
 export const icon = (mark: string, tone = "") => `<span class="icon ${tone}" aria-hidden="true">${h(mark)}</span>`;
 export const stat = (count: number, label: string) => `<div class="stat"><strong>${count}</strong><small>${h(label)}</small></div>`;
-export const options = (items: [string, string][]) => items.map(([value, label]) =>
-  `<option value="${h(value)}">${h(label)}</option>`).join("");
+export const options = (items: [string, string][], selected?: string) => items.map(([value, label]) =>
+  `<option value="${h(value)}"${value === selected ? " selected" : ""}>${h(label)}</option>`).join("");
 export const searchMatches = (query: string, ...parts: (string | undefined)[]) =>
   parts.join(" ").toLowerCase().includes(query.trim().toLowerCase());
 export const aiDialogMarkup = '<dialog class="wiki-dialog ai-dialog" data-ai-dialog aria-labelledby="ai-dialog-title"></dialog>';

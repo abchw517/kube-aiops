@@ -1,3 +1,4 @@
+import { bindMCPServer, loadMCPServer } from "./views/ai/mcp-server.ts";
 import { bindIntegration, loadIntegration } from "./views/integrations/workspace.ts";
 import { bindAISkills, loadAISkills } from "./views/ai/skills.ts";
 import { bindAIServices, loadAIServices, type BindingFeedback } from "./views/ai/services.ts";
@@ -230,7 +231,20 @@ export class PortalApp {
       }
       const path = hash.split("?", 1)[0] ?? "";
       const integrationView = new URLSearchParams(hash.split("?", 2)[1]).get("view");
-      const integrationMode = path === "#/ai/mcp" ? "mcp" : path === "#/diagnostics/webhook-alerts" ? "statistics" :
+      if (!this.mustChangePassword && path === "#/ai/mcp/server") {
+        if (!this.identityAdmin) { this.renderShell(authorizationDeniedState()); return; }
+        this.renderShell(loadingState("正在读取 MCP 服务端。"));
+        try {
+          const page = await loadMCPServer();
+          if (generation !== this.renderGeneration) return;
+          this.renderShell(page.html, false, true);
+          bindMCPServer(this.root, page, () => void this.route());
+        } catch (error) {
+          if (generation === this.renderGeneration) this.renderShell(errorState(error instanceof Error ? error.message : "无法加载 MCP 服务端。"));
+        }
+        return;
+      }
+      const integrationMode = path === "#/ai/mcp" || path === "#/ai/mcp/client" ? "mcp" : path === "#/diagnostics/webhook-alerts" ? "statistics" :
         path === datasourcesPath && (integrationView === "webhooks" || integrationView === "holmes") ? integrationView : undefined;
       if (!this.mustChangePassword && integrationMode) {
         const allowed = integrationMode === "mcp" || integrationMode === "holmes" ? this.identityAdmin : this.resourceAccess.datasources;

@@ -336,6 +336,10 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 
 ## AI 服务管理
 
+**SM-T92 → SM-US92**。在 `ai_connectors.go` 补齐客户端生命周期并继续部署侧授权，在 `mcp_server.go` 提供平台发布、令牌与 Streamable HTTP，在 `mcp_summary.go` 复用诊断数据并投影脱敏摘要。Portal 提供双端导航，保留旧 `#/ai/mcp` 到客户端的入口。
+
+**SM-T93 → SM-US93**。维护 `ai_connector_runtime.go` 的运行时目录、范围校验和配置修订；实现 Streamable HTTP 和 Legacy SSE 发现，SSE POST 必须保持同源。前端以同一新增入口承载两种模式。保留旧连接、MCP 服务端和证据草稿流程。
+
 使用现有服务、技能 API 与 Portal 权限，改造 `web/src/views/ai/` 的页面模板及表单。页面专用样式随窄屏切换布局。
 
 更新 Holmes 模型列表解析、范围绑定表单和移动宽度回归，验收失败后的重试与保存门槛。

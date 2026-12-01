@@ -22,6 +22,8 @@ import (
 )
 
 type mcpTarget struct {
+	Transport   string   `json:"transport,omitempty"`
+	Direct      bool     `json:"-"`
 	ID          string   `json:"id"`
 	URL         string   `json:"url"`
 	Runtime     string   `json:"runtime"`
@@ -32,15 +34,21 @@ type mcpTarget struct {
 }
 
 type aiConnector struct {
-	Name        string   `json:"name"`
-	Provider    string   `json:"provider"`
-	Target      string   `json:"target,omitempty"`
-	Endpoint    string   `json:"endpoint,omitempty"`
-	Environment string   `json:"environmentId"`
-	Business    string   `json:"businessId"`
-	Credential  string   `json:"credentialRef,omitempty"`
-	Tools       []string `json:"tools,omitempty"`
-	Runtime     string   `json:"runtime,omitempty"`
+	Origin      string     `json:"origin,omitempty"`
+	Builtin     string     `json:"builtin,omitempty"`
+	Scopes      []mcpScope `json:"scopes,omitempty"`
+	Transport   string     `json:"transport,omitempty"`
+	TokenEnv    string     `json:"tokenEnv,omitempty"`
+	Name        string     `json:"name"`
+	Provider    string     `json:"provider"`
+	Target      string     `json:"target,omitempty"`
+	Endpoint    string     `json:"endpoint,omitempty"`
+	Environment string     `json:"environmentId"`
+	Business    string     `json:"businessId"`
+	Credential  string     `json:"credentialRef,omitempty"`
+	Tools       []string   `json:"tools,omitempty"`
+	Runtime     string     `json:"runtime,omitempty"`
+	Disabled    bool       `json:"disabled,omitempty"`
 }
 
 var mcpName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$`)
@@ -91,12 +99,14 @@ type mcpReply struct {
 	} `json:"result"`
 }
 
-func mcpExchange(ctx context.Context, client *http.Client, target mcpTarget, session, version string, request map[string]any, wanted int) (mcpReply, string, error) {
-	var out mcpReply
-	raw, _ := json.Marshal(request)
+func mcpPost(ctx context.Context, client *http.Client, target mcpTarget, session, version string, request map[string]any) (*http.Response, error) {
+	raw, err := json.Marshal(request)
+	if err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.URL, bytes.NewReader(raw))
 	if err != nil {
-		return out, "", err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
@@ -106,14 +116,26 @@ func mcpExchange(ctx context.Context, client *http.Client, target mcpTarget, ses
 	if version != "" {
 		req.Header.Set("MCP-Protocol-Version", version)
 	}
+	if err = mcpAuth(req, target); err != nil {
+		return nil, err
+	}
+	return client.Do(req)
+}
+
+func mcpAuth(req *http.Request, target mcpTarget) error {
 	if target.TokenEnv != "" {
 		token, exists := os.LookupEnv(target.TokenEnv)
 		if !exists || token == "" {
-			return out, "", errors.New("credentials unavailable")
+			return errors.New("credentials unavailable")
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := client.Do(req)
+	return nil
+}
+
+func mcpExchange(ctx context.Context, client *http.Client, target mcpTarget, session, version string, request map[string]any, wanted int) (mcpReply, string, error) {
+	var out mcpReply
+	resp, err := mcpPost(ctx, client, target, session, version, request)
 	if err != nil {
 		return out, "", err
 	}
@@ -171,14 +193,39 @@ func discoverMCP(ctx context.Context, target mcpTarget) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	init, session, err := mcpExchange(ctx, client, target, "", "", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{
-		"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "kube-aiops", "version": "1"},
+	if target.Direct {
+		transport := &http.Transport{ForceAttemptHTTP2: true, TLSHandshakeTimeout: 5 * time.Second}
+		defer transport.CloseIdleConnections()
+		client.Transport = transport
+	}
+	var exchange func(map[string]any, int) (mcpReply, error)
+	initialProtocol := "2025-03-26"
+	if target.Transport == "sse" {
+		legacy, closeStream, err := openMCPSSE(ctx, client, target)
+		if err != nil {
+			return nil, err
+		}
+		defer closeStream()
+		exchange = legacy
+		initialProtocol = "2024-11-05"
+	} else {
+		var session, version string
+		exchange = func(request map[string]any, wanted int) (mcpReply, error) {
+			reply, newSession, err := mcpExchange(ctx, client, target, session, version, request, wanted)
+			if err == nil && wanted == 1 {
+				session, version = newSession, reply.Result.Protocol
+			}
+			return reply, err
+		}
+	}
+	init, err := exchange(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{
+		"protocolVersion": initialProtocol, "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "kube-aiops", "version": "1"},
 	}}, 1)
 	version := init.Result.Protocol
-	if err != nil || !slices.Contains([]string{"2025-03-26", "2025-06-18", "2025-11-25"}, version) {
+	if err != nil || !slices.Contains([]string{initialProtocol, "2025-03-26", "2025-06-18", "2025-11-25"}, version) {
 		return nil, errors.New("MCP handshake failed")
 	}
-	if _, _, err = mcpExchange(ctx, client, target, session, version, map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}, 0); err != nil {
+	if _, err = exchange(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}, 0); err != nil {
 		return nil, err
 	}
 	allowed := []string{}
@@ -188,7 +235,7 @@ func discoverMCP(ctx context.Context, target mcpTarget) ([]string, error) {
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
-		reply, _, err := mcpExchange(ctx, client, target, session, version, map[string]any{"jsonrpc": "2.0", "id": i + 2, "method": "tools/list", "params": params}, i+2)
+		reply, err := exchange(map[string]any{"jsonrpc": "2.0", "id": i + 2, "method": "tools/list", "params": params}, i+2)
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +293,15 @@ func serveAIConnectors(w http.ResponseWriter, r *http.Request) {
 			targets[i].TokenEnv = ""
 			targets[i].Allowed = nil
 		}
-		adminhttp.WriteJSON(w, map[string]any{"items": items, "targets": targets})
+		runtimes, err := mcpRuntimes()
+		if err != nil {
+			http.Error(w, err.Error(), 503)
+			return
+		}
+		for i := range runtimes {
+			runtimes[i].Origins, runtimes[i].Allowed = nil, nil
+		}
+		adminhttp.WriteJSON(w, map[string]any{"items": items, "targets": targets, "runtimes": runtimes})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -258,9 +313,35 @@ func serveAIConnectors(w http.ResponseWriter, r *http.Request) {
 		aiConnector
 		ID      string `json:"id"`
 		Version int    `json:"version"`
+		Applied bool   `json:"applied"`
 	}
 	if !adminhttp.Decode(w, r, &input) {
 		http.Error(w, "配置格式无效。", 400)
+		return
+	}
+	if slices.Contains([]string{"save-builtin", "discover-custom", "stage-custom"}, action) {
+		saveRuntimeConnector(w, r, workspace, action, input.ID, input.Version, input.aiConnector)
+		return
+	}
+	if action == "remove-builtin" {
+		entry, err := holmes.GetEntry[aiConnector](ctx, workspace, "ai-connector", input.ID)
+		if err != nil {
+			writeAIError(w, err)
+			return
+		}
+		if entry.Version == 0 || entry.Data.Origin != "builtin" {
+			http.NotFound(w, r)
+			return
+		}
+		if err := holmes.DeleteEntry(ctx, workspace, "ai-connector", input.ID, input.Version); err != nil {
+			writeAIError(w, err)
+			return
+		}
+		adminhttp.WriteJSON(w, map[string]bool{"deleted": true})
+		return
+	}
+	if slices.Contains([]string{"read-mcp", "test-mcp", "enable-mcp", "disable-mcp", "delete-mcp"}, action) {
+		manageMCPClient(w, r, workspace, targets, action, input.ID, input.Version, input.Applied)
 		return
 	}
 	var target mcpTarget
@@ -286,13 +367,28 @@ func serveAIConnectors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := input.aiConnector
+	if d.Origin != "" || d.Builtin != "" || len(d.Scopes) > 0 || d.Transport != "" || d.TokenEnv != "" {
+		http.Error(w, "请选择对应的 MCP 连接类型", 400)
+		return
+	}
 	d.Name = strings.TrimSpace(d.Name)
 	if d.Name == "" || len(d.Name) > 160 || d.Provider == "" || len(d.Provider) > 100 ||
 		(input.ID != "" && !mcpName.MatchString(input.ID)) || input.Version < 0 {
 		http.Error(w, "请核对连接名称、类型及版本。", 400)
 		return
 	}
-	var config any
+	if input.ID != "" {
+		existing, err := holmes.GetEntry[aiConnector](ctx, workspace, "ai-connector", input.ID)
+		if err != nil {
+			writeAIError(w, err)
+			return
+		}
+		if existing.Version == 0 || existing.Version != input.Version || existing.Data.Origin != "" || (existing.Data.Target != "") != (action == "stage-mcp") {
+			writeAIError(w, holmes.ErrConflict)
+			return
+		}
+		d.Disabled = existing.Data.Disabled
+	}
 	switch action {
 	case "stage-mcp":
 		if target.ID == "" || len(d.Tools) == 0 || len(d.Tools) > 64 {
@@ -312,10 +408,6 @@ func serveAIConnectors(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Environment, d.Business, d.Runtime = target.Environment, target.Business, target.Runtime
 		d.Endpoint, d.Credential = "", ""
-		config = map[string]any{"url": target.URL, "mode": "streamable-http"}
-		if target.TokenEnv != "" {
-			config.(map[string]any)["headers"] = map[string]string{"Authorization": "Bearer {{ env." + target.TokenEnv + " }}"}
-		}
 	case "save-evidence":
 		if target.ID != "" || !mcpName.MatchString(d.Environment) || !mcpName.MatchString(d.Business) || !evidenceReference(d.Endpoint) ||
 			(d.Credential != "" && !strings.HasPrefix(d.Credential, "secret://")) || len(d.Credential) > 180 {
@@ -339,10 +431,98 @@ func serveAIConnectors(w http.ResponseWriter, r *http.Request) {
 	}
 	entry.Version++
 	response := map[string]any{"entry": entry}
-	if config != nil {
-		response["config"] = map[string]any{"mcp_servers": map[string]any{"portal-" + id: map[string]any{
-			"description": d.Name, "enabled": true, "config": config, "allowed_tools": d.Tools,
-		}}}
+	if target.ID != "" {
+		response["config"] = mcpClientConfig(id, d, target)
 	}
 	adminhttp.WriteJSON(w, response)
+}
+
+func mcpClientConfig(id string, entry aiConnector, target mcpTarget) any {
+	server := map[string]any{"description": entry.Name, "enabled": !entry.Disabled}
+	if !entry.Disabled {
+		mode := target.Transport
+		if mode == "" {
+			mode = "streamable-http"
+		}
+		config := map[string]any{"url": target.URL, "mode": mode}
+		if target.TokenEnv != "" {
+			config["headers"] = map[string]string{"Authorization": "Bearer {{ env." + target.TokenEnv + " }}"}
+		}
+		server["config"], server["allowed_tools"] = config, entry.Tools
+	}
+	return map[string]any{"mcp_servers": map[string]any{"portal-" + id: server}}
+}
+
+func manageMCPClient(w http.ResponseWriter, r *http.Request, workspace *holmes.Workspace, targets []mcpTarget, action, id string, version int, applied bool) {
+	ctx := r.Context()
+	entry, err := holmes.GetEntry[aiConnector](ctx, workspace, "ai-connector", id)
+	if err != nil {
+		writeAIError(w, err)
+		return
+	}
+	if entry.Version == 0 || (entry.Data.Target == "" && entry.Data.Origin != "external") {
+		http.NotFound(w, r)
+		return
+	}
+	if entry.Version != version {
+		writeAIError(w, holmes.ErrConflict)
+		return
+	}
+	if action == "delete-mcp" {
+		if !entry.Data.Disabled || !applied {
+			http.Error(w, "请先应用停用配置，再确认删除连接", 409)
+			return
+		}
+		if err := holmes.DeleteEntry(ctx, workspace, "ai-connector", id, version); err != nil {
+			writeAIError(w, err)
+			return
+		}
+		adminhttp.WriteJSON(w, map[string]bool{"deleted": true})
+		return
+	}
+	var target mcpTarget
+	if action != "disable-mcp" && !(action == "read-mcp" && entry.Data.Disabled) {
+		target, err = configuredMCPClient(entry.Data, targets)
+		if err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+	}
+	switch action {
+	case "test-mcp", "enable-mcp":
+		tools, err := discoverMCP(ctx, target)
+		if err != nil {
+			http.Error(w, "MCP 工具发现失败", 502)
+			return
+		}
+		for _, name := range entry.Data.Tools {
+			if !slices.Contains(tools, name) {
+				http.Error(w, "已授权工具发生变化，请重新授权", 409)
+				return
+			}
+		}
+		if len(entry.Data.Tools) == 0 {
+			http.Error(w, "没有授权工具", 409)
+			return
+		}
+		if action == "test-mcp" {
+			adminhttp.WriteJSON(w, map[string]any{"tools": entry.Data.Tools})
+			return
+		}
+		entry.Data.Disabled = false
+	case "disable-mcp":
+		entry.Data.Disabled = true
+	case "read-mcp":
+		if !entry.Data.Disabled && (len(entry.Data.Tools) == 0 || slices.ContainsFunc(entry.Data.Tools, func(name string) bool { return !slices.Contains(target.Allowed, name) })) {
+			http.Error(w, "目标或工具授权已变更，请重新编辑", 409)
+			return
+		}
+		adminhttp.WriteJSON(w, map[string]any{"config": mcpClientConfig(id, entry.Data, target)})
+		return
+	}
+	if err := holmes.SaveEntry(ctx, workspace, "ai-connector", entry); err != nil {
+		writeAIError(w, err)
+		return
+	}
+	adminhttp.WriteJSON(w, map[string]any{"config": mcpClientConfig(id, entry.Data, target)})
 }

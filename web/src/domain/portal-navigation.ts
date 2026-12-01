@@ -23,8 +23,8 @@ type PageGroup = { label: string; links: PageLink[] };
 
 function currentPage(path: string, state: PortalNavigationState): [string, string] {
   if (state.mustChangePassword) return ["system.password", "system.password"];
-  if (path === "#/ai" || path === "#/ai/skills" || path === "#/ai/mcp") {
-    const page = path.endsWith("/skills") ? "ai.skills" : "ai.configuration";
+  if (path === "#/ai" || path === "#/ai/skills" || path === "#/ai/mcp" || path === "#/ai/mcp/client" || path === "#/ai/mcp/server") {
+    const page = path.endsWith("/skills") ? "ai.skills" : path.endsWith("/server") ? "ai.mcp-server" : path.includes("/mcp") ? "ai.mcp-client" : "ai.configuration";
     return [page, page];
   }
   if (/^#\/admin(?:\/|$)/.test(path)) {
@@ -72,7 +72,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
     ...(!state.demoMode ? ["knowledge.search"] : []),
     ...(state.wikiGovernance ? ["knowledge.manage"] : []),
     ...(state.identityAdmin ? ["system.ldap", "system.users", "system.access"] : state.permissionCatalog ? ["system.catalog"] : []),
-    ...(state.identityAdmin && !state.demoMode ? ["ai.configuration", "ai.skills"] : []),
+    ...(state.identityAdmin && !state.demoMode ? ["ai.configuration", "ai.mcp-client", "ai.mcp-server", "ai.skills"] : []),
     ...(state.canChangePassword ? ["system.password"] : []),
     ...(state.auditRead ? ["system.audit"] : []),
   ].map((id) => pageTrail(id, registry)).filter((trail) => trail.length > 0).sort(comparePageTrails);

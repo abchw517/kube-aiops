@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/abchw517/kube-aiops/api/internal/holmes"
 	"net/http"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
+	"github.com/abchw517/kube-aiops/api/internal/holmes"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
@@ -31,6 +31,11 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			incidents.RegisterWebhookIngress(mux)
 			mux.Handle("/api/v1/diagnostics/", httpapi.WithRequestMetadata(incidentRoutes))
 		}
+	}
+	var mcp mcpPortal
+	if managed != nil && incidents != nil {
+		mcp = mcpPortal{store: managed.store, read: incidents.MCPRead, origin: a.Origin(), audit: a.RecordOperation}
+		mux.HandleFunc(mcpPath, mcp.serve)
 	}
 	mux.HandleFunc("/api/v1/admin/{resource}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -85,9 +90,17 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			http.Error(w, "forbidden", 403)
 			return
 		}
-		if resource == "ai-services" || resource == "ai-skills" || resource == "ai-connectors" {
+		if resource == "ai-services" || resource == "ai-skills" || resource == "ai-connectors" || resource == "mcp-server" {
 			if !admin || permissions.MustChangePassword(p) {
 				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if resource == "mcp-server" {
+				if mcp.store == nil {
+					writeAIError(w, holmes.ErrUnavailable)
+					return
+				}
+				a.AuditChange(w, r, p.Subject, "维护 MCP 服务端与访问令牌", "高", resource, mcp.admin)
 				return
 			}
 			if resource == "ai-connectors" {

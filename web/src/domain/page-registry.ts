@@ -22,6 +22,8 @@ export const portalPages: PageRegistry = {
   "group.ai.services": {"id": "group.ai.services", "label": "服务配置", "order": 1, "parentId": "ai", "route": null},
   "group.ai.capabilities": {"id": "group.ai.capabilities", "label": "能力管理", "order": 2, "parentId": "ai", "route": null},
   "ai.configuration": {"id": "ai.configuration", "label": "AI 服务配置", "order": 1, "parentId": "group.ai.services", "route": "#/ai"},
+  "ai.mcp-client": {"id": "ai.mcp-client", "label": "MCP 客户端", "order": 2, "parentId": "group.ai.services", "route": "#/ai/mcp/client"},
+  "ai.mcp-server": {"id": "ai.mcp-server", "label": "MCP 服务端", "order": 3, "parentId": "group.ai.services", "route": "#/ai/mcp/server"},
   "ai.skills": {"id": "ai.skills", "label": "AI 技能", "order": 1, "parentId": "group.ai.capabilities", "route": "#/ai/skills"},
   "group.system.identity": {"id": "group.system.identity", "label": "身份与访问", "order": 1, "parentId": "system", "route": null},
   "group.system.audit": {"id": "group.system.audit", "label": "审计", "order": 2, "parentId": "system", "route": null},
