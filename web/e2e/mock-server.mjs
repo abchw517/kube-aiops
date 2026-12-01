@@ -12,6 +12,10 @@ const longRegistryURL = `https://registry.example.com/v2/library/${"registry-pat
 
 let aiConnection;
 let aiBinding;
+const mockMCP = { endpoint: "/api/v1/mcp", version: 0, enabled: false, tools: [], catalogue: [{name:"get_incident_summary",description:"查询故障摘要"}], grants: [] };
+const mockMCPConnections = [];
+const fixtureMCPClient = {id:"grafana-mcp",version:1,data:{name:"Grafana MCP",provider:"Grafana",target:"grafana",environmentId:"production",businessId:"ops",runtime:"holmes-pilot",tools:["list_dashboards"]}};
+
 let aiBindingDiscoveryAttempts = 0;
 let aiSkills = [];
 const reviewHistory = [];
@@ -234,11 +238,37 @@ createServer(async (request, response) => {
     diagnosticPolicies: incidentMode, diagnosticPolicyWrite: incidentMode,
     wikiAsk: true, findingChat: true, findingAI: true, manageEnvironments: true, manageBusinessLines: true,
   });
-  if (url.pathname === "/api/v1/admin/ai-connectors" && adminSession && request.method === "GET") {
-    return json(response, 200, {targets: [], items: [
-      {id: "prometheus-draft", version: 2, data: {name: "集群指标草稿", provider: "Prometheus", endpoint: "https://metrics.example", environmentId: "prod", businessId: "ops"}},
-      {id: "mcp-demo", version: 1, data: {name: "外部 MCP 工具", provider: "Grafana (MCP)", target: "demo", environmentId: "prod", businessId: "ops"}},
-    ]});
+  if (url.pathname === "/api/v1/admin/ai-connectors" && adminSession) {
+    if (request.method === "GET") return json(response, 200, {
+      items: [fixtureMCPClient, ...mockMCPConnections, {id: "prometheus-draft", version: 2, data: {name: "集群指标草稿", provider: "Prometheus", endpoint: "https://metrics.example", environmentId: "prod", businessId: "ops"}}, {id: "mcp-demo", version: 1, data: {name: "外部 MCP 工具", provider: "Grafana (MCP)", target: "demo", environmentId: "prod", businessId: "ops"}}],
+      targets: [{id:"grafana",url:"https://grafana.example.test/mcp",runtime:"holmes-pilot",environmentId:"production",businessId:"ops"}],
+      runtimes: [{id:"holmes-pilot", scopes:[{environmentId:"production",businessId:"ops"},{environmentId:"staging",businessId:"ops"}],
+        builtin:[{id:"prometheus",name:"Prometheus"}]}],
+    });
+    const bytes = [];
+    for await (const chunk of request) bytes.push(chunk);
+    const input = JSON.parse(Buffer.concat(bytes).toString());
+    const action = url.searchParams.get("action");
+    if (action === "discover-custom") return json(response, 200, {tools:["read_status"]});
+    if (!Array.isArray(input.scopes) || input.scopes.length !== 2) return json(response, 409, {});
+    if (action === "save-builtin" || action === "stage-custom") {
+      const entry = {id:action,version:1,data:{...input,name:action==="save-builtin"?"Prometheus":input.name}};
+      mockMCPConnections.push(entry);
+      return json(response, 200, action==="stage-custom"?{entry,config:{mcp_servers:{custom:{config:{url:input.endpoint,mode:input.transport},allowed_tools:input.tools}}}}:{entry});
+    }
+    return json(response, 400, {});
+  }
+  if (url.pathname === "/api/v1/admin/mcp-server" && adminSession) {
+    if (request.method === "GET") return json(response, 200, mockMCP);
+    const bytes = [];
+    for await (const chunk of request) bytes.push(chunk);
+    const input = JSON.parse(Buffer.concat(bytes).toString());
+    if (input.version !== mockMCP.version) return json(response, 409, {});
+    if (input.action === "toggle") mockMCP.enabled = input.enabled;
+    else if (input.action === "publish") mockMCP.tools = input.tools;
+    else return json(response, 400, {});
+    mockMCP.version++;
+    return json(response, 200, {saved:true});
   }
   if (url.pathname === "/api/v1/admin/ai-services" && adminSession) {
     const model = {source: "finding", sourceId: "local", environmentId: "", businessId: "", clusterId: "local", namespace: "default", model: "accurate-model", service: "https://holmes.example"};

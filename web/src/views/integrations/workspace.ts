@@ -1,7 +1,7 @@
 import { apiClient } from "../../api/client.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import { datasourcesPath } from "../../domain/resource-routes.ts";
-import { aiDialog } from "../ai/services.ts";
+import { aiDialog, showResult } from "../ai/services.ts";
 import {
 	aiDialogMarkup,
 	dialogFooter,
@@ -87,7 +87,24 @@ type Target = {
 	environmentId: string;
 	businessId: string;
 };
+type MCPRange = { environmentId: string; businessId: string };
+type MCPRuntime = {
+	id: string;
+	scopes: MCPRange[];
+	builtin?: { id: string; name: string }[];
+};
+function mcpRangeLabel(scope: MCPRange) {
+	return `${scope.environmentId} / ${scope.businessId}`;
+}
+function mcpRanges(data: Connector) {
+	return (data.scopes ?? [data]).map(mcpRangeLabel).join("、");
+}
 type Connector = {
+	origin?: "builtin" | "external";
+	scopes?: MCPRange[];
+	builtin?: string;
+	transport?: "streamable-http" | "sse";
+	tokenEnv?: string;
 	name: string;
 	provider: string;
 	target?: string;
@@ -97,6 +114,7 @@ type Connector = {
 	credentialRef?: string;
 	tools?: string[];
 	runtime?: string;
+	disabled?: boolean;
 };
 type Entry = { id: string; version: number; data: Connector };
 type Mode = "webhooks" | "holmes" | "mcp" | "statistics";
@@ -161,23 +179,27 @@ export async function loadIntegration(
 		mode === "webhooks" ? await request<{ items: Source[] }>(api) : undefined;
 	const config =
 		mode === "holmes" || mode === "mcp"
-			? await request<{ items: Entry[]; targets: Target[] }>(ai)
+			? await request<{
+					items: Entry[];
+					targets: Target[];
+					runtimes?: MCPRuntime[];
+				}>(ai)
 			: undefined;
 	const stats = mode === "statistics" ? await readWebhookAlerts() : undefined;
 	const titles = {
 		webhooks: "告警接入",
 		holmes: "Holmes 数据源",
-		mcp: "MCP 连接",
+		mcp: "MCP 客户端",
 		statistics: "Webhook 告警统计",
 	};
 	const intro = {
 		webhooks: "接入推送通知，管理生产接收地址、测试投递及规则。",
 		holmes: "按目标版本浏览官方集成并维护证据连接配置。",
-		mcp: "发现已登记服务的工具，选择允许调查使用的只读工具。",
+		mcp: "连接外部 MCP 服务，将经授权的只读工具提供给 Holmes Agent。",
 		statistics: "按来源、范围和状态核对已归一的告警。",
 	};
 	const header = `<div class="page-head row between"><div><h1>${titles[mode]}</h1><p class="subtitle">${intro[mode]}</p></div><div class="actions">
-    ${mode === "mcp" ? `${button("＋ 新增 MCP", "mcp", "primary")} <a class="btn" href="#/ai">AI 服务配置</a>` : ""}
+    ${mode === "mcp" ? `${button("＋ 新增客户端连接", "mcp", "primary")} <a class="btn" href="#/ai/mcp/server">MCP 服务端</a>` : ""}
   </div></div>`;
 	const directoryButton = (label: string, action: string, css: string, id = "") =>
 		`<button type="button" class="${css}" data-int-action="${action}" data-id="${h(id)}">${h(label)}</button>`;
@@ -199,7 +221,7 @@ export async function loadIntegration(
 		};
 	});
 	const holmesRows: IntegrationSourceRow[] = (config?.items ?? [])
-		.filter(({ data }) => !data.target)
+		.filter(({ data }) => !data.target && !data.origin)
 		.map(({ id, version, data }) => ({
 			name: data.name,
 			kind: data.provider,
@@ -213,10 +235,27 @@ export async function loadIntegration(
 		}));
 	const directoryRows = mode === "webhooks" ? webhookRows : holmesRows;
 	const configured = (config?.items ?? [])
-		.filter((x) => Boolean(x.data.target))
-		.map(
-			({ id, version, data }) =>
-				`<article class="item"><span class="icon">${data.target ? "M" : "H"}</span><div><h3>${h(data.name)}</h3><small>${h(data.provider)} · ${h([data.environmentId, data.businessId].join(" / "))}</small><div class="chips">${pill((data.target ? "待部署 v" : "草稿 v") + version, "warn")}</div></div><div class="actions">${button(data.target ? "编辑工具授权" : "编辑草稿", data.target ? "mcp-entry" : "evidence-entry", "small", id)}</div></article>`,
+		.filter((x) => Boolean(x.data.target || x.data.origin))
+		.map(({ id, version, data }) =>
+				`<article class="item mcp-client-row"><span class="icon">M</span><div><h3>${h(data.name)}</h3>
+				<small>${h(mcpRanges(data))} · ${h(data.runtime)}</small>
+				${
+					data.origin === "builtin"
+						? `<div class="chips">${pill("Holmes 内置", "good")}</div>`
+						: `<code>${h(data.endpoint ?? config?.targets.find((target) => target.id === data.target)?.url ?? "目标已移除")}</code>
+				<div class="chips">${pill(data.transport === "sse" ? "Legacy SSE" : "Streamable HTTP")}${pill(data.disabled ? `待部署 · 停用 v${version}` : `待部署 · 启用 v${version}`, "warn")}</div>`
+				}</div>
+				<div class="actions">${button(data.origin === "builtin" ? "查看数据源" : `${data.tools?.length ?? 0} 项工具`, "mcp-detail", "small", id)}
+				${button("编辑", "mcp-entry", "small", id)}${
+					data.origin === "builtin"
+						? button("移除引用", "mcp-delete", "small", id)
+						: button(
+								data.disabled ? "启用" : "停用",
+								data.disabled ? "mcp-enable" : "mcp-disable",
+								"small",
+								id,
+							) + button("删除", "mcp-delete", "small", id)
+				}</div></article>`,
 		)
 		.join("");
 	const groups = [...new Set(integrations.map(([, , group]) => group))];
@@ -255,9 +294,9 @@ export async function loadIntegration(
 				])}</select></label>
        <label>搜索<input type="search" data-int-filter="search" placeholder="标题或服务"></label></div>
        ${stats?.truncated ? '<p class="feedback">记录达到查询上限，当前统计仅覆盖返回的数据。</p>' : ""}<div data-int-stats></div></section>`
-				: `<section class="panel"><h2>${titles.mcp}</h2>
+				: `<section class="panel"><h2>外部服务连接</h2>
       ${configured || '<p class="empty">尚未保存连接。</p>'}
-      <small>部署侧登记目标后可发现工具。生成的配置需部署到对应范围的 Holmes 实例。</small></section>`;
+      <small>选择已就绪的 Holmes 内置数据源，或配置第三方 MCP。实例级配置需应用到相应的隔离 Holmes 实例。</small></section>`;
 	const providerCatalog = mode === "holmes"
 		? `<div class="ai-workspace"><details class="panel int-catalog"><summary>接入目录 · HolmesGPT 0.48.0</summary><div class="filters int-filters">
       <label>搜索<input type="search" data-int-query placeholder="产品或能力"></label><label>类别<select data-int-category>${options([["", "全部类别"], ...groups.map((x) => [x, x] as [string, string]), ["扩展", "扩展"]])}</select></label>
@@ -413,8 +452,24 @@ export function bindIntegration(
 			case "deliveries":
 				if (source) openDeliveries(dialog, source);
 				break;
+			case "mcp-detail":
+			case "mcp-enable":
+			case "mcp-disable":
+			case "mcp-delete":
+				if (entry) openClientOperation(dialog, entry, intAction, reload);
+				break;
 			case "mcp":
 			case "mcp-entry":
+				if (!entry || entry.data.origin) {
+					openRuntimeMCP(
+						dialog,
+						view.config?.runtimes ?? [],
+						view.config?.targets ?? [],
+						reload,
+						entry,
+					);
+					break;
+				}
 				openMCP(
 					dialog,
 					view.config?.targets ?? [],
@@ -797,6 +852,415 @@ function openEvidence(
 			reload();
 		});
 	});
+}
+
+function openClientOperation(
+	dialog: HTMLDialogElement,
+	entry: Entry,
+	mode: string,
+	reload: () => void,
+) {
+	const input = { id: entry.id, version: entry.version };
+	const data = entry.data;
+	if (data.origin === "builtin") {
+		const details = scopeDetails([
+			["数据源", data.name],
+			["运行时", data.runtime],
+			["范围", mcpRanges(data)],
+		]);
+		if (mode === "mcp-detail") {
+			aiDialog(
+				dialog,
+				"Holmes 内置数据源",
+				`<div class="dialog-body">${details}<p>引用目标实例现有的数据源配置。</p></div>`,
+			);
+			return;
+		}
+		if (mode === "mcp-delete") {
+			aiDialog(
+				dialog,
+				"移除数据源引用",
+				`<div class="dialog-body">${details}${feedback}</div>
+				${dialogFooter('<button type="button" class="btn primary" data-client-remove>确认移除</button>')}`,
+			);
+			const confirm = dialog.querySelector<HTMLButtonElement>(
+				"[data-client-remove]",
+			);
+			const result = dialog.querySelector('[role="status"]');
+			if (confirm && result)
+				confirm.onclick = () =>
+					void showResult(confirm, result, async () => {
+						await request(`${ai}?action=remove-builtin`, "POST", input);
+						dialog.close();
+						reload();
+					});
+		}
+		return;
+	}
+	const operation =
+		mode === "mcp-enable"
+			? "enable-mcp"
+			: mode === "mcp-disable"
+				? "disable-mcp"
+				: "delete-mcp";
+	const write = (action: string, applied = false) =>
+		request<{ config: unknown; tools?: string[] }>(
+			`${ai}?action=${action}`,
+			"POST",
+			{ ...input, applied },
+		);
+	const scope = scopeDetails([
+		["连接", data.name],
+		["运行时", data.runtime ?? ""],
+		["范围", mcpRanges(data)],
+	]);
+	if (mode === "mcp-detail") {
+		aiDialog(
+			dialog,
+			"客户端连接详情",
+			`<div class="dialog-body">${scope}
+			<p>授权工具：${h(data.tools?.join("、") || "无")}</p>
+			<div class="actions"><button type="button" class="btn" data-client-test>测试工具发现</button><button type="button" class="btn" data-client-export>查看部署配置</button></div>
+			<label data-client-config hidden>Holmes 配置<textarea rows="10" readonly></textarea></label><p role="status" class="feedback"></p></div>`,
+		);
+		const status = dialog.querySelector('[role="status"]');
+		const test = dialog.querySelector<HTMLButtonElement>("[data-client-test]");
+		const exportButton = dialog.querySelector<HTMLButtonElement>(
+			"[data-client-export]",
+		);
+		const label = dialog.querySelector<HTMLElement>("[data-client-config]");
+		const textarea = label?.querySelector("textarea");
+		if (test && status)
+			test.onclick = () =>
+				void showResult(test, status, async () => {
+					const result = await write("test-mcp");
+					status.textContent = `握手通过 · ${result.tools?.length ?? 0} 项授权工具可用。`;
+				});
+		if (exportButton && status && label && textarea)
+			exportButton.onclick = () =>
+				void showResult(exportButton, status, async () => {
+					const result = await write("read-mcp");
+					textarea.value = JSON.stringify(result.config, null, 2);
+					label.hidden = false;
+					status.textContent = "部署配置已生成。";
+				});
+		return;
+	}
+	const deleting = operation === "delete-mcp";
+	const title = deleting
+		? "删除客户端连接"
+		: operation === "enable-mcp"
+			? "启用客户端连接"
+			: "停用客户端连接";
+	const instructions = deleting
+		? data.disabled
+			? '<label class="check"><input type="checkbox" data-client-applied>已在目标 Holmes 应用停用配置</label>'
+			: "<p>请先生成并部署停用配置，再删除记录。</p>"
+		: "<p>系统将生成新的部署配置。目标 Holmes 应用后，工具调用状态才会改变。</p>";
+	aiDialog(
+		dialog,
+		title,
+		`<div class="dialog-body">${scope}${instructions}<p role="status" class="feedback"></p></div>${dialogFooter(deleting && !data.disabled ? "" : `<button type="button" class="btn primary" data-client-confirm>确认${title.slice(0, 2)}</button>`)}`,
+	);
+	const button = dialog.querySelector<HTMLButtonElement>(
+		"[data-client-confirm]",
+	);
+	const status = dialog.querySelector('[role="status"]');
+	const applied = dialog.querySelector<HTMLInputElement>(
+		"[data-client-applied]",
+	);
+	if (!button || !status) return;
+	if (applied) {
+		button.disabled = true;
+		applied.onchange = () => {
+			button.disabled = !applied.checked;
+		};
+	}
+	button.onclick = () =>
+		void showResult(button, status, async () => {
+			const result = await write(operation, applied?.checked);
+			if (deleting) {
+				dialog.close();
+				reload();
+				return;
+			}
+			aiDialog(
+				dialog,
+				"待部署 · MCP 配置",
+				`<div class="dialog-body"><p>应用到 ${h(data.runtime)} 实例。</p>
+			<label>配置文档<textarea rows="12" readonly>${h(JSON.stringify(result.config, null, 2))}</textarea></label></div>`,
+			);
+			dialog.addEventListener("close", reload, { once: true });
+		});
+}
+
+function openRuntimeMCP(
+	dialog: HTMLDialogElement,
+	runtimes: MCPRuntime[],
+	targets: Target[],
+	reload: () => void,
+	entry?: Entry,
+) {
+	const existing = entry?.data;
+	aiDialog(
+		dialog,
+		entry ? "编辑客户端连接" : "新增客户端连接",
+		`<form class="ai-form"><div class="dialog-body">
+		<fieldset class="group"><legend>数据源类型</legend>
+			<label class="check"><input type="radio" name="origin" value="builtin" ${existing?.origin !== "external" ? "checked" : "disabled"}>Holmes 内置数据源</label>
+			<label class="check"><input type="radio" name="origin" value="external" ${existing?.origin === "external" ? "checked" : existing ? "disabled" : ""}>第三方 MCP Server</label>
+		</fieldset>
+		<label>目标 Holmes<select name="runtime" required ${existing ? "disabled" : ""}>${options([["", "选择目标 Holmes"], ...runtimes.map((item) => [item.id, item.id] as [string, string])])}</select></label>
+		<fieldset class="group"><legend>适用范围</legend><div data-mcp-ranges class="stack"></div><small data-mcp-range-count></small></fieldset>
+		<fieldset class="group" data-mcp-builtin><legend>Holmes 内置数据源</legend>
+			<label>已就绪的数据源<select name="builtin" required ${existing?.origin === "builtin" ? "disabled" : ""}></select></label>
+			<small>使用目标实例已登记的数据源和现有配置。</small>
+		</fieldset>
+		<fieldset class="group" data-mcp-external hidden><legend>第三方连接参数</legend>
+			<label>连接名称<input name="name" required maxlength="160" value="${h(existing?.name)}"></label>
+			<label>MCP 服务地址<input name="endpoint" type="url" required maxlength="512" placeholder="https://mcp.example.com/mcp" value="${h(existing?.endpoint)}"></label>
+			<div class="grid-2">
+				<label>传输方式<select name="transport">${options(
+					[
+						["streamable-http", "Streamable HTTP"],
+						["sse", "Legacy SSE"],
+					],
+					existing?.transport ?? "streamable-http",
+				)}</select></label>
+				<label>认证方式<select name="auth">${options(
+					[
+						["none", "无需认证"],
+						["bearer", "Bearer · 凭据引用"],
+					],
+					existing?.tokenEnv ? "bearer" : "none",
+				)}</select></label>
+			</div>
+			<label data-client-token hidden>凭据环境变量<input name="tokenEnv" placeholder="HOLMES_MCP_TOKEN_OPS" value="${h(existing?.tokenEnv)}" pattern="HOLMES_MCP_TOKEN_[A-Z0-9_]{1,64}"></label>
+			<p class="binding-note">出站来源和工具须经部署批准。生成配置时，所选范围须与实例隔离范围一致。</p>
+			<div class="actions">${button("测试并发现工具", "runtime-discover")}</div>
+			<fieldset data-mcp-tools class="group" hidden><legend>授权只读工具</legend><div data-mcp-tool-list class="stack"></div></fieldset>
+		</fieldset>
+		${!entry && targets.length ? `<details><summary>从已登记目标连接</summary><div class="actions">${button("使用部署侧目标", "runtime-preset", "small")}</div></details>` : ""}
+		${feedback}</div>${footer("选用数据源")}</form>`,
+	);
+	const form = formOf(dialog);
+	if (!form) return;
+	const runtimeField =
+		form.querySelector<HTMLSelectElement>('[name="runtime"]');
+	const sourceField = form.querySelector<HTMLSelectElement>('[name="builtin"]');
+	const authField = form.querySelector<HTMLSelectElement>('[name="auth"]');
+	const ranges = form.querySelector<HTMLElement>("[data-mcp-ranges]");
+	const count = form.querySelector<HTMLElement>("[data-mcp-range-count]");
+	const native = form.querySelector<HTMLFieldSetElement>("[data-mcp-builtin]");
+	const external = form.querySelector<HTMLFieldSetElement>(
+		"[data-mcp-external]",
+	);
+	const tokenLabel = form.querySelector<HTMLElement>("[data-client-token]");
+	const tokenField = tokenLabel?.querySelector("input");
+	const discover = form.querySelector<HTMLButtonElement>(
+		'[data-int-action="runtime-discover"]',
+	);
+	const tools = form.querySelector<HTMLFieldSetElement>("[data-mcp-tools]");
+	const toolList = form.querySelector<HTMLElement>("[data-mcp-tool-list]");
+	const submit = form.querySelector<HTMLButtonElement>('[type="submit"]');
+	if (
+		!runtimeField ||
+		!sourceField ||
+		!authField ||
+		!ranges ||
+		!count ||
+		!native ||
+		!external ||
+		!tokenLabel ||
+		!tokenField ||
+		!discover ||
+		!tools ||
+		!toolList ||
+		!submit
+	)
+		return;
+
+	runtimeField.value =
+		existing?.runtime ?? (runtimes.length === 1 ? (runtimes[0]?.id ?? "") : "");
+	const selectedRuntime = () =>
+		runtimes.find((item) => item.id === runtimeField.value);
+	const origin = () =>
+		form.querySelector<HTMLInputElement>('[name="origin"]:checked')?.value;
+	const scopeIndexes = () => new FormData(form).getAll("scopes").map(Number);
+	const scopes = () => {
+		const selected = scopeIndexes();
+		return (selectedRuntime()?.scopes ?? []).filter((_, index) =>
+			selected.includes(index),
+		);
+	};
+	let revision = 0;
+	let discovered = false;
+
+	const refreshDirectory = (retain: MCPRange[] = []) => {
+		const runtime = selectedRuntime();
+		ranges.innerHTML = !runtime
+			? '<p class="muted">请先选择已登记的 Holmes 实例。</p>'
+			: runtime.scopes
+					.map(
+						(scope, index) =>
+							`<label class="check"><input type="checkbox" name="scopes" value="${index}" ${retain.some((item) => mcpRangeLabel(item) === mcpRangeLabel(scope)) ? "checked" : ""}>${h(mcpRangeLabel(scope))}</label>`,
+					)
+					.join("");
+		sourceField.innerHTML = options([
+			["", "选择已就绪的数据源"],
+			...(runtime?.builtin ?? []).map(
+				(item) => [item.id, item.name] as [string, string],
+			),
+		]);
+		sourceField.value = existing?.builtin ?? "";
+	};
+
+	const update = () => {
+		const builtIn = origin() !== "external";
+		native.hidden = native.disabled = !builtIn;
+		external.hidden = external.disabled = builtIn;
+		const bearer = !builtIn && authField.value === "bearer";
+		tokenLabel.hidden = !bearer;
+		tokenField.required = bearer;
+		tokenField.disabled = !bearer;
+		const total = scopes().length;
+		const runtime = selectedRuntime();
+		count.textContent = total ? `已选 ${total} 个范围` : "至少选择一个范围";
+		discover.disabled = total === 0;
+		submit.textContent = builtIn ? "选用数据源" : "生成待部署配置";
+		submit.disabled =
+			total === 0 ||
+			(builtIn
+				? !sourceField.value
+				: !discovered ||
+					!toolList.querySelector(":checked") ||
+					total !== runtime?.scopes.length);
+	};
+
+	const reset = () => {
+		revision++;
+		discovered = false;
+		tools.hidden = true;
+		toolList.replaceChildren();
+		status(dialog, "");
+		update();
+	};
+
+	const fields = () => {
+		const data = new FormData(form);
+		return {
+			origin: origin(),
+			runtime: runtimeField.value,
+			scopes: scopes(),
+			builtin: sourceField.value,
+			name: data.get("name") ?? "",
+			endpoint: data.get("endpoint") ?? "",
+			transport: data.get("transport") ?? "",
+			tokenEnv: data.get("tokenEnv") ?? "",
+			tools: data.getAll("tools"),
+			id: entry?.id,
+			version: entry?.version,
+		};
+	};
+
+	refreshDirectory(existing?.scopes ?? []);
+	update();
+	form.addEventListener("input", (event) => {
+		if (
+			!(
+				event.target instanceof HTMLInputElement ||
+				event.target instanceof HTMLSelectElement
+			)
+		)
+			return;
+		const name = event.target.name;
+		if (name === "runtime") refreshDirectory();
+		if (
+			[
+				"origin",
+				"runtime",
+				"scopes",
+				"endpoint",
+				"transport",
+				"auth",
+				"tokenEnv",
+			].includes(name)
+		)
+			reset();
+		else update();
+	});
+	form
+		.querySelector<HTMLButtonElement>('[data-int-action="runtime-preset"]')
+		?.addEventListener("click", () => openMCP(dialog, targets, reload));
+	discover.onclick = () => {
+		if (!form.reportValidity()) return;
+		const current = ++revision;
+		const data = fields();
+		void run(dialog, discover, async () => {
+			const response = await request<{ tools: string[] }>(
+				`${ai}?action=discover-custom`,
+				"POST",
+				data,
+			).catch((error) => {
+				if (form.isConnected && dialog.open && revision === current)
+					throw error;
+				return undefined;
+			});
+			if (
+				!response ||
+				!form.isConnected ||
+				!dialog.open ||
+				revision !== current
+			)
+				return;
+			discovered = true;
+			toolList.innerHTML = response.tools
+				.map(
+					(tool) =>
+						`<label class="check"><input type="checkbox" name="tools" value="${h(tool)}" ${existing?.tools?.includes(tool) ? "checked" : ""}>${h(tool)}</label>`,
+				)
+				.join("");
+			tools.hidden = !response.tools.length;
+			update();
+			status(
+				dialog,
+				data.scopes.length !== selectedRuntime()?.scopes.length
+					? "发现完成。生成配置前请选择实例登记的全部范围。"
+					: `发现 ${response.tools.length} 项经部署批准的只读工具。`,
+			);
+		});
+	};
+	form.onsubmit = (event) => {
+		event.preventDefault();
+		if (submit.disabled || !form.reportValidity()) return;
+		const data = fields();
+		void run(dialog, submit, async () => {
+			const result = await request<{ config?: unknown }>(
+				`${ai}?action=${data.origin === "builtin" ? "save-builtin" : "stage-custom"}`,
+				"POST",
+				data,
+			);
+			if (!form.isConnected || !dialog.open) {
+				reload();
+				return;
+			}
+			if (!result.config) {
+				dialog.close();
+				reload();
+				return;
+			}
+			aiDialog(
+				dialog,
+				"待部署 · MCP 配置",
+				`<div class="dialog-body">${scopeDetails([
+					["目标实例", data.runtime],
+					["适用范围", data.scopes.map(mcpRangeLabel).join("、")],
+				])}
+				<label>配置文档<textarea rows="12" readonly>${h(JSON.stringify(result.config, null, 2))}</textarea></label></div>`,
+			);
+			dialog.addEventListener("close", reload, { once: true });
+		});
+	};
 }
 
 function openMCP(

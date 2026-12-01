@@ -166,12 +166,54 @@ code { overflow-wrap:anywhere; }
   .binding-actions .btn { min-height:40px; }
   .workspace aside.stack { grid-template-columns:minmax(0,1fr); }
 }
+ .model-demo-item { grid-template-columns:minmax(0,1fr) minmax(0,auto); overflow-wrap:anywhere; }
+@media (max-width:660px) {
+  .model-demo-item { grid-template-columns:minmax(0,1fr); }
+  .model-demo-item .actions { justify-content:flex-start; flex-wrap:wrap; }
+}
+
+.mcp-server-flow { display:grid; gap:18px; }
+.mcp-server-flow .hero { margin:0; }
+.mcp-server-flow .hero .actions { justify-content:flex-end; }
+.mcp-access { display:grid; gap:13px; }
+.mcp-address { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:10px 13px; border:1px solid var(--line); border-radius:16px; background:#f5f9f3; }
+.mcp-address code { min-width:0; overflow-wrap:anywhere; }
+.mcp-access details { border-top:1px solid var(--line); padding-top:10px; }
+.mcp-access summary { width:fit-content; cursor:pointer; padding:6px 0; font-weight:650; }
+.mcp-access summary:focus-visible, .mcp-tool-row input:focus-visible { outline:2px solid #357763; outline-offset:3px; }
+.mcp-config-body { display:grid; gap:8px; margin-top:6px; }
+.mcp-config-body .actions { justify-content:space-between; }
+.mcp-demo-code { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:12px; background:#eff5ed; }
+.mcp-admin-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:18px; align-items:start; }
+.mcp-tools-form { display:grid; gap:11px; margin-top:13px; }
+.mcp-tool-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:11px; padding:11px 12px; border:1px solid var(--line); border-radius:15px; background:#fffefa; cursor:pointer; }
+.mcp-tool-row:hover { background:#f7faf5; }
+.mcp-tool-row input { width:17px; height:17px; margin:3px 0 0; }
+.mcp-tool-row code { display:block; font-weight:700; overflow-wrap:anywhere; }
+.mcp-tool-row small { display:block; color:var(--muted); margin-top:4px; }
+.mcp-tool-status { justify-self:start; }
+.mcp-review-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-top:11px; border-top:1px solid var(--line); }
+.mcp-review-bar .btn:disabled { opacity:.55; cursor:default; }
+.mcp-token-row { padding:9px 0; border-top:1px solid var(--line); margin-top:9px; }
+.mcp-token-row b { overflow-wrap:anywhere; }
+.mcp-scope-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:7px 12px; }
+.mcp-scope-options label { padding:4px 0; min-height:34px; }
+.mcp-diff { margin:4px 0 0; padding-left:20px; overflow-wrap:anywhere; }
+@media (max-width:800px) {
+  .mcp-admin-grid { grid-template-columns:minmax(0,1fr); }
+  .mcp-server-flow .hero .actions { justify-content:flex-start; }
+}
+@media (max-width:480px) {
+  .mcp-tool-row { grid-template-columns:auto minmax(0,1fr); }
+  .mcp-tool-status { grid-column:2; }
+}
+
 </style>
 </head>
 <body>
 <header class="top"><div class="top-inner">
   <div class="brand"><span class="brand-mark" aria-hidden="true">K</span>kube-aiops</div>
-  <nav aria-label="AI 服务"><a href="#configuration">AI 服务配置</a><a href="#skills">AI 技能</a></nav>
+  <nav aria-label="AI 服务"><a href="#configuration">AI 服务配置</a><a href="#mcp-client">MCP 客户端</a><a href="#mcp-server">MCP 服务端</a><a href="#skills">AI 技能</a></nav>
   <label class="person">演示身份 <select id="actor"><option value="林晓">林晓 · 管理员</option><option value="周宁">周宁 · 管理员</option></select></label>
 </div></header>
 <main id="page"></main>
@@ -368,15 +410,21 @@ function skillRows() {
     <div class="actions">${button("skill-view",skill.status === "review" && skill.author !== state.actor ? "审核技能" : "查看详情",skill.status === "review" && skill.author !== state.actor ? "primary small" : "small",skill.id)}</div></article>`).join("");
 }
 function render() {
-  const skills = location.hash === "#skills";
+  const views = {"#skills":skillsPage,"#mcp-client":mcpDemoClientPage,"#mcp-server":mcpDemoServerPage};
+  const active = Object.hasOwn(views,location.hash) ? location.hash : "#configuration";
   document.querySelectorAll(".top nav a").forEach(link => {
-    if (link.hash === (skills ? "#skills" : "#configuration")) link.setAttribute("aria-current","page");
+    if (link.hash === active) link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   });
-  page.innerHTML = (skills ? skillsPage() : configuration()) + `<details class="footnote"><summary>演示说明与实现依据</summary>
+  page.innerHTML = (views[active] ?? configuration)() + `<details class="footnote"><summary>演示说明与实现依据</summary>
     <p>交互使用模拟数据，刷新后恢复初始状态。</p>
     <p>现有流程见 <a href="https://github.com/abchw517/kube-aiops/blob/main/web/src/views/ai/services.ts" target="_blank" rel="noopener">服务配置</a>、<a href="https://github.com/abchw517/kube-aiops/blob/main/web/src/views/ai/skills.ts" target="_blank" rel="noopener">技能管理</a>。</p>
     ${button("scenarios","切换服务演示状态","small")}</details>`;
+  if (active === "#mcp-server") {
+    const details = $("#mcp-params");
+    details.ontoggle = () => { mcpDemo.paramsOpen=details.open; };
+    mcpDemoUpdateDraft();
+  }
 }
 
 function showBinding() {
@@ -659,6 +707,7 @@ page.addEventListener("click", event => {
   if (menu) { menu.open = false; $("summary",menu).focus(); }
   if (action === "skill-view") { const skill = state.skills.find(item => item.id === id); if (skill) showSkill(skill); return; }
   if (action === "skill-filter") { state.skillStatus = id; render(); return; }
+  if (action.startsWith("mcp-")) { mcpDemoAction(action,id); return; }
   simpleActions[action]?.(byKey(id));
 });
 document.addEventListener("click", event => {
@@ -688,10 +737,304 @@ page.addEventListener("input", event => {
   if (event.target.id === "skill-search") { state.skillQuery = event.target.value; filterSkills(); }
 });
 page.addEventListener("change", event => {
+  const tools = $("#mcp-demo-publish");
+  if (tools?.contains(event.target) && event.target.name === "tool") {
+    mcpDemo.draft = new FormData(tools).getAll("tool");
+    mcpDemoUpdateDraft();
+  }
   if (event.target.id === "env") { state.env = event.target.value; filterBindings(); }
   if (event.target.id === "skill-scope") { state.skillScope = event.target.value; filterSkills(); }
 });
-modal.addEventListener("click", event => { if (event.target.closest('[data-action="close-go"]')) modal.close(); });
+modal.addEventListener("click", event => {
+  if (event.target.closest('[data-action="close-go"]')) modal.close();
+});
+const mcpDemo = {
+  clients:[{id:"grafana",name:"Grafana 观测工具",url:"https://grafana-mcp.example.com/mcp",scope:"生产 / 运维",runtime:"holmes-pilot",mode:"streamable-http",auth:"none",tools:["list_dashboards","get_dashboard"],enabled:true}],
+  enabled:false, published:["get_incident_summary"], draft:null, paramsOpen:false, grants:[], version:1,
+};
+const mcpDemoTools = [
+  ["list_findings","关联故障的 K8sGPT 诊断摘要"],["list_alerts","最近 90 天的 Webhook 告警摘要"],["get_incident_summary","按故障 ID 查阅摘要"],
+];
+const mcpDemoURL = "https://aiops.example.com/api/v1/mcp";
+const mcpDemoConfig = () => JSON.stringify({url:mcpDemoURL,transport:"streamable-http",headers:{Authorization:"Bearer <MCP_ACCESS_TOKEN>"}},null,2);
+const mcpScopeOptions = {"holmes-pilot":["生产 / 运维","生产 / 支付"],"holmes-test":["测试 / 运维"]};
+const clientScopes = entry => entry?.scopes ?? (entry?.scope ? [entry.scope] : []);
+const clientScopeSummary = entry => clientScopes(entry).join("、");
+function mcpDemoClientPage() {
+  return `<div class="page-head row between"><div><h1>MCP 客户端</h1><p class="subtitle">接入外部服务，授权 Holmes Agent 使用只读工具。</p></div>${button("mcp-new","＋ 新增客户端连接","primary")}</div>
+  <section class="panel"><h2>外部服务连接</h2><p class="muted">可选用目标 Holmes 已就绪的内置数据源，或配置第三方 MCP 地址。</p>
+  ${mcpDemo.clients.map(client => `<article class="item model-demo-item"><div><h3>${esc(client.name)}</h3><small>${esc(clientScopeSummary(client))} · ${esc(client.runtime)} · ${client.origin==="builtin"?"Holmes 内置":client.mode==="sse"?"Legacy SSE":"Streamable HTTP"}</small>
+  ${client.origin==="builtin"?pill("使用已启用数据源","good"):`<div class="models"><code>${esc(client.url)}</code></div>${pill(client.enabled?"待部署 · 启用":"待部署 · 停用","warn")}`}</div><div class="actions">
+  ${button("mcp-detail",client.origin==="builtin"?"查看数据源":client.tools.length+" 项工具","small",client.id)}${button("mcp-edit","编辑","small",client.id)}
+  ${client.origin==="builtin"?button("mcp-delete","移除引用","small",client.id):button("mcp-toggle",client.enabled?"停用":"启用","small",client.id)+button("mcp-delete","删除","small",client.id)}</div></article>`).join("") || '<p class="empty">尚未配置外部连接。</p>'}</section>`;
+}
+function mcpDemoDiff() {
+  const selected = mcpDemo.draft ?? mcpDemo.published;
+  return {selected, added:selected.filter(id=>!mcpDemo.published.includes(id)), removed:mcpDemo.published.filter(id=>!selected.includes(id))};
+}
+function mcpDemoToolStatus(id, selected) {
+  const live = mcpDemo.published.includes(id);
+  return selected !== live ? pill(selected ? "待开放" : "待收回","warn") : pill(live ? "已发布" : "未开放",live ? "good" : "");
+}
+function mcpDemoUpdateDraft() {
+  const toolForm = $("#mcp-demo-publish");
+  if (!toolForm) return;
+  const {selected,added,removed} = mcpDemoDiff();
+  toolForm.querySelectorAll("[data-tool-status]").forEach(node=>{
+    const id=node.dataset.toolStatus;
+    node.innerHTML=mcpDemoToolStatus(id,selected.includes(id));
+  });
+  const changed=added.length+removed.length>0;
+  $("#mcp-draft-summary").textContent=changed ? `待发布 · 新增 ${added.length} 项，收回 ${removed.length} 项` : "暂无待发布变更";
+  $("#mcp-draft-badge").hidden=!changed;
+  toolForm.querySelector('[data-action="mcp-publish"]').disabled=!changed;
+  toolForm.querySelector('[data-action="mcp-reset"]').disabled=!changed;
+}
+function mcpDemoServerPage() {
+  const {selected} = mcpDemoDiff();
+  return `<div class="page-head row between"><div><h1>MCP 服务端</h1><p class="subtitle">向外部 MCP 客户端开放 kube-aiops 的只读工具。</p></div><small class="muted">原型演示 · 模拟数据</small></div>
+  <div class="mcp-server-flow">
+    <section class="hero" aria-label="MCP 服务状态"><div><h2>kube-aiops 平台工具</h2><div class="chips">${pill(mcpDemo.enabled?"运行中":"已停用",mcpDemo.enabled?"good":"warn")}${pill("Streamable HTTP")}${pill(mcpDemo.published.length+" 项已发布")}</div></div>
+    <div class="actions">${button("mcp-server-test","测试连接")}${button("mcp-server-toggle",mcpDemo.enabled?"停用服务":"启用服务",mcpDemo.enabled?"":"primary")}</div></section>
+    <section class="panel mcp-access" aria-labelledby="mcp-access-title"><div class="row between"><h2 id="mcp-access-title">接入地址</h2>${pill("Bearer 令牌","good")}</div>
+      <div class="mcp-address"><code>${esc(mcpDemoURL)}</code>${button("mcp-copy-url","复制地址","small")}</div>
+      <details id="mcp-params"${mcpDemo.paramsOpen?" open":""}><summary>连接参数示例</summary><div class="mcp-config-body">
+      <div class="actions"><small>将令牌占位符替换为签发的访问令牌。</small>${button("mcp-copy-config","复制配置","small")}</div>
+      <pre class="mcp-demo-code">${esc(mcpDemoConfig())}</pre></div></details>
+    </section>
+    <div class="mcp-admin-grid">
+      <section class="panel" aria-labelledby="mcp-tools-title"><div class="row between"><h2 id="mcp-tools-title">开放工具</h2>
+      <div class="chips">${pill("配置版本 v"+mcpDemo.version)}<span id="mcp-draft-badge" class="pill warn" hidden>有待发布变更</span></div></div>
+      <p class="muted">勾选要开放的工具。发布后，外部客户端按令牌授权范围访问。</p>
+      <form id="mcp-demo-publish" class="mcp-tools-form">
+      ${mcpDemoTools.map(([id,label])=>`<label class="mcp-tool-row"><input type="checkbox" name="tool" value="${id}" aria-label="${id}"${selected.includes(id)?" checked":""}>
+      <span><code>${id}</code><small>${label}</small></span><span class="mcp-tool-status" data-tool-status="${id}">${mcpDemoToolStatus(id,selected.includes(id))}</span></label>`).join("")}
+      <div class="mcp-review-bar"><small id="mcp-draft-summary" role="status">暂无待发布变更</small>
+      <div class="actions">${button("mcp-reset","撤销更改","quiet small")}${button("mcp-publish","预览并发布","primary small")}</div></div>
+      </form></section>
+      <aside class="panel" aria-labelledby="mcp-grants-title"><div class="row between"><h2 id="mcp-grants-title">访问令牌</h2>${button("mcp-issue","签发令牌","small")}</div>
+      <p class="muted">每个令牌单独限制环境、业务、工具与有效期。</p>
+      ${mcpDemo.grants.map(g => `<div class="row between mcp-token-row"><div><b>${esc(g.name)}</b><br><small>${esc(g.scope)} · ${g.tools.length} 项工具 · ${esc(new Date(g.expires).toLocaleDateString("zh-CN"))} 到期</small></div>${button("mcp-revoke","撤销","small",g.id)}</div>`).join("") || '<p class="empty">暂无访问令牌。</p>'}
+      </aside>
+    </div>
+  </div>`;
+}
+const mcpBuiltInSources = {
+  "holmes-pilot":[["kubernetes","Kubernetes"],["prometheus","Prometheus"]],
+  "holmes-test":[["kubernetes","Kubernetes"],["grafana","Grafana 仪表盘"]],
+};
+function mcpDemoOpenClient(entry) {
+  let tested=null;
+  const instance=entry?.runtime ?? "holmes-pilot";
+  const modes=[["streamable-http","Streamable HTTP"],["sse","Legacy SSE（兼容旧服务）"]];
+  const initialScopes=entry?clientScopes(entry):["生产 / 运维"];
+  openDialog(entry?"编辑客户端连接":"新增客户端连接",`
+    <fieldset class="group"><legend>数据源类型</legend>
+      <label class="check"><input type="radio" name="origin" value="builtin"${!entry||entry.origin==="builtin"?" checked":""}${entry&&entry.origin!=="builtin"?" disabled":""}>Holmes 内置数据源</label>
+      <label class="check"><input type="radio" name="origin" value="external"${entry&&entry.origin!=="builtin"?" checked":""}${entry?.origin==="builtin"?" disabled":""}>第三方 MCP Server</label>
+    </fieldset>
+    <label>目标 Holmes<select name="runtime">${["holmes-pilot","holmes-test"].map(value=>opt(value,value,instance)).join("")}</select></label>
+    <fieldset class="group"><legend>适用范围</legend>
+      <div class="mcp-scope-options" id="mcp-scope-options"></div>
+      <small id="mcp-scope-count" role="status"></small>
+    </fieldset>
+    <fieldset id="mcp-builtin-fields" class="group"><legend>Holmes 内置数据源</legend>
+      <label>已就绪的数据源<select name="source" required></select></label>
+      <small>目录随目标 Holmes 更新。选中后直接使用该实例的现有配置。</small>
+    </fieldset>
+    <fieldset id="mcp-external-fields" class="group stack" hidden><legend>第三方连接参数</legend>
+    ${entry?"":'<details><summary>从已登记目标填入</summary><div class="actions">'+button("mcp-preset","使用 Grafana 示例","small")+'</div></details>'}
+    <label>连接名称<input name="name" value="${esc(entry?.name||"")}" required maxlength="160"></label>
+    <label>MCP 服务地址<input name="url" type="url" required maxlength="512" value="${esc(entry?.url||"")}" placeholder="https://mcp.example.com/mcp"></label>
+    <div class="grid-2">
+      <label>传输方式<select name="mode">${modes.map(([value,label])=>opt(value,label,entry?.mode??"streamable-http")).join("")}</select></label>
+      <label>认证方式<select name="auth">${[["none","无需认证"],["bearer","Bearer · 凭据引用"]].map(([value,label])=>opt(value,label,entry?.auth??"none")).join("")}</select></label>
+    </div>
+    <label id="mcp-secret-ref" hidden>凭据环境变量<input name="tokenEnv" value="${esc(entry?.tokenEnv||"")}" placeholder="HOLMES_MCP_TOKEN_OPS" pattern="HOLMES_MCP_TOKEN_[A-Z0-9_]{1,64}">
+      <small>配置中只引用变量名。使用 Bearer 时填写 HTTPS 地址，令牌由目标实例的 Secret 注入。</small></label>
+    <p class="muted">可填写自建、内网或第三方的 HTTP(S) MCP 端点。stdio 服务可通过远程网关接入。</p>
+    <div class="actions">${button("mcp-discover","测试并发现工具")}</div>
+    <fieldset id="mcp-demo-tools" class="group" hidden><legend>授权只读工具</legend><div class="stack" id="mcp-discovered"></div></fieldset></fieldset>`,
+    "生成待部署配置",values=>{
+      const scopes=values.getAll("scopes");
+      if(!scopes.length){feedback("请至少选择一个适用范围。","bad");return;}
+      if(values.get("origin")==="builtin"){
+        const runtime=String(values.get("runtime"));
+        const selected=mcpBuiltInSources[runtime]?.find(([id])=>id===values.get("source"));
+        if(!selected){feedback("请选择此 Holmes 实例已就绪的数据源。","bad");return;}
+        const [source,name]=selected;
+        const existing=mcpDemo.clients.filter(client=>client!==entry&&client.origin==="builtin"&&client.source===source&&client.runtime===runtime);
+        const overlaps=scopes.filter(scope=>existing.some(client=>clientScopes(client).includes(scope)));
+        if(overlaps.length){
+          feedback("以下范围已选用该数据源："+overlaps.join("、")+"。","bad");return;
+        }
+        const next={id:entry?.id||crypto.randomUUID(),origin:"builtin",source,name,runtime,scopes};
+        if(entry) Object.assign(entry,next); else mcpDemo.clients.push(next);
+        modal.close();render();notify("已选用 Holmes 内置数据源。");return;
+      }
+      const params=clientDemoParams(values);
+      const tools=values.getAll("tool");
+      if (!tested||!params||tested.key!==JSON.stringify(params)||scopes.length!==(mcpScopeOptions[params.runtime]?.length??0)||!tools.length||tools.some(name=>!tested.tools.includes(name))) {
+        feedback("请测试当前连接，并至少选择一项只读工具。","bad");return;
+      }
+      const next={id:entry?.id||crypto.randomUUID(),origin:"external",name:String(values.get("name")).trim(),...params,tools,enabled:entry?.enabled??true};
+      if (!next.name) {feedback("请填写连接名称。","bad");return;}
+      if(entry) Object.assign(entry,next); else mcpDemo.clients.push(next);
+      modal.close();render();mcpDemoClientConfig(next);
+    });
+  const auth=form.elements.auth;
+  const builtin=$("#mcp-builtin-fields"), external=$("#mcp-external-fields");
+  const source=form.elements.source;
+  const discovery=fields.querySelector('[data-action="mcp-discover"]');
+  function isBuiltIn() {return form.elements.origin.value==="builtin" || entry?.origin==="builtin";}
+  function refreshScopes(selected) {
+    const available=mcpScopeOptions[form.elements.runtime.value]??[];
+    $("#mcp-scope-options").innerHTML=available.map(value=>`<label class="check"><input type="checkbox" name="scopes" value="${esc(value)}"${selected.includes(value)?" checked":""}>${esc(value)}</label>`).join("");
+  }
+  function updateExternalSubmit() {
+    submit.disabled=!$("#mcp-discovered input:checked")||
+      new FormData(form).getAll("scopes").length!==(mcpScopeOptions[form.elements.runtime.value]?.length??0);
+  }
+  function refreshSources() {
+    const current=source.value||entry?.source;
+    const entries=mcpBuiltInSources[form.elements.runtime.value]??[];
+    source.innerHTML=opt("","选择数据源")+entries.map(([id,name])=>opt(id,name,current)).join("");
+  }
+  function refreshOrigin() {
+    const native=isBuiltIn();
+    builtin.hidden=builtin.disabled=!native;
+    external.hidden=external.disabled=native;
+    submit.textContent=native?"选用数据源":"生成待部署配置";
+    refreshSources();
+    updateAuth();
+    invalidate();
+  }
+  function updateAuth() {
+    const needsToken=auth.value==="bearer";
+    $("#mcp-secret-ref").hidden=!needsToken;
+    form.elements.tokenEnv.required=needsToken;
+    form.elements.tokenEnv.disabled=!needsToken;
+  }
+  function invalidate() {
+    tested=null;
+    $("#mcp-demo-tools").hidden=true;
+    $("#mcp-discovered").innerHTML="";
+    const scopeCount=fields.querySelectorAll('input[name="scopes"]:checked').length;
+    $("#mcp-scope-count").textContent=scopeCount ? `已选 ${scopeCount} 个范围` : "请至少选择一个范围";
+    discovery.disabled=!scopeCount;
+    submit.disabled=!isBuiltIn()||!scopeCount||!source.value;
+    feedback();
+  }
+  refreshScopes(initialScopes);
+  refreshOrigin();
+  fields.oninput=event=>{
+    const {name}=event.target;
+    if(name==="origin"){refreshOrigin();return;}
+    if(name==="source"){submit.disabled=!source.value||!fields.querySelector('input[name="scopes"]:checked');return;}
+    if(name==="runtime"){refreshScopes(new FormData(form).getAll("scopes"));refreshSources();}
+    if(name==="tool"){updateExternalSubmit();return;}
+    if(name==="auth") updateAuth();
+    if(["url","mode","auth","tokenEnv","runtime","scopes"].includes(name)) invalidate();
+  };
+  fields.querySelector('[data-action="mcp-preset"]')?.addEventListener("click",()=>{
+    if(!form.elements.name.value) form.elements.name.value="Grafana 观测工具";
+    form.elements.url.value="https://grafana-mcp.example.com/mcp";
+    form.elements.mode.value="streamable-http";
+    form.elements.auth.value="none";
+    form.elements.runtime.value="holmes-pilot";
+    refreshScopes(new FormData(form).getAll("scopes"));
+    updateAuth();
+    invalidate();
+  });
+  discovery.onclick=()=>{
+    invalidate();
+    const params=clientDemoParams(new FormData(form));
+    if(!params){feedback("请填写完整的 HTTP(S) MCP 地址及适用的凭据引用。地址请勿包含账号、密码、查询参数或片段。","bad");return;}
+    const url=new URL(params.url);
+    if(url.hostname.startsWith("offline.")){feedback("模拟连接失败。请核对服务地址、协议和目标实例的网络访问。","bad");return;}
+    const tools=url.hostname.includes("grafana")
+      ? ["list_dashboards","get_dashboard"]
+      : ["get_status","list_resources"];
+    tested={key:JSON.stringify(params),tools};
+    $("#mcp-discovered").innerHTML=tools.map(name=>`<label class="check"><input type="checkbox" name="tool" value="${name}"${entry?.url===params.url&&entry?.tools.includes(name)?" checked":""}>${name}</label>`).join("");
+    $("#mcp-demo-tools").hidden=false;
+    updateExternalSubmit();
+    feedback(params.scopes.length!==mcpScopeOptions[params.runtime]?.length
+      ?"发现完成。生成配置前请选择实例登记的全部范围。"
+      :`模拟握手通过 · 发现 ${tools.length} 项只读工具。`,"good");
+  };
+}
+function clientDemoParams(values) {
+  let url;
+  try {url=new URL(String(values.get("url")??"").trim());} catch {return null;}
+  const auth=String(values.get("auth")),tokenEnv=auth==="bearer"?String(values.get("tokenEnv")??"").trim():"";
+  if(!["https:","http:"].includes(url.protocol)||(auth==="bearer"&&url.protocol!=="https:")||!url.hostname||url.username||url.password||url.search||url.hash||
+     (auth==="bearer"&&!/^HOLMES_MCP_TOKEN_[A-Z0-9_]{1,64}$/.test(tokenEnv))) return null;
+  return {url:url.href,mode:String(values.get("mode")),auth,tokenEnv,runtime:String(values.get("runtime")),scopes:values.getAll("scopes")};
+}
+function mcpDemoClientConfig(entry) {
+  const config={url:entry.url,mode:entry.mode};
+  if(entry.auth==="bearer") config.headers={Authorization:"Bearer {{ env."+entry.tokenEnv+" }}"};
+  const value = {mcp_servers:{["portal-"+entry.id]:entry.enabled?{enabled:true,config,allowed_tools:entry.tools}:{enabled:false}}};
+  openDialog("待部署 · MCP 配置",`<p>部署目标 <strong>${esc(entry.runtime)}</strong></p><p>适用范围：${esc(clientScopeSummary(entry))}</p>
+    <label>部署配置<textarea readonly rows="10">${esc(JSON.stringify(value,null,2))}</textarea></label>`);
+}
+async function mcpDemoCopy(value,label) {
+  try {await navigator.clipboard.writeText(value);notify("已复制。");}
+  catch {
+    openDialog(label,`<label>${label}<textarea readonly rows="6">${esc(value)}</textarea></label>`);
+    fields.querySelector("textarea").select();feedback("已选中内容，请复制。");
+  }
+}
+function mcpDemoAction(action,id) {
+  const entry = mcpDemo.clients.find(client=>client.id===id);
+  if(action==="mcp-new") mcpDemoOpenClient();
+  else if(action==="mcp-edit"&&entry) mcpDemoOpenClient(entry);
+  else if(action==="mcp-detail"&&entry?.origin==="builtin") openDialog("Holmes 内置数据源",`<p><b>${esc(entry.name)}</b></p><p>${esc(entry.runtime)} · ${esc(clientScopeSummary(entry))}</p><p class="muted">使用目标实例已启用的配置。</p>`);
+  else if(action==="mcp-detail"&&entry) openDialog("客户端连接详情",`<p><code>${esc(entry.url)}</code></p><p>${esc(entry.runtime)} · ${esc(clientScopeSummary(entry))} · ${esc(entry.mode)}</p><p>授权工具：${esc(entry.tools.join("、"))}</p>`,"查看部署配置",()=>mcpDemoClientConfig(entry));
+  else if(action==="mcp-toggle"&&entry) openDialog(entry.enabled?"停用客户端连接":"启用客户端连接","<p>确认后生成新配置，部署到 Holmes 后生效。</p>","生成配置",()=>{entry.enabled=!entry.enabled;modal.close();render();mcpDemoClientConfig(entry);});
+  else if(action==="mcp-delete"&&entry) {
+    if(entry.origin==="builtin"){
+      openDialog("移除内置数据源引用","<p>此操作移除当前范围的选择。</p>","确认移除",()=>{mcpDemo.clients=mcpDemo.clients.filter(item=>item!==entry);modal.close();render();});
+      return;
+    }
+    if(entry.enabled) {openDialog("删除客户端连接","<p>请先停用并部署变更。</p>");return;}
+    openDialog("删除客户端连接",'<label class="check"><input name="applied" type="checkbox" required>已应用停用配置</label>',"确认删除",()=>{mcpDemo.clients=mcpDemo.clients.filter(item=>item!==entry);modal.close();render();});
+  } else if(action==="mcp-server-toggle") openDialog(mcpDemo.enabled?"停用服务":"启用服务","<p>此设置控制外部客户端能否连接。</p>","确认",()=>{mcpDemo.enabled=!mcpDemo.enabled;mcpDemo.version++;modal.close();render();});
+  else if(action==="mcp-reset") {
+    mcpDemo.draft=null;
+    $("#mcp-demo-publish").querySelectorAll("input[name=tool]").forEach(input=>{input.checked=mcpDemo.published.includes(input.value);});
+    mcpDemoUpdateDraft();
+    $("#mcp-demo-publish").querySelector("input")?.focus();
+  } else if(action==="mcp-publish") {
+    const {selected,added,removed}=mcpDemoDiff();
+    if(!added.length&&!removed.length)return;
+    const review=(title,ids)=>`<section class="group"><b>${title} · ${ids.length} 项</b>${ids.length?`<ul class="mcp-diff">${ids.map(id=>`<li><code>${esc(id)}</code></li>`).join("")}</ul>`:"<p>无</p>"}</section>`;
+    openDialog("核对工具发布变更",`<p>发布后保留 ${selected.length} 项工具。${removed.length?"被收回的工具将从外部客户端的可用清单中移除。":""}</p>
+      ${review("新增开放",added)}${review("收回工具",removed)}`,"确认发布",()=>{
+      mcpDemo.published=selected;mcpDemo.draft=null;mcpDemo.version++;modal.close();render();
+      $("#mcp-tools-title").setAttribute("tabindex","-1");$("#mcp-tools-title").focus();
+      notify("开放工具清单已发布");
+    });
+  } else if(action==="mcp-issue") {
+    if(!mcpDemo.published.length){openDialog("签发令牌","<p>请先发布至少一项工具。</p>");return;}
+    openDialog("签发令牌",`<label>令牌名称<input name="name" required></label><div class="grid-2"><label>环境 ID<input value="production" name="env" required></label>
+    <label>业务 ID<input value="ops" name="biz" required></label></div><label>有效天数<input type="number" min="1" max="90" name="days" value="7" required></label>
+    ${mcpDemo.published.map(tool=>`<label class="check"><input name="tool" type="checkbox" value="${tool}" checked>${tool}</label>`).join("")}`,"签发",values=>{
+      const tools=values.getAll("tool");
+      if(!tools.length){feedback("请选择授权工具。","bad");return;}
+      const id=crypto.randomUUID();mcpDemo.grants.push({id,name:values.get("name"),scope:values.get("env")+" / "+values.get("biz"),tools,expires:Date.now()+Number(values.get("days"))*86400000});
+      render();openDialog("保存演示令牌",`<label>访问令牌<textarea readonly rows="2">demo-${id}</textarea></label><p>此令牌仅在本原型内使用。</p>`);
+    });
+  } else if(action==="mcp-revoke") openDialog("撤销令牌","<p>撤销后该令牌立即失效。</p>","确认撤销",()=>{mcpDemo.grants=mcpDemo.grants.filter(item=>item.id!==id);modal.close();render();});
+  else if(action==="mcp-server-test") openDialog("测试连接",'<label>访问令牌<input name="token" required placeholder="粘贴演示令牌"></label>',"测试握手与工具列表",values=>{
+    const grant=mcpDemo.grants.find(item=>"demo-"+item.id===values.get("token")&&Date.now()<item.expires);
+    feedback(!mcpDemo.enabled?"服务端已停用。":!grant?"令牌无效或已过期。":`模拟握手通过 · 可见 ${grant.tools.filter(t=>mcpDemo.published.includes(t)).length} 项工具。`,mcpDemo.enabled&&grant?"good":"bad");
+  });
+  else if(action==="mcp-copy-url") void mcpDemoCopy(mcpDemoURL,"复制接入地址");
+  else if(action==="mcp-copy-config") void mcpDemoCopy(mcpDemoConfig(),"复制连接参数");
+}
+
 window.addEventListener("hashchange",render);
 render();
 </script>

@@ -176,3 +176,76 @@
 .int-workspace .int-card { display:grid; gap:8px; align-content:start; background:#f5faf3; border:1px solid var(--line); border-radius:19px; padding:15px; }
 .int-workspace [data-int-deliveries] { display:grid; gap:8px; }
 .int-workspace .int-catalog > summary { color: var(--accent); cursor: pointer; font-weight: 700; }
+
+.ai-workspace .mcp-section {
+  margin-top: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.ai-workspace .mcp-url,
+.ai-workspace .mcp-config {
+  overflow-wrap: anywhere;
+  background: #eff5ed;
+  border: 1px solid #dbe6dc;
+  border-radius: 14px;
+  padding: 10px 13px;
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.ai-workspace .mcp-tool {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.ai-workspace .mcp-client-row code {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+
+.ai-workspace .mcp-server-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ai-workspace .mcp-tool-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ai-workspace .mcp-url code {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.ai-workspace .mcp-section summary {
+  cursor: pointer;
+}
+
+@media (max-width: 800px) {
+  .ai-workspace .mcp-server-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .ai-workspace .mcp-tool-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ai-workspace .mcp-tool-row [data-mcp-tool-status] {
+    grid-column: 2;
+  }
+}

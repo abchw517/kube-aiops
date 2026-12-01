@@ -1000,8 +1000,35 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 ]
 ```
 
-将所需令牌通过部署 Secret 注入 API 及目标 Holmes 实例。页面执行 MCP 握手与工具发现，只有部署名单内且远端声明只读的工具可选择。页面生成的 JSON 文档兼容 YAML，应合并其中的 `mcp_servers` 条目到对应隔离 Holmes 实例的工具集配置文件，再应用 Helm 配置或由授权部署流程触发工具集重载。当前 Portal 将生成修订标为「待部署」。应用后由运维核对工具清单及实际范围。Wiki 专用 Holmes 不使用这些诊断连接。
+将所需令牌通过部署 Secret 注入 API 及目标 Holmes 实例。页面执行 MCP 握手与工具发现，只有部署名单内且远端声明只读的工具可选择。页面生成的 JSON 文档兼容 YAML，应合并其中的 `mcp_servers` 条目到对应隔离 Holmes 实例的工具集配置文件，再应用 Helm 配置或由授权部署流程触发工具集重载。Portal 将客户端修订标为「待部署」。启停配置应用后由运维核对工具清单及实际范围。删除连接前须先部署停用版本，并确认目标 Holmes 已停用该连接。Wiki 专用 Holmes 不使用这些诊断连接。
 
+
+### 配置客户端的内置目录与自定义来源
+
+在 Portal API Deployment 设置 `HOLMES_MCP_RUNTIMES`。每个实例的 `scopes` 必须等于该 Holmes 实例实际隔离的环境和业务范围。`builtin` 仅登记已确认启用的原生数据源；目录变化后更新部署配置。自定义连接只能探测 `origins` 中允许的来源，并从 `allowedTools` 与远端只读工具的交集选择。内网路由按平台的出站策略开放。Bearer 使用 HTTPS，令牌环境变量通过 Secret 同时提供给探测和运行时。
+
+```json
+[
+  {
+    "id": "holmes-ops-readonly",
+    "scopes": [
+      {"environmentId": "production", "businessId": "ops"},
+      {"environmentId": "staging", "businessId": "ops"}
+    ],
+    "builtin": [{"id": "prometheus", "name": "Prometheus"}],
+    "origins": ["https://mcp.example.test"],
+    "allowedTools": ["list_dashboards", "get_dashboard"]
+  }
+]
+```
+
+在「AI 服务 → MCP 客户端 → 新增客户端连接」选择内置数据源或第三方 MCP Server。内置引用不会覆盖现有 Holmes 配置。第三方选择 Streamable HTTP 或 Legacy SSE，完成发现后选定工具，核对所选范围并把输出的配置合并到同名目标实例。Legacy SSE 的 POST 地址必须与连接地址同源。仅提供 stdio 的服务可先通过远程网关开放 HTTP 接入。原有 `HOLMES_MCP_TARGETS` 仍可通过「从已登记目标连接」使用。
+
+### 发布 MCP 服务端
+
+通过现有 Portal HTTPS 入口开放 `/api/v1/mcp`，沿用 API HTTPRoute 的 `/api/v1` 路径。服务端初始停用。在「AI 服务 → MCP 服务端」选定并发布只读工具，启用服务，再为外部客户端签发限定环境、业务、工具和有效期的 Bearer 令牌。复制接入地址，将刚签发的令牌存入客户端凭据存储；令牌仅在签发时返回。
+
+使用「测试连接」执行初始化、鉴权和工具列表读取。额外使用实际外部客户端验证只读查询。令牌撤销或服务停用后，后续 HTTP 请求重新检查状态。外部客户端可以看到其令牌允许且当前发布的工具。初版使用 Streamable HTTP 的无会话 JSON 响应。
 
 ### 升级核对
 

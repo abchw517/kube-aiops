@@ -415,6 +415,52 @@ try {
       "Draft did not enter the review queue");
     await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
       text => text.includes("AI 服务配置") && text.includes("accurate-model"), "AI service configuration did not show the configured mapping");
+    await assertPage(cdp,"http://127.0.0.1:4173/#/ai/mcp/client",
+      text => text.includes("MCP 客户端") && text.includes("Grafana MCP") && text.includes("1 项工具"), "MCP client listing did not render");
+    await cdp.send("Runtime.evaluate", {expression:`(() => {
+      document.querySelector('[data-int-action="mcp"]').click();
+      const form = document.querySelector("dialog[open] form");
+      form.querySelectorAll('input[name="scopes"]').forEach(input => input.click());
+      form.elements.builtin.value = "prometheus";
+      form.elements.builtin.dispatchEvent(new Event("input",{bubbles:true}));
+      form.requestSubmit();
+    })()`});
+    await assertText(cdp, text => text.includes("Prometheus") && text.includes("production / ops、staging / ops"), "Selecting a built-in source lost its ranges");
+    await cdp.send("Runtime.evaluate", {expression:`(() => {
+      document.querySelector('[data-int-action="mcp"]').click();
+      const form = document.querySelector("dialog[open] form");
+      form.querySelector('input[name="origin"][value="external"]').click();
+      form.querySelectorAll('input[name="scopes"]').forEach(input => input.click());
+      form.elements.name.value = "第三方 MCP 测试";
+      form.elements.endpoint.value = "https://mcp.example.test/mcp";
+      form.querySelector('[data-int-action="runtime-discover"]').click();
+    })()`});
+    await assertDOM(cdp, `!!document.querySelector('dialog[open] input[value="read_status"]')`, "MCP tools did not appear after discovery");
+    await cdp.send("Runtime.evaluate", {expression:`(() => {
+      const form = document.querySelector("dialog[open] form");
+      form.querySelector('input[value="read_status"]').click();
+      form.requestSubmit();
+    })()`});
+    await assertDOM(cdp, `document.querySelector("dialog[open] textarea")?.value.includes("read_status") &&
+      document.querySelector("dialog[open]").textContent.includes("staging / ops")`, "Third-party deployment preview lost its tool or ranges");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("dialog[open] [data-ai-close]").click()'});
+
+    await assertPage(cdp,"http://127.0.0.1:4173/#/ai/mcp/server",
+      text => text.includes("MCP 服务端") && text.includes("开放工具") && text.includes("已停用"), "MCP server settings did not render");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      document.querySelector('[data-mcp-server="toggle"]').click();
+      document.querySelector('[data-mcp-server="confirm"]').click();
+    })()`});
+    await assertText(cdp, text => text.includes("已启用") && text.includes("0 项开放工具"), "MCP service did not enable");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      document.querySelector('[data-mcp-publish] input').click();
+      document.querySelector('[data-mcp-server="publish"]').click();
+      document.querySelector('[data-mcp-server="confirm"]').click();
+    })()`});
+    await assertText(cdp, text => text.includes("1 项开放工具"), "MCP server did not publish the selected tool");
+    await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
+      text => text.includes("AI 服务配置") && text.includes("范围与模型"), "AI service configuration was unreachable from MCP");
+
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       const input = document.querySelector("[data-ai-search]");
       input.value = "没有这个绑定";
