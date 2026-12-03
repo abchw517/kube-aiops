@@ -170,8 +170,6 @@ func (t KubernetesArthasTransport) verifyCandidate(
 	if err != nil {
 		return ErrJVMCandidateChanged
 	}
-	discoverySession := session
-	discoverySession.State = StateAttaching
 	stdout := &boundedDiscoveryWriter{limit: MaxDiscoveryBytes}
 	stderr := &boundedDiscoveryWriter{limit: 4096}
 	if err := t.Client.DiscoverJVMInDebugContainer(
