@@ -53,7 +53,7 @@ func TestArthasRuntimeCommandsUseFixedWebSocketExec(t *testing.T) {
 					}
 				}
 				server := websocket.Server{
-										Handler: websocket.Handler(func(conn *websocket.Conn) {
+							Handler: websocket.Handler(func(conn *websocket.Conn) {
 						_ = websocket.Message.Send(conn, append([]byte{javaExecStdout}, []byte("operation complete\n")...))
 						_ = websocket.Message.Send(conn, []byte{javaExecClose})
 					}),
