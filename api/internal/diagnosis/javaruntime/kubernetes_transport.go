@@ -2,7 +2,6 @@ package javaruntime
 
 import (
 	"context"
-	"errors"
 	"io"
 )
 
