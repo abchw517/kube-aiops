@@ -108,3 +108,8 @@ HTML 原型打开后，从列表选择「Pod 镜像拉取失败」。可依次�
 6. 任务历史：任务状态、失败阶段、错误码、事件时间线、证据、操作者和审计入口。
 
 页面必须覆盖加载、空数据、无权限、集群离线、Pod 已变化、Attach 失败、会话过期、停止中和后端重启后的 stale 状态。
+
+
+### P1 页面实现补充
+
+Java 运行时页面已提供集群 ID、Namespace、分页大小筛选；候选表展示 Pod/Container、镜像、Node、Phase/Ready、重启次数、识别依据；实例详情折叠展示 Pod UID、Container ID、Owner、StartedAt。页面显式说明只读发现边界。Attach/诊断按钮保持禁用，避免将 P1 候选发现误认为 P2 会话能力。
