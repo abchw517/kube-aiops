@@ -32,7 +32,7 @@ type JavaRuntimeCandidate struct {
 	Phase         string    `json:"phase,omitempty"`
 	Ready         bool      `json:"ready"`
 	RestartCount  int32     `json:"restartCount"`
-	StartedAt     time.Time `json:"startedAt,omitempty"`
+	StartedAt     *time.Time `json:"startedAt,omitempty"`
 	OwnerKind     string    `json:"ownerKind,omitempty"`
 	OwnerName     string    `json:"ownerName,omitempty"`
 	Detection     string    `json:"detection"`
@@ -177,7 +177,7 @@ func (c *Client) ListJavaRuntimeCandidates(ctx context.Context, namespace string
 			page.Items = append(page.Items, JavaRuntimeCandidate{
 				Cluster: c.config.ClusterID, Namespace: namespace, Pod: pod.Metadata.Name, PodUID: pod.Metadata.UID,
 				Container: container.Name, ContainerID: status.id, Image: container.Image, Node: pod.Spec.NodeName,
-				Phase: pod.Status.Phase, Ready: status.ready, RestartCount: status.restarts, StartedAt: status.started,
+				Phase: pod.Status.Phase, Ready: status.ready, RestartCount: status.restarts, StartedAt: func() *time.Time { if status.started.IsZero() { return nil }; return &status.started }(),
 				OwnerKind: ownerKind, OwnerName: ownerName, Detection: reason,
 			})
 		}
