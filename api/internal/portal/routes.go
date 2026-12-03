@@ -71,7 +71,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			status["interfaceRoleAccount"] = permissions.UsesInterfaceRoles(p)
 			status["findingChat"], _ = a.AuthorizeOperation(r.Context(), p, catalog.ReviewChat, "", authorization.GlobalScope(), true)
 			status["wikiAsk"] = a.HasScopedOperation(r.Context(), p, catalog.WikiAsk)
-			status["javaRuntimeRead"], _ = a.AuthorizeOperation(r.Context(), p, catalog.JavaRuntimeRead, authorization.CapabilityResourcesRead, authorization.GlobalScope(), true)
+			status["javaRuntimeRead"] = a.HasScopedOperation(r.Context(), p, catalog.JavaRuntimeRead)
 			if managed != nil {
 				status["manageEnvironments"] = read("environments")
 				status["manageBusinessLines"] = read("business-lines")
