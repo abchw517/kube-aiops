@@ -2,14 +2,12 @@ package kubernetes
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/pem"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestIsJavaRuntimeCandidate(t *testing.T) {
@@ -54,9 +52,6 @@ func TestListJavaRuntimeCandidatesIsReadOnlyAndNamespaceScoped(t *testing.T) {
 	defer server.Close()
 	cert := server.Certificate()
 	ca := pem.EncodeToMemory(&pem.Block{Type:"CERTIFICATE", Bytes:cert.Raw})
-	if _, err := x509.SystemCertPool(); err != nil {
-		t.Fatalf("system cert pool: %v", err)
-	}
 	client := NewClient(Config{ClusterID:"test-cluster", APIURL:server.URL, Token:"test-token", CAData:ca})
 	page, err := client.ListJavaRuntimeCandidates(context.Background(), "orders", 25, "")
 	if err != nil {
@@ -95,5 +90,4 @@ func TestListJavaRuntimeCandidatesRejectsInvalidNamespaceAndPagination(t *testin
 	if err := client.Ready(context.Background()); err == nil {
 		t.Fatal("unconfigured client unexpectedly ready")
 	}
-	_ = time.Second
 }
