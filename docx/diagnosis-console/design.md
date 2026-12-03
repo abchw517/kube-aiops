@@ -271,3 +271,13 @@ Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意�
 ### 当前实现状态
 
 领域层已定义目标校验、TTL 上限、命令模板白名单和状态转换测试。它不是 Kubernetes 执行器，不会创建临时容器或连接 JVM。P1–P4 的真实执行链路必须在适配器实现和集群测试通过后才可标记完成。
+
+
+### P1 已落地实现补充（当前分支）
+
+- 新增 `GET /api/v1/diagnostics/java/instances`，必须提供集群和 Namespace，支持 1–200 条分页及 Kubernetes continue token。
+- 通过 `diagnosis.java-runtime.read` 权限点执行集群/Namespace 资源范围授权；Portal 页面能力可见性与 API 实际授权分离，API 每次请求仍重新鉴权。
+- 后端只读取 namespaced Pod 列表的 metadata/spec/status。Java 候选识别仅检查镜像名、command/args 是否包含 java/javaw 启动项，以及 JVM 环境变量名称；不会读取环境变量值、Secret、日志或进程参数，不会 exec/attach/注入。
+- 为候选实例返回 Pod UID、Container ID、容器镜像、Node、Phase、Ready、重启次数、Owner 和识别依据。P2 执行前仍必须重新 GET Pod 并验证 UID/Container ID。
+- `deploy/api/clusterrole.yaml` 为 Pods 增加 list（保留 get）；应用层仍按用户授权的 Namespace 过滤请求。
+- 当前 Portal 页面已接入筛选、分页、实例详情和 P2 阶段禁用的诊断入口。推送模式或不具备 Kubernetes API 读取能力的集群不提供实时 Pod 发现。
