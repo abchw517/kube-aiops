@@ -25,7 +25,8 @@ import { invalidateLDAPDraft, renderIdentityAdmin } from "./views/permissions/id
 import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-data.ts";
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
 import { apiClient } from "./api/client.ts";
-import { diagnosticListPaths, diagnosticListView } from "./domain/diagnostic-routes.ts";
+import { diagnosticListPaths, diagnosticListView, javaRuntimePath } from "./domain/diagnostic-routes.ts";
+import { bindJavaRuntimePage, javaRuntimeError, loadJavaRuntimePage, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { renderPortalShell } from "./components/portal-shell.ts";
 import {
   authenticationConfigError,
@@ -85,6 +86,7 @@ export class PortalApp {
   private findingAI = false;
   private reviewAccess = false;
   private incidentsAvailable = false;
+  private javaRuntimeRead = false;
   private incidentCreate = false;
   private overviewRequest?: AbortController;
   private diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
@@ -198,6 +200,7 @@ export class PortalApp {
         this.findingAI = status.findingAI === true;
         this.incidentsAvailable = status.incidents === true;
         this.incidentCreate = status.incidentCreate === true;
+        this.javaRuntimeRead = status.javaRuntimeRead === true;
         this.diagnosticSettings = {
           datasourceWrite: status.diagnosticDatasourceWrite === true,
           datasourceDelete: status.diagnosticDatasourceDelete === true,
@@ -385,6 +388,19 @@ export class PortalApp {
     }
     const currentHash = window.location.hash;
     const diagnosticPath = currentHash.split("?", 1)[0] ?? "";
+    if (diagnosticPath === javaRuntimePath) {
+      if (!this.javaRuntimeRead) { this.renderShell(authorizationDeniedState()); return; }
+      this.renderShell(loadingState("正在发现 Java JVM 实例。"));
+      try {
+        const page = await loadJavaRuntimePage(currentHash);
+        if (generation !== this.renderGeneration) return;
+        this.renderShell(renderJavaRuntimePage(page));
+        bindJavaRuntimePage(this.root, page);
+      } catch (error) {
+        if (generation === this.renderGeneration) this.renderShell(errorState(javaRuntimeError(error)));
+      }
+      return;
+    }
     if (diagnosticPath === policiesPath) {
       await this.renderDiagnosticSettings(currentHash, generation, false);
       return;
@@ -683,6 +699,7 @@ export class PortalApp {
       signedOut,
       contentOwnsHeading,
       diagnosticPolicies: this.diagnosticSettings.policies,
+      javaRuntimeRead: this.javaRuntimeRead,
     });
     if ((this.canUseAssistant || assistantFinding) && !signedOut && !this.mustChangePassword) {
       const assistant = document.createElement("div");
