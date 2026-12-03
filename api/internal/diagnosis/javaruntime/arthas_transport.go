@@ -39,7 +39,7 @@ func (t KubernetesArthasTransport) AttachCandidate(
 	selected JVMCandidate,
 	now time.Time,
 ) error {
-	if t.Client == nil || t.ClusterID == "" || session.Target.Cluster != t.ClusterID {
+	if t.Client == nil || !validSessionDebugContainer(t.ClusterID, session, debugContainer) {
 		return ErrRuntimeUnavailable
 	}
 	if session.State != StateAttaching || session.TelnetPort < 30000 || session.TelnetPort > 39999 {
@@ -113,7 +113,7 @@ func (t KubernetesArthasTransport) ExecuteCommand(
 	allowDynamicObservation bool,
 	now time.Time,
 ) (string, error) {
-	if t.Client == nil || session.State != StateActive || !session.ExpiresAt.After(now) {
+	if t.Client == nil || !validSessionDebugContainer(t.ClusterID, session, debugContainer) || session.State != StateActive || !session.ExpiresAt.After(now) {
 		return "", ErrSessionExpired
 	}
 	if err := t.verifyCandidate(ctx, session, debugContainer, selected, now); err != nil {
@@ -149,7 +149,7 @@ func (t KubernetesArthasTransport) Stop(
 	session Session,
 	debugContainer string,
 ) error {
-	if t.Client == nil || session.State != StateStopping || session.TelnetPort < 30000 || session.TelnetPort > 39999 {
+	if t.Client == nil || !validSessionDebugContainer(t.ClusterID, session, debugContainer) || session.State != StateStopping || session.TelnetPort < 30000 || session.TelnetPort > 39999 {
 		return ErrInvalidTransition
 	}
 	return t.Client.StopArthasInDebugContainer(
@@ -200,4 +200,12 @@ func (t KubernetesArthasTransport) verifyCandidate(
 		}
 	}
 	return ErrJVMCandidateChanged
+}
+
+// validSessionDebugContainer binds every runtime operation to the debug container
+// created for this exact session and cluster. Prefix-only checks allow one
+// session to accidentally or maliciously operate on another session's agent.
+func validSessionDebugContainer(clusterID string, session Session, debugContainer string) bool {
+	return clusterID != "" && session.Target.Cluster == clusterID &&
+		session.ID != "" && debugContainer == "arthas-"+session.ID
 }
