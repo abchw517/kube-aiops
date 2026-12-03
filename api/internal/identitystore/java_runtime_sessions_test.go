@@ -219,3 +219,35 @@ func TestExpireJavaRuntimeSessionsLeavesRuntimeSideEffectsForExplicitStop(t *tes
 		t.Fatalf("active session must remain stoppable: %+v, %v", got, err)
 	}
 }
+
+func TestJavaRuntimeSessionsReservePortsAcrossContainersInSamePod(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Now().UTC()
+	base := javaruntime.Session{
+		ID: "app-session", Target: javaruntime.Target{
+			Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid",
+			Container: "app", ContainerID: "containerd://abc",
+		},
+		State: javaruntime.StateRequested, TelnetPort: 32123,
+		CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15 * time.Minute),
+	}
+	if err := store.CreateJavaRuntimeSession(context.Background(), base); err != nil {
+		t.Fatal(err)
+	}
+	sidecar := base
+	sidecar.ID = "sidecar-session"
+	sidecar.Target.Container = "sidecar"
+	sidecar.Target.ContainerID = "containerd://def"
+	sidecar.CreatedBy = "bob"
+	if err := store.CreateJavaRuntimeSession(context.Background(), sidecar); err == nil {
+		t.Fatal("two containers in the same Pod must not reserve the same Arthas port")
+	}
+	sidecar.TelnetPort++
+	if err := store.CreateJavaRuntimeSession(context.Background(), sidecar); err != nil {
+		t.Fatalf("different Arthas port should be available: %v", err)
+	}
+}
