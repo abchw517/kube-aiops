@@ -50,7 +50,12 @@ for proc in /proc/[0-9]*; do
         continue
     fi
 
-    printf '%s\t%s\t%s\n' "$pid" "$pidns" "$mntns"
+    stat_rest=$(sed 's/^.*) //' "$proc/stat" 2>/dev/null) || continue
+    start_time=$(printf '%s\n' "$stat_rest" | awk '{print $20}')
+    case "$start_time" in
+        ''|*[!0-9]*) continue ;;
+    esac
+    printf '%s\t%s\t%s\t%s\n' "$pid" "$pidns" "$mntns" "$start_time"
     count=$((count + 1))
     if [ "$count" -ge 100 ]; then
         exit 3
