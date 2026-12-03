@@ -29,6 +29,7 @@ INCIDENT_MODEL_PATH = ROOT / "api" / "internal" / "diagnosis" / "incident" / "mo
 GENERATED_PATH = ROOT / "web" / "src" / "api" / "generated.ts"
 FINDING_MODEL_PATH = ROOT / "api" / "internal" / "diagnosis" / "finding" / "model.go"
 KUBERNETES_MODEL_PATH = ROOT / "api" / "internal" / "kubernetes" / "client.go"
+JAVA_RUNTIME_MODEL_PATH = ROOT / "api" / "internal" / "kubernetes" / "java_runtime.go"
 IDENTITY_MODEL_PATH = ROOT / "api" / "internal" / "permissions" / "identity" / "principal.go"
 
 HTTP_METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
@@ -165,6 +166,7 @@ def validate_go_schema_projection(spec: dict[str, Any]) -> None:
         (KUBERNETES_MODEL_PATH, "Namespace", "Namespace"),
         (KUBERNETES_MODEL_PATH, "ResourceStatus", "ResourceStatus"),
         (KUBERNETES_MODEL_PATH, "ResourceDetail", "ResourceDetail"),
+        (JAVA_RUNTIME_MODEL_PATH, "JavaRuntimeCandidate", "JavaRuntimeInstance"),
         (FINDING_MODEL_PATH, "ResourceRef", "ResourceRef"),
         (FINDING_MODEL_PATH, "Finding", "Finding"),
         (FINDING_MODEL_PATH, "Pagination", "Pagination"),
