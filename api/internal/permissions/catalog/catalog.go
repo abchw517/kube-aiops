@@ -11,17 +11,17 @@ import (
 var document []byte
 
 const (
-	CatalogRead  = "system.catalog.read"
-	FindingRead  = "diagnosis.finding.read"
+	CatalogRead     = "system.catalog.read"
+	FindingRead     = "diagnosis.finding.read"
 	JavaRuntimeRead = "diagnosis.java-runtime.read"
-	ReviewRead   = "diagnosis.review.read"
-	ReviewRun    = "diagnosis.review.run"
-	ReviewChat   = "diagnosis.review.chat"
-	ReviewSave   = "diagnosis.review.save"
-	DocumentRead = "knowledge.document.read"
-	VersionRead  = "knowledge.document.version"
-	WikiAsk      = "knowledge.qa.ask"
-	SyncRun      = "knowledge.sync.run"
+	ReviewRead      = "diagnosis.review.read"
+	ReviewRun       = "diagnosis.review.run"
+	ReviewChat      = "diagnosis.review.chat"
+	ReviewSave      = "diagnosis.review.save"
+	DocumentRead    = "knowledge.document.read"
+	VersionRead     = "knowledge.document.version"
+	WikiAsk         = "knowledge.qa.ask"
+	SyncRun         = "knowledge.sync.run"
 )
 
 type Point struct {
