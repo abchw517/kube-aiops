@@ -49,10 +49,10 @@ func (c *Client) InjectJavaDebugContainer(ctx context.Context, target JavaTarget
 		"spec": map[string]any{"ephemeralContainers": []any{map[string]any{
 			"name": name, "targetContainerName": verified.Container, "image": cfg.Image,
 			"imagePullPolicy": "IfNotPresent",
-			"command": []string{"/bin/sleep", "1800"},
+			"command":         []string{"/bin/sleep", "1800"},
 			"securityContext": map[string]any{
 				"privileged": false, "allowPrivilegeEscalation": false,
-				"capabilities": map[string]any{"drop": []string{"ALL"}},
+				"capabilities":   map[string]any{"drop": []string{"ALL"}},
 				"seccompProfile": map[string]any{"type": "RuntimeDefault"},
 			},
 		}}},
