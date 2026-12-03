@@ -84,12 +84,17 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 			continue
 		}
 		found = true
-		if container.SecurityContext != nil && container.SecurityContext.RunAsUser != nil {
-			target.RunAsUser = container.SecurityContext.RunAsUser
-			target.RunAsGroup = container.SecurityContext.RunAsGroup
-		} else if pod.Spec.SecurityContext != nil && pod.Spec.SecurityContext.RunAsUser != nil {
+		if pod.Spec.SecurityContext != nil {
 			target.RunAsUser = pod.Spec.SecurityContext.RunAsUser
 			target.RunAsGroup = pod.Spec.SecurityContext.RunAsGroup
+		}
+		if container.SecurityContext != nil {
+			if container.SecurityContext.RunAsUser != nil {
+				target.RunAsUser = container.SecurityContext.RunAsUser
+			}
+			if container.SecurityContext.RunAsGroup != nil {
+				target.RunAsGroup = container.SecurityContext.RunAsGroup
+			}
 		}
 		break
 	}
