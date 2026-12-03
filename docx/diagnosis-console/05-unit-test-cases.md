@@ -259,3 +259,20 @@
 - 命令模板编译覆盖 dashboard、jvm、thread、sc、sm、monitor、trace；raw/OGNL/shell/heapdump/redefine 和未授权动态命令拒绝。
 - 命令输出限长、凭据脱敏；Stop 只能由 STOPPING 状态及会话独占端口触发。
 - 当前为模拟 Kubernetes/WebSocket 与 fake Arthas 客户端测试；真实 Java 8/21、containerd、PSA、SELinux、NetworkPolicy、故障注入和清理恢复仍是集群验收项。
+
+
+### P2 Arthas Runtime Session 隔离回归（2026-12-03）
+
+| 用例 | 输入/操作 | 预期结果 |
+| --- | --- | --- |
+| JR-P2-SEC-001 | 使用 Session A 的目标和 Session B 的 Ephemeral Container 名称执行 Attach | 拒绝；不得调用 Kubernetes Attach |
+| JR-P2-SEC-002 | Execute 时 clusterID 与 Session.Target.Cluster 不一致 | 返回目标无效；不得执行 JVM 发现或 Arthas 命令 |
+| JR-P2-SEC-003 | Execute 使用其他 Session 的调试容器名 | 返回目标无效；不得访问 Kubernetes exec |
+| JR-P2-SEC-004 | Stop 使用其他 Session 的调试容器名 | 返回目标无效；不得停止 Agent |
+| JR-P2-SEC-005 | Stop 使用不匹配的 clusterID | 返回目标无效；不得访问 Kubernetes exec |
+| JR-P2-SEC-006 | Session 已过期后执行 Attach | 返回 SessionExpired；不得执行 Attach |
+| JR-P2-SEC-007 | Attach/Execute/Stop 传入空 Runtime Client | 返回 RuntimeUnavailable，不 panic |
+| JR-P2-SEC-008 | WebSocket 握手期间取消 Context | 返回 context.Canceled，调用方可识别取消而非普通连接失败 |
+| JR-P2-SEC-009 | CI 在任意 UTC 执行时刻运行 Session 测试 | 测试不依赖固定历史时间，结果稳定 |
+
+以上自动化用例已纳入 GitHub Actions #573。真实集群 Attach/Stop、Java 8/21 和 PodSecurity/SELinux 测试仍需独立试点验收。
