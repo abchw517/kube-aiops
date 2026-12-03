@@ -228,3 +228,14 @@
 - Session 失败信息脱敏 token、password、Bearer 凭据，规整控制字符并限制长度。
 
 这些测试仅覆盖会话元数据与状态管理；Ephemeral Container、JVM Attach、PortForward、Evidence/MCP 及真实集群故障恢复仍待验证。
+
+
+### P2 Ephemeral Container 新增测试
+
+- 成功路径验证固定 digest 镜像、目标容器、UID/ResourceVersion 前置条件和非特权安全上下文。
+- 已存在同名 Ephemeral Container 时拒绝追加。
+- Pod ResourceVersion 变化、Pod UID 变化时拒绝写入。
+- 非 digest 固定镜像拒绝写入。
+- 所有拒绝路径断言 PATCH 写操作次数为 0；注入写入结果不明确时不自动重试。
+
+这些测试使用 HTTPS 测试服务器模拟 Kubernetes API；不替代真实 kubelet/containerd 对 targetContainerName、PID namespace、PodSecurity 和 Arthas Attach 的兼容性验收。
