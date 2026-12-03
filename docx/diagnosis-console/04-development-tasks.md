@@ -299,3 +299,15 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - 新增 discover-jvm.sh：只读扫描 /proc，输出可见 Java 进程 PID、PID namespace、mount namespace；不输出环境变量或命令行；最多 100 条候选，达到上限退出 3。权限不足可能漏报，候选不代表目标容器归属已确认。
 - 不自动选择 PID，不执行 Attach，不开放 Shell。后续必须校验容器归属、进程启动时间、UID/GID、namespace 和会话目标，且对不可见 JVM 明确报错。
 - 实际 Attach、镜像构建验证、集群联调及三轮全量回归均未完成。
+
+
+### P2-07 Kubernetes WebSocket Streaming 与目标运行身份（2026-12-03）
+
+- 新增 `api/internal/kubernetes/java_exec_stream.go`：使用 Kubernetes WebSocket remotecommand `v5.channel.k8s.io`，仅允许 HTTPS；通过 CA 与 Bearer Token/客户端证书认证；连接建立有超时，支持 Context 取消，帧大小限制为 1 MiB，stdout/stderr/error/close 通道分离。
+- 当前开放的远程命令只有固定的 `/opt/kube-aiops/discover-jvm.sh`，参数由服务端构造，不接受 Shell 字符串或用户任意命令。发现输出仍受 Discovery Executor 的总字节数、执行时限和 PID 解析约束。
+- 新增 `KubernetesDiscoveryTransport`：检查目标 cluster 与配置集群一致，执行前重新验证 Pod UID、Container ID、容器运行状态，再进入会话专属的 `arthas-<session-id>` Ephemeral Container。目标验证失败时不执行远程命令。
+- Attach 必须以目标 JVM 的有效 UID/GID 运行。验证逻辑按 Kubernetes 语义分别解析 Pod 与 Container SecurityContext：容器级 runAsUser/runAsGroup 分别覆盖 Pod 默认值；没有显式有效 runAsUser 时 fail closed，不以固定 65532 或 root 猜测目标身份。Ephemeral Container 注入时复制有效 UID/GID，并保留非特权、drop ALL capabilities、RuntimeDefault seccomp。
+- Arthas 4.3.4 安装包由官方 Release 下载地址提供，Dockerfile 使用发布资产 SHA256 固定校验值 `8a645a0663607b44d59c7126a4477cd172ca50bdcced865a00d34c22cef10693`，不在运行时下载。基础 JDK 21 镜像仍由构建方提供并需固定 digest。
+- 新增 HTTPS WebSocket 测试服务器、通道转发、目标拒绝、取消、Pod/Container 身份校验、UID/GID 优先级和会话绑定测试。
+
+**当前边界：** 以上完成的是固定 JVM 发现命令的 Kubernetes Streaming Transport 与安全身份适配，不等于 Arthas Attach、Terminal、PortForward、命令工作台或停止清理已完成。仍需在 Kubernetes v1.36.4 + containerd 的真实集群验证 Ephemeral Container targetContainerName、跨 PID/Mount Namespace、Java 8/21 Attach、网络策略和 PSA/SELinux；随后才能继续实现 Attach/Ready/PortForward。
