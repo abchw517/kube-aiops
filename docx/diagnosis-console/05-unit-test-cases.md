@@ -239,3 +239,13 @@
 - 所有拒绝路径断言 PATCH 写操作次数为 0；注入写入结果不明确时不自动重试。
 
 这些测试使用 HTTPS 测试服务器模拟 Kubernetes API；不替代真实 kubelet/containerd 对 targetContainerName、PID namespace、PodSecurity 和 Arthas Attach 的兼容性验收。
+
+
+### P2 Kubernetes Streaming / 目标用户身份新增测试
+
+- WebSocket Exec 使用 HTTPS、CA、Bearer Token，路径、container、command 和 stdin/tty 禁用参数正确；仅转发 stdout/stderr 指定通道。
+- 远端 Error 通道、未知通道、无效目标、HTTP API 地址和 Context 取消必须安全失败；超时或取消后不能继续保持活动连接。
+- Discovery Transport 必须先校验 cluster 和 Pod/Container 当前身份；Pod UID/Container ID 不匹配时断言 Exec 未发生。
+- 目标容器 runAsUser/runAsGroup 优先于 Pod 默认值；两者分别覆盖；没有显式 runAsUser 时拒绝注入。
+- 调试镜像安装包必须使用官方版本资产和固定 SHA256；构建参数必须提供 digest 固定的 JDK 21 基础镜像。
+- 当前自动化使用 HTTPS 测试服务器和 fake transport，不代表真实 kubelet/containerd/Java Attach 验收。真实集群还需验证 PID/Mount Namespace、UID/GID、Java 8/21、PSA、SELinux、网络策略和异常清理。
