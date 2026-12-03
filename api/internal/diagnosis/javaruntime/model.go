@@ -38,6 +38,7 @@ type Session struct {
 	CreatedAt    time.Time `json:"createdAt"`
 	ExpiresAt    time.Time `json:"expiresAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
+	TelnetPort   int       `json:"telnetPort,omitempty"`
 	ErrorCode    string    `json:"errorCode,omitempty"`
 	ErrorMessage string    `json:"errorMessage,omitempty"`
 }
