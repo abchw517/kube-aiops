@@ -10,18 +10,18 @@ import (
 )
 
 var (
-	ErrJavaTargetChanged = errors.New("Java target identity changed")
+	ErrJavaTargetChanged    = errors.New("Java target identity changed")
 	ErrJavaTargetNotRunning = errors.New("Java target container is not running")
 )
 
 // JavaTargetIdentity is a live Pod identity snapshot, not proof of a running JVM.
 type JavaTargetIdentity struct {
-	Cluster string
-	Namespace string
-	Pod string
-	PodUID string
-	Container string
-	ContainerID string
+	Cluster         string
+	Namespace       string
+	Pod             string
+	PodUID          string
+	Container       string
+	ContainerID     string
 	ResourceVersion string
 }
 
@@ -33,24 +33,28 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 	}
 	var pod struct {
 		Metadata struct {
-			Name string
-			Namespace string
-			UID string
-			ResourceVersion string
-			DeletionTimestamp *time.Time
+			Name              string     `json:"name"`
+			Namespace         string     `json:"namespace"`
+			UID               string     `json:"uid"`
+			ResourceVersion   string     `json:"resourceVersion"`
+			DeletionTimestamp *time.Time `json:"deletionTimestamp"`
 		}
 		Spec struct {
-			Containers []struct { Name string }
+			Containers []struct {
+				Name string `json:"name"`
+			} `json:"containers"`
 		}
 		Status struct {
-			Phase string
+			Phase             string `json:"phase"`
 			ContainerStatuses []struct {
-				Name string
-				ContainerID string
-				State struct {
-					Running *struct { StartedAt time.Time }
-				}
-			}
+				Name        string `json:"name"`
+				ContainerID string `json:"containerID"`
+				State       struct {
+					Running *struct {
+						StartedAt time.Time `json:"startedAt"`
+					} `json:"running"`
+				} `json:"state"`
+			} `json:"containerStatuses"`
 		}
 	}
 	path := "/api/v1/namespaces/" + url.PathEscape(target.Namespace) + "/pods/" + url.PathEscape(target.Pod)
