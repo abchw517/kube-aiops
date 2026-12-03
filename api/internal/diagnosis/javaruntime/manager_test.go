@@ -106,6 +106,17 @@ func TestManagerCreatesActorBoundSessionWithDefaultTTL(t *testing.T) {
 	}
 }
 
+func TestManagerRejectsControlCharactersInActor(t *testing.T) {
+	repo := newMemorySessionRepository()
+	manager := NewManager(repo)
+	target := Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
+	for _, actor := range []string{"alice\nadmin", "alice\radmin", "alice\x00admin"} {
+		if _, err := manager.Create(context.Background(), target, actor, time.Minute); err == nil {
+			t.Fatalf("actor with control characters accepted: %q", actor)
+		}
+	}
+}
+
 func TestManagerRejectsInvalidTTLAndExpiredTransitions(t *testing.T) {
 	repo := newMemorySessionRepository()
 	manager := NewManager(repo)
