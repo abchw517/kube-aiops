@@ -89,7 +89,7 @@ func TestCreateJavaRuntimeSessionRejectsInvalidTargetAndTTL(t *testing.T) {
 			Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid",
 			Container: "app", ContainerID: "containerd://abc",
 		},
-		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15 * time.Minute),
+		State:  javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15 * time.Minute),
 	}
 	invalidTarget := valid
 	invalidTarget.ID = "session-no-container-id"
@@ -191,7 +191,7 @@ func TestExpireJavaRuntimeSessionsLeavesRuntimeSideEffectsForExplicitStop(t *tes
 			Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid",
 			Container: "app", ContainerID: "containerd://abc",
 		},
-		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
+		State:  javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
 	}
 	if err := store.CreateJavaRuntimeSession(ctx, session); err != nil {
 		t.Fatal(err)
