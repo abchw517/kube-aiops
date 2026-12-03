@@ -314,3 +314,12 @@ Arthas Agent 通过调试容器内的 `arthas-boot.jar --attach-only` 注入目�
 Attach 前重新发现并比较 PID、PID Namespace、Mount Namespace、进程 start-time ticks；发现脚本同时核对目标 Container ID 的 cgroup 路径及有效 UID。Ready Check 通过 `session` 命令返回的 `JAVA_PID` 与所选 PID 一致性确认。失败时尝试停止当前 Session 的 Arthas Agent。活动端口由 SQLite 部分唯一索引按 Pod UID 约束，终态释放。
 
 结构化命令模板编译成固定 Arthas CLI 命令；动态 monitor/trace 必须有独立授权和时长上限。命令结果先限长再做凭据脱敏。当前仅实现后端执行原语与模拟测试，尚未完成 Session API、权限点、审计、前端工作台、生产集群验证和三轮回归。
+
+
+### P2 Arthas 运行时隔离补充（2026-12-03）
+
+运行时调试容器必须是 Session 独占资源。服务端每次 Attach、Execute、Stop 前都校验 `session.Target.Cluster == clusterID`，并要求调试容器名称精确匹配 `arthas-<session.ID>`。仅校验固定前缀无法隔离不同会话，禁止作为授权依据。Session 目标、操作者和容器名任何一项不匹配时必须 fail closed，且不得发起 Kubernetes exec。
+
+执行流的取消状态必须从 Kubernetes WebSocket 传输层向上保留：握手或流读取期间 Context 被取消，返回 `context.Canceled` 或 `context.DeadlineExceeded`，不应被包装成不可区分的普通连接错误。测试夹具使用动态 UTC 时间，避免历史时间导致 CI 随日期变化而失败。
+
+当前自动化回归已覆盖跨 Session、跨 Cluster、过期会话、取消语义；GitHub Actions #573 全绿。真实集群验证仍须确认 WebSocket remotecommand 行为、Ephemeral Container 注入权限、Java 8/21 Attach、containerd PID/Mount Namespace 及异常清理。当前实现尚未提供完整 Session HTTP 生命周期接口和端到端工作台操作，不得将传输层能力视为可供生产用户直接使用的功能。
