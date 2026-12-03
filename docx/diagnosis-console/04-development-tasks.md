@@ -322,3 +322,13 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - 批处理客户端在同一 Pod 内连接 `127.0.0.1:<session-port>`，当前 P2 命令链路不需要把 Telnet/HTTP 端口暴露到 Service/Ingress，也不需要对外 PortForward。
 
 **当前边界：** Attach、Ready、命令和 Stop 的 Kubernetes 执行原语及模拟测试已新增；尚未接入 Session HTTP API/权限点/审计工作台，也未在真实 Kubernetes/containerd 集群验证跨 PID/Mount Namespace、Java 8/21、网络策略、PSA/SELinux 和异常清理。不能据此标记 P2 完成。
+
+
+### P2-09 Arthas Session 运行时隔离与 CI 回归（2026-12-03）
+
+- 对 Attach、Execute、Stop 统一执行 cluster ID 与 Session ID 校验；调试容器名必须精确等于 `arthas-<session-id>`，仅匹配 `arthas-` 前缀不再被接受。
+- Execute/Stop 对无效集群或调试容器返回目标校验错误，不将其误报为 Session 过期；未配置 Runtime Client 返回 RuntimeUnavailable。
+- 修复 Arthas 测试使用历史固定时间导致会话在 CI 中过期的问题；测试夹具使用当前 UTC 时间，并以当前时间验证过期 Session。
+- Kubernetes WebSocket 握手阶段发生 Context Cancel 时，优先返回 `context.Canceled`，保持调用方取消语义。
+- GitHub Actions #573：Go Backend（格式、vet、单测、build）、Web checks、Docker backend/web smoke、Browser E2E、Portal demo smoke、Project preflight、RBAC 与 Secret Scan 全部通过。
+- 本项仅代表执行传输层隔离和当前仓库回归通过；不替代真实 Kubernetes/containerd 的 Attach 联调，也不代表完整 Session API、Evidence/Audit、PortForward UI 和资源回收已经交付。
