@@ -52,6 +52,25 @@ func (r *memorySessionRepository) ListJavaRuntimeSessions(_ context.Context, act
 	}
 	return out, nil
 }
+func (r *memorySessionRepository) ExpireJavaRuntimeSessions(_ context.Context, now time.Time) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var count int64
+	for id, session := range r.items {
+		if session.ExpiresAt.After(now) || session.State == StateStopped || session.State == StateFailed ||
+			session.State == StateTimedOut || session.State == StateCanceled || session.State == StateStale {
+			continue
+		}
+		session.State = StateTimedOut
+		session.UpdatedAt = now
+		session.ErrorCode = "SESSION_TTL_EXPIRED"
+		session.ErrorMessage = "session expired"
+		r.items[id] = session
+		count++
+	}
+	return count, nil
+}
+
 func (r *memorySessionRepository) TransitionJavaRuntimeSession(_ context.Context, id, actor string, from, to State, at time.Time, code, message string) (Session, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -124,5 +143,29 @@ func TestSanitizeSessionErrorRedactsCredentialsAndControls(t *testing.T) {
 	}
 	if len(got) > 256 {
 		t.Fatalf("session failure was not bounded: %d", len(got))
+	}
+}
+
+func TestManagerExpiresStaleSessionBeforeReusingTarget(t *testing.T) {
+	repo := newMemorySessionRepository()
+	manager := NewManager(repo)
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	manager.now = func() time.Time { return now }
+	target := Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
+	first, err := manager.Create(context.Background(), target, "alice", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Minute)
+	second, err := manager.Create(context.Background(), target, "bob", time.Minute)
+	if err != nil {
+		t.Fatalf("expired session must not block a new session: %v", err)
+	}
+	expired, err := manager.Get(context.Background(), first.ID, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expired.State != StateTimedOut || second.ID == first.ID {
+		t.Fatalf("unexpected session lifecycle: expired=%+v second=%+v", expired, second)
 	}
 }
