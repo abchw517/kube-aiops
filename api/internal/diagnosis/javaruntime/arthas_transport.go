@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
 
 var (
@@ -62,6 +64,10 @@ func (t KubernetesArthasTransport) AttachCandidate(
 		ctx, session.Target.Namespace, session.Target.Pod, debugContainer,
 		selected.PID, session.TelnetPort, remaining, attachOut, attachErr,
 	); err != nil {
+		_ = t.Client.StopArthasInDebugContainer(
+			context.Background(), session.Target.Namespace, session.Target.Pod,
+			debugContainer, session.TelnetPort, io.Discard, io.Discard,
+		)
 		return ErrArthasNotReady
 	}
 
@@ -135,7 +141,7 @@ func (t KubernetesArthasTransport) ExecuteCommand(
 	if stdout.failed || stderr.failed {
 		return "", ErrDiscoveryOutputLimit
 	}
-	return stdout.buffer.String(), nil
+	return sanitizer.WikiText(stdout.buffer.String(), MaxDiscoveryBytes), nil
 }
 
 func (t KubernetesArthasTransport) Stop(
