@@ -139,3 +139,73 @@ func (s *Store) TransitionJavaRuntimeSession(ctx context.Context, id, actor stri
 	}
 	return session, nil
 }
+
+
+func (s *Store) ExpireJavaRuntimeSessions(ctx context.Context, now time.Time) (int64, error) {
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx, `SELECT id, state, document FROM java_runtime_sessions
+		WHERE expires_at <= ? AND state NOT IN (?, ?, ?, ?, ?)`,
+		now.UTC().UnixMilli(), string(javaruntime.StateStopped), string(javaruntime.StateFailed),
+		string(javaruntime.StateTimedOut), string(javaruntime.StateCanceled), string(javaruntime.StateStale))
+	if err != nil {
+		return 0, err
+	}
+	type expiredSession struct {
+		id    string
+		state string
+		doc   string
+	}
+	expired := make([]expiredSession, 0)
+	for rows.Next() {
+		var item expiredSession
+		if err := rows.Scan(&item.id, &item.state, &item.doc); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		expired = append(expired, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+
+	var count int64
+	for _, item := range expired {
+		var session javaruntime.Session
+		if err := json.Unmarshal([]byte(item.doc), &session); err != nil {
+			return 0, fmt.Errorf("decode expired Java runtime session: %w", err)
+		}
+		session.State = javaruntime.StateTimedOut
+		session.UpdatedAt = now.UTC()
+		session.ErrorCode = "SESSION_TTL_EXPIRED"
+		session.ErrorMessage = "session expired"
+		document, err := json.Marshal(session)
+		if err != nil {
+			return 0, err
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE java_runtime_sessions
+			SET state=?, updated_at=?, document=? WHERE id=? AND state=? AND expires_at<=?`,
+			string(javaruntime.StateTimedOut), now.UTC().UnixMilli(), string(document),
+			item.id, item.state, now.UTC().UnixMilli())
+		if err != nil {
+			return 0, err
+		}
+		updated, err := result.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		count += updated
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
