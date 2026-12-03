@@ -77,15 +77,15 @@ func ValidateCommand(c CommandRequest, allowDynamicObservation bool) error {
 
 func CanTransition(from, to State) bool {
 	allowed := map[State]map[State]bool{
-		StateRequested:      {StateAuthorizing: true, StateCanceled: true, StateFailed: true},
-		StateAuthorizing:    {StateInjecting: true, StateCanceled: true, StateFailed: true},
-		StateInjecting:      {StateDiscoveringPID: true, StateCanceled: true, StateFailed: true, StateTimedOut: true},
-		StateDiscoveringPID: {StateAttaching: true, StateCanceled: true, StateFailed: true, StateTimedOut: true, StateStale: true},
-		StateAttaching:      {StateReady: true, StateCanceled: true, StateFailed: true, StateTimedOut: true, StateStale: true},
-		StateReady:          {StatePortForwarding: true, StateStopping: true, StateFailed: true, StateStale: true},
-		StatePortForwarding: {StateActive: true, StateStopping: true, StateFailed: true, StateTimedOut: true, StateStale: true},
-		StateActive:         {StateStopping: true, StateTimedOut: true, StateStale: true, StateFailed: true},
-		StateStopping:       {StateStopped: true, StateFailed: true, StateStale: true},
+		StateRequested:      {StateAuthorizing: true, StateCanceled: true, StateFailed: true, StateTimedOut: true},
+		StateAuthorizing:    {StateInjecting: true, StateCanceled: true, StateFailed: true, StateTimedOut: true},
+		StateInjecting:      {StateDiscoveringPID: true, StateStopping: true},
+		StateDiscoveringPID: {StateAttaching: true, StateStopping: true},
+		StateAttaching:      {StateReady: true, StateStopping: true},
+		StateReady:          {StatePortForwarding: true, StateStopping: true},
+		StatePortForwarding: {StateActive: true, StateStopping: true},
+		StateActive:         {StateStopping: true},
+		StateStopping:       {StateStopped: true, StateFailed: true, StateTimedOut: true, StateStale: true},
 	}
 	return allowed[from][to]
 }
