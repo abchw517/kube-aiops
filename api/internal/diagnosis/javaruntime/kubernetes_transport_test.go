@@ -60,7 +60,11 @@ func TestKubernetesDiscoveryTransportFailsClosed(t *testing.T) {
 		{name: "target changed", cluster: "prod", client: &fakeKubernetesRuntimeClient{verifyErr: errors.New("changed")}, debugName: "arthas-session"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			transport := KubernetesDiscoveryTransport{ClusterID: tc.cluster, Client: tc.client}
+			var runtimeClient KubernetesJavaRuntimeClient
+			if tc.client != nil {
+				runtimeClient = tc.client
+			}
+			transport := KubernetesDiscoveryTransport{ClusterID: tc.cluster, Client: runtimeClient}
 			err := transport.DiscoverJVM(context.Background(), target, tc.debugName, &strings.Builder{}, &strings.Builder{})
 			if err == nil {
 				t.Fatal("unsafe target unexpectedly accepted")
