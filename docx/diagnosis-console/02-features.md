@@ -114,3 +114,15 @@
 - DC-F90 补充。 `GET /api/v1/diagnostics/webhook-alerts` 按环境、业务、集群及来源权限返回归一记录；默认查询近 90 天，至多返回 5000 项并标记截断。专用 Webhook 页首屏至多展示 100 项，过滤、分组以已返回记录为准。
 - `POST /api/v1/diagnostics/health/webhook/{sourceId}/{id}/investigate` 读取服务器快照并复核会话和精确范围。Finding 路径使用原有 `finding-analysis`。
 - API `504 AI_PROVIDER_TIMEOUT` 和 `HOLMES_CHAT_TIMEOUT` 显示可重试反馈；`HOLMES_SCOPE_UNCONFIGURED` 指向范围配置。带相同来源 ID 的新告警发生批次仍独立展示。
+
+
+## Java 运行时诊断功能拆解
+
+- 实例发现：仅读 Kubernetes Pod metadata/spec/status；仅展示候选判断依据，不读取或回显 Secret、环境变量值、完整启动参数。
+- 目标绑定：会话以 cluster/namespace/pod UID/container ID 为身份；名称相同不代表同一目标。
+- 能力检查：验证 ephemeralcontainers 子资源权限、调试镜像 digest、目标容器运行状态和安全策略；检查本身不执行注入。
+- 会话生命周期：严格状态机；终态不可恢复；Pod UID/Container ID 变化则 STALE；TTL 由服务端强制执行。
+- 命令模板：结构化参数、模板 allowlist、最大返回字节、最大执行时长、会话并发上限；拒绝任意 Arthas 文本。
+- 证据：保存 command template、参数摘要、采集时间、Pod UID、Container ID、session ID、脱敏正文和 SHA-256。
+- AI 调查：Go API 作为授权代理调用 Arthas MCP；按任务下发工具 allowlist；不将临时 MCP Endpoint 注册为长期全局连接。
+- 停止：关闭端口转发、停止 Arthas、撤销临时访问凭据、更新状态；Ephemeral Container 仍保留在 Pod spec 中，直至 Pod 重建。
