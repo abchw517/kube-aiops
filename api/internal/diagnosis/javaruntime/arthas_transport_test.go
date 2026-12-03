@@ -70,7 +70,7 @@ func (f *fakeKubernetesArthasClient) StopArthasInDebugContainer(_ context.Contex
 }
 
 func testArthasSession(state State) Session {
-	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	now := time.Now().UTC()
 	return Session{
 		ID: "session", Target: Target{
 			Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid",
