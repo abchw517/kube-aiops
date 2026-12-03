@@ -1,5 +1,4 @@
-import { apiClient } from "../../api/client.ts";
-import { ApiError, type JavaRuntimeInstances } from "../../api/generated.ts";
+import type { JavaRuntimeInstances } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePath } from "../../domain/diagnostic-routes.ts";
 
@@ -11,12 +10,13 @@ export interface JavaRuntimePage {
 }
 
 export function javaRuntimeError(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.status === 401) return "登录会话已过期，请重新登录。";
-    if (error.status === 403) return "当前账号没有该集群或命名空间的 Java 运行时读取权限。";
-    if (error.status === 404) return "集群或命名空间不存在，或已不可用。";
-    if (error.status === 409) return "该集群暂不支持 Kubernetes Pod 实时发现，请确认集群采用可直连的拉取模式。";
-    if (error.status === 503) return "Kubernetes API 或授权服务暂不可用，请稍后重试。";
+  if (typeof error === "object" && error !== null && "status" in error) {
+    const status = Number((error as { status: unknown }).status);
+    if (status === 401) return "登录会话已过期，请重新登录。";
+    if (status === 403) return "当前账号没有该集群或命名空间的 Java 运行时读取权限。";
+    if (status === 404) return "集群或命名空间不存在，或已不可用。";
+    if (status === 409) return "该集群暂不支持 Kubernetes Pod 实时发现，请确认集群采用可直连的拉取模式。";
+    if (status === 503) return "Kubernetes API 或授权服务暂不可用，请稍后重试。";
   }
   return "Java 实例发现失败，请检查集群连接和 kube-aiops-api 的只读 RBAC。";
 }
@@ -29,6 +29,7 @@ export async function loadJavaRuntimePage(hash: string): Promise<JavaRuntimePage
   const limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50;
   const page: JavaRuntimePage = { cluster, namespace, limit };
   if (namespace) {
+    const { apiClient } = await import("../../api/client.ts");
     page.result = await apiClient.listJavaRuntimeInstances({
       cluster, namespace, limit, continue: query.get("continue") || undefined,
     });
