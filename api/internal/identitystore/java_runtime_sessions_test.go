@@ -60,7 +60,7 @@ func TestJavaRuntimeSessionPreventsConcurrentTargetSessions(t *testing.T) {
 	defer store.Close()
 	now := time.Now().UTC()
 	target := javaruntime.Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid-1", Container: "app", ContainerID: "containerd://abc"}
-	first := javaruntime.Session{ID: "one", Target: target, State:  javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute)}
+	first := javaruntime.Session{ID: "one", Target: target, State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute)}
 	second := first
 	second.ID = "two"
 	if err := store.CreateJavaRuntimeSession(context.Background(), first); err != nil {
@@ -119,7 +119,7 @@ func TestExpireJavaRuntimeSessionsDoesNotAbandonRuntimeSideEffects(t *testing.T)
 	session := javaruntime.Session{
 		ID:     "session-injecting",
 		Target: javaruntime.Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"},
-		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
+		State:  javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
 	}
 	if err := store.CreateJavaRuntimeSession(ctx, session); err != nil {
 		t.Fatal(err)
