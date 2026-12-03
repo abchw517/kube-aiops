@@ -10,8 +10,8 @@ import (
 // verify Pod UID and application ContainerID, and execute only the fixed
 // read-only discovery helper inside the session-owned ephemeral container.
 type KubernetesJavaRuntimeClient interface {
-	VerifyJavaRuntimeTarget(context.Context, string, string, string, string, string, string) error
-	DiscoverJVMInDebugContainer(context.Context, string, string, string, io.Writer, io.Writer) error
+	VerifyJavaRuntimeTarget(context.Context, string, string, string, string, string, string) (int64, error)
+	DiscoverJVMInDebugContainer(context.Context, string, string, string, string, int64, io.Writer, io.Writer) error
 }
 
 type KubernetesDiscoveryTransport struct {
@@ -34,13 +34,14 @@ func (t KubernetesDiscoveryTransport) DiscoverJVM(
 	if err := ValidateTarget(target); err != nil {
 		return err
 	}
-	if err := t.Client.VerifyJavaRuntimeTarget(
+	targetUID, err := t.Client.VerifyJavaRuntimeTarget(
 		ctx, target.Cluster, target.Namespace, target.Pod, target.PodUID,
 		target.Container, target.ContainerID,
-	); err != nil {
+	)
+	if err != nil {
 		return ErrDiscoveryFailed
 	}
 	return t.Client.DiscoverJVMInDebugContainer(
-		ctx, target.Namespace, target.Pod, debugContainer, stdout, stderr,
+		ctx, target.Namespace, target.Pod, debugContainer, target.ContainerID, targetUID, stdout, stderr,
 	)
 }
