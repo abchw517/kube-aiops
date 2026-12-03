@@ -292,3 +292,6 @@ Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意�
 
 
 候选识别会在 Pod Spec 中检查 `command/args` 是否含有 `java` 或 `javaw` 可执行项，但不会把完整启动参数回显给用户，也不会读取 JVM 运行时进程参数。环境变量只检查名称，不读取值。
+
+
+P2 状态机安全补充：过期会话回收仅自动处理 REQUESTED/AUTHORIZING；运行时副作用可能已经开始的状态保留唯一目标锁，必须显式 STOPPING 并完成清理后才释放。
