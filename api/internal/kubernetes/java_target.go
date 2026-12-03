@@ -108,7 +108,7 @@ func validJavaPodName(name string) bool {
 	return true
 }
 
- 
+
 // VerifyJavaRuntimeTarget adapts the live Pod identity check to the runtime
 // diagnosis package without exposing Kubernetes API objects across packages.
 func (c *Client) VerifyJavaRuntimeTarget(ctx context.Context, targetCluster, namespace, pod, podUID, container, containerID string) error {
