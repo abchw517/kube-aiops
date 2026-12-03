@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"strings"
 	"testing"
 	"time"
 )
@@ -109,5 +110,19 @@ func TestManagerRejectsInvalidTTLAndExpiredTransitions(t *testing.T) {
 func TestManagerRejectsRawCommandTemplates(t *testing.T) {
 	if !errors.Is(ValidateCommand(CommandRequest{Template: "raw", ClassName: "java.lang.Runtime"}, false), ErrInvalidCommand) {
 		t.Fatal("raw command must remain unavailable")
+	}
+}
+
+func TestSanitizeSessionErrorRedactsCredentialsAndControls(t *testing.T) {
+	message := "attach failed token=super-secret-value Authorization: Bearer abcdefghijklmnop\nretry"
+	got := sanitizeSessionError(message)
+	if strings.Contains(got, "super-secret-value") || strings.Contains(got, "abcdefghijklmnop") {
+		t.Fatalf("session failure leaked a credential: %q", got)
+	}
+	if strings.ContainsAny(got, "\r\n\t") {
+		t.Fatalf("session failure contains control characters: %q", got)
+	}
+	if len(got) > 256 {
+		t.Fatalf("session failure was not bounded: %d", len(got))
 	}
 }
