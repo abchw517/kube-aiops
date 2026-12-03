@@ -200,7 +200,13 @@ func TestManagerDoesNotExpireSessionsAfterRuntimeSideEffectsMayHaveStarted(t *te
 	if _, err := manager.Create(context.Background(), target, "bob", time.Minute); err == nil {
 		t.Fatal("active expired session must retain the target lock until cleanup")
 	}
+	if _, err := manager.Transition(context.Background(), session.ID, "alice", StateActive, StateTimedOut, "", ""); !errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("expired active session must not release its lock before cleanup: %v", err)
+	}
 	if _, err := manager.Transition(context.Background(), session.ID, "alice", StateActive, StateStopping, "", ""); err != nil {
 		t.Fatalf("expired active session must still be stoppable: %v", err)
+	}
+	if _, err := manager.Transition(context.Background(), session.ID, "alice", StateStopping, StateStopped, "", ""); err != nil {
+		t.Fatalf("stopped session must close after cleanup: %v", err)
 	}
 }
