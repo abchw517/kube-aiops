@@ -10,21 +10,21 @@ import (
 )
 
 type fakeKubernetesArthasClient struct {
-	verified       int
-	discovered     int
-	attached       int
-	commandCalls   int
-	stopped        int
-	discovery      string
-	commandOutput  string
-	command        string
-	port           int
-	pid            int
-	verifyErr      error
-	discoveryErr   error
-	attachErr      error
-	commandErr     error
-	stopErr        error
+	verified      int
+	discovered    int
+	attached      int
+	commandCalls  int
+	stopped       int
+	discovery     string
+	commandOutput string
+	command       string
+	port          int
+	pid           int
+	verifyErr     error
+	discoveryErr  error
+	attachErr     error
+	commandErr    error
+	stopErr       error
 }
 
 func (f *fakeKubernetesArthasClient) VerifyJavaRuntimeTarget(_ context.Context, cluster, namespace, pod, podUID, container, containerID string) (int64, error) {
