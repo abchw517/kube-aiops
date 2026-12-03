@@ -265,3 +265,13 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - DC-JR-T01：已提交 Kubernetes namespaced Pod 只读发现、Java 候选识别、分页、Container ID/Pod UID 输出及测试；仍需在真实集群验收 Java 8/21 镜像和自定义镜像识别准确率。
 - DC-JR-T02：已提交 Portal API、权限目录项、OpenAPI/TypeScript Client、导航和实例列表页面；实例详情当前是列表内折叠信息，正式独立详情 API/诊断入口仍待后续迭代。
 - P2–P4 任务尚未完成，不得将本轮 P1 交付描述为 Arthas 已可执行。
+
+
+### P2-01 / P2-02 实现进展（2026-12-03）
+
+- 已新增 SQLite `java_runtime_sessions` 表，保存会话目标身份、操作者、状态、创建/更新时间、过期时间及结构化会话文档；索引覆盖操作者时间线和 TTL 查询。
+- 活跃会话通过部分唯一索引限制同一 cluster/namespace/Pod UID/container 只能有一个活动会话；Pod UID 是身份键，Pod 名称复用不会错误继承旧会话。
+- 新增 actor-scoped Repository：创建、读取、列表和状态转换。读取与转换均要求 actor 匹配；状态转换使用事务与 compare-and-swap 条件，旧状态重放返回冲突。
+- 新增 Session Manager：默认 TTL 15 分钟，允许 1–30 分钟；目标身份和操作者校验；过期会话不能继续进入执行流程；命令执行仍未连接 RuntimeAdapter。
+- 新增 SQLite 持久化、跨操作者访问、活动目标并发锁、终态释放锁、状态转换冲突、TTL 和原始命令拒绝测试。
+- 当前完成的是 P2 会话元数据基础，不代表 Evidence/Audit、过期回收 worker、Ephemeral Container、PID/Attach 或 PortForward 已完成。
