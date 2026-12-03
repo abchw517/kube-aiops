@@ -166,6 +166,7 @@ export class PortalApp {
     this.overviewRequest?.abort();
     this.incidentsAvailable = false;
     this.incidentCreate = false;
+    this.javaRuntimeRead = false;
     this.diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
     if (!demoMode) {
       const isAuthenticationRoute = window.location.hash === "#/admin/ldap";
