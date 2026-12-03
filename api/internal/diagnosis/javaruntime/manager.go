@@ -3,6 +3,7 @@ package javaruntime
 import (
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"strings"
@@ -58,9 +59,10 @@ func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl t
 		return Session{}, err
 	}
 	now := m.now().UTC()
+	telnetPort := 30000 + int(binary.BigEndian.Uint16(idBytes[14:])%10000)
 	session := Session{
 		ID: hex.EncodeToString(idBytes[:]), Target: target, State: StateRequested,
-		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ttl),
+		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ttl), TelnetPort: telnetPort,
 	}
 	if err := m.repository.CreateJavaRuntimeSession(ctx, session); err != nil {
 		return Session{}, err
