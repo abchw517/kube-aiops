@@ -516,3 +516,28 @@ tbody tr:hover { background: var(--surface-soft); }
 .system-admin-impact { border: 1px solid #efcb91; background: #fff6e8; color: #704608; padding: .75rem; border-radius: .4rem; }
 .system-admin-impact p { margin: .25rem 0; }
 .system-badge[data-risk="高风险"] { color: #794909; background: #fff3dc; }
+
+
+/* Java Runtime P1: compact, read-only JVM candidate discovery workspace. */
+.java-runtime-filter { padding: 18px; margin: 16px 0; }
+.java-runtime-filter form { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) 130px auto; align-items: end; gap: 12px; }
+.java-runtime-filter label { display: grid; gap: 6px; color: var(--muted); font-size: var(--text-label); }
+.java-runtime-filter input, .java-runtime-filter select { width: 100%; }
+.java-runtime-details { display: grid; grid-template-columns: 90px minmax(120px, 1fr); gap: 6px 10px; max-width: 440px; margin: 10px 0; font-size: var(--text-label); }
+.java-runtime-details dt { color: var(--muted); }
+.java-runtime-details dd { margin: 0; overflow-wrap: anywhere; }
+.status-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: var(--text-label); white-space: nowrap; }
+.status-pill.success { background: var(--accent-soft); color: var(--accent); }
+.status-pill.warning { background: #fff3e4; color: #986a2c; }
+.metric-card { display: grid; gap: 6px; min-width: 0; padding: 15px 17px; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); }
+.metric-card span { color: var(--muted); font-size: var(--text-label); }
+.metric-card strong { overflow-wrap: anywhere; font-size: 18px; }
+.java-runtime-filter + .summary-grid { margin: 16px 0; }
+.java-runtime-filter + .summary-grid + .panel { margin-top: 12px; }
+.java-runtime-filter .button { justify-self: start; }
+.java-runtime-filter + .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.java-runtime-filter ~ .panel .panel-heading { padding: 16px 18px 0; }
+@media (max-width: 760px) {
+  .java-runtime-filter form { grid-template-columns: 1fr; }
+  .java-runtime-filter + .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
