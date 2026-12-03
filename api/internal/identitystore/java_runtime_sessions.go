@@ -149,9 +149,8 @@ func (s *Store) ExpireJavaRuntimeSessions(ctx context.Context, now time.Time) (i
 	defer tx.Rollback()
 
 	rows, err := tx.QueryContext(ctx, `SELECT id, state, document FROM java_runtime_sessions
-		WHERE expires_at <= ? AND state NOT IN (?, ?, ?, ?, ?)`,
-		now.UTC().UnixMilli(), string(javaruntime.StateStopped), string(javaruntime.StateFailed),
-		string(javaruntime.StateTimedOut), string(javaruntime.StateCanceled), string(javaruntime.StateStale))
+		WHERE expires_at <= ? AND state IN (?, ?)`,
+		now.UTC().UnixMilli(), string(javaruntime.StateRequested), string(javaruntime.StateAuthorizing))
 	if err != nil {
 		return 0, err
 	}
