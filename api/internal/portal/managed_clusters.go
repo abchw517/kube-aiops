@@ -196,6 +196,20 @@ type directoryBackend struct {
 	spec    managedCluster
 }
 
+// ListJavaRuntimeCandidates forwards read-only Pod discovery to the managed cluster's live Kubernetes client.
+func (b directoryBackend) ListJavaRuntimeCandidates(ctx context.Context, namespace string, limit int, continueToken string) (kubernetes.JavaRuntimePage, error) {
+	if b.remote != nil {
+		return b.remote.ListJavaRuntimeCandidates(ctx, namespace, limit, continueToken)
+	}
+	lister, ok := b.Backend.(interface {
+		ListJavaRuntimeCandidates(context.Context, string, int, string) (kubernetes.JavaRuntimePage, error)
+	})
+	if !ok {
+		return kubernetes.JavaRuntimePage{}, errors.New("Kubernetes Pod discovery is not supported by this backend")
+	}
+	return lister.ListJavaRuntimeCandidates(ctx, namespace, limit, continueToken)
+}
+
 func (b directoryBackend) Clusters() []kubernetes.Cluster {
 	instance := b.cluster
 	if b.reports != nil {
