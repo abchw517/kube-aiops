@@ -7,7 +7,7 @@ import (
 )
 
 func TestValidateTarget(t *testing.T) {
- valid:=Target{Cluster:"prod-01",Namespace:"orders",Pod:"order-api-abc123",PodUID:"uid-123",Container:"application"}
+ valid:=Target{Cluster:"prod-01",Namespace:"orders",Pod:"order-api-abc123",PodUID:"uid-123",Container:"application",ContainerID:"containerd://abc123"}
  if err:=ValidateTarget(valid);err!=nil { t.Fatalf("valid target rejected: %v",err) }
  for _,mutate:=range []func(*Target){func(x *Target){x.Namespace="../secret"},func(x *Target){x.Pod="pod name"},func(x *Target){x.Container="app;id"},func(x *Target){x.PodUID="uid\\nforged"}} {
   x:=valid;mutate(&x);if !errors.Is(ValidateTarget(x),ErrInvalidTarget){t.Fatalf("invalid target accepted: %+v",x)}
