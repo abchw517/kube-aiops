@@ -2304,7 +2304,38 @@ paths:
           required: true
           schema:
             type: string
-            pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?
+            maxLength: 63
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: continue
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        '200':
+          description: Authorized Java runtime candidates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeInstances'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   securitySchemes:
     DiagnosticIngress:
       type: http
