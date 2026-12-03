@@ -207,3 +207,26 @@ func (s *Store) ExpireJavaRuntimeSessions(ctx context.Context, now time.Time) (i
 	}
 	return count, nil
 }
+
+func migrateJavaRuntimeSessionPort(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('java_runtime_sessions') WHERE name='telnet_port')").Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := tx.Exec("ALTER TABLE java_runtime_sessions ADD COLUMN telnet_port INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS java_runtime_sessions_active_port
+		ON java_runtime_sessions(cluster, namespace, pod_uid, telnet_port)
+		WHERE telnet_port > 0 AND state NOT IN ('STOPPED','FAILED','TIMED_OUT','CANCELED','STALE')`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
