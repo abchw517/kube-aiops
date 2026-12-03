@@ -541,3 +541,9 @@ tbody tr:hover { background: var(--surface-soft); }
   .java-runtime-filter form { grid-template-columns: 1fr; }
   .java-runtime-filter + .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.java-runtime-filter + .summary-grid { display: grid; gap: 12px; }
+.java-runtime-filter ~ .panel .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.java-runtime-filter ~ .panel details summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+.java-runtime-filter ~ .panel details[open] { min-width: 220px; }
+.java-runtime-filter ~ .panel details .button:disabled { opacity: .65; cursor: not-allowed; }
