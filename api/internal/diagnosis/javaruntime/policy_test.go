@@ -55,7 +55,7 @@ func TestSessionTransitionGraph(t *testing.T) {
 			t.Errorf("expected transition %s -> %s", pair[0], pair[1])
 		}
 	}
-	invalid := [][2]State{{StateRequested, StateActive}, {StateStopped, StateActive}, {StateActive, StateInjecting}, {StateFailed, StateStopped}}
+	invalid := [][2]State{{StateRequested, StateActive}, {StateStopped, StateActive}, {StateActive, StateInjecting}, {StateActive, StateTimedOut}, {StateAttaching, StateFailed}, {StateInjecting, StateCanceled}, {StateReady, StateStale}, {StateFailed, StateStopped}}
 	for _, pair := range invalid {
 		if CanTransition(pair[0], pair[1]) {
 			t.Errorf("unexpected transition %s -> %s", pair[0], pair[1])
