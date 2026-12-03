@@ -14,6 +14,7 @@ var (
  ErrInvalidTransition = errors.New("invalid Java runtime session state transition")
  ErrRuntimeUnavailable = errors.New("Java runtime execution adapter is not configured")
  dnsLabel = regexp.MustCompile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+ dnsSubdomain = regexp.MustCompile("^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
  javaClass = regexp.MustCompile("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+$")
  javaMethod = regexp.MustCompile("^[A-Za-z_$][A-Za-z0-9_$]{0,127}$")
 )
@@ -23,11 +24,12 @@ const MaxSessionTTL = 30 * time.Minute
 const MaxCommandDuration = 30
 
 func ValidateTarget(t Target) error {
- for _, v := range []string{t.Cluster,t.Namespace,t.Pod,t.Container} {
+ for _, v := range []string{t.Cluster,t.Namespace,t.Container} {
   if !dnsLabel.MatchString(strings.ToLower(v)) || v != strings.TrimSpace(v) { return ErrInvalidTarget }
  }
- if len(t.PodUID)>128 || strings.ContainsAny(t.PodUID,"\\r\\n\\x00") { return ErrInvalidTarget }
- if len(t.ContainerID)>256 || strings.ContainsAny(t.ContainerID,"\\r\\n\\x00") { return ErrInvalidTarget }
+ if !dnsSubdomain.MatchString(strings.ToLower(t.Pod)) || t.Pod != strings.TrimSpace(t.Pod) { return ErrInvalidTarget }
+ if t.PodUID == "" || len(t.PodUID)>128 || strings.ContainsAny(t.PodUID,"\\r\\n\\x00") { return ErrInvalidTarget }
+ if t.ContainerID == "" || len(t.ContainerID)>256 || strings.ContainsAny(t.ContainerID,"\\r\\n\\x00") { return ErrInvalidTarget }
  return nil
 }
 
