@@ -154,11 +154,11 @@ func (c *Client) execWebSocket(
 	for {
 		var frame []byte
 		if err := websocket.Message.Receive(conn, &frame); err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if errors.Is(err, io.EOF) {
+				return nil
 			}
 			return fmt.Errorf("read Kubernetes exec stream: %w", err)
 		}
