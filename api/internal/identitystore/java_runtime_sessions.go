@@ -1,0 +1,131 @@
+package identitystore
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
+)
+
+var (
+	ErrJavaRuntimeSessionNotFound = errors.New("Java runtime session not found")
+	ErrJavaRuntimeSessionConflict = errors.New("Java runtime session state conflict")
+)
+
+// CreateJavaRuntimeSession persists a session before any runtime side effect is attempted.
+func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntime.Session) error {
+	if session.ID == "" || session.CreatedBy == "" || session.Target.PodUID == "" || session.State != javaruntime.StateRequested {
+		return errors.New("invalid Java runtime session")
+	}
+	document, err := json.Marshal(session)
+	if err != nil {
+		return fmt.Errorf("encode Java runtime session: %w", err)
+	}
+	_, err = s.ExecContext(ctx, `INSERT INTO java_runtime_sessions
+		(id, actor, cluster, namespace, pod_uid, container, state, created_at, expires_at, updated_at, document)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		session.ID, session.CreatedBy, session.Target.Cluster, session.Target.Namespace,
+		session.Target.PodUID, session.Target.Container, string(session.State),
+		session.CreatedAt.UnixMilli(), session.ExpiresAt.UnixMilli(), session.UpdatedAt.UnixMilli(), string(document))
+	if err != nil {
+		return fmt.Errorf("create Java runtime session: %w", err)
+	}
+	return nil
+}
+
+// GetJavaRuntimeSession scopes every read to the authenticated actor.
+func (s *Store) GetJavaRuntimeSession(ctx context.Context, id, actor string) (javaruntime.Session, error) {
+	var document string
+	err := s.QueryRowContext(ctx, "SELECT document FROM java_runtime_sessions WHERE id=? AND actor=?", id, actor).Scan(&document)
+	if errors.Is(err, sql.ErrNoRows) {
+		return javaruntime.Session{}, ErrJavaRuntimeSessionNotFound
+	}
+	if err != nil {
+		return javaruntime.Session{}, err
+	}
+	var session javaruntime.Session
+	if err := json.Unmarshal([]byte(document), &session); err != nil {
+		return javaruntime.Session{}, fmt.Errorf("decode Java runtime session: %w", err)
+	}
+	return session, nil
+}
+
+// ListJavaRuntimeSessions returns only sessions owned by actor, newest first.
+func (s *Store) ListJavaRuntimeSessions(ctx context.Context, actor string, limit int) ([]javaruntime.Session, error) {
+	if actor == "" || limit < 1 || limit > 100 {
+		return nil, errors.New("invalid Java runtime session list query")
+	}
+	rows, err := s.QueryContext(ctx, "SELECT document FROM java_runtime_sessions WHERE actor=? ORDER BY created_at DESC LIMIT ?", actor, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]javaruntime.Session, 0)
+	for rows.Next() {
+		var document string
+		if err := rows.Scan(&document); err != nil {
+			return nil, err
+		}
+		var session javaruntime.Session
+		if err := json.Unmarshal([]byte(document), &session); err != nil {
+			return nil, fmt.Errorf("decode Java runtime session: %w", err)
+		}
+		result = append(result, session)
+	}
+	return result, rows.Err()
+}
+
+// TransitionJavaRuntimeSession performs an actor-scoped compare-and-swap transition.
+func (s *Store) TransitionJavaRuntimeSession(ctx context.Context, id, actor string, from, to javaruntime.State, updatedAt time.Time, errorCode, errorMessage string) (javaruntime.Session, error) {
+	if !javaruntime.CanTransition(from, to) {
+		return javaruntime.Session{}, javaruntime.ErrInvalidTransition
+	}
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return javaruntime.Session{}, err
+	}
+	defer tx.Rollback()
+
+	var document string
+	if err := tx.QueryRowContext(ctx, "SELECT document FROM java_runtime_sessions WHERE id=? AND actor=?", id, actor).Scan(&document); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return javaruntime.Session{}, ErrJavaRuntimeSessionNotFound
+		}
+		return javaruntime.Session{}, err
+	}
+	var session javaruntime.Session
+	if err := json.Unmarshal([]byte(document), &session); err != nil {
+		return javaruntime.Session{}, fmt.Errorf("decode Java runtime session: %w", err)
+	}
+	if session.State != from {
+		return javaruntime.Session{}, ErrJavaRuntimeSessionConflict
+	}
+	session.State = to
+	session.UpdatedAt = updatedAt.UTC()
+	session.ErrorCode = errorCode
+	session.ErrorMessage = errorMessage
+	updated, err := json.Marshal(session)
+	if err != nil {
+		return javaruntime.Session{}, err
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE java_runtime_sessions SET state=?, updated_at=?, document=?
+		WHERE id=? AND actor=? AND state=?`, string(to), updatedAt.UnixMilli(), string(updated), id, actor, string(from))
+	if err != nil {
+		return javaruntime.Session{}, err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return javaruntime.Session{}, err
+	}
+	if count != 1 {
+		return javaruntime.Session{}, ErrJavaRuntimeSessionConflict
+	}
+	if err := tx.Commit(); err != nil {
+		return javaruntime.Session{}, err
+	}
+	return session, nil
+}
