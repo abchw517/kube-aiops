@@ -1563,4 +1563,5 @@ export class KubeAIOpsApiClient {
     if (queryString) path += `?${queryString}`;
     return this.request<JavaRuntimeInstances>(path);
   }
+
 }
