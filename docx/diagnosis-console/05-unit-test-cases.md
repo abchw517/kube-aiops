@@ -249,3 +249,13 @@
 - 目标容器 runAsUser/runAsGroup 优先于 Pod 默认值；两者分别覆盖；没有显式 runAsUser 时拒绝注入。
 - 调试镜像安装包必须使用官方版本资产和固定 SHA256；构建参数必须提供 digest 固定的 JDK 21 基础镜像。
 - 当前自动化使用 HTTPS 测试服务器和 fake transport，不代表真实 kubelet/containerd/Java Attach 验收。真实集群还需验证 PID/Mount Namespace、UID/GID、Java 8/21、PSA、SELinux、网络策略和异常清理。
+
+### P2 Arthas Attach 与命令执行新增测试
+
+- 调试容器 Exec 参数必须是固定的 arthas-boot/arthas-client 命令及结构化参数，不接受 Shell；Attach 关闭 HTTP 端口并使用 Session 独立 Telnet 端口。
+- SQLite 对同一 Pod 网络命名空间内的活动 Session 端口建立唯一约束；终态释放端口，同 Pod 不同容器不得重复占用。
+- Attach 前重查 Pod UID/Container ID、目标有效 UID、cgroup 归属、PID/PID Namespace/Mount Namespace/start-time ticks；PID 重用或进程身份变化时不得 Attach。
+- Attach 成功后 `session` 返回的 JAVA_PID 必须与选中 PID 相同；Attach/Ready 失败时执行 best-effort Stop，不得进入 ACTIVE。
+- 命令模板编译覆盖 dashboard、jvm、thread、sc、sm、monitor、trace；raw/OGNL/shell/heapdump/redefine 和未授权动态命令拒绝。
+- 命令输出限长、凭据脱敏；Stop 只能由 STOPPING 状态及会话独占端口触发。
+- 当前为模拟 Kubernetes/WebSocket 与 fake Arthas 客户端测试；真实 Java 8/21、containerd、PSA、SELinux、NetworkPolicy、故障注入和清理恢复仍是集群验收项。
