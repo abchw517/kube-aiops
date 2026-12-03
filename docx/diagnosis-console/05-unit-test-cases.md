@@ -208,3 +208,11 @@
 - 页面对 Pod/容器数据进行 HTML escape；未完成 P2 前不暴露活动 Attach 动作。
 
 以上是 P1 单元/UI 测试覆盖；跨 Namespace 越权、集群 RBAC、真实 containerd 和 Java 8/21 集成仍需测试集群验收。
+
+
+### P2 会话持久化新增自动化覆盖（2026-12-03）
+
+- SQLite Repository：创建后重读及列表查询；跨操作者读取/状态转换返回 not found；状态 compare-and-swap 阻止旧状态重放。
+- 并发目标约束：同一 Pod UID/container 的第二个活动会话创建失败；首会话进入终态后允许新会话创建。
+- Manager：默认 15 分钟 TTL、31 分钟 TTL 拒绝、过期会话拒绝进入普通执行状态；任意 raw 命令模板仍拒绝。
+- 以上为自动化单元/SQLite 集成覆盖。TTL worker 清理、API 授权链路、真实多实例并发、进程重启后的执行器恢复以及 Kubernetes/Arthas Attach 尚未验收。
