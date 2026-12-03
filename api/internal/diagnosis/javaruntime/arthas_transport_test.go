@@ -190,7 +190,7 @@ func TestKubernetesArthasTransportRequiresMatchingClusterAndUnexpiredSession(t *
 	expired := testArthasSession(StateAttaching)
 	expired.ExpiresAt = time.Now().Add(-time.Second)
 	transport.ClusterID = "prod"
-	if err := transport.AttachCandidate(context.Background(), expired, "arthas-session", testJVMCandidate(), time.Date(2026, 12, 3, 10, 1, 0, 0, time.UTC)); !errors.Is(err, ErrSessionExpired) {
+	if err := transport.AttachCandidate(context.Background(), expired, "arthas-session", testJVMCandidate(), time.Now()); !errors.Is(err, ErrSessionExpired) {
 		t.Fatalf("expired session must not attach: %v", err)
 	}
 	if client.attached != 0 || strings.TrimSpace(client.command) != "" {
