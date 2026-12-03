@@ -5,7 +5,6 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -126,5 +125,4 @@ func TestExecWebSocketRejectsPlainHTTPAPIEndpoint(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "HTTPS") {
 		t.Fatalf("expected HTTPS requirement, got %v", err)
 	}
-	_ = fmt.Sprintf("%v", err)
 }
