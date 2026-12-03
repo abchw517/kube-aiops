@@ -239,3 +239,22 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 - DC-T90-A 汇总使用 `web/src/domain/unified-diagnostics.ts`，再由 `unified-overview.ts` 与 `recent-records.ts` 展示；专用统计和详情复用接入工作区的数据。
 - DC-T90-B 服务端以 `webhook.go` 获取告警，`health_investigation.go` 校验来源权限与绑定。保持 `finding_review.go`、Holmes 错误码和 `deploy/api/httproute.yaml` 的等待时限契约。
+
+
+## Java 运行时诊断开发任务（P1–P4）
+
+| ID | 阶段 | 任务 | 完成条件 |
+| --- | --- | --- | --- |
+| DC-JR-T01 | P1 | Kubernetes Pod/Container Java 候选发现 | 真实集群只读发现、授权范围过滤、分页及 UID 稳定性测试 |
+| DC-JR-T02 | P1 | JVM 实例列表/详情和诊断入口 | 页面接入真实 API，发现不注入 |
+| DC-JR-T03 | P2 | SQLite Session/Evidence/Audit schema 与迁移 | 幂等迁移、并发更新、TTL 清理、备份恢复测试 |
+| DC-JR-T04 | P2 | Ephemeral Container Manager | 追加前重新 GET Pod；冲突重试；镜像 digest 校验；RBAC/PSA/SELinux 现场测试 |
+| DC-JR-T05 | P2 | JVM PID 发现与 Arthas Attach Adapter | Java 8/21、containerd、UID/GID、Mount/PID namespace 测试 |
+| DC-JR-T06 | P2 | PortForward/Terminal 生命周期 | WebSocket 鉴权、连接上限、断线清理、后端重启恢复 |
+| DC-JR-T07 | P2 | Arthas 命令模板执行 | allowlist、时长/字节/并发限制和停止测试 |
+| DC-JR-T08 | P3 | Evidence sanitizer 和存储 | 敏感字段脱敏、哈希、来源关联、保留期测试 |
+| DC-JR-T09 | P3 | HolmesGPT 任务级 MCP 代理 | 任务范围工具 allowlist、会话失效撤权、Holmes 不持有 K8s 凭据 |
+| DC-JR-T10 | P4 | 告警联动与运行指标 | 仅生成建议，人工确认后执行；限流、审计和告警测试 |
+| DC-JR-T11 | P1–P4 | UI、OpenAPI、RBAC catalog、浏览器 E2E | 导航、权限点、契约生成、全流程 E2E 通过 |
+
+当前分支的领域安全契约覆盖目标格式、命令 allowlist、TTL 和状态转换；以上运行时任务不得仅凭领域测试标记完成。需要先实现并在支持的 Kubernetes 测试集群完成现场验收。
