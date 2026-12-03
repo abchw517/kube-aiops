@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
@@ -18,8 +19,17 @@ var (
 
 // CreateJavaRuntimeSession persists a session before any runtime side effect is attempted.
 func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntime.Session) error {
-	if session.ID == "" || session.CreatedBy == "" || session.Target.PodUID == "" || session.State != javaruntime.StateRequested {
+	if session.ID == "" || len(session.ID) > 128 || strings.ContainsAny(session.ID, "\\r\\n\\x00") ||
+		session.CreatedBy == "" || len(session.CreatedBy) > 256 || strings.ContainsAny(session.CreatedBy, "\\r\\n\\x00") ||
+		session.State != javaruntime.StateRequested || session.CreatedAt.IsZero() || session.UpdatedAt.IsZero() ||
+		!session.ExpiresAt.After(session.CreatedAt) {
 		return errors.New("invalid Java runtime session")
+	}
+	if err := javaruntime.ValidateTarget(session.Target); err != nil {
+		return fmt.Errorf("invalid Java runtime target: %w", err)
+	}
+	if err := javaruntime.ValidateTTL(session.ExpiresAt.Sub(session.CreatedAt)); err != nil {
+		return fmt.Errorf("invalid Java runtime session TTL: %w", err)
 	}
 	document, err := json.Marshal(session)
 	if err != nil {
