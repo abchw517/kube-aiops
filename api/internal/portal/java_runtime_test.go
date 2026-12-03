@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -47,7 +48,6 @@ func TestDirectoryBackendForwardsJavaRuntimeDiscovery(t *testing.T) {
 		t.Fatalf("backend error not forwarded: %v", err)
 	}
 }
-
 
 func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testing.T) {
 	t.Setenv("AUTH_BOOTSTRAP_ADMIN", "true")
@@ -101,15 +101,16 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", nil, http.StatusUnauthorized)
 	login := request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"admin123"}`, nil, http.StatusNoContent).Result().Cookies()[0]
+	newPassword := strings.Repeat("j", 24)
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", login, http.StatusForbidden)
-	request(http.MethodPost, "/api/v1/admin/password", `{"current":"admin123","password":"fixture-java-runtime-password"}`, login, http.StatusNoContent)
-	admin := request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"fixture-java-runtime-password"}`, nil, http.StatusNoContent).Result().Cookies()[0]
+	request(http.MethodPost, "/api/v1/admin/password", fmt.Sprintf(`{"current":"admin123","password":%q}`, newPassword), login, http.StatusNoContent)
+	admin := request(http.MethodPost, "/api/v1/auth/login", fmt.Sprintf(`{"provider":"local","username":"admin","password":%q}`, newPassword), nil, http.StatusNoContent).Result().Cookies()[0]
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local", "", admin, http.StatusBadRequest)
 	response := request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders&limit=25&continue=cursor", "", admin, http.StatusOK)
 
 	var result struct {
-		Cluster   string                           `json:"cluster"`
-		Namespace string                           `json:"namespace"`
+		Cluster   string                            `json:"cluster"`
+		Namespace string                            `json:"namespace"`
 		Items     []kubernetes.JavaRuntimeCandidate `json:"items"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
