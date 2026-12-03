@@ -12,7 +12,13 @@ import (
 var (
 	ErrJavaTargetChanged    = errors.New("Java target identity changed")
 	ErrJavaTargetNotRunning = errors.New("Java target container is not running")
+	ErrJavaTargetUserUnknown = errors.New("Java target runAsUser is not explicitly configured")
 )
+
+type javaPodSecurityContext struct {
+	RunAsUser *int64 `json:"runAsUser"`
+	RunAsGroup *int64 `json:"runAsGroup"`
+}
 
 // JavaTargetIdentity is a live Pod identity snapshot, not proof of a running JVM.
 type JavaTargetIdentity struct {
@@ -23,6 +29,8 @@ type JavaTargetIdentity struct {
 	Container       string
 	ContainerID     string
 	ResourceVersion string
+	RunAsUser       *int64
+	RunAsGroup      *int64
 }
 
 func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity) (JavaTargetIdentity, error) {
@@ -40,8 +48,10 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 			DeletionTimestamp *time.Time `json:"deletionTimestamp"`
 		}
 		Spec struct {
+			SecurityContext *javaPodSecurityContext `json:"securityContext"`
 			Containers []struct {
 				Name string `json:"name"`
+				SecurityContext *javaPodSecurityContext `json:"securityContext"`
 			} `json:"containers"`
 		}
 		Status struct {
@@ -70,13 +80,24 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 	}
 	found := false
 	for _, container := range pod.Spec.Containers {
-		if container.Name == target.Container {
-			found = true
-			break
+		if container.Name != target.Container {
+			continue
 		}
+		found = true
+		if container.SecurityContext != nil && container.SecurityContext.RunAsUser != nil {
+			target.RunAsUser = container.SecurityContext.RunAsUser
+			target.RunAsGroup = container.SecurityContext.RunAsGroup
+		} else if pod.Spec.SecurityContext != nil && pod.Spec.SecurityContext.RunAsUser != nil {
+			target.RunAsUser = pod.Spec.SecurityContext.RunAsUser
+			target.RunAsGroup = pod.Spec.SecurityContext.RunAsGroup
+		}
+		break
 	}
 	if !found {
 		return JavaTargetIdentity{}, ErrJavaTargetChanged
+	}
+	if target.RunAsUser == nil {
+		return JavaTargetIdentity{}, ErrJavaTargetUserUnknown
 	}
 	for _, status := range pod.Status.ContainerStatuses {
 		if status.Name != target.Container {
@@ -107,7 +128,6 @@ func validJavaPodName(name string) bool {
 	}
 	return true
 }
-
 
 // VerifyJavaRuntimeTarget adapts the live Pod identity check to the runtime
 // diagnosis package without exposing Kubernetes API objects across packages.
