@@ -16,32 +16,32 @@ const (
 )
 
 var (
-	kubernetesDNSLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	kubernetesDNSLabel    = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	javaRuntimeImageHints = []string{"java", "openjdk", "temurin", "corretto", "dragonwell", "zulu", "liberica"}
 )
 
 type JavaRuntimeCandidate struct {
-	Cluster       string    `json:"cluster"`
-	Namespace     string    `json:"namespace"`
-	Pod           string    `json:"pod"`
-	PodUID        string    `json:"podUid"`
-	Container     string    `json:"container"`
-	ContainerID   string    `json:"containerId,omitempty"`
-	Image         string    `json:"image,omitempty"`
-	Node          string    `json:"node,omitempty"`
-	Phase         string    `json:"phase,omitempty"`
-	Ready         bool      `json:"ready"`
-	RestartCount  int32     `json:"restartCount"`
-	StartedAt     *time.Time `json:"startedAt,omitempty"`
-	OwnerKind     string    `json:"ownerKind,omitempty"`
-	OwnerName     string    `json:"ownerName,omitempty"`
-	Detection     string    `json:"detection"`
+	Cluster      string     `json:"cluster"`
+	Namespace    string     `json:"namespace"`
+	Pod          string     `json:"pod"`
+	PodUID       string     `json:"podUid"`
+	Container    string     `json:"container"`
+	ContainerID  string     `json:"containerId,omitempty"`
+	Image        string     `json:"image,omitempty"`
+	Node         string     `json:"node,omitempty"`
+	Phase        string     `json:"phase,omitempty"`
+	Ready        bool       `json:"ready"`
+	RestartCount int32      `json:"restartCount"`
+	StartedAt    *time.Time `json:"startedAt,omitempty"`
+	OwnerKind    string     `json:"ownerKind,omitempty"`
+	OwnerName    string     `json:"ownerName,omitempty"`
+	Detection    string     `json:"detection"`
 }
 
 type JavaRuntimePage struct {
 	Items         []JavaRuntimeCandidate `json:"items"`
-	ContinueToken string                `json:"continueToken,omitempty"`
-	Limit         int                   `json:"limit"`
+	ContinueToken string                 `json:"continueToken,omitempty"`
+	Limit         int                    `json:"limit"`
 }
 
 func isJavaRuntimeCandidate(image string, command, args, envNames []string) (bool, string) {
@@ -120,10 +120,10 @@ func (c *Client) ListJavaRuntimeCandidates(ctx context.Context, namespace string
 			Status struct {
 				Phase             string `json:"phase"`
 				ContainerStatuses []struct {
-					Name         string    `json:"name"`
-					ContainerID  string    `json:"containerID"`
-					Ready        bool      `json:"ready"`
-					RestartCount int32     `json:"restartCount"`
+					Name         string `json:"name"`
+					ContainerID  string `json:"containerID"`
+					Ready        bool   `json:"ready"`
+					RestartCount int32  `json:"restartCount"`
 					State        struct {
 						Running *struct {
 							StartedAt time.Time `json:"startedAt"`
@@ -147,17 +147,17 @@ func (c *Client) ListJavaRuntimeCandidates(ctx context.Context, namespace string
 			ownerKind, ownerName = pod.Metadata.OwnerReferences[0].Kind, pod.Metadata.OwnerReferences[0].Name
 		}
 		statusByName := make(map[string]struct {
-			id string
-			ready bool
+			id       string
+			ready    bool
 			restarts int32
-			started time.Time
+			started  time.Time
 		}, len(pod.Status.ContainerStatuses))
 		for _, status := range pod.Status.ContainerStatuses {
 			item := struct {
-				id string
-				ready bool
+				id       string
+				ready    bool
 				restarts int32
-				started time.Time
+				started  time.Time
 			}{id: status.ContainerID, ready: status.Ready, restarts: status.RestartCount}
 			if status.State.Running != nil {
 				item.started = status.State.Running.StartedAt
@@ -174,10 +174,14 @@ func (c *Client) ListJavaRuntimeCandidates(ctx context.Context, namespace string
 				continue
 			}
 			status := statusByName[container.Name]
+			var startedAt *time.Time
+			if !status.started.IsZero() {
+				startedAt = &status.started
+			}
 			page.Items = append(page.Items, JavaRuntimeCandidate{
 				Cluster: c.config.ClusterID, Namespace: namespace, Pod: pod.Metadata.Name, PodUID: pod.Metadata.UID,
 				Container: container.Name, ContainerID: status.id, Image: container.Image, Node: pod.Spec.NodeName,
-				Phase: pod.Status.Phase, Ready: status.ready, RestartCount: status.restarts, StartedAt: func() *time.Time { if status.started.IsZero() { return nil }; return &status.started }(),
+				Phase: pod.Status.Phase, Ready: status.ready, RestartCount: status.restarts, StartedAt: startedAt,
 				OwnerKind: ownerKind, OwnerName: ownerName, Detection: reason,
 			})
 		}
