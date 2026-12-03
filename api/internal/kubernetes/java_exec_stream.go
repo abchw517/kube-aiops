@@ -138,6 +138,9 @@ func (c *Client) execWebSocket(
 	}
 	conn, err := config.DialContext(ctx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return fmt.Errorf("open Kubernetes exec stream: %w", err)
 	}
 	defer conn.Close()
