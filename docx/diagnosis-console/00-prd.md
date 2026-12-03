@@ -158,3 +158,17 @@ P0 与既有入口并行发布，回退提交即可恢复先前的导航与列�
 
 - DC-P90 补充接收态、恢复态和来源筛选。Webhook 展示首次发现、外部告警 ID、服务与范围；统计只纳入生产事件，覆盖不足时说明。专用统计支持时间、来源、状态、等级、关键字及分组。
 - 复核超时后仍可使用既有观察重试。健康调查返回可定位的超时或绑定提示，无权限的证据不发送给 Holmes。
+
+
+## Java 运行时诊断（Arthas）增量需求
+
+值班 SRE、Java 开发和平台管理员可从诊断详情定位目标 Pod/Container，发起有时限、可审计的 JVM 运行时诊断，并将脱敏证据交给现有 HolmesGPT 调查。
+
+- P1：授权范围内 Java 候选实例列表、实例详情、Pod/Container 身份校验、能力检查。
+- P2：Session 创建/停止/TTL、Ephemeral Container、PID 发现、Attach、dashboard/jvm/thread 等只读模板。
+- P3：Trace/Monitor/Watch 等独立授权能力、证据脱敏和 HolmesGPT/MCP 任务级关联。
+- P4：Prometheus/VictoriaMetrics 告警触发 JVM 深查建议，用户确认后创建任务；提供任务成功率、失败阶段、活动会话和资源开销指标。
+
+非目标：自动对全集群 Attach、常驻 Sidecar/DaemonSet、无审批 heapdump、任意 OGNL/Shell、redefine、AI 自动修改业务进程。
+
+验收：列表发现不改变 Pod spec；执行前验证 Pod UID、Container ID、Namespace 和授权范围；未配置运行时适配器时 fail closed；默认 TTL 15 分钟、最大 30 分钟；动态观测命令最长 30 秒；证据脱敏；HolmesGPT 不接收 Kubernetes 凭据；命令、会话、审批、失败和证据读取均可审计。
