@@ -22,6 +22,7 @@ import (
 
 func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, next http.Handler, review *diagnosis.Review, managed *onboarding, incidentServers ...*incident.Server) http.Handler {
 	mux := http.NewServeMux()
+	registerJavaRuntimeRoutes(mux, a, s, managed)
 	var incidents *incident.Server
 	if len(incidentServers) > 0 {
 		incidents = incidentServers[0]
