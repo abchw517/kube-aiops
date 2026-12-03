@@ -46,10 +46,10 @@ func (c *Client) InjectJavaDebugContainer(ctx context.Context, target JavaTarget
 	// precondition prevents applying a stale read to a changed Pod.
 	securityContext := map[string]any{
 		"privileged": false, "allowPrivilegeEscalation": false,
-		"capabilities": map[string]any{"drop": []string{"ALL"}},
+		"capabilities":   map[string]any{"drop": []string{"ALL"}},
 		"seccompProfile": map[string]any{"type": "RuntimeDefault"},
-		"runAsUser": *verified.RunAsUser,
-		"runAsNonRoot": *verified.RunAsUser != 0,
+		"runAsUser":      *verified.RunAsUser,
+		"runAsNonRoot":   *verified.RunAsUser != 0,
 	}
 	if verified.RunAsGroup != nil {
 		securityContext["runAsGroup"] = *verified.RunAsGroup
