@@ -1,0 +1,105 @@
+package kubernetes
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var (
+	ErrJavaTargetChanged = errors.New("Java target identity changed")
+	ErrJavaTargetNotRunning = errors.New("Java target container is not running")
+)
+
+// JavaTargetIdentity is a live Pod identity snapshot, not proof of a running JVM.
+type JavaTargetIdentity struct {
+	Cluster string
+	Namespace string
+	Pod string
+	PodUID string
+	Container string
+	ContainerID string
+	ResourceVersion string
+}
+
+func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity) (JavaTargetIdentity, error) {
+	if target.Cluster != c.config.ClusterID || !kubernetesDNSLabel.MatchString(target.Namespace) ||
+		!kubernetesDNSLabel.MatchString(target.Container) || !validJavaPodName(target.Pod) ||
+		target.PodUID == "" || target.ContainerID == "" {
+		return JavaTargetIdentity{}, ErrJavaTargetChanged
+	}
+	var pod struct {
+		Metadata struct {
+			Name string
+			Namespace string
+			UID string
+			ResourceVersion string
+			DeletionTimestamp *time.Time
+		}
+		Spec struct {
+			Containers []struct { Name string }
+		}
+		Status struct {
+			Phase string
+			ContainerStatuses []struct {
+				Name string
+				ContainerID string
+				State struct {
+					Running *struct { StartedAt time.Time }
+				}
+			}
+		}
+	}
+	path := "/api/v1/namespaces/" + url.PathEscape(target.Namespace) + "/pods/" + url.PathEscape(target.Pod)
+	if err := c.getJSON(ctx, path, &pod); err != nil {
+		return JavaTargetIdentity{}, err
+	}
+	if pod.Metadata.UID != target.PodUID || pod.Metadata.Name != target.Pod ||
+		pod.Metadata.Namespace != target.Namespace || pod.Metadata.ResourceVersion == "" {
+		return JavaTargetIdentity{}, ErrJavaTargetChanged
+	}
+	if pod.Metadata.DeletionTimestamp != nil || pod.Status.Phase != "Running" {
+		return JavaTargetIdentity{}, ErrJavaTargetNotRunning
+	}
+	found := false
+	for _, container := range pod.Spec.Containers {
+		if container.Name == target.Container {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return JavaTargetIdentity{}, ErrJavaTargetChanged
+	}
+	for _, status := range pod.Status.ContainerStatuses {
+		if status.Name != target.Container {
+			continue
+		}
+		if status.ContainerID != target.ContainerID {
+			return JavaTargetIdentity{}, ErrJavaTargetChanged
+		}
+		if status.State.Running == nil {
+			return JavaTargetIdentity{}, ErrJavaTargetNotRunning
+		}
+		target.ResourceVersion = pod.Metadata.ResourceVersion
+		return target, nil
+	}
+	return JavaTargetIdentity{}, ErrJavaTargetNotRunning
+}
+
+var javaPodName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+
+func validJavaPodName(name string) bool {
+	if len(name) > 253 || !javaPodName.MatchString(name) {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if !kubernetesDNSLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
