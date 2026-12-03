@@ -295,3 +295,14 @@ Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意�
 
 
 P2 状态机安全补充：过期会话回收仅自动处理 REQUESTED/AUTHORIZING；运行时副作用可能已经开始的状态保留唯一目标锁，必须显式 STOPPING 并完成清理后才释放。
+
+
+### P2 Streaming Transport 与 JVM 用户身份（2026-12-03 增量）
+
+固定 JVM 发现命令经 Kubernetes WebSocket remotecommand `v5.channel.k8s.io` 执行，不经过 Shell。传输层只开放 `discover-jvm.sh`，强制 HTTPS 和 Kubernetes CA 校验，使用集群服务身份认证，限制单帧大小并支持请求取消。stdout、stderr、远端执行错误和关闭信号分通道处理。Discovery Executor 另设整体输出上限与最长 15 秒预算。
+
+执行前，适配器必须用 Pod UID、Container ID、Namespace、容器名重新验证当前目标，并确认会话专属 Ephemeral Container 名称。Pod 重建或容器重启时禁止继续执行。调试容器需要与 JVM 运行用户一致：Container SecurityContext 的 runAsUser/runAsGroup 分别覆盖 Pod SecurityContext；没有明确 runAsUser 时拒绝注入，避免以固定 UID 或 root 猜测。注入继续采用 digest 固定镜像、非 privileged、drop ALL capabilities 和 RuntimeDefault seccomp。
+
+调试镜像固定 Arthas 4.3.4 官方发布包及 SHA256，基础 JDK 21 镜像由构建流程以 digest 提供。Arthas 4.3.4 的发布说明包含跨 mount namespace Attach 能力，但项目仍必须验证目标容器 PID/Mount Namespace、目标 UID、containerd、Java 8/21 和生产安全策略，不能仅凭版本说明宣称 Attach 已通过。
+
+当前完成：固定只读 PID 发现 WebSocket Transport、目标身份验证适配、调试镜像下载完整性固定及对应单元/HTTPS 模拟测试。当前未完成：真实集群注入验收、Arthas Attach/Ready、Terminal/PortForward、命令执行 API、Evidence、停止与异常清理。
