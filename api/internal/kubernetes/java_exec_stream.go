@@ -136,7 +136,7 @@ func (c *Client) execWebSocket(
 		TlsConfig: tlsConfig,
 		Dialer:    &net.Dialer{Timeout: kubernetesRequestTimeout},
 	}
-	conn, err := websocket.DialConfig(config)
+	conn, err := config.DialContext(ctx)
 	if err != nil {
 		return fmt.Errorf("open Kubernetes exec stream: %w", err)
 	}
