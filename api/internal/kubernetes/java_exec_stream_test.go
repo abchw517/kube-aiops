@@ -58,7 +58,7 @@ func TestDiscoverJVMInDebugContainerUsesWebSocketExecAndStreamsChannels(t *testi
 	defer closeServer()
 
 	var stdout, stderr strings.Builder
-	err := client.DiscoverJVMInDebugContainer(context.Background(), "orders", "orders-0", "arthas-session", &stdout, &stderr)
+	err := client.DiscoverJVMInDebugContainer(context.Background(), "orders", "orders-0", "arthas-session", "containerd://abc123", 1000, &stdout, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
