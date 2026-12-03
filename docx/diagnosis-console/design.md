@@ -268,6 +268,14 @@ REQUESTED → AUTHORIZING → INJECTING → DISCOVERING_PID → ATTACHING → AR
 
 Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意味着停止 Arthas 进程、撤销隧道和令牌并关闭会话，不意味着删除 Ephemeral Container。调试镜像必须固定 digest、来源受控、非 root 优先、只挂载必要路径。不得把 8563/3658 暴露到 Service、Ingress 或公网。Pod Security、准入策略、SELinux、seccomp、AppArmor 和目标 JVM UID/GID 必须现场验证。
 
+### P2 会话元数据实现补充（2026-12-03）
+
+- SQLite 新增 `java_runtime_sessions`，会话文档与可检索字段同事务持久化；索引按操作者/创建时间、状态/过期时间组织。
+- 同一 cluster + namespace + Pod UID + container 的活动会话由部分唯一索引保证单会话，终态释放目标锁。使用 Pod UID 而不是 Pod name 作为稳定身份，避免 Pod 重建后错误复用会话。
+- Repository 的 Get/List/Transition 均按创建者隔离；Transition 在事务中读取当前状态并以旧状态作为 UPDATE 条件，阻止重放和并发覆盖。
+- Session Manager 生成随机会话 ID，默认 TTL 15 分钟、可配置 1–30 分钟；过期会话不能继续进入普通状态流转。运行时执行适配器未配置时仍必须拒绝执行。
+- 目前只完成会话元数据持久化与管理，不代表过期清理 worker、Evidence/Audit 关联、Ephemeral Container、PID 发现、Attach 或 PortForward 已实现。
+
 ### 当前实现状态
 
 领域层已定义目标校验、TTL 上限、命令模板白名单和状态转换测试。它不是 Kubernetes 执行器，不会创建临时容器或连接 JVM。P1–P4 的真实执行链路必须在适配器实现和集群测试通过后才可标记完成。
