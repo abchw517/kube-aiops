@@ -306,3 +306,11 @@ P2 状态机安全补充：过期会话回收仅自动处理 REQUESTED/AUTHORIZI
 调试镜像固定 Arthas 4.3.4 官方发布包及 SHA256，基础 JDK 21 镜像由构建流程以 digest 提供。Arthas 4.3.4 的发布说明包含跨 mount namespace Attach 能力，但项目仍必须验证目标容器 PID/Mount Namespace、目标 UID、containerd、Java 8/21 和生产安全策略，不能仅凭版本说明宣称 Attach 已通过。
 
 当前完成：固定只读 PID 发现 WebSocket Transport、目标身份验证适配、调试镜像下载完整性固定及对应单元/HTTPS 模拟测试。当前未完成：真实集群注入验收、Arthas Attach/Ready、Terminal/PortForward、命令执行 API、Evidence、停止与异常清理。
+
+### P2 Arthas Attach 与批量命令执行增量（2026-12-03）
+
+Arthas Agent 通过调试容器内的 `arthas-boot.jar --attach-only` 注入目标 JVM，Telnet 端口按 Session 独立分配（30000–39999），HTTP 端口关闭（-1）。所有 Arthas 命令由同 Pod 的 `arthas-client.jar` 连接 loopback 执行，避免为诊断而将 3658/8563 暴露给 Service、Ingress 或外部网络。
+
+Attach 前重新发现并比较 PID、PID Namespace、Mount Namespace、进程 start-time ticks；发现脚本同时核对目标 Container ID 的 cgroup 路径及有效 UID。Ready Check 通过 `session` 命令返回的 `JAVA_PID` 与所选 PID 一致性确认。失败时尝试停止当前 Session 的 Arthas Agent。活动端口由 SQLite 部分唯一索引按 Pod UID 约束，终态释放。
+
+结构化命令模板编译成固定 Arthas CLI 命令；动态 monitor/trace 必须有独立授权和时长上限。命令结果先限长再做凭据脱敏。当前仅实现后端执行原语与模拟测试，尚未完成 Session API、权限点、审计、前端工作台、生产集群验证和三轮回归。
