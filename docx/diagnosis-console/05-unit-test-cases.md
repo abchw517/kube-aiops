@@ -216,3 +216,15 @@
 - 并发目标约束：同一 Pod UID/container 的第二个活动会话创建失败；首会话进入终态后允许新会话创建。
 - Manager：默认 15 分钟 TTL、31 分钟 TTL 拒绝、过期会话拒绝进入普通执行状态；任意 raw 命令模板仍拒绝。
 - 以上为自动化单元/SQLite 集成覆盖。TTL worker 清理、API 授权链路、真实多实例并发、进程重启后的执行器恢复以及 Kubernetes/Arthas Attach 尚未验收。
+
+
+### P2 会话元数据新增测试
+
+- SQLite 会话创建、读取、列表按 actor 隔离；其他 actor 读取或状态转换返回 not found。
+- 状态转换采用 compare-and-swap；旧状态重放返回 conflict，不能跨越状态图。
+- 同一 cluster/namespace/Pod UID/container 同时只能有一个活动会话；终态释放唯一锁。
+- 过期会话在 Manager 的创建/读取/列表路径触发回收，状态转为 `TIMED_OUT`，并允许目标创建新会话。
+- Repository 直接创建时再次拒绝缺失 Container ID、非法目标和超出 TTL 上限的会话。
+- Session 失败信息脱敏 token、password、Bearer 凭据，规整控制字符并限制长度。
+
+这些测试仅覆盖会话元数据与状态管理；Ephemeral Container、JVM Attach、PortForward、Evidence/MCP 及真实集群故障恢复仍待验证。
