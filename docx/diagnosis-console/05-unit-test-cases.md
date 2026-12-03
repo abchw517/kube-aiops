@@ -172,3 +172,27 @@
 | DC-UT90-A 生产、测试与恢复 | Webhook 测试投递只出现在投递记录。重复生产投递只计一次，已恢复记录保留；见 `TestWebhookDraftTestDeliveryAndAlertLifecycle`。 |
 | DC-UT90-B 诊断超时与重试 | `TestFindingReviewTimeoutReturnsGatewayTimeout` 及 `TestHealthInvestigationFailureKeepsSafeCodeAndTimeoutStatus` 验证响应分类。浏览器以模拟 API 验证状态显示。前置代理和真实模型另做现场验收。 |
 | DC-UT90-C 统计和详情 | 测试桌面与窄屏的来源筛选、等比分组、详情打开及关闭。核对现有趋势不丢失。完整浏览器套件曾在基线复现 1280px 诊断总览高度断言，保留该限制与本次定向验证区分。 |
+
+
+## Java 运行时诊断测试用例
+
+| ID | 场景 | 预期 |
+| --- | --- | --- |
+| DC-JR-UT01 | 非 DNS 格式 cluster/namespace/pod/container | 拒绝目标 |
+| DC-JR-UT02 | Pod UID 注入换行或控制字符 | 拒绝目标 |
+| DC-JR-UT03 | dashboard/jvm/thread.top 模板 | allowlist 接受 |
+| DC-JR-UT04 | OGNL/Shell/raw/heapdump/redefine | 拒绝 |
+| DC-JR-UT05 | trace/monitor 无动态权限 | 拒绝 |
+| DC-JR-UT06 | trace 时长大于 30 秒或类/方法格式异常 | 拒绝 |
+| DC-JR-UT07 | Session 状态跳跃或终态重新激活 | 拒绝 |
+| DC-JR-UT08 | TTL 小于 1 分钟或超过 30 分钟 | 拒绝 |
+| DC-JR-UT09 | Pod UID/Container ID 变化 | 会话 STALE，不继续执行 |
+| DC-JR-UT10 | 用户跨 cluster/namespace 发起任务 | 403，且无 Kubernetes 写操作 |
+| DC-JR-UT11 | Attach/port-forward 失败 | 保存阶段和错误码，不显示 ACTIVE |
+| DC-JR-UT12 | 用户停止或 TTL 到期 | 关闭 Agent/隧道，审计留存 |
+| DC-JR-UT13 | Holmes MCP 调用会话过期 | 拒绝工具调用 |
+| DC-JR-UT14 | 原始证据包含 token/password/authorization | 脱敏后保存 |
+
+### 当前测试执行记录
+
+领域包的独立单元测试覆盖目标校验、命令白名单、状态转换和 TTL 边界；测试在独立 Go 1.23 临时模块中执行通过。该结果不等同于仓库 Go 1.26.5 全量测试、前端 E2E、三轮回归或真实 Kubernetes/Arthas 集成验收。后续 CI 与现场验证必须补齐 UT09–UT14。
