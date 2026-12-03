@@ -53,3 +53,21 @@ func TestVerifyJavaTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifyJavaTargetPrefersContainerRunAsUserOverPodDefault(t *testing.T) {
+	body := `{"metadata":{"name":"orders-0","namespace":"orders","uid":"pod-uid","resourceVersion":"42"},"spec":{"securityContext":{"runAsUser":1000,"runAsGroup":1000},"containers":[{"name":"app","securityContext":{"runAsUser":2000,"runAsGroup":3000}}]},"status":{"phase":"Running","containerStatuses":[{"name":"app","containerID":"containerd://abc","state":{"running":{}}}]}}`
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	client := NewClient(Config{ClusterID: "prod", APIURL: server.URL, Token: "test-token", CAData: ca})
+	target := JavaTargetIdentity{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
+	got, err := client.VerifyJavaTarget(context.Background(), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RunAsUser == nil || *got.RunAsUser != 2000 || got.RunAsGroup == nil || *got.RunAsGroup != 3000 {
+		t.Fatalf("container-level runtime identity must override Pod defaults: %+v", got)
+	}
+}
