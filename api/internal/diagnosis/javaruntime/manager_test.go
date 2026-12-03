@@ -3,8 +3,8 @@ package javaruntime
 import (
 	"context"
 	"errors"
-	"sync"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
