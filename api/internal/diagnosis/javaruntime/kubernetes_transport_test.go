@@ -15,18 +15,18 @@ type fakeKubernetesRuntimeClient struct {
 	execErr   error
 }
 
-func (f *fakeKubernetesRuntimeClient) VerifyJavaRuntimeTarget(_ context.Context, cluster, namespace, pod, podUID, container, containerID string) error {
+func (f *fakeKubernetesRuntimeClient) VerifyJavaRuntimeTarget(_ context.Context, cluster, namespace, pod, podUID, container, containerID string) (int64, error) {
 	f.verified = true
 	if cluster != "prod" || namespace != "orders" || pod != "orders-0" ||
 		podUID != "pod-uid" || container != "app" || containerID != "containerd://abc" {
-		return errors.New("unexpected target identity")
+		return 0, errors.New("unexpected target identity")
 	}
-	return f.verifyErr
+	return 1000, f.verifyErr
 }
 
-func (f *fakeKubernetesRuntimeClient) DiscoverJVMInDebugContainer(_ context.Context, namespace, pod, debugContainer string, stdout, stderr io.Writer) error {
+func (f *fakeKubernetesRuntimeClient) DiscoverJVMInDebugContainer(_ context.Context, namespace, pod, debugContainer, containerID string, uid int64, stdout, stderr io.Writer) error {
 	f.executed = true
-	if namespace != "orders" || pod != "orders-0" || debugContainer != "arthas-session" {
+	if namespace != "orders" || pod != "orders-0" || debugContainer != "arthas-session" || containerID != "containerd://abc" || uid != 1000 {
 		return errors.New("unexpected debug container target")
 	}
 	_, _ = io.WriteString(stdout, "123\tpid:[1]\tmnt:[2]\n")
