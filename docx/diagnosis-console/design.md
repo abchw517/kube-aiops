@@ -281,3 +281,6 @@ Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意�
 - 为候选实例返回 Pod UID、Container ID、容器镜像、Node、Phase、Ready、重启次数、Owner 和识别依据。P2 执行前仍必须重新 GET Pod 并验证 UID/Container ID。
 - `deploy/api/clusterrole.yaml` 为 Pods 增加 list（保留 get）；应用层仍按用户授权的 Namespace 过滤请求。
 - 当前 Portal 页面已接入筛选、分页、实例详情和 P2 阶段禁用的诊断入口。推送模式或不具备 Kubernetes API 读取能力的集群不提供实时 Pod 发现。
+
+
+候选识别会在 Pod Spec 中检查 `command/args` 是否含有 `java` 或 `javaw` 可执行项，但不会把完整启动参数回显给用户，也不会读取 JVM 运行时进程参数。环境变量只检查名称，不读取值。
