@@ -39,8 +39,11 @@ func (t KubernetesArthasTransport) AttachCandidate(
 	selected JVMCandidate,
 	now time.Time,
 ) error {
-	if t.Client == nil || !validSessionDebugContainer(t.ClusterID, session, debugContainer) {
+	if t.Client == nil {
 		return ErrRuntimeUnavailable
+	}
+	if !validSessionDebugContainer(t.ClusterID, session, debugContainer) {
+		return ErrInvalidTarget
 	}
 	if session.State != StateAttaching || session.TelnetPort < 30000 || session.TelnetPort > 39999 {
 		return ErrInvalidTransition
