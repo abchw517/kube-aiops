@@ -275,3 +275,11 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - 新增 Session Manager：默认 TTL 15 分钟，允许 1–30 分钟；目标身份和操作者校验；过期会话不能继续进入执行流程；命令执行仍未连接 RuntimeAdapter。
 - 新增 SQLite 持久化、跨操作者访问、活动目标并发锁、终态释放锁、状态转换冲突、TTL 和原始命令拒绝测试。
 - 当前完成的是 P2 会话元数据基础，不代表 Evidence/Audit、过期回收 worker、Ephemeral Container、PID/Attach 或 PortForward 已完成。
+
+
+### P2 会话生命周期安全补充
+
+- SQLite Repository 创建时再次校验目标身份、操作者、状态和 1–30 分钟 TTL，避免绕过 Manager 直接写入不完整会话。
+- Manager 在创建、读取和列表操作前触发过期会话回收，将过期非终态标记为 `TIMED_OUT` 并释放同一 Pod UID/container 的活动会话唯一锁；这是按请求触发的回收，不是后台定时 worker。
+- 失败详情使用统一诊断文本脱敏器处理，限制 256 字节并规整控制字符，避免将 token、password 或 Bearer 凭据写入会话记录。
+- 后台周期回收、证据表、操作审计联动和执行器资源清理仍未完成。
