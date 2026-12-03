@@ -76,3 +76,34 @@ func TestJavaRuntimeSessionPreventsConcurrentTargetSessions(t *testing.T) {
 		t.Fatalf("terminal session must release target lock: %v", err)
 	}
 }
+
+func TestCreateJavaRuntimeSessionRejectsInvalidTargetAndTTL(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Now().UTC()
+	valid := javaruntime.Session{
+		ID: "session-valid", Target: javaruntime.Target{
+			Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid",
+			Container: "app", ContainerID: "containerd://abc",
+		},
+		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15 * time.Minute),
+	}
+	invalidTarget := valid
+	invalidTarget.ID = "session-no-container-id"
+	invalidTarget.Target.ContainerID = ""
+	if err := store.CreateJavaRuntimeSession(context.Background(), invalidTarget); err == nil {
+		t.Fatal("session without a stable Container ID must be rejected")
+	}
+	invalidTTL := valid
+	invalidTTL.ID = "session-long-ttl"
+	invalidTTL.ExpiresAt = now.Add(31 * time.Minute)
+	if err := store.CreateJavaRuntimeSession(context.Background(), invalidTTL); err == nil {
+		t.Fatal("session TTL above the policy maximum must be rejected")
+	}
+	if err := store.CreateJavaRuntimeSession(context.Background(), valid); err != nil {
+		t.Fatalf("valid session rejected: %v", err)
+	}
+}
