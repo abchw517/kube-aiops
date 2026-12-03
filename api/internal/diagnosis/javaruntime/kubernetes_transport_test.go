@@ -29,7 +29,7 @@ func (f *fakeKubernetesRuntimeClient) DiscoverJVMInDebugContainer(_ context.Cont
 	if namespace != "orders" || pod != "orders-0" || debugContainer != "arthas-session" || containerID != "containerd://abc" || uid != 1000 {
 		return errors.New("unexpected debug container target")
 	}
-	_, _ = io.WriteString(stdout, "123\tpid:[1]\tmnt:[2]\n")
+	_, _ = io.WriteString(stdout, "123\tpid:[1]\tmnt:[2]\t12345\n")
 	return f.execErr
 }
 
