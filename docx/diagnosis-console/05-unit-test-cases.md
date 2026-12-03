@@ -196,3 +196,15 @@
 ### 当前测试执行记录
 
 领域包的独立单元测试覆盖目标校验、命令白名单、状态转换和 TTL 边界；测试在独立 Go 1.23 临时模块中执行通过。该结果不等同于仓库 Go 1.26.5 全量测试、前端 E2E、三轮回归或真实 Kubernetes/Arthas 集成验收。后续 CI 与现场验证必须补齐 UT09–UT14。
+
+
+### P1 新增测试覆盖
+
+- Java 镜像、java/javaw command、JVM 环境变量名称识别；普通 Nginx 容器不识别。
+- namespaced Pod API 路径、Bearer 认证、Pod UID/Container ID/分页 token 映射。
+- 环境变量值不进入候选对象和页面输出。
+- 非法 Namespace、超出 200 的 page size、含控制字符的 continue token 拒绝。
+- Portal `directoryBackend` 正确转发发现请求及后端错误。
+- 页面对 Pod/容器数据进行 HTML escape；未完成 P2 前不暴露活动 Attach 动作。
+
+以上是 P1 单元/UI 测试覆盖；跨 Namespace 越权、集群 RBAC、真实 containerd 和 Java 8/21 集成仍需测试集群验收。
