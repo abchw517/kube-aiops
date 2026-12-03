@@ -269,6 +269,7 @@ func Open(path string) (*Store, error) {
 			pod_uid TEXT NOT NULL,
 			container TEXT NOT NULL,
 			state TEXT NOT NULL,
+			telnet_port INTEGER NOT NULL DEFAULT 0,
 			created_at INTEGER NOT NULL,
 			expires_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL,
@@ -297,6 +298,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	if err := migrateAuditReference(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := migrateJavaRuntimeSessionPort(db); err != nil {
 		db.Close()
 		return nil, err
 	}
