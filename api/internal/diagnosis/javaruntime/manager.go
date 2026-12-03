@@ -44,7 +44,7 @@ func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl t
 	if err := ValidateTarget(target); err != nil {
 		return Session{}, err
 	}
-	if actor == "" || len(actor) > 256 {
+	if actor == "" || len(actor) > 256 || strings.ContainsAny(actor, "\\r\\n\\x00") {
 		return Session{}, errors.New("invalid Java runtime session actor")
 	}
 	if err := ValidateTTL(ttl); err != nil {
