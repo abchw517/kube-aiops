@@ -172,3 +172,8 @@ P0 与既有入口并行发布，回退提交即可恢复先前的导航与列�
 非目标：自动对全集群 Attach、常驻 Sidecar/DaemonSet、无审批 heapdump、任意 OGNL/Shell、redefine、AI 自动修改业务进程。
 
 验收：列表发现不改变 Pod spec；执行前验证 Pod UID、Container ID、Namespace 和授权范围；未配置运行时适配器时 fail closed；默认 TTL 15 分钟、最大 30 分钟；动态观测命令最长 30 秒；证据脱敏；HolmesGPT 不接收 Kubernetes 凭据；命令、会话、审批、失败和证据读取均可审计。
+
+
+### P1 当前实现补充
+
+Java 候选发现 API 使用 `GET /api/v1/diagnostics/java/instances`，要求明确 cluster 与 namespace，limit 最大 200。权限点 `diagnosis.java-runtime.read` 按资源范围授权。识别依据为 Java 镜像、Java 启动命令或 JVM 环境变量名称；不会读取环境变量值、Secret 或日志。页面提供集群/Namespace 输入、分页、Pod UID/Container ID 和只读发现说明。当前不执行 Attach，诊断入口在 P2 运行时执行器完成前保持禁用。
