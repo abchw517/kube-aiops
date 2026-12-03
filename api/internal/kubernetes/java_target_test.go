@@ -5,13 +5,14 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"strings"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
 func TestVerifyJavaTarget(t *testing.T) {
-	const running = `{"metadata":{"name":"orders-0","namespace":"orders","uid":"pod-uid","resourceVersion":"42"},"spec":{"containers":[{"name":"app"}]},"status":{"phase":"Running","containerStatuses":[{"name":"app","containerID":"containerd://abc","state":{"running":{"startedAt":"2026-12-03T08:00:00Z"}}}]}}`
+	const running = `{"metadata":{"name":"orders-0","namespace":"orders","uid":"pod-uid","resourceVersion":"42"},"spec":{"securityContext":{"runAsUser":1000},"containers":[{"name":"app"}]},"status":{"phase":"Running","containerStatuses":[{"name":"app","containerID":"containerd://abc","state":{"running":{"startedAt":"2026-12-03T08:00:00Z"}}}]}}`
 	tests := []struct {
 		name   string
 		body   string
@@ -19,6 +20,7 @@ func TestVerifyJavaTarget(t *testing.T) {
 		want   error
 	}{
 		{name: "matching", body: running},
+		{name: "missing explicit runtime UID", body: strings.Replace(running, `,"securityContext":{"runAsUser":1000}`, "", 1), want: ErrJavaTargetUserUnknown},
 		{name: "recreated Pod", body: running, change: func(x *JavaTargetIdentity) { x.PodUID = "old" }, want: ErrJavaTargetChanged},
 		{name: "restarted container", body: running, change: func(x *JavaTargetIdentity) { x.ContainerID = "containerd://old" }, want: ErrJavaTargetChanged},
 		{name: "wrong cluster", body: running, change: func(x *JavaTargetIdentity) { x.Cluster = "other" }, want: ErrJavaTargetChanged},
