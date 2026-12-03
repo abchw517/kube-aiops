@@ -32,7 +32,8 @@ func (r *memorySessionRepository) CreateJavaRuntimeSession(_ context.Context, s 
 	return nil
 }
 func (r *memorySessionRepository) GetJavaRuntimeSession(_ context.Context, id, actor string) (Session, error) {
-	r.mu.Lock(); defer r.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	s, ok := r.items[id]
 	if !ok || s.CreatedBy != actor {
 		return Session{}, errors.New("not found")
@@ -40,7 +41,8 @@ func (r *memorySessionRepository) GetJavaRuntimeSession(_ context.Context, id, a
 	return s, nil
 }
 func (r *memorySessionRepository) ListJavaRuntimeSessions(_ context.Context, actor string, limit int) ([]Session, error) {
-	r.mu.Lock(); defer r.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	out := make([]Session, 0)
 	for _, s := range r.items {
 		if s.CreatedBy == actor {
@@ -50,9 +52,12 @@ func (r *memorySessionRepository) ListJavaRuntimeSessions(_ context.Context, act
 	return out, nil
 }
 func (r *memorySessionRepository) TransitionJavaRuntimeSession(_ context.Context, id, actor string, from, to State, at time.Time, code, message string) (Session, error) {
-	r.mu.Lock(); defer r.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	s, ok := r.items[id]
-	if !ok || s.CreatedBy != actor { return Session{}, errors.New("not found") }
+	if !ok || s.CreatedBy != actor {
+		return Session{}, errors.New("not found")
+	}
 	if s.State != from {
 		return Session{}, errors.New("state conflict")
 	}
@@ -92,7 +97,9 @@ func TestManagerRejectsInvalidTTLAndExpiredTransitions(t *testing.T) {
 		t.Fatal("TTL above the maximum must be rejected")
 	}
 	session, err := manager.Create(context.Background(), target, "alice", time.Minute)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	now = now.Add(2 * time.Minute)
 	if _, err := manager.Transition(context.Background(), session.ID, "alice", StateRequested, StateAuthorizing, "", ""); !errors.Is(err, ErrSessionExpired) {
 		t.Fatalf("expired session transition must be rejected: %v", err)
