@@ -21,7 +21,7 @@ func TestJavaRuntimeSessionPersistenceActorScopeAndTransitions(t *testing.T) {
 	session := javaruntime.Session{
 		ID:     "session-1",
 		Target: javaruntime.Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid-1", Container: "app", ContainerID: "containerd://abc"},
-		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15 * time.Minute),
+		State:  javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15 * time.Minute),
 	}
 	if err := store.CreateJavaRuntimeSession(ctx, session); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestExpireJavaRuntimeSessionsDoesNotAbandonRuntimeSideEffects(t *testing.T)
 	session := javaruntime.Session{
 		ID:     "session-injecting",
 		Target: javaruntime.Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"},
-		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
+		State:  javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
 	}
 	if err := store.CreateJavaRuntimeSession(ctx, session); err != nil {
 		t.Fatal(err)
