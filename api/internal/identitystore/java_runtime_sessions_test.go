@@ -19,9 +19,9 @@ func TestJavaRuntimeSessionPersistenceActorScopeAndTransitions(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	session := javaruntime.Session{
-		ID: "session-1",
+		ID:     "session-1",
 		Target: javaruntime.Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid-1", Container: "app", ContainerID: "containerd://abc"},
-		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15*time.Minute),
+		State:  javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(15 * time.Minute),
 	}
 	if err := store.CreateJavaRuntimeSession(ctx, session); err != nil {
 		t.Fatal(err)
