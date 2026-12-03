@@ -10,10 +10,10 @@ import (
 )
 
 var (
-	ErrJavaTargetChanged     = errors.New("Java target identity changed")
-	ErrJavaTargetNotRunning  = errors.New("Java target container is not running")
-	ErrJavaTargetUserUnknown = errors.New("Java target runAsUser is not explicitly configured")
-	javaPodName              = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+	ErrJavaTargetChanged      = errors.New("Java target identity changed")
+	ErrJavaTargetNotRunning   = errors.New("Java target container is not running")
+	ErrJavaTargetUserUnknown  = errors.New("Java target runAsUser is not explicitly configured")
+	javaPodName               = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 	runtimeContainerIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*://[A-Za-z0-9._-]{1,256}$`)
 )
 
