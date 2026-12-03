@@ -45,4 +45,3 @@ func (t KubernetesDiscoveryTransport) DiscoverJVM(
 		ctx, target.Namespace, target.Pod, debugContainer, stdout, stderr,
 	)
 }
-
