@@ -90,7 +90,7 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound:
 				http.Error(w, "namespace not found", http.StatusNotFound)
 			default:
-				http.Error(w, "Java runtime discovery unavailable", http.StatusBadGateway)
+				http.Error(w, "Java runtime discovery unavailable", http.StatusServiceUnavailable)
 			}
 			return
 		}
