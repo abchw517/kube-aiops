@@ -258,3 +258,10 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 | DC-JR-T11 | P1–P4 | UI、OpenAPI、RBAC catalog、浏览器 E2E | 导航、权限点、契约生成、全流程 E2E 通过 |
 
 当前分支的领域安全契约覆盖目标格式、命令 allowlist、TTL 和状态转换；以上运行时任务不得仅凭领域测试标记完成。需要先实现并在支持的 Kubernetes 测试集群完成现场验收。
+
+
+### P1 实现进展（2026-12-03）
+
+- DC-JR-T01：已提交 Kubernetes namespaced Pod 只读发现、Java 候选识别、分页、Container ID/Pod UID 输出及测试；仍需在真实集群验收 Java 8/21 镜像和自定义镜像识别准确率。
+- DC-JR-T02：已提交 Portal API、权限目录项、OpenAPI/TypeScript Client、导航和实例列表页面；实例详情当前是列表内折叠信息，正式独立详情 API/诊断入口仍待后续迭代。
+- P2–P4 任务尚未完成，不得将本轮 P1 交付描述为 Arthas 已可执行。
