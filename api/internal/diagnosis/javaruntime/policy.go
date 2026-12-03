@@ -15,7 +15,7 @@ var (
 	ErrRuntimeUnavailable = errors.New("Java runtime execution adapter is not configured")
 	dnsLabel              = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 	dnsSubdomain          = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$`)
-	javaClass             = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(.[A-Za-z_$][A-Za-z0-9_$]*)+$`)
+	javaClass             = regexp.MustCompile(\`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)+$\`)
 	javaMethod            = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]{0,127}$`)
 )
 
