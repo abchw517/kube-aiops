@@ -109,12 +109,12 @@ func TestKubernetesArthasTransportRejectsReusedPIDBeforeAttach(t *testing.T) {
 }
 
 func TestKubernetesArthasTransportExecutesOnlyValidatedTemplates(t *testing.T) {
-	client := &fakeKubernetesArthasClient{discovery: "123\tpid:[1]\tmnt:[2]\t12345\n", commandOutput: "dashboard output"}
+	client := &fakeKubernetesArthasClient{discovery: "123\tpid:[1]\tmnt:[2]\t12345\n", commandOutput: "dashboard output token=supersecret-value"}
 	transport := KubernetesArthasTransport{ClusterID: "prod", Client: client}
 	session := testArthasSession(StateActive)
 	output, err := transport.ExecuteCommand(context.Background(), session, "arthas-session", testJVMCandidate(),
 		CommandRequest{Template: "jvm.dashboard"}, false, time.Now())
-	if err != nil || output != "dashboard output" || client.command != "dashboard -n 1" || client.commandCalls != 1 {
+	if err != nil || output != "dashboard output token=[REDACTED:credential]" || client.command != "dashboard -n 1" || client.commandCalls != 1 {
 		t.Fatalf("unexpected command execution: output=%q err=%v client=%+v", output, err, client)
 	}
 	if _, err := transport.ExecuteCommand(context.Background(), session, "arthas-session", testJVMCandidate(),
