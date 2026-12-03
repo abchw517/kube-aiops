@@ -107,3 +107,41 @@ func TestCreateJavaRuntimeSessionRejectsInvalidTargetAndTTL(t *testing.T) {
 		t.Fatalf("valid session rejected: %v", err)
 	}
 }
+
+func TestExpireJavaRuntimeSessionsReleasesExpiredTargetLock(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	target := javaruntime.Target{
+		Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid",
+		Container: "app", ContainerID: "containerd://abc",
+	}
+	first := javaruntime.Session{
+		ID: "session-expiring", Target: target, State: javaruntime.StateRequested,
+		CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
+	}
+	if err := store.CreateJavaRuntimeSession(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	expired, err := store.ExpireJavaRuntimeSessions(ctx, now.Add(2*time.Minute))
+	if err != nil || expired != 1 {
+		t.Fatalf("expected one expired session, count=%d err=%v", expired, err)
+	}
+	got, err := store.GetJavaRuntimeSession(ctx, first.ID, "alice")
+	if err != nil || got.State != javaruntime.StateTimedOut {
+		t.Fatalf("expired session state mismatch: %+v, %v", got, err)
+	}
+	second := first
+	second.ID = "session-after-expiry"
+	second.CreatedBy = "bob"
+	second.CreatedAt = now.Add(2 * time.Minute)
+	second.UpdatedAt = second.CreatedAt
+	second.ExpiresAt = second.CreatedAt.Add(15 * time.Minute)
+	if err := store.CreateJavaRuntimeSession(ctx, second); err != nil {
+		t.Fatalf("expired session must release the target lock: %v", err)
+	}
+}
