@@ -26,7 +26,8 @@ func TestValidateTarget(t *testing.T) {
 			t.Fatalf("invalid target accepted: %+v", x)
 		}
 	}
-}}
+}
+
 func TestValidateCommandAllowlist(t *testing.T) {
 	allowed := []CommandRequest{{Template: "jvm.dashboard"}, {Template: "jvm.info"}, {Template: "thread.top", Limit: 10}, {Template: "thread.stack", ThreadID: 42}, {Template: "method.trace", ClassName: "com.example.OrderService", MethodName: "createOrder", DurationSeconds: 20}}
 	for _, c := range allowed {
