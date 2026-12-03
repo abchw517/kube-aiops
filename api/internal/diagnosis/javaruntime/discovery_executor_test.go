@@ -21,7 +21,7 @@ func TestDiscoverCandidates(t *testing.T) {
 		ID: "abc", CreatedBy: "alice", State: StateDiscoveringPID, ExpiresAt: now.Add(time.Minute),
 		Target: Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "uid", Container: "app", ContainerID: "containerd://abc"},
 	}
-	const row = "1\tpid:[1]\tmnt:[2]\n"
+	const row = "1\tpid:[1]\tmnt:[2]\t12345\n"
 	calls := 0
 	transport := discoveryTransportFunc(func(ctx context.Context, target Target, debug string, stdout, stderr io.Writer) error {
 		calls++
