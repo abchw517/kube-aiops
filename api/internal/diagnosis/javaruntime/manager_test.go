@@ -9,7 +9,7 @@ import (
 )
 
 type memorySessionRepository struct {
-	mu sync.Mutex
+	mu    sync.Mutex
 	items map[string]Session
 }
 
@@ -17,8 +17,11 @@ func newMemorySessionRepository() *memorySessionRepository {
 	return &memorySessionRepository{items: make(map[string]Session)}
 }
 func (r *memorySessionRepository) CreateJavaRuntimeSession(_ context.Context, s Session) error {
-	r.mu.Lock(); defer r.mu.Unlock()
-	if _, ok := r.items[s.ID]; ok { return errors.New("duplicate session") }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.items[s.ID]; ok {
+		return errors.New("duplicate session")
+	}
 	for _, existing := range r.items {
 		if existing.Target.PodUID == s.Target.PodUID && existing.Target.Container == s.Target.Container &&
 			existing.State != StateStopped && existing.State != StateFailed && existing.State != StateTimedOut && existing.State != StateCanceled && existing.State != StateStale {
@@ -31,21 +34,31 @@ func (r *memorySessionRepository) CreateJavaRuntimeSession(_ context.Context, s 
 func (r *memorySessionRepository) GetJavaRuntimeSession(_ context.Context, id, actor string) (Session, error) {
 	r.mu.Lock(); defer r.mu.Unlock()
 	s, ok := r.items[id]
-	if !ok || s.CreatedBy != actor { return Session{}, errors.New("not found") }
+	if !ok || s.CreatedBy != actor {
+		return Session{}, errors.New("not found")
+	}
 	return s, nil
 }
 func (r *memorySessionRepository) ListJavaRuntimeSessions(_ context.Context, actor string, limit int) ([]Session, error) {
 	r.mu.Lock(); defer r.mu.Unlock()
 	out := make([]Session, 0)
-	for _, s := range r.items { if s.CreatedBy == actor { out = append(out, s) } }
+	for _, s := range r.items {
+		if s.CreatedBy == actor {
+			out = append(out, s)
+		}
+	}
 	return out, nil
 }
 func (r *memorySessionRepository) TransitionJavaRuntimeSession(_ context.Context, id, actor string, from, to State, at time.Time, code, message string) (Session, error) {
 	r.mu.Lock(); defer r.mu.Unlock()
 	s, ok := r.items[id]
 	if !ok || s.CreatedBy != actor { return Session{}, errors.New("not found") }
-	if s.State != from { return Session{}, errors.New("state conflict") }
-	if !CanTransition(from, to) { return Session{}, ErrInvalidTransition }
+	if s.State != from {
+		return Session{}, errors.New("state conflict")
+	}
+	if !CanTransition(from, to) {
+		return Session{}, ErrInvalidTransition
+	}
 	s.State, s.UpdatedAt, s.ErrorCode, s.ErrorMessage = to, at, code, message
 	r.items[id] = s
 	return s, nil
@@ -58,7 +71,9 @@ func TestManagerCreatesActorBoundSessionWithDefaultTTL(t *testing.T) {
 	manager.now = func() time.Time { return now }
 	target := Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
 	session, err := manager.Create(context.Background(), target, "alice", 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if session.State != StateRequested || !session.ExpiresAt.Equal(now.Add(DefaultSessionTTL)) || session.CreatedBy != "alice" {
 		t.Fatalf("unexpected session: %+v", session)
 	}
@@ -78,7 +93,7 @@ func TestManagerRejectsInvalidTTLAndExpiredTransitions(t *testing.T) {
 	}
 	session, err := manager.Create(context.Background(), target, "alice", time.Minute)
 	if err != nil { t.Fatal(err) }
-	now = now.Add(2*time.Minute)
+	now = now.Add(2 * time.Minute)
 	if _, err := manager.Transition(context.Background(), session.ID, "alice", StateRequested, StateAuthorizing, "", ""); !errors.Is(err, ErrSessionExpired) {
 		t.Fatalf("expired session transition must be rejected: %v", err)
 	}
