@@ -43,7 +43,7 @@ func TestDiscoverJVMInDebugContainerUsesWebSocketExecAndStreamsChannels(t *testi
 			t.Errorf("unsafe exec stream options: %v", r.URL.Query())
 		}
 		server := websocket.Server{
-					Handler: websocket.Handler(func(conn *websocket.Conn) {
+			Handler: websocket.Handler(func(conn *websocket.Conn) {
 				if err := websocket.Message.Send(conn, append([]byte{javaExecStdout}, []byte("123\tpid:[1]\tmnt:[2]\n")...)); err != nil {
 					t.Error(err)
 					return
@@ -84,7 +84,7 @@ func TestDiscoverJVMInDebugContainerPropagatesContextCancellation(t *testing.T) 
 	ready := make(chan struct{})
 	client, closeServer := newJavaExecTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		server := websocket.Server{
-					Handler: websocket.Handler(func(conn *websocket.Conn) {
+			Handler: websocket.Handler(func(conn *websocket.Conn) {
 				close(ready)
 				var frame []byte
 				_ = websocket.Message.Receive(conn, &frame)
