@@ -37,8 +37,9 @@ func TestJavaRuntimeSessionPersistenceActorScopeAndTransitions(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].ID != session.ID {
 		t.Fatalf("actor session list mismatch: %+v, %v", list, err)
 	}
-	if _, err := store.ListJavaRuntimeSessions(ctx, "bob", 20); err != nil || len(list) != 1 {
-		t.Fatalf("empty actor list must succeed: %v", err)
+	emptyList, err := store.ListJavaRuntimeSessions(ctx, "bob", 20)
+	if err != nil || len(emptyList) != 0 {
+		t.Fatalf("empty actor list must succeed: %+v, %v", emptyList, err)
 	}
 	if _, err := store.TransitionJavaRuntimeSession(ctx, session.ID, "alice", javaruntime.StateRequested, javaruntime.StateAuthorizing, now.Add(time.Second), "", ""); err != nil {
 		t.Fatal(err)
