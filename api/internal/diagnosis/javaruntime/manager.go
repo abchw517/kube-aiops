@@ -7,6 +7,9 @@ import (
 	"errors"
 	"sync"
 	"time"
+	"strings"
+
+	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
 
 var ErrSessionExpired = errors.New("Java runtime session has expired")
@@ -96,13 +99,16 @@ func (m *Manager) Transition(ctx context.Context, id, actor string, from, to Sta
 }
 
 func sanitizeSessionError(message string) string {
-	if len(message) > 256 {
-		message = message[:256]
-	}
-	for _, r := range message {
-		if r < 0x20 || r == 0x7f {
-			return "runtime operation failed"
+	message = sanitizer.WikiText(message, 256)
+	message = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return ' '
 		}
+		return r
+	}, message)
+	message = strings.TrimSpace(message)
+	if message == "" {
+		return "runtime operation failed"
 	}
 	return message
 }
