@@ -40,7 +40,7 @@ func TestInjectJavaDebugContainer(t *testing.T) {
 				}
 				var patch struct {
 					Metadata map[string]string `json:"metadata"`
-					Spec struct {
+					Spec     struct {
 						Containers []map[string]any `json:"ephemeralContainers"`
 					} `json:"spec"`
 				}
