@@ -173,7 +173,7 @@ func TestKubernetesArthasTransportBindsOperationsToExactSessionAndCluster(t *tes
 
 	attaching := testArthasSession(StateAttaching)
 	transport.ClusterID = "prod"
-	if err := transport.AttachCandidate(context.Background(), attaching, "arthas-other-session", testJVMCandidate(), time.Now()); !errors.Is(err, ErrRuntimeUnavailable) {
+	if err := transport.AttachCandidate(context.Background(), attaching, "arthas-other-session", testJVMCandidate(), time.Now()); !errors.Is(err, ErrInvalidTarget) {
 		t.Fatalf("attach must reject another session's debug container: %v", err)
 	}
 	if client.attached != 0 {
@@ -184,7 +184,7 @@ func TestKubernetesArthasTransportBindsOperationsToExactSessionAndCluster(t *tes
 func TestKubernetesArthasTransportRequiresMatchingClusterAndUnexpiredSession(t *testing.T) {
 	client := &fakeKubernetesArthasClient{discovery: "123\tpid:[1]\tmnt:[2]\t12345\n", commandOutput: "JAVA_PID 123"}
 	transport := KubernetesArthasTransport{ClusterID: "other", Client: client}
-	if err := transport.AttachCandidate(context.Background(), testArthasSession(StateAttaching), "arthas-session", testJVMCandidate(), time.Now()); !errors.Is(err, ErrRuntimeUnavailable) {
+	if err := transport.AttachCandidate(context.Background(), testArthasSession(StateAttaching), "arthas-session", testJVMCandidate(), time.Now()); !errors.Is(err, ErrInvalidTarget) {
 		t.Fatalf("wrong cluster must fail closed: %v", err)
 	}
 	expired := testArthasSession(StateAttaching)
