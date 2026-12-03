@@ -1,0 +1,103 @@
+package portal
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
+	"github.com/abchw517/kube-aiops/api/internal/httpapi"
+	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
+	"github.com/abchw517/kube-aiops/api/internal/permissions"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
+)
+
+type javaRuntimeCandidateLister interface {
+	ListJavaRuntimeCandidates(context.Context, string, int, string) (kubernetes.JavaRuntimePage, error)
+}
+
+func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, managed *onboarding) {
+	if managed == nil || managed.registry == nil {
+		return
+	}
+	mux.HandleFunc("GET /api/v1/diagnostics/java/instances", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		principal, err := sessions.Authenticate(r.Context(), r)
+		if err != nil {
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
+		cluster := strings.TrimSpace(r.URL.Query().Get("cluster"))
+		if cluster == "" {
+			cluster = "local"
+		}
+		namespace := strings.TrimSpace(r.URL.Query().Get("namespace"))
+		if namespace == "" {
+			http.Error(w, "namespace is required", http.StatusBadRequest)
+			return
+		}
+		limit := kubernetes.DefaultJavaRuntimePageSize
+		if raw := r.URL.Query().Get("limit"); raw != "" {
+			parsed, parseErr := strconv.Atoi(raw)
+			if parseErr != nil || parsed < 1 || parsed > kubernetes.MaxJavaRuntimePageSize {
+				http.Error(w, "invalid limit", http.StatusBadRequest)
+				return
+			}
+			limit = parsed
+		}
+		continueToken := r.URL.Query().Get("continue")
+		if len(continueToken) > 4096 || strings.ContainsAny(continueToken, "\r\n\x00") {
+			http.Error(w, "invalid continuation token", http.StatusBadRequest)
+			return
+		}
+
+		allowed, authErr := admin.AuthorizeOperation(r.Context(), principal, catalog.JavaRuntimeRead, authorization.CapabilityResourcesRead, authorization.NamespaceScope(cluster, namespace), false)
+		if authErr != nil {
+			http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if !allowed {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+
+		var target httpapi.ClusterTarget
+		var exists bool
+		if cluster == "local" {
+			target, exists = managed.registry.Local()
+		} else {
+			target, exists = managed.registry.Lookup(cluster)
+		}
+		if !exists || target.Backend == nil {
+			http.Error(w, "cluster not found or unavailable", http.StatusNotFound)
+			return
+		}
+		lister, ok := target.Backend.(javaRuntimeCandidateLister)
+		if !ok {
+			http.Error(w, "cluster does not expose Kubernetes Pod discovery", http.StatusConflict)
+			return
+		}
+		page, err := lister.ListJavaRuntimeCandidates(r.Context(), namespace, limit, continueToken)
+		if err != nil {
+			var apiErr *kubernetes.APIError
+			switch {
+			case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden:
+				http.Error(w, "Kubernetes API denied Pod listing; check the kube-aiops read-only ClusterRole", http.StatusForbidden)
+			case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound:
+				http.Error(w, "namespace not found", http.StatusNotFound)
+			default:
+				http.Error(w, "Java runtime discovery unavailable", http.StatusBadGateway)
+			}
+			return
+		}
+		admin.RecordOperation(r.Context(), principal.Subject, "查询 Java 运行时实例", "低", cluster+"/"+namespace)
+		adminhttp.WriteJSON(w, map[string]any{
+			"cluster": cluster, "namespace": namespace,
+			"items": page.Items, "continueToken": page.ContinueToken, "limit": page.Limit,
+		})
+	})
+}
