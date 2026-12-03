@@ -108,6 +108,38 @@ func TestCreateJavaRuntimeSessionRejectsInvalidTargetAndTTL(t *testing.T) {
 	}
 }
 
+func TestExpireJavaRuntimeSessionsDoesNotAbandonRuntimeSideEffects(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	session := javaruntime.Session{
+		ID: "session-injecting",
+		Target: javaruntime.Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"},
+		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
+	}
+	if err := store.CreateJavaRuntimeSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.TransitionJavaRuntimeSession(ctx, session.ID, "alice", javaruntime.StateRequested, javaruntime.StateAuthorizing, now, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.TransitionJavaRuntimeSession(ctx, session.ID, "alice", javaruntime.StateAuthorizing, javaruntime.StateInjecting, now, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	count, err := store.ExpireJavaRuntimeSessions(ctx, now.Add(2*time.Minute))
+	if err != nil || count != 0 {
+		t.Fatalf("runtime-side-effect state must be left for executor reconciliation, count=%d err=%v", count, err)
+	}
+	got, err := store.GetJavaRuntimeSession(ctx, session.ID, "alice")
+	if err != nil || got.State != javaruntime.StateInjecting {
+		t.Fatalf("injecting session must not be abandoned by metadata sweeper: %+v, %v", got, err)
+	}
+}
+
 func TestExpireJavaRuntimeSessionsReleasesExpiredTargetLock(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "sessions.db"))
 	if err != nil {
