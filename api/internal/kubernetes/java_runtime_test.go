@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/pem"
 	"fmt"
 	"net/http"
@@ -12,16 +13,16 @@ import (
 
 func TestIsJavaRuntimeCandidate(t *testing.T) {
 	tests := []struct {
-		name string
-		image string
+		name               string
+		image              string
 		command, args, env []string
-		want bool
-		reason string
+		want               bool
+		reason             string
 	}{
-		{name:"JDK image", image:"registry.example/app-temurin:21", want:true, reason:"image"},
-		{name:"java command", image:"registry.example/app:1.0", command:[]string{"/usr/bin/java"}, want:true, reason:"command"},
-		{name:"java env name", image:"registry.example/app:1.0", env:[]string{"JAVA_HOME"}, want:true, reason:"environment-name"},
-		{name:"non Java", image:"nginx:1.27", command:[]string{"nginx"}, env:[]string{"PATH"}, want:false},
+		{name: "JDK image", image: "registry.example/app-temurin:21", want: true, reason: "image"},
+		{name: "java command", image: "registry.example/app:1.0", command: []string{"/usr/bin/java"}, want: true, reason: "command"},
+		{name: "java env name", image: "registry.example/app:1.0", env: []string{"JAVA_HOME"}, want: true, reason: "environment-name"},
+		{name: "non Java", image: "nginx:1.27", command: []string{"nginx"}, env: []string{"PATH"}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,8 +52,8 @@ func TestListJavaRuntimeCandidatesIsReadOnlyAndNamespaceScoped(t *testing.T) {
 	}))
 	defer server.Close()
 	cert := server.Certificate()
-	ca := pem.EncodeToMemory(&pem.Block{Type:"CERTIFICATE", Bytes:cert.Raw})
-	client := NewClient(Config{ClusterID:"test-cluster", APIURL:server.URL, Token:"test-token", CAData:ca})
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
+	client := NewClient(Config{ClusterID: "test-cluster", APIURL: server.URL, Token: "test-token", CAData: ca})
 	page, err := client.ListJavaRuntimeCandidates(context.Background(), "orders", 25, "")
 	if err != nil {
 		t.Fatal(err)
