@@ -20,7 +20,7 @@ func TestVerifyJavaTarget(t *testing.T) {
 		want   error
 	}{
 		{name: "matching", body: running},
-		{name: "missing explicit runtime UID", body: strings.Replace(running, `,"securityContext":{"runAsUser":1000}`, "", 1), want: ErrJavaTargetUserUnknown},
+		{name: "missing explicit runtime UID", body: strings.Replace(running, `"securityContext":{"runAsUser":1000},`, "", 1), want: ErrJavaTargetUserUnknown},
 		{name: "recreated Pod", body: running, change: func(x *JavaTargetIdentity) { x.PodUID = "old" }, want: ErrJavaTargetChanged},
 		{name: "restarted container", body: running, change: func(x *JavaTargetIdentity) { x.ContainerID = "containerd://old" }, want: ErrJavaTargetChanged},
 		{name: "wrong cluster", body: running, change: func(x *JavaTargetIdentity) { x.Cluster = "other" }, want: ErrJavaTargetChanged},
