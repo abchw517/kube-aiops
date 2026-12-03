@@ -113,7 +113,13 @@ func (t KubernetesArthasTransport) ExecuteCommand(
 	allowDynamicObservation bool,
 	now time.Time,
 ) (string, error) {
-	if t.Client == nil || !validSessionDebugContainer(t.ClusterID, session, debugContainer) || session.State != StateActive || !session.ExpiresAt.After(now) {
+	if t.Client == nil {
+		return "", ErrRuntimeUnavailable
+	}
+	if !validSessionDebugContainer(t.ClusterID, session, debugContainer) {
+		return "", ErrInvalidTarget
+	}
+	if session.State != StateActive || !session.ExpiresAt.After(now) {
 		return "", ErrSessionExpired
 	}
 	if err := t.verifyCandidate(ctx, session, debugContainer, selected, now); err != nil {
@@ -149,7 +155,13 @@ func (t KubernetesArthasTransport) Stop(
 	session Session,
 	debugContainer string,
 ) error {
-	if t.Client == nil || !validSessionDebugContainer(t.ClusterID, session, debugContainer) || session.State != StateStopping || session.TelnetPort < 30000 || session.TelnetPort > 39999 {
+	if t.Client == nil {
+		return ErrRuntimeUnavailable
+	}
+	if !validSessionDebugContainer(t.ClusterID, session, debugContainer) {
+		return ErrInvalidTarget
+	}
+	if session.State != StateStopping || session.TelnetPort < 30000 || session.TelnetPort > 39999 {
 		return ErrInvalidTransition
 	}
 	return t.Client.StopArthasInDebugContainer(
