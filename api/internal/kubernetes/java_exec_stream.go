@@ -35,18 +35,20 @@ var (
 // It uses Kubernetes' WebSocket remotecommand protocol and never invokes a shell.
 func (c *Client) DiscoverJVMInDebugContainer(
 	ctx context.Context,
-	namespace, pod, debugContainer string,
+	namespace, pod, debugContainer, targetContainerID string,
+	targetUID int64,
 	stdout, stderr io.Writer,
 ) error {
 	if !kubernetesDNSLabel.MatchString(namespace) ||
 		!validJavaPodName(pod) ||
 		!kubernetesDNSLabel.MatchString(debugContainer) ||
 		!strings.HasPrefix(debugContainer, "arthas-") ||
-		stdout == nil || stderr == nil {
+		!runtimeContainerIDPattern.MatchString(targetContainerID) ||
+		targetUID < 0 || stdout == nil || stderr == nil {
 		return errors.New("invalid Java debug exec target")
 	}
 	return c.execWebSocket(ctx, namespace, pod, debugContainer,
-		[]string{"/opt/kube-aiops/discover-jvm.sh"}, stdout, stderr)
+		[]string{"/opt/kube-aiops/discover-jvm.sh", targetContainerID, fmt.Sprintf("%d", targetUID)}, stdout, stderr)
 }
 
 // execWebSocket implements the Kubernetes v5.channel.k8s.io WebSocket
