@@ -19,6 +19,7 @@ type SessionRepository interface {
 	GetJavaRuntimeSession(context.Context, string, string) (Session, error)
 	ListJavaRuntimeSessions(context.Context, string, int) ([]Session, error)
 	TransitionJavaRuntimeSession(context.Context, string, string, State, State, time.Time, string, string) (Session, error)
+	ExpireJavaRuntimeSessions(context.Context, time.Time) (int64, error)
 }
 
 // Manager owns session lifecycle metadata. Runtime side effects are deliberately
@@ -36,6 +37,9 @@ func NewManager(repository SessionRepository) *Manager {
 func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl time.Duration) (Session, error) {
 	if m == nil || m.repository == nil {
 		return Session{}, errors.New("Java runtime session repository is not configured")
+	}
+	if _, err := m.SweepExpired(ctx); err != nil {
+		return Session{}, err
 	}
 	if err := ValidateTarget(target); err != nil {
 		return Session{}, err
@@ -68,6 +72,9 @@ func (m *Manager) Get(ctx context.Context, id, actor string) (Session, error) {
 	if m == nil || m.repository == nil {
 		return Session{}, errors.New("Java runtime session repository is not configured")
 	}
+	if _, err := m.SweepExpired(ctx); err != nil {
+		return Session{}, err
+	}
 	return m.repository.GetJavaRuntimeSession(ctx, id, actor)
 }
 
@@ -75,7 +82,17 @@ func (m *Manager) List(ctx context.Context, actor string, limit int) ([]Session,
 	if m == nil || m.repository == nil {
 		return nil, errors.New("Java runtime session repository is not configured")
 	}
+	if _, err := m.SweepExpired(ctx); err != nil {
+		return nil, err
+	}
 	return m.repository.ListJavaRuntimeSessions(ctx, actor, limit)
+}
+
+func (m *Manager) SweepExpired(ctx context.Context) (int64, error) {
+	if m == nil || m.repository == nil {
+		return 0, errors.New("Java runtime session repository is not configured")
+	}
+	return m.repository.ExpireJavaRuntimeSessions(ctx, m.now().UTC())
 }
 
 func (m *Manager) Transition(ctx context.Context, id, actor string, from, to State, errorCode, errorMessage string) (Session, error) {
