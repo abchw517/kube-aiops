@@ -14,6 +14,7 @@ export interface PortalNavigationState {
   canChangePassword: boolean;
   signedOut: boolean;
   diagnosticPolicies?: boolean;
+  javaRuntimeRead?: boolean;
 }
 
 const modules = { diagnosis: "diagnostics", resources: "resources", knowledge: "wiki", ai: "ai", system: "admin" } as const;
@@ -45,6 +46,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     return [path === "#/wiki" ? "knowledge.search" : "knowledge.detail", "knowledge.search"];
   }
   if (path === portalPages["diagnosis.policy"]?.route) return ["diagnosis.policy", "diagnosis.policy"];
+  if (path === portalPages["diagnosis.java-runtime"]?.route) return ["diagnosis.java-runtime", "diagnosis.java-runtime"];
   if (/^#\/diagnostics\/(?:events|incidents)\/[^/]+/.test(path)) {
     const page = path.endsWith("/topology") ? "diagnosis.incidents.topology" : path.endsWith("/rca") ?
       "diagnosis.incidents.rca" : "diagnosis.incident-detail";
@@ -67,6 +69,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], modules: [] };
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents", "diagnosis.findings",
+    ...(state.javaRuntimeRead ? ["diagnosis.java-runtime"] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),
     ...(!state.demoMode ? ["knowledge.search"] : []),
