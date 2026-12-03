@@ -98,7 +98,7 @@ func TestManagerCreatesActorBoundSessionWithDefaultTTL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session.State != StateRequested || !session.ExpiresAt.Equal(now.Add(DefaultSessionTTL)) || session.CreatedBy != "alice" {
+	if session.State != StateRequested || !session.ExpiresAt.Equal(now.Add(DefaultSessionTTL)) || session.CreatedBy != "alice" || session.TelnetPort < 30000 || session.TelnetPort > 39999 {
 		t.Fatalf("unexpected session: %+v", session)
 	}
 	if _, err := manager.Get(context.Background(), session.ID, "bob"); err == nil {
