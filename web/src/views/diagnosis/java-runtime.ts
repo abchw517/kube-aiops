@@ -95,7 +95,7 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
         ${result.continueToken ? `<div class="pagination"><button class="button" type="button" data-java-runtime-next data-token="${escapeHtml(result.continueToken)}">下一页</button></div>` : ""}
       </section>` : `
       <section class="state-card"><h2>选择诊断范围</h2><p>输入集群 ID 与 Namespace 后执行只读发现。建议先从单个业务命名空间开始，避免一次性扫描整个集群。</p></section>`}
-    <p class="muted">Java 候选识别只使用镜像名、启动命令和环境变量名称，不读取环境变量值、Secret、日志或进程参数。</p>`;
+    <p class="muted">Java 候选识别只检查镜像名、Pod Spec 中的 java/javaw 启动项和环境变量名称；不回显完整启动参数，不读取 JVM 运行时参数、环境变量值、Secret 或日志。</p>`;
 }
 
 export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage): void {
