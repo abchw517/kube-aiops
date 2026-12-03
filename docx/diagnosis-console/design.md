@@ -236,3 +236,38 @@ Webhook 作为独立来源计入现有最近记录、趋势及等级分布，保
 错误排查时先区分 `HOLMES_SCOPE_UNCONFIGURED` 与 `HOLMES_UNAVAILABLE`，再核对 `HOLMES_CHAT_TIMEOUT`、模型返回的上游状态及入口代理 504。三条工作流的原始告警、诊断或事件证据仍可查询。
 
 [最近诊断交互](recent-diagnosis-investigation.html) · [Webhook 筛选统计原型](../resource-management/integration-workspace.html#diagnosis) · [部署时限](../install-deployment.md)
+
+
+## Java 运行时诊断（Arthas）· P1–P4 增量设计
+
+**状态说明（2026-12-03）：** 本分支提交安全策略与状态机领域契约及测试。真实 Kubernetes Pod/Container 发现、Ephemeral Container 注入、Attach、port-forward、MCP 和 HolmesGPT 证据调用仍需完成运行时适配器与集群验收，不得将原型或领域测试描述为生产能力已上线。
+
+### 架构边界
+
+- 复用诊断控制台、集群目录、现有认证/授权、审计、SQLite 和 HolmesGPT；不建立第二套身份、集群或 MCP 全局配置。
+- Java 候选发现是只读操作；发现阶段不得注入容器或执行 Attach。
+- 每个会话绑定 cluster ID、namespace、Pod name、Pod UID、container name、container ID。执行前重新读取并比对 Pod UID 与 Container ID，变化即标记 STALE。
+- Attach 执行器必须是显式注入的 RuntimeAdapter。未配置适配器时必须 fail closed，不得伪造 ACTIVE。
+- Arthas 命令仅接受命名模板和结构化参数。任意命令、OGNL、Shell、heapdump、redefine 默认拒绝。
+- 动态增强命令（trace/watch/monitor/profiler）需单独权限、最大持续时间、并发限制及审计。终端权限不得由创建诊断任务隐式继承。
+
+### P1–P4 交付边界
+
+| 阶段 | 范围 | 验收门槛 |
+| --- | --- | --- |
+| P1 | 实例发现、目标身份校验、实例详情、诊断入口 | 真实 API 返回授权范围内 Pod；不触发 Attach；跨集群/namespace 越权测试通过 |
+| P2 | Session 状态机、临时容器、PID 发现、Attach、只读模板、停止与 TTL | Java 8/21、containerd、目标容器多实例、Pod 重建及 API 重启测试通过 |
+| P3 | 证据标准化、脱敏、MCP 任务级代理、Holmes 调查引用 | Holmes 不直接持有集群凭据；证据有来源、时间、会话和摘要哈希 |
+| P4 | 告警建议联动、运营指标、容量和清理治理 | 只建议不自动 Attach；显式确认、限流、审计和故障降级完整 |
+
+### Session 状态机
+
+REQUESTED → AUTHORIZING → INJECTING → DISCOVERING_PID → ATTACHING → ARTHAS_READY → PORT_FORWARDING → ACTIVE → STOPPING → STOPPED。各中间态允许按策略进入 FAILED、TIMED_OUT、CANCELED 或 STALE；终态不可重新激活。领域状态转换见 api/internal/diagnosis/javaruntime。
+
+### 生产安全约束
+
+Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意味着停止 Arthas 进程、撤销隧道和令牌并关闭会话，不意味着删除 Ephemeral Container。调试镜像必须固定 digest、来源受控、非 root 优先、只挂载必要路径。不得把 8563/3658 暴露到 Service、Ingress 或公网。Pod Security、准入策略、SELinux、seccomp、AppArmor 和目标 JVM UID/GID 必须现场验证。
+
+### 当前实现状态
+
+领域层已定义目标校验、TTL 上限、命令模板白名单和状态转换测试。它不是 Kubernetes 执行器，不会创建临时容器或连接 JVM。P1–P4 的真实执行链路必须在适配器实现和集群测试通过后才可标记完成。
