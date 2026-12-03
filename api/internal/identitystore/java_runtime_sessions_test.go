@@ -177,3 +177,45 @@ func TestExpireJavaRuntimeSessionsReleasesExpiredTargetLock(t *testing.T) {
 		t.Fatalf("expired session must release the target lock: %v", err)
 	}
 }
+
+func TestExpireJavaRuntimeSessionsLeavesRuntimeSideEffectsForExplicitStop(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	session := javaruntime.Session{
+		ID: "session-active", Target: javaruntime.Target{
+			Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid",
+			Container: "app", ContainerID: "containerd://abc",
+		},
+		State: javaruntime.StateRequested, CreatedBy: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Minute),
+	}
+	if err := store.CreateJavaRuntimeSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	transitions := [][2]javaruntime.State{
+		{javaruntime.StateRequested, javaruntime.StateAuthorizing},
+		{javaruntime.StateAuthorizing, javaruntime.StateInjecting},
+		{javaruntime.StateInjecting, javaruntime.StateDiscoveringPID},
+		{javaruntime.StateDiscoveringPID, javaruntime.StateAttaching},
+		{javaruntime.StateAttaching, javaruntime.StateReady},
+		{javaruntime.StateReady, javaruntime.StatePortForwarding},
+		{javaruntime.StatePortForwarding, javaruntime.StateActive},
+	}
+	for _, pair := range transitions {
+		if _, err := store.TransitionJavaRuntimeSession(ctx, session.ID, "alice", pair[0], pair[1], now, "", ""); err != nil {
+			t.Fatalf("transition %s -> %s: %v", pair[0], pair[1], err)
+		}
+	}
+	expired, err := store.ExpireJavaRuntimeSessions(ctx, now.Add(2*time.Minute))
+	if err != nil || expired != 0 {
+		t.Fatalf("active session must not be auto-expired, count=%d err=%v", expired, err)
+	}
+	got, err := store.GetJavaRuntimeSession(ctx, session.ID, "alice")
+	if err != nil || got.State != javaruntime.StateActive {
+		t.Fatalf("active session must remain stoppable: %+v, %v", got, err)
+	}
+}
