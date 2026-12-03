@@ -57,8 +57,7 @@ func (r *memorySessionRepository) ExpireJavaRuntimeSessions(_ context.Context, n
 	defer r.mu.Unlock()
 	var count int64
 	for id, session := range r.items {
-		if session.ExpiresAt.After(now) || session.State == StateStopped || session.State == StateFailed ||
-			session.State == StateTimedOut || session.State == StateCanceled || session.State == StateStale {
+		if session.ExpiresAt.After(now) || (session.State != StateRequested && session.State != StateAuthorizing) {
 			continue
 		}
 		session.State = StateTimedOut
