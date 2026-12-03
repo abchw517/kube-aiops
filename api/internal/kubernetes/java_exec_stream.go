@@ -58,6 +58,9 @@ func (c *Client) execWebSocket(
 	command []string,
 	stdout, stderr io.Writer,
 ) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if len(command) == 0 {
 		return errors.New("Kubernetes exec command is empty")
 	}
