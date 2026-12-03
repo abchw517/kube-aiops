@@ -10,13 +10,13 @@ import (
 )
 
 var (
-	ErrJavaTargetChanged    = errors.New("Java target identity changed")
-	ErrJavaTargetNotRunning = errors.New("Java target container is not running")
+	ErrJavaTargetChanged     = errors.New("Java target identity changed")
+	ErrJavaTargetNotRunning  = errors.New("Java target container is not running")
 	ErrJavaTargetUserUnknown = errors.New("Java target runAsUser is not explicitly configured")
 )
 
 type javaPodSecurityContext struct {
-	RunAsUser *int64 `json:"runAsUser"`
+	RunAsUser  *int64 `json:"runAsUser"`
 	RunAsGroup *int64 `json:"runAsGroup"`
 }
 
@@ -49,8 +49,8 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 		}
 		Spec struct {
 			SecurityContext *javaPodSecurityContext `json:"securityContext"`
-			Containers []struct {
-				Name string `json:"name"`
+			Containers      []struct {
+				Name            string                  `json:"name"`
 				SecurityContext *javaPodSecurityContext `json:"securityContext"`
 			} `json:"containers"`
 		}
