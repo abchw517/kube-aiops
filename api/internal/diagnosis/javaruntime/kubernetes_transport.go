@@ -3,7 +3,6 @@ package javaruntime
 import (
 	"context"
 	"io"
-	"strings"
 )
 
 // KubernetesJavaRuntimeClient is the narrow Kubernetes adapter required by
@@ -29,7 +28,7 @@ func (t KubernetesDiscoveryTransport) DiscoverJVM(
 	if t.Client == nil || t.ClusterID == "" || target.Cluster != t.ClusterID {
 		return ErrRuntimeUnavailable
 	}
-	if !validSessionDebugContainer(t.ClusterID, Session{ID: strings.TrimPrefix(debugContainer, "arthas-"), Target: target}, debugContainer) {
+	if len(debugContainer) <= len("arthas-") || debugContainer[:len("arthas-")] != "arthas-" {
 		return ErrDiscoveryFailed
 	}
 	if err := ValidateTarget(target); err != nil {
