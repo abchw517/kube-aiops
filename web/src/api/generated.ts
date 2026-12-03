@@ -1,10 +1,22 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 4ce29a03 a726fc19 116f53dd 1e644062 93ebb59c 56ef4d89 f35d4a25 8f86bfb8
+// Contract source SHA-256 groups: 11bfe1d7 89b5a4c2 a44968b8 4a9d17e3 fea5406d 50c91364 c5cd936f e12bae3a
 
 export interface ObservabilityScope {
   "environmentId": string;
   "businessId": string;
   "clusterId": string;
+  async listJavaRuntimeInstances(params: ListJavaRuntimeInstancesParams): Promise<JavaRuntimeInstances> {
+    let path = `/api/v1/diagnostics/java/instances`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
+    if (params["continue"] !== undefined) query.set("continue", String(params["continue"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRuntimeInstances>(path);
+  }
+
 }
 
 export interface ObservabilityCredential {
@@ -728,6 +740,32 @@ export interface CorrelationBundle {
   "signals": Array<CorrelationSignal>;
 }
 
+export interface JavaRuntimeInstance {
+  "cluster": string;
+  "namespace": string;
+  "pod": string;
+  "podUid": string;
+  "container": string;
+  "containerId"?: string;
+  "image"?: string;
+  "node"?: string;
+  "phase"?: string;
+  "ready": boolean;
+  "restartCount": number;
+  "startedAt"?: string;
+  "ownerKind"?: string;
+  "ownerName"?: string;
+  "detection": "image" | "command" | "environment-name";
+}
+
+export interface JavaRuntimeInstances {
+  "cluster": string;
+  "namespace": string;
+  "items": Array<JavaRuntimeInstance>;
+  "continueToken"?: string;
+  "limit": number;
+}
+
 export interface ErrorDetail {
   "code": string;
   "message": string;
@@ -1029,6 +1067,13 @@ export interface ListObservabilityDashboardsParams {
   "namespace": string;
   "businessId"?: string;
   "anchor"?: string;
+}
+
+export interface ListJavaRuntimeInstancesParams {
+  "cluster"?: string;
+  "namespace": string;
+  "limit"?: number;
+  "continue"?: string;
 }
 
 export interface ApiClientOptions {
