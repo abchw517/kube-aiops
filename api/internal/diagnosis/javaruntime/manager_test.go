@@ -168,3 +168,39 @@ func TestManagerExpiresStaleSessionBeforeReusingTarget(t *testing.T) {
 		t.Fatalf("unexpected session lifecycle: expired=%+v second=%+v", expired, second)
 	}
 }
+
+func TestManagerDoesNotExpireSessionsAfterRuntimeSideEffectsMayHaveStarted(t *testing.T) {
+	repo := newMemorySessionRepository()
+	manager := NewManager(repo)
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	manager.now = func() time.Time { return now }
+	target := Target{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
+	session, err := manager.Create(context.Background(), target, "alice", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transitions := [][2]State{
+		{StateRequested, StateAuthorizing},
+		{StateAuthorizing, StateInjecting},
+		{StateInjecting, StateDiscoveringPID},
+		{StateDiscoveringPID, StateAttaching},
+		{StateAttaching, StateReady},
+		{StateReady, StatePortForwarding},
+		{StatePortForwarding, StateActive},
+	}
+	for _, pair := range transitions {
+		if _, err := manager.Transition(context.Background(), session.ID, "alice", pair[0], pair[1], "", ""); err != nil {
+			t.Fatalf("transition %s -> %s: %v", pair[0], pair[1], err)
+		}
+	}
+	now = now.Add(2 * time.Minute)
+	if count, err := manager.SweepExpired(context.Background()); err != nil || count != 0 {
+		t.Fatalf("active runtime session must not be marked timed out without cleanup, count=%d err=%v", count, err)
+	}
+	if _, err := manager.Create(context.Background(), target, "bob", time.Minute); err == nil {
+		t.Fatal("active expired session must retain the target lock until cleanup")
+	}
+	if _, err := manager.Transition(context.Background(), session.ID, "alice", StateActive, StateStopping, "", ""); err != nil {
+		t.Fatalf("expired active session must still be stoppable: %v", err)
+	}
+}
