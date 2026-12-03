@@ -41,7 +41,7 @@ func DiscoverCandidates(ctx context.Context, transport DiscoveryTransport, sessi
 	if err := ValidateTarget(session.Target); err != nil {
 		return nil, err
 	}
-	if session.State != StateDiscoveringPID || session.ID == "" || session.CreatedBy == "" || debugContainer != "arthas-"+session.ID {
+	if (session.State != StateDiscoveringPID && session.State != StateAttaching) || session.ID == "" || session.CreatedBy == "" || debugContainer != "arthas-"+session.ID {
 		return nil, ErrDiscoveryFailed
 	}
 	remaining := session.ExpiresAt.Sub(now)
