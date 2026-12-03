@@ -126,3 +126,8 @@
 - 证据：保存 command template、参数摘要、采集时间、Pod UID、Container ID、session ID、脱敏正文和 SHA-256。
 - AI 调查：Go API 作为授权代理调用 Arthas MCP；按任务下发工具 allowlist；不将临时 MCP Endpoint 注册为长期全局连接。
 - 停止：关闭端口转发、停止 Arthas、撤销临时访问凭据、更新状态；Ephemeral Container 仍保留在 Pod spec 中，直至 Pod 重建。
+
+
+### P1 发现规则与 API
+
+`GET /api/v1/diagnostics/java/instances` 在已授权的单个 Namespace 内分页读取 Pod。候选判断依次检查 Java/OpenJDK/Temurin/Corretto/Dragonwell/Zulu/Liberica 等镜像标识、command/args 中的 java/javaw 可执行项、JAVA_HOME/JRE_HOME/JAVA_TOOL_OPTIONS/JDK_JAVA_OPTIONS 等环境变量名称。环境变量值不进入 API 响应。识别规则是候选筛选，不是 JVM 进程已成功 Attach 的证明。
