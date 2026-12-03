@@ -5,9 +5,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"sync"
 	"time"
-	"strings"
 
 	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
