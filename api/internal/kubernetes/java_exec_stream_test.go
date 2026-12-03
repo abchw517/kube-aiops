@@ -34,7 +34,7 @@ func TestDiscoverJVMInDebugContainerUsesWebSocketExecAndStreamsChannels(t *testi
 		if r.Header.Get("Authorization") != "Bearer test-token" {
 			t.Error("missing bearer authentication")
 		}
-		if got := r.URL.Query()["command"]; len(got) != 1 || got[0] != "/opt/kube-aiops/discover-jvm.sh" {
+		if got := r.URL.Query()["command"]; len(got) != 3 || got[0] != "/opt/kube-aiops/discover-jvm.sh" || got[1] != "containerd://abc123" || got[2] != "1000" {
 			t.Errorf("unexpected command arguments: %v", got)
 		}
 		if r.URL.Query().Get("container") != "arthas-session" ||
@@ -74,7 +74,7 @@ func TestDiscoverJVMInDebugContainerRejectsInvalidTargetsBeforeDial(t *testing.T
 		{"orders", "../pod", "arthas-session"},
 		{"orders", "orders-0", "other"},
 	} {
-		err := client.DiscoverJVMInDebugContainer(context.Background(), target[0], target[1], target[2], &strings.Builder{}, &strings.Builder{})
+		err := client.DiscoverJVMInDebugContainer(context.Background(), target[0], target[1], target[2], "containerd://abc123", 1000, &strings.Builder{}, &strings.Builder{})
 		if err == nil {
 			t.Fatalf("invalid target accepted: %v", target)
 		}
@@ -99,7 +99,7 @@ func TestDiscoverJVMInDebugContainerPropagatesContextCancellation(t *testing.T) 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- client.DiscoverJVMInDebugContainer(ctx, "orders", "orders-0", "arthas-session", &strings.Builder{}, &strings.Builder{})
+		done <- client.DiscoverJVMInDebugContainer(ctx, "orders", "orders-0", "arthas-session", "containerd://abc123", 1000, &strings.Builder{}, &strings.Builder{})
 	}()
 	select {
 	case <-ready:
