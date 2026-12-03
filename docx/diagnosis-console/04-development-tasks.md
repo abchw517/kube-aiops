@@ -280,6 +280,6 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 ### P2 会话生命周期安全补充
 
 - SQLite Repository 创建时再次校验目标身份、操作者、状态和 1–30 分钟 TTL，避免绕过 Manager 直接写入不完整会话。
-- Manager 在创建、读取和列表操作前触发过期会话回收，将过期非终态标记为 `TIMED_OUT` 并释放同一 Pod UID/container 的活动会话唯一锁；这是按请求触发的回收，不是后台定时 worker。
+- Manager 在创建、读取和列表操作前触发按请求回收，仅将尚未进入运行时副作用阶段的 `REQUESTED/AUTHORIZING` 过期会话标记为 `TIMED_OUT` 并释放唯一锁；`INJECTING/ATTACHING/ACTIVE` 等状态不会被自动改成终态，必须先执行显式资源清理，再转为终态。这是按请求触发的回收，不是后台定时 worker。
 - 失败详情使用统一诊断文本脱敏器处理，限制 256 字节并规整控制字符，避免将 token、password 或 Bearer 凭据写入会话记录。
 - 后台周期回收、证据表、操作审计联动和执行器资源清理仍未完成。
