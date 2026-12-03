@@ -5,18 +5,6 @@ export interface ObservabilityScope {
   "environmentId": string;
   "businessId": string;
   "clusterId": string;
-  async listJavaRuntimeInstances(params: ListJavaRuntimeInstancesParams): Promise<JavaRuntimeInstances> {
-    let path = `/api/v1/diagnostics/java/instances`;
-    const query = new URLSearchParams();
-    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
-    query.set("namespace", String(params["namespace"]));
-    if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
-    if (params["continue"] !== undefined) query.set("continue", String(params["continue"]));
-    const queryString = query.toString();
-    if (queryString) path += `?${queryString}`;
-    return this.request<JavaRuntimeInstances>(path);
-  }
-
 }
 
 export interface ObservabilityCredential {
@@ -1564,4 +1552,15 @@ export class KubeAIOpsApiClient {
     return this.request<ObservabilityDashboards>(path);
   }
 
+  async listJavaRuntimeInstances(params: ListJavaRuntimeInstancesParams): Promise<JavaRuntimeInstances> {
+    let path = `/api/v1/diagnostics/java/instances`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
+    if (params["continue"] !== undefined) query.set("continue", String(params["continue"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRuntimeInstances>(path);
+  }
 }
