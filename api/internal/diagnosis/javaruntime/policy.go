@@ -14,7 +14,23 @@ var (
 	ErrInvalidTransition  = errors.New("invalid Java runtime session state transition")
 	ErrRuntimeUnavailable = errors.New("Java runtime execution adapter is not configured")
 	dnsLabel              = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
-	dnsSubdomain          = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$`)
+	containerIDPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*://[A-Za-z0-9._-]{1,256}package javaruntime
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var (
+	ErrInvalidTarget      = errors.New("invalid Java runtime target")
+	ErrInvalidCommand     = errors.New("command is not allowed by Java runtime policy")
+	ErrInvalidTransition  = errors.New("invalid Java runtime session state transition")
+	ErrRuntimeUnavailable = errors.New("Java runtime execution adapter is not configured")
+	dnsLabel              = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	)
 	javaClass             = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)+$`)
 	javaMethod            = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]{0,127}$`)
 )
@@ -25,12 +41,17 @@ const MaxCommandDuration = 30
 
 func ValidateTarget(t Target) error {
 	for _, v := range []string{t.Cluster, t.Namespace, t.Container} {
-		if !dnsLabel.MatchString(strings.ToLower(v)) || v != strings.TrimSpace(v) {
+		if !dnsLabel.MatchString(v) || v != strings.TrimSpace(v) {
 			return ErrInvalidTarget
 		}
 	}
-	if !dnsSubdomain.MatchString(strings.ToLower(t.Pod)) || t.Pod != strings.TrimSpace(t.Pod) {
+	if t.Pod != strings.ToLower(t.Pod) || t.Pod != strings.TrimSpace(t.Pod) || len(t.Pod) > 253 {
 		return ErrInvalidTarget
+	}
+	for _, label := range strings.Split(t.Pod, ".") {
+		if !dnsLabel.MatchString(label) {
+			return ErrInvalidTarget
+		}
 	}
 	if t.PodUID == "" || len(t.PodUID) > 128 || strings.ContainsAny(t.PodUID, "\r\n\x00") {
 		return ErrInvalidTarget
