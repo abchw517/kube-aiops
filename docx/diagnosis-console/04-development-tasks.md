@@ -283,3 +283,11 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - Manager 在创建、读取和列表操作前触发按请求回收，仅将尚未进入运行时副作用阶段的 `REQUESTED/AUTHORIZING` 过期会话标记为 `TIMED_OUT` 并释放唯一锁；`INJECTING/ATTACHING/ACTIVE` 等状态不会被自动改成终态，必须先执行显式资源清理，再转为终态。这是按请求触发的回收，不是后台定时 worker。
 - 失败详情使用统一诊断文本脱敏器处理，限制 256 字节并规整控制字符，避免将 token、password 或 Bearer 凭据写入会话记录。
 - 后台周期回收、证据表、操作审计联动和执行器资源清理仍未完成。
+
+
+### P2 Ephemeral Container 注入基础进展
+
+- 已新增 Kubernetes `VerifyJavaTarget`：重新读取 Pod，核对 Pod UID、Namespace、Pod 名、容器名、Container ID、Running 状态及 ResourceVersion。
+- 已新增 `InjectJavaDebugContainer`：调试镜像必须由服务端配置且固定 `sha256` digest；追加前检查现有 Ephemeral Container 名称和 ResourceVersion；通过 `ephemeralcontainers` 子资源 Strategic Merge Patch 追加，携带 UID/ResourceVersion 前置条件。
+- 调试容器采用非 privileged、禁止 privilege escalation、drop ALL capabilities、RuntimeDefault seccomp；不自动重试不确定的写入结果，避免重复注入。
+- 当前只完成注入请求构造和拒绝路径测试；尚未接入 Session Manager API，也未完成调试容器 PID 发现、Arthas Attach、停止清理、端口转发及真实集群 PodSecurity/SELinux 验收。
