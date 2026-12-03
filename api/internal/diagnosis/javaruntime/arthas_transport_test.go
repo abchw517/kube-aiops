@@ -140,6 +140,47 @@ func TestKubernetesArthasTransportStopUsesSessionPort(t *testing.T) {
 	}
 }
 
+func TestKubernetesArthasTransportBindsOperationsToExactSessionAndCluster(t *testing.T) {
+	client := &fakeKubernetesArthasClient{discovery: "123\\tpid:[1]\\tmnt:[2]\\t12345\\n", commandOutput: "JAVA_PID 123"}
+	transport := KubernetesArthasTransport{ClusterID: "prod", Client: client}
+	session := testArthasSession(StateActive)
+
+	if _, err := transport.ExecuteCommand(context.Background(), session, "arthas-other-session", testJVMCandidate(),
+		CommandRequest{Template: "jvm.dashboard"}, false, time.Now()); !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("command must reject another session's debug container: %v", err)
+	}
+	transport.ClusterID = "other"
+	if _, err := transport.ExecuteCommand(context.Background(), session, "arthas-session", testJVMCandidate(),
+		CommandRequest{Template: "jvm.dashboard"}, false, time.Now()); !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("command must reject a mismatched cluster: %v", err)
+	}
+	if client.commandCalls != 0 || client.discovered != 0 {
+		t.Fatalf("invalid session reached Kubernetes runtime: %+v", client)
+	}
+
+	transport.ClusterID = "prod"
+	stopping := testArthasSession(StateStopping)
+	if err := transport.Stop(context.Background(), stopping, "arthas-other-session"); !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("stop must reject another session's debug container: %v", err)
+	}
+	transport.ClusterID = "other"
+	if err := transport.Stop(context.Background(), stopping, "arthas-session"); !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("stop must reject a mismatched cluster: %v", err)
+	}
+	if client.stopped != 0 {
+		t.Fatalf("invalid stop request reached Kubernetes runtime: %+v", client)
+	}
+
+	attaching := testArthasSession(StateAttaching)
+	transport.ClusterID = "prod"
+	if err := transport.AttachCandidate(context.Background(), attaching, "arthas-other-session", testJVMCandidate(), time.Now()); !errors.Is(err, ErrRuntimeUnavailable) {
+		t.Fatalf("attach must reject another session's debug container: %v", err)
+	}
+	if client.attached != 0 {
+		t.Fatalf("invalid attach request reached Kubernetes runtime: %+v", client)
+	}
+}
+
 func TestKubernetesArthasTransportRequiresMatchingClusterAndUnexpiredSession(t *testing.T) {
 	client := &fakeKubernetesArthasClient{discovery: "123\tpid:[1]\tmnt:[2]\t12345\n", commandOutput: "JAVA_PID 123"}
 	transport := KubernetesArthasTransport{ClusterID: "other", Client: client}
