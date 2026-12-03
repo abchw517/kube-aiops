@@ -18,7 +18,7 @@ func TestValidateTarget(t *testing.T) {
 		func(x *Target) { x.Pod = "pod name" },
 		func(x *Target) { x.Container = "app;id" },
 		func(x *Target) { x.ContainerID = "../../host" },
-		func(x *Target) { x.PodUID = "uid-\\nforged" },
+		func(x *Target) { x.PodUID = "uid-\nforged" },
 	} {
 		x := valid
 		mutate(&x)
