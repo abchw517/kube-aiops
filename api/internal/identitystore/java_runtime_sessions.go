@@ -140,7 +140,6 @@ func (s *Store) TransitionJavaRuntimeSession(ctx context.Context, id, actor stri
 	return session, nil
 }
 
-
 func (s *Store) ExpireJavaRuntimeSessions(ctx context.Context, now time.Time) (int64, error) {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
