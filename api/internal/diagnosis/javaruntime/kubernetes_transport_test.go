@@ -9,7 +9,7 @@ import (
 )
 
 type fakeKubernetesRuntimeClient struct {
-	verified bool
+	verified  bool
 	executed  bool
 	verifyErr error
 	execErr   error
