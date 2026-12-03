@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -128,6 +129,7 @@ func (c *Client) execWebSocket(
 		Version:   websocket.ProtocolVersionHybi13,
 		Header:    headers,
 		TlsConfig: tlsConfig,
+		Dialer:    &net.Dialer{Timeout: kubernetesRequestTimeout},
 	}
 	conn, err := websocket.DialConfig(config)
 	if err != nil {
