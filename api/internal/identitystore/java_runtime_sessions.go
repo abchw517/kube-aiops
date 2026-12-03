@@ -21,7 +21,7 @@ var (
 func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntime.Session) error {
 	if session.ID == "" || len(session.ID) > 128 || strings.ContainsAny(session.ID, "\r\n\x00") ||
 		session.CreatedBy == "" || len(session.CreatedBy) > 256 || strings.ContainsAny(session.CreatedBy, "\r\n\x00") ||
-		session.State != javaruntime.StateRequested || session.CreatedAt.IsZero() || session.UpdatedAt.IsZero() ||
+		session.State != javaruntime.StateRequested || session.TelnetPort < 30000 || session.TelnetPort > 39999 || session.CreatedAt.IsZero() || session.UpdatedAt.IsZero() ||
 		!session.ExpiresAt.After(session.CreatedAt) {
 		return errors.New("invalid Java runtime session")
 	}
@@ -36,10 +36,10 @@ func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntim
 		return fmt.Errorf("encode Java runtime session: %w", err)
 	}
 	_, err = s.ExecContext(ctx, `INSERT INTO java_runtime_sessions
-		(id, actor, cluster, namespace, pod_uid, container, state, created_at, expires_at, updated_at, document)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, actor, cluster, namespace, pod_uid, container, state, telnet_port, created_at, expires_at, updated_at, document)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		session.ID, session.CreatedBy, session.Target.Cluster, session.Target.Namespace,
-		session.Target.PodUID, session.Target.Container, string(session.State),
+		session.Target.PodUID, session.Target.Container, string(session.State), session.TelnetPort,
 		session.CreatedAt.UnixMilli(), session.ExpiresAt.UnixMilli(), session.UpdatedAt.UnixMilli(), string(document))
 	if err != nil {
 		return fmt.Errorf("create Java runtime session: %w", err)
