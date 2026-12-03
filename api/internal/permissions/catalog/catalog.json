@@ -1486,6 +1486,26 @@
           "status": "现有路由"
         }
       ]
+    },
+    {
+      "key": "java-runtime",
+      "module": "diagnosis",
+      "toolkit": "诊断中心",
+      "name": "Java 运行时诊断",
+      "scope": "资源范围",
+      "desc": "在授权集群和命名空间内发现 Java 容器实例",
+      "points": [
+        {
+          "action": "R",
+          "code": "diagnosis.java-runtime.read",
+          "label": "查看 Java JVM 实例",
+          "method": "GET",
+          "path": "/api/v1/diagnostics/java/instances",
+          "risk": "常规",
+          "rule": "必须绑定集群和命名空间；仅读取 Pod metadata/spec/status",
+          "status": "新增路由"
+        }
+      ]
     }
   ]
 }
