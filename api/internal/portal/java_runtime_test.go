@@ -61,7 +61,7 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 	}
 	defer store.Close()
 
-	managed, err := newOnboarding(store, nil)
+	managed, err := newOnboarding(store, &httpapi.ClusterBackends{Backend: testBackend{}})
 	if err != nil {
 		t.Fatal(err)
 	}
