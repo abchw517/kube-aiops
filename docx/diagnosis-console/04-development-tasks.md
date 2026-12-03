@@ -291,3 +291,11 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - 已新增 `InjectJavaDebugContainer`：调试镜像必须由服务端配置且固定 `sha256` digest；追加前检查现有 Ephemeral Container 名称和 ResourceVersion；通过 `ephemeralcontainers` 子资源 Strategic Merge Patch 追加，携带 UID/ResourceVersion 前置条件。
 - 调试容器采用非 privileged、禁止 privilege escalation、drop ALL capabilities、RuntimeDefault seccomp；不自动重试不确定的写入结果，避免重复注入。
 - 当前只完成注入请求构造和拒绝路径测试；尚未接入 Session Manager API，也未完成调试容器 PID 发现、Arthas Attach、停止清理、端口转发及真实集群 PodSecurity/SELinux 验收。
+
+
+### P2-06 调试镜像与进程发现实现记录
+
+- 新增 deploy/arthas-debug/Dockerfile：离线 Arthas 4.3.4 安装包 SHA256 校验、JDK 21 基础镜像构建参数、非 root 默认用户。基础镜像 digest 由构建流程提供，目前 Dockerfile 不强制校验该参数；尚未构建或发布镜像。
+- 新增 discover-jvm.sh：只读扫描 /proc，输出可见 Java 进程 PID、PID namespace、mount namespace；不输出环境变量或命令行；最多 100 条候选，达到上限退出 3。权限不足可能漏报，候选不代表目标容器归属已确认。
+- 不自动选择 PID，不执行 Attach，不开放 Shell。后续必须校验容器归属、进程启动时间、UID/GID、namespace 和会话目标，且对不可见 JVM 明确报错。
+- 实际 Attach、镜像构建验证、集群联调及三轮全量回归均未完成。
