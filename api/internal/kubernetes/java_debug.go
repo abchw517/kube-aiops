@@ -44,17 +44,23 @@ func (c *Client) InjectJavaDebugContainer(ctx context.Context, target JavaTarget
 	path := "/api/v1/namespaces/" + url.PathEscape(target.Namespace) + "/pods/" + url.PathEscape(target.Pod)
 	// Strategic merge preserves existing ephemeral containers. The resourceVersion
 	// precondition prevents applying a stale read to a changed Pod.
+	securityContext := map[string]any{
+		"privileged": false, "allowPrivilegeEscalation": false,
+		"capabilities": map[string]any{"drop": []string{"ALL"}},
+		"seccompProfile": map[string]any{"type": "RuntimeDefault"},
+		"runAsUser": *verified.RunAsUser,
+		"runAsNonRoot": *verified.RunAsUser != 0,
+	}
+	if verified.RunAsGroup != nil {
+		securityContext["runAsGroup"] = *verified.RunAsGroup
+	}
 	patch := map[string]any{
 		"metadata": map[string]any{"uid": verified.PodUID, "resourceVersion": verified.ResourceVersion},
 		"spec": map[string]any{"ephemeralContainers": []any{map[string]any{
 			"name": name, "targetContainerName": verified.Container, "image": cfg.Image,
 			"imagePullPolicy": "IfNotPresent",
 			"command":         []string{"/bin/sleep", "1800"},
-			"securityContext": map[string]any{
-				"privileged": false, "allowPrivilegeEscalation": false,
-				"capabilities":   map[string]any{"drop": []string{"ALL"}},
-				"seccompProfile": map[string]any{"type": "RuntimeDefault"},
-			},
+			"securityContext": securityContext,
 		}}},
 	}
 	// A second read detects an existing name before strategic merge could modify it.
