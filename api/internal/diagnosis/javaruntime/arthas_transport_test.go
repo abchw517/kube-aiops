@@ -102,7 +102,7 @@ func TestKubernetesArthasTransportAttachesOnlyAfterProcessIdentityRecheck(t *tes
 func TestKubernetesArthasTransportRejectsReusedPIDBeforeAttach(t *testing.T) {
 	client := &fakeKubernetesArthasClient{discovery: "123\tpid:[1]\tmnt:[2]\t99999\n"}
 	transport := KubernetesArthasTransport{ClusterID: "prod", Client: client}
-	err := transport.AttachCandidate(context.Background(), testArthasSession(StateAttaching), "arthas-session", testJVMCandidate(), time.Now())
+	err := transport.AttachCandidate(context.Background(), testArthasSession(StateAttaching), "arthas-session", testJVMCandidate(), time.Date(2026, 12, 3, 10, 1, 0, 0, time.UTC))
 	if !errors.Is(err, ErrJVMCandidateChanged) || client.attached != 0 {
 		t.Fatalf("reused PID must not attach: err=%v attached=%d", err, client.attached)
 	}
@@ -113,7 +113,7 @@ func TestKubernetesArthasTransportExecutesOnlyValidatedTemplates(t *testing.T) {
 	transport := KubernetesArthasTransport{ClusterID: "prod", Client: client}
 	session := testArthasSession(StateActive)
 	output, err := transport.ExecuteCommand(context.Background(), session, "arthas-session", testJVMCandidate(),
-		CommandRequest{Template: "jvm.dashboard"}, false, time.Now())
+		CommandRequest{Template: "jvm.dashboard"}, false, time.Date(2026, 12, 3, 10, 1, 0, 0, time.UTC))
 	if err != nil || output != "dashboard output token=[REDACTED:credential]" || client.command != "dashboard -n 1" || client.commandCalls != 1 {
 		t.Fatalf("unexpected command execution: output=%q err=%v client=%+v", output, err, client)
 	}
@@ -190,7 +190,7 @@ func TestKubernetesArthasTransportRequiresMatchingClusterAndUnexpiredSession(t *
 	expired := testArthasSession(StateAttaching)
 	expired.ExpiresAt = time.Now().Add(-time.Second)
 	transport.ClusterID = "prod"
-	if err := transport.AttachCandidate(context.Background(), expired, "arthas-session", testJVMCandidate(), time.Now()); !errors.Is(err, ErrSessionExpired) {
+	if err := transport.AttachCandidate(context.Background(), expired, "arthas-session", testJVMCandidate(), time.Date(2026, 12, 3, 10, 1, 0, 0, time.UTC)); !errors.Is(err, ErrSessionExpired) {
 		t.Fatalf("expired session must not attach: %v", err)
 	}
 	if client.attached != 0 || strings.TrimSpace(client.command) != "" {
