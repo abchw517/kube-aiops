@@ -212,6 +212,10 @@ func (c *Client) GetResource(ctx context.Context, kind, namespace, name string) 
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, target any) error {
+	return c.requestJSON(ctx, http.MethodGet, path, "", nil, target)
+}
+
+func (c *Client) requestJSON(ctx context.Context, method, path, contentType string, body io.Reader, target any) error {
 	if strings.TrimSpace(c.config.APIURL) == "" {
 		return fmt.Errorf("Kubernetes API URL is not configured")
 	}
@@ -247,7 +251,7 @@ func (c *Client) getJSON(ctx context.Context, path string, target any) error {
 		Transport: &http.Transport{TLSClientConfig: tlsConfig}}
 	defer httpClient.CloseIdleConnections()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.config.APIURL, "/")+path, nil)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.config.APIURL, "/")+path, body)
 	if err != nil {
 		return fmt.Errorf("build Kubernetes request: %w", err)
 	}
@@ -255,6 +259,9 @@ func (c *Client) getJSON(ctx context.Context, path string, target any) error {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Accept", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
