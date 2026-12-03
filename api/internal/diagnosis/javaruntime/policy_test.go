@@ -11,14 +11,22 @@ func TestValidateTarget(t *testing.T) {
 	if err := ValidateTarget(valid); err != nil {
 		t.Fatalf("valid target rejected: %v", err)
 	}
-	for _, mutate := range []func(*Target){func(x *Target) { x.Namespace = "../secret" }, func(x *Target) { x.Pod = "pod name" }, func(x *Target) { x.Container = "app;id" }, func(x *Target) { x.PodUID = "uid-\nforged" }} {
+	for _, mutate := range []func(*Target){
+		func(x *Target) { x.Namespace = "../secret" },
+		func(x *Target) { x.Namespace = "Orders" },
+		func(x *Target) { x.Pod = "orders..0" },
+		func(x *Target) { x.Pod = "pod name" },
+		func(x *Target) { x.Container = "app;id" },
+		func(x *Target) { x.ContainerID = "../../host" },
+		func(x *Target) { x.PodUID = "uid-\\nforged" },
+	} {
 		x := valid
 		mutate(&x)
 		if !errors.Is(ValidateTarget(x), ErrInvalidTarget) {
 			t.Fatalf("invalid target accepted: %+v", x)
 		}
 	}
-}
+}}
 func TestValidateCommandAllowlist(t *testing.T) {
 	allowed := []CommandRequest{{Template: "jvm.dashboard"}, {Template: "jvm.info"}, {Template: "thread.top", Limit: 10}, {Template: "thread.stack", ThreadID: 42}, {Template: "method.trace", ClassName: "com.example.OrderService", MethodName: "createOrder", DurationSeconds: 20}}
 	for _, c := range allowed {
