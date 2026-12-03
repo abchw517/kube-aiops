@@ -74,3 +74,32 @@ func TestValidateTTL(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildArthasCommandUsesOnlyValidatedTemplates(t *testing.T) {
+	tests := []struct {
+		request CommandRequest
+		dynamic bool
+		want    string
+	}{
+		{request: CommandRequest{Template: "jvm.dashboard"}, want: "dashboard -n 1"},
+		{request: CommandRequest{Template: "jvm.info"}, want: "jvm"},
+		{request: CommandRequest{Template: "thread.top", Limit: 8}, want: "thread -n 8"},
+		{request: CommandRequest{Template: "thread.stack", ThreadID: 42}, want: "thread 42"},
+		{request: CommandRequest{Template: "class.search", ClassName: "com.example.OrderService"}, want: "sc -d com.example.OrderService"},
+		{request: CommandRequest{Template: "method.search", ClassName: "com.example.OrderService", MethodName: "createOrder"}, want: "sm com.example.OrderService createOrder"},
+		{request: CommandRequest{Template: "method.monitor", ClassName: "com.example.OrderService", MethodName: "createOrder", DurationSeconds: 11}, dynamic: true, want: "monitor -c 3 com.example.OrderService createOrder"},
+		{request: CommandRequest{Template: "method.trace", ClassName: "com.example.OrderService", MethodName: "createOrder", DurationSeconds: 20, ThresholdMS: 100}, dynamic: true, want: "trace -n 1 com.example.OrderService createOrder '#cost > 100'"},
+	}
+	for _, test := range tests {
+		got, err := BuildArthasCommand(test.request, test.dynamic)
+		if err != nil || got != test.want {
+			t.Errorf("BuildArthasCommand(%+v) = %q, %v; want %q", test.request, got, err, test.want)
+		}
+	}
+	if _, err := BuildArthasCommand(CommandRequest{Template: "raw"}, true); !errors.Is(err, ErrInvalidCommand) {
+		t.Fatalf("raw command must be rejected: %v", err)
+	}
+	if _, err := BuildArthasCommand(CommandRequest{Template: "method.trace", ClassName: "com.example.OrderService", MethodName: "createOrder", DurationSeconds: 10}, false); !errors.Is(err, ErrInvalidCommand) {
+		t.Fatalf("dynamic command without explicit permission must be rejected: %v", err)
+	}
+}
