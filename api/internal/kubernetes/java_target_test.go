@@ -5,9 +5,9 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"strings"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -25,7 +25,7 @@ func TestVerifyJavaTarget(t *testing.T) {
 		{name: "restarted container", body: running, change: func(x *JavaTargetIdentity) { x.ContainerID = "containerd://old" }, want: ErrJavaTargetChanged},
 		{name: "wrong cluster", body: running, change: func(x *JavaTargetIdentity) { x.Cluster = "other" }, want: ErrJavaTargetChanged},
 		{name: "invalid Pod name", body: running, change: func(x *JavaTargetIdentity) { x.Pod = "../secret" }, want: ErrJavaTargetChanged},
-		{name: "terminated container", body: `{"metadata":{"name":"orders-0","namespace":"orders","uid":"pod-uid","resourceVersion":"42"},"spec":{"containers":[{"name":"app"}]},"status":{"phase":"Running","containerStatuses":[{"name":"app","containerID":"containerd://abc","state":{"terminated":{}}}]}}`, want: ErrJavaTargetNotRunning},
+		{name: "terminated container", body: `{"metadata":{"name":"orders-0","namespace":"orders","uid":"pod-uid","resourceVersion":"42"},"spec":{"securityContext":{"runAsUser":1000},"containers":[{"name":"app"}]},"status":{"phase":"Running","containerStatuses":[{"name":"app","containerID":"containerd://abc","state":{"terminated":{}}}]}}`, want: ErrJavaTargetNotRunning},
 		{name: "deleting Pod", body: `{"metadata":{"name":"orders-0","namespace":"orders","uid":"pod-uid","resourceVersion":"42","deletionTimestamp":"2026-12-03T08:00:00Z"},"status":{"phase":"Running"}}`, want: ErrJavaTargetNotRunning},
 	}
 	for _, tt := range tests {
