@@ -31,7 +31,7 @@ func TestInjectJavaDebugContainer(t *testing.T) {
 					if scenario == "stale" {
 						uid = "uid-2"
 					}
-					fmt.Fprintf(w, `{"metadata":{"name":"orders-0","namespace":"orders","uid":%q,"resourceVersion":%q},"spec":{"containers":[{"name":"app"}],"ephemeralContainers":%s},"status":{"phase":"Running","containerStatuses":[{"name":"app","containerID":"containerd://abc","state":{"running":{}}}]}}`, uid, rv, existing)
+					fmt.Fprintf(w, `{"metadata":{"name":"orders-0","namespace":"orders","uid":%q,"resourceVersion":%q},"spec":{"securityContext":{"runAsUser":1000,"runAsGroup":1000},"containers":[{"name":"app"}],"ephemeralContainers":%s},"status":{"phase":"Running","containerStatuses":[{"name":"app","containerID":"containerd://abc","state":{"running":{}}}]}}`, uid, rv, existing)
 					return
 				}
 				writes++
@@ -54,7 +54,7 @@ func TestInjectJavaDebugContainer(t *testing.T) {
 				}
 				item := patch.Spec.Containers[0]
 				security, ok := item["securityContext"].(map[string]any)
-				if item["image"] != image || item["targetContainerName"] != "app" || !ok || security["privileged"] != false || security["allowPrivilegeEscalation"] != false {
+				if item["image"] != image || item["targetContainerName"] != "app" || !ok || security["privileged"] != false || security["allowPrivilegeEscalation"] != false || security["runAsUser"] != float64(1000) || security["runAsGroup"] != float64(1000) || security["runAsNonRoot"] != true {
 					t.Errorf("unexpected debug container policy")
 				}
 				fmt.Fprintf(w, `{"metadata":{"uid":"uid-1"},"spec":{"ephemeralContainers":[{"name":"arthas-test","image":%q,"targetContainerName":"app"}]}}`, image)
