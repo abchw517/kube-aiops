@@ -311,3 +311,14 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - 新增 HTTPS WebSocket 测试服务器、通道转发、目标拒绝、取消、Pod/Container 身份校验、UID/GID 优先级和会话绑定测试。
 
 **当前边界：** 以上完成的是固定 JVM 发现命令的 Kubernetes Streaming Transport 与安全身份适配，不等于 Arthas Attach、Terminal、PortForward、命令工作台或停止清理已完成。仍需在 Kubernetes v1.36.4 + containerd 的真实集群验证 Ephemeral Container targetContainerName、跨 PID/Mount Namespace、Java 8/21 Attach、网络策略和 PSA/SELinux；随后才能继续实现 Attach/Ready/PortForward。
+
+### P2-08 Arthas Attach、Ready Check 与模板执行（2026-12-03）
+
+- 调试容器内通过 `java -jar /opt/arthas/arthas-boot.jar --attach-only` 启动 Agent；固定 `--target-ip 127.0.0.1`、`--http-port -1`，关闭 HTTP 管理端口，只在 Pod 网络命名空间内启用 Telnet。Attach 命令不经 Shell。
+- 每个 Session 分配 30000–39999 范围内的独立 Telnet 端口；SQLite 按 cluster/namespace/Pod UID/port 建立活动端口唯一索引，避免同一 Pod 不同容器的诊断会话端口冲突。过期/终态释放端口锁。
+- Attach 前再次运行固定发现命令，要求 PID、PID Namespace、Mount Namespace、`/proc/<pid>/stat` start-time ticks 全部匹配；发现脚本同时以目标 Container ID 的 cgroup 路径及目标有效 UID 过滤进程。PID 重用、容器重启、cgroup namespace 隐藏或 UID 不符时 fail closed。
+- Attach 成功后使用 `arthas-client.jar -c session` 检查 Ready，并要求返回的 `JAVA_PID` 与用户选中的 PID 完全一致；Attach/Ready 失败时尝试通过该 Session 独占端口执行 `stop`。
+- 命令执行由 `BuildArthasCommand` 将结构化模板编译为 Arthas CLI 命令；不接受 Shell、OGNL/raw、heapdump、redefine。动态 monitor/trace 必须显式授权、限制时长和次数。结果经过诊断文本脱敏并限制大小。
+- 批处理客户端在同一 Pod 内连接 `127.0.0.1:<session-port>`，当前 P2 命令链路不需要把 Telnet/HTTP 端口暴露到 Service/Ingress，也不需要对外 PortForward。
+
+**当前边界：** Attach、Ready、命令和 Stop 的 Kubernetes 执行原语及模拟测试已新增；尚未接入 Session HTTP API/权限点/审计工作台，也未在真实 Kubernetes/containerd 集群验证跨 PID/Mount Namespace、Java 8/21、网络策略、PSA/SELinux 和异常清理。不能据此标记 P2 完成。
