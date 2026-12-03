@@ -29,7 +29,7 @@ func (t KubernetesDiscoveryTransport) DiscoverJVM(
 	if t.Client == nil || t.ClusterID == "" || target.Cluster != t.ClusterID {
 		return ErrRuntimeUnavailable
 	}
-	if debugContainer != "arthas-"+targetSessionSuffix(debugContainer) {
+	if len(debugContainer) <= len("arthas-") || debugContainer[:len("arthas-")] != "arthas-" {
 		return ErrDiscoveryFailed
 	}
 	if err := ValidateTarget(target); err != nil {
@@ -46,12 +46,3 @@ func (t KubernetesDiscoveryTransport) DiscoverJVM(
 	)
 }
 
-// targetSessionSuffix rejects malformed debug-container names. Session ownership
-// is checked by DiscoverCandidates before this transport is invoked.
-func targetSessionSuffix(name string) string {
-	const prefix = "arthas-"
-	if len(name) <= len(prefix) || name[:len(prefix)] != prefix {
-		return ""
-	}
-	return name[len(prefix):]
-}
