@@ -49,7 +49,15 @@ func ValidateTarget(t Target) error {
 // ValidateCommand accepts named templates only. It never accepts raw Arthas, OGNL or shell text.
 func ValidateCommand(c CommandRequest, allowDynamicObservation bool) error {
 	switch c.Template {
-	case "jvm.dashboard", "jvm.info", "thread.top", "class.search", "method.search":
+	case "jvm.dashboard", "jvm.info", "thread.top":
+	case "class.search":
+		if !javaClass.MatchString(c.ClassName) {
+			return ErrInvalidCommand
+		}
+	case "method.search":
+		if !javaClass.MatchString(c.ClassName) || !javaMethod.MatchString(c.MethodName) {
+			return ErrInvalidCommand
+		}
 	case "thread.stack":
 		if c.ThreadID <= 0 {
 			return ErrInvalidCommand
@@ -61,7 +69,7 @@ func ValidateCommand(c CommandRequest, allowDynamicObservation bool) error {
 		if c.DurationSeconds < 1 || c.DurationSeconds > MaxCommandDuration {
 			return ErrInvalidCommand
 		}
-		if c.Template == "method.trace" && c.ThresholdMS < 0 {
+		if c.Template == "method.trace" && (c.ThresholdMS < 0 || c.ThresholdMS > 30000) {
 			return ErrInvalidCommand
 		}
 	case "heapdump", "class.redefine", "ognl", "shell", "raw":
@@ -73,6 +81,45 @@ func ValidateCommand(c CommandRequest, allowDynamicObservation bool) error {
 		return ErrInvalidCommand
 	}
 	return nil
+}
+
+// BuildArthasCommand converts a validated structured request into one fixed
+// Arthas CLI command. No request field is interpreted as shell or OGNL source.
+func BuildArthasCommand(c CommandRequest, allowDynamicObservation bool) (string, error) {
+	if err := ValidateCommand(c, allowDynamicObservation); err != nil {
+		return "", err
+	}
+	switch c.Template {
+	case "jvm.dashboard":
+		return "dashboard -n 1", nil
+	case "jvm.info":
+		return "jvm", nil
+	case "thread.top":
+		limit := c.Limit
+		if limit == 0 {
+			limit = 10
+		}
+		return fmt.Sprintf("thread -n %d", limit), nil
+	case "thread.stack":
+		return fmt.Sprintf("thread %d", c.ThreadID), nil
+	case "class.search":
+		return "sc -d " + c.ClassName, nil
+	case "method.search":
+		return "sm " + c.ClassName + " " + c.MethodName, nil
+	case "method.monitor":
+		cycles := (c.DurationSeconds + 4) / 5
+		if cycles < 1 {
+			cycles = 1
+		}
+		if cycles > 6 {
+			cycles = 6
+		}
+		return fmt.Sprintf("monitor -c %d %s %s", cycles, c.ClassName, c.MethodName), nil
+	case "method.trace":
+		return fmt.Sprintf("trace -n 1 %s %s '#cost > %d'", c.ClassName, c.MethodName, c.ThresholdMS), nil
+	default:
+		return "", ErrInvalidCommand
+	}
 }
 
 func CanTransition(from, to State) bool {
