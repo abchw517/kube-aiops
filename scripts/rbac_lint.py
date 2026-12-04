@@ -21,6 +21,17 @@ FORBIDDEN_VERBS = {
 }
 FORBIDDEN_RESOURCES = {"pods/log", "secrets", "serviceaccounts/token"}
 ENGINE_READER = ("Role", "kube-aiops-finding-ai-engine-reader", "k8sgpt-operator-system")
+JAVA_RUNTIME_ROLE = ("Role", "kube-aiops-java-runtime", "java-runtime-lab")
+JAVA_RUNTIME_RULES = [
+    {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]},
+    {"apiGroups": [""], "resources": ["pods/ephemeralcontainers"], "verbs": ["patch"]},
+    {"apiGroups": [""], "resources": ["pods/exec"], "verbs": ["get", "create"]},
+]
+JAVA_RUNTIME_SUBJECT = {
+    "kind": "ServiceAccount",
+    "name": "kube-aiops-java-runtime",
+    "namespace": "kube-aiops-system",
+}
 ROLE_KINDS = {"Role", "ClusterRole"}
 BINDING_KINDS = {"RoleBinding", "ClusterRoleBinding"}
 FORBIDDEN_SUBJECT_GROUPS = {
@@ -68,6 +79,9 @@ def scan(root: pathlib.Path) -> tuple[list[str], int, int]:
 
         if kind in ROLE_KINDS:
             roles += 1
+            java_runtime = resource_key(document) == JAVA_RUNTIME_ROLE
+            if java_runtime and document.get("rules") != JAVA_RUNTIME_RULES:
+                errors.append(f"{prefix} Java 调试 Role 必须与专用试点规则完全匹配")
             for rule_index, rule in enumerate(document.get("rules") or [], start=1):
                 verbs = set(rule.get("verbs") or [])
                 resources = set(rule.get("resources") or [])
@@ -80,7 +94,10 @@ def scan(root: pathlib.Path) -> tuple[list[str], int, int]:
                     errors.append(f"{prefix} rule[{rule_index}] apiGroups 包含 *")
                 if rule.get("nonResourceURLs"):
                     errors.append(f"{prefix} rule[{rule_index}] 不允许 nonResourceURLs")
-                if bad_verbs := verbs & FORBIDDEN_VERBS:
+                bad_verbs = verbs & FORBIDDEN_VERBS
+                if java_runtime and rule in JAVA_RUNTIME_RULES:
+                    bad_verbs.clear()
+                if bad_verbs:
                     errors.append(
                         f"{prefix} rule[{rule_index}] 包含禁止 verbs: {sorted(bad_verbs)}"
                     )
@@ -120,6 +137,9 @@ def scan(root: pathlib.Path) -> tuple[list[str], int, int]:
         if ((ref_kind, ref_name, binding_namespace) == ENGINE_READER
                 and subjects != [{"kind": "ServiceAccount", "name": "kube-aiops-api", "namespace": "kube-aiops-system"}]):
             errors.append(f"{prefix} Engine Secret 只允许授予 kube-aiops-api ServiceAccount")
+        if (ref_kind, ref_name, binding_namespace) == JAVA_RUNTIME_ROLE and (
+                kind != "RoleBinding" or subjects != [JAVA_RUNTIME_SUBJECT]):
+            errors.append(f"{prefix} Java 调试 Role 只允许授予专用 kube-aiops-java-runtime ServiceAccount")
         if not subjects:
             errors.append(f"{prefix} subjects 不能为空")
         for subject_index, subject in enumerate(subjects, start=1):

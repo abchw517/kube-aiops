@@ -1132,4 +1132,4 @@ scrape_configs:
       - targets: ["kube-aiops-api.kube-aiops-system.svc:8080"]
 ```
 
-`kube_aiops_java_runtime_session_records` 按有限的状态标签统计 SQLite 保留的会话记录，终态值可随数据维护变化。另有最长 STOPPING 时间、已过期未结束会话数和未过期证据数。将[告警规则](../deploy/examples/java-runtime/metrics-rules.yaml)纳入 Prometheus 的 `rule_files`，部署前执行 `promtool check rules deploy/examples/java-runtime/metrics-rules.yaml`。
+`kube_aiops_java_runtime_session_records` 按有限的状态标签统计 SQLite 保留的会话记录，终态值可随数据维护变化。另有最长 STOPPING 时间、已过期未结束会话数和未过期证据数。将[告警规则](../config/prometheus/java-runtime-rules.yaml)纳入 Prometheus 的 `rule_files`，部署前执行 `promtool check rules config/prometheus/java-runtime-rules.yaml`。

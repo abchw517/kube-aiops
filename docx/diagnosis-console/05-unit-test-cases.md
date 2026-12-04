@@ -338,4 +338,26 @@ Chromium → 正式 Portal API → SQLite → Kubernetes HTTPS/WebSocket 夹具�
 
 三轮 Chromium 与真实 Portal、SQLite 联调均通过。浏览器回归走 Kubernetes 和 Holmes 协议测试服务，覆盖建议确认、会话、快照及调查。接口测试覆盖告警在等待选 PID 时失效，阻止 Attach 并确认清理。Prometheus `promtool` 校验三条规则以及清理、过期、容量告警触发场景均通过。隔离 K3s 首轮发现 Arthas 4.3.4 在 JVM 指标分组标题后的分隔线使证据为空，已修复并在证据解析用例覆盖真实表格分隔线。
 
-修复后在隔离 K3s `v1.37.3+k3s1`、containerd `2.3.7-k3s1` 上分别使用 Java 21 和 Java 8 Pod 通过现场回归。由已归一化的测试告警快照进入人工确认，经真实 Ephemeral Container、Arthas Attach、JVM 快照写入和停止清理，再用官方 HolmesGPT 0.48.0 读取本次所选证据并校验线程数与快照引用。现场测试的 Alertmanager 输入和模型推理由测试数据提供，目标环境 Alertmanager 和实际模型的接入验收仍待完成。
+早期隔离 K3s 实验以测试告警快照和模型协议夹具验证 Java 8、Java 21 的底层 Attach、证据保存及清理。该记录属于实验室验证。
+
+### PR #141 发布前复核（2026-12-04）
+
+按本轮要求跳过真实环境验收。未访问目标 Kubernetes 集群、真实 Alertmanager 或实际模型。下表使用 Chromium、Portal API、临时 SQLite 与本地协议夹具。仓库级检查见 [PR #141 Checks](https://github.com/abchw517/kube-aiops/pull/141/checks)。
+
+| 轮次 | 独立执行结果 | 覆盖 |
+| --- | --- | --- |
+| 1 | PASS，7.32 秒 | 告警核对与确认、打开会话、选择 PID、执行 JVM 模板、停止、从历史证据发起调查 |
+| 2 | PASS，5.85 秒 | 从独立数据库和浏览器配置重复上述链路，并验证跨源和越权请求被拒绝 |
+| 3 | PASS，5.88 秒 | 再次独立执行完整链路，含移动视口、原始输出的 HTML 转义、停机后证据引用 |
+
+三轮分别执行 `JAVA_RUNTIME_BROWSER_BIN=/path/to/chromium go test -count=1 -v -run '^TestJavaRuntimeSessionPortal$' ./api/internal/portal`，前置运行 `make web-check` 构建前端。每轮还执行同一组后端断言，包括告警在等待 PID 时失效、容器身份变化、其他用户会话不可见、未配置或不安全的 Holmes 连接拒绝调用、证据在工具暂停期间过期。完整 Portal 浏览器 E2E、Go 全量测试、Go vet、OpenAPI 契约、Java Portal 竞态测试及三条 Prometheus 规则语法检查独立执行。
+
+| 评审视角 | 核对项 | 可复查证据 |
+| --- | --- | --- |
+| 技术 | 核对不可变目标身份、注入与 Attach 前的当前授权复核、未清理前保留唯一目标锁、调查工具只读取本次选中证据。 | `TestJavaRuntimeSessionPortal` 的目标变化、失效告警、证据引用和过期断言，以及 `TestOrchestratorRecoveryRetainsLockUntilCleanupSucceeds`。 |
+| 研发 | 核对 Session API 与生成客户端契约、SQLite 状态转换与证据隔离、执行与清理并发。 | `make api-contract-check`、`go vet ./...`、`go test -count=1 ./...` 及 Java Portal 的 `go test -race`。 |
+| 运维 | 原生 Prometheus 规则从 Kubernetes 清单目录迁出。试点调试写权限仅匹配精确的命名空间 Role 和专用 ServiceAccount，通用读取账号维持只读。指标接口需要独立鉴权。 | `config/prometheus/java-runtime-rules.yaml`、`test_rbac_lint_requires_exact_java_runtime_role_and_service_account`、`TestJavaMetricsReportsStuckCleanup` 与采集端点 401 / 200 断言。 |
+| 测试 | 三次独立运行同一前后端链路，同时核对未确认、跨源、限流、第三方会话访问及非法证据引用等拒绝行为。 | `TestJavaRuntimeSessionPortal`、`TestJavaAlertConfirmationBudget`、`web/e2e/java-runtime-session.mjs` 以及上方回归表。 |
+| 产品 | 从告警到会话的目标核对、人工确认、选择 JVM、停止后查看历史证据与结果引用均可操作。 | Chromium E2E 检查确认入口、自动定位新会话、窄屏证据详情和停止后重开调查。 |
+
+CI #577 在 Kubernetes Schema 检查中报 `missing 'kind' key`。规则继续使用 Prometheus 原生格式，部署文档的路径同步更新。完整预检另发现试点 Role 与通用只读基线冲突，修复限定为该示例角色及专用主体，同时增加正反例。调试容器等待脚本使用 POSIX 计数循环，并验证 960 次两秒等待及退出标记行为。
