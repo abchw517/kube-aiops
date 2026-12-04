@@ -1,6 +1,7 @@
 import { createOverviewClient } from "../../api/client.ts";
-import { ApiError, type HealthInvestigation, type IncidentEvidence } from "../../api/generated.ts";
+import { ApiError, type HealthInvestigation, type IncidentEvidence, type JavaRuntimeAlertSuggestion } from "../../api/generated.ts";
 import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
+import { javaRuntimePath } from "../../domain/diagnostic-routes.ts";
 import { incidentHref } from "./incident-filters.ts";
 import { bindRcaPage, loadRcaPage } from "./incident-rca.ts";
 import { renderCorrelationError, renderCorrelationEvidence, renderCorrelationSection } from "./correlation.ts";
@@ -108,6 +109,7 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
       ${card(finding ? "K8sGPT 原始诊断" : incident ? "事件记录" : "原始告警", `<pre class="pre" tabindex="-1" data-finding-explanation>${h(row.title)}</pre>${health ? snapshot(row) : ""}`)}
       ${health ? card("关联证据", `<details class="evidence" data-health-snapshot><summary>${h(row.origin)} 告警快照 · 1 条</summary><div class="inside">${snapshot(row)}</div></details>`) :
         `<div data-record-enrichment><p role="status" class="notice">正在读取详细记录…</p></div>`}
+      ${row.alert?.javaSuggestion && row.alert.sourceId ? card("Java 运行时诊断", `${button("java-check","核对 JVM 诊断目标")}<div data-java-alert-suggestion aria-live="polite"></div>`) : ""}
       ${finding || incident ? `<a class="btn" href="${h(incident ? incidentURL : findingURL)}">打开完整${incident ? "故障事件" : "诊断结果"}</a>` : ""}
       </div><div data-record-ai hidden><section class="card"><div class="row between"><h3>${aiTitle(row)}</h3><span class="pill ai">只读证据</span></div>
         <p class="muted">${finding ? "基于当前 Finding 和关联证据复核，可补充现场观察。" : incident ? "按事件范围核对关联告警、变更和时间线。" : "使用当前告警及其授权范围内的证据。"}</p>
@@ -235,6 +237,46 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
     } finally { target.removeAttribute("aria-busy"); }
   }
 
+  let javaSuggestion: JavaRuntimeAlertSuggestion | undefined;
+  let checkingJava = false;
+  async function checkJava(confirm: boolean) {
+    const region = detail.querySelector<HTMLElement>("[data-java-alert-suggestion]");
+    if (!region || !sourceId || checkingJava || (confirm && !javaSuggestion?.canCreate)) return;
+    checkingJava = true;
+    const target = javaSuggestion?.target;
+    region.textContent = confirm ? "正在核对告警并提交会话…" : "正在核对告警对应的 Java 容器…";
+    try {
+      const path = {sourceId, alertId:row.id};
+      if (confirm && target) {
+        const session = await client.confirmJavaRuntimeAlertSuggestion({...path, body:{target, confirmed:true}});
+        if (signal.aborted) return;
+        const href = `${javaRuntimePath}?${new URLSearchParams({cluster:target.cluster, namespace:target.namespace, session:session.id})}`;
+        region.innerHTML = `<p>Java 诊断会话已提交。</p><a class="btn" href="${h(href)}">打开会话并选择 JVM</a>`;
+        javaSuggestion = undefined;
+      } else {
+        const result = await client.getJavaRuntimeAlertSuggestion(path);
+        if (signal.aborted) return;
+        javaSuggestion = result;
+        region.innerHTML = fields([["目标",`${result.target.cluster} / ${result.target.namespace} / ${result.target.pod} / ${result.target.container}`]]) +
+          (result.canCreate ? `<p>确认后将在目标 Pod 添加临时调试容器。选择 JVM 后才会连接 Arthas。</p>${button("java-confirm","确认发起诊断","primary")}` :
+            "<p>当前范围未启用运行时执行，或账号缺少创建会话权限。</p>");
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      javaSuggestion = undefined;
+      const status = error instanceof ApiError ? error.status : 0;
+      const messages: Record<number, string> = {
+        404: "告警已恢复或无法匹配 Java 容器，请刷新告警列表。",
+        409: "告警、目标容器或会话状态已变化，请刷新并重新核对。",
+        429: "请求过于频繁，请稍后重新核对目标。",
+        503: "Java 诊断或告警数据暂不可用，请稍后重试。",
+      };
+      region.textContent = messages[status] ?? errorMessage(error,"暂时无法处理 Java 诊断建议。");
+    } finally {
+      checkingJava = false;
+    }
+  }
+
   async function runHealth() {
     if (!sourceId || request) return;
     const current = new AbortController();
@@ -286,6 +328,8 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
       case "ai": select("ai"); break;
       case "snapshot": locateEvidence(detail.querySelector<HTMLElement>("[data-health-snapshot]")); break;
       case "run": void runHealth(); break;
+      case "java-check": void checkJava(false); break;
+      case "java-confirm": void checkJava(true); break;
       case "cancel": request?.abort(); break;
       case "assess": investigation.querySelector<HTMLButtonElement>("[data-review-action=assess]")?.click(); break;
       case "retry-detail": void loadDetail(); break;

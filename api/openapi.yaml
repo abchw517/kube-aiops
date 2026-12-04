@@ -2284,6 +2284,446 @@ paths:
           required: false
           schema:
             type: string
+  /api/v1/diagnostics/java/instances:
+    get:
+      tags: [Incidents]
+      operationId: listJavaRuntimeInstances
+      summary: List Java runtime candidate containers in an authorized namespace
+      description: Read-only Pod metadata, spec and status discovery. Does not exec, attach, inject ephemeral containers or read environment variable values.
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          required: false
+          schema:
+            type: string
+            default: local
+        - name: namespace
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 63
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: continue
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        '200':
+          description: Authorized Java runtime candidates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeInstances'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/diagnostics/java/alerts/{sourceId}/{alertId}/suggestion:
+    parameters:
+      - name: sourceId
+        in: path
+        required: true
+        schema: {type: string}
+      - name: alertId
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      tags: [Incidents]
+      operationId: getJavaRuntimeAlertSuggestion
+      summary: Check whether an active Alertmanager alert identifies a current Java container
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Current target and session creation availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeAlertSuggestion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Alert snapshot or runtime identity has changed.
+        '429':
+          description: Too many alert suggestion lookups.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Incidents]
+      operationId: confirmJavaRuntimeAlertSuggestion
+      summary: Explicitly confirm a current Alertmanager target and create a Java runtime session
+      security:
+        - PortalSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeAlertConfirmation'
+      responses:
+        '202':
+          description: Java runtime session accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Alert or target changed, or an active session already exists.
+        '415':
+          description: The request body must be JSON.
+        '429':
+          description: Java alert confirmation rate limit reached.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions:
+    get:
+      tags: [Incidents]
+      operationId: listJavaRuntimeSessions
+      summary: List recent own Java runtime sessions in authorized scopes
+      security:
+        - PortalSession: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Session response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeSessions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Incidents]
+      operationId: createJavaRuntimeSession
+      summary: Create an asynchronous Java runtime session
+      security:
+        - PortalSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeSessionCreate'
+      responses:
+        '202':
+          description: Request accepted. Poll session status for completion.
+          headers:
+            Location:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Session state, concurrency or JVM identity conflicts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: The request body must be JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions/{id}:
+    get:
+      tags: [Incidents]
+      operationId: getJavaRuntimeSession
+      summary: Read an own Java runtime session
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      responses:
+        '200':
+          description: Session response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions/{id}/status:
+    get:
+      tags: [Incidents]
+      operationId: getJavaRuntimeSessionStatus
+      summary: Read workflow status and current JVM selection candidates
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      responses:
+        '200':
+          description: Session response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeSessionStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions/{id}/select:
+    post:
+      tags: [Incidents]
+      operationId: selectJavaRuntimeJVM
+      summary: Select a PID discovered for this session
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeJVMSelection'
+      responses:
+        '204':
+          description: JVM selection accepted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Session state, concurrency or JVM identity conflicts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: The request body must be JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions/{id}/investigate:
+    post:
+      tags: [Incidents]
+      operationId: investigateJavaRuntimeEvidence
+      summary: Investigate selected snapshots from an owned Java session
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeInvestigationRequest'
+      responses:
+        '200':
+          description: Assessment with references restricted to the selected evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeInvestigation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Selected evidence has expired or is outside the session.
+        '415':
+          description: The request body must be JSON.
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          description: The investigation timed out.
+  /api/v1/diagnostics/java/sessions/{id}/evidence:
+    get:
+      tags: [Incidents]
+      operationId: listJavaRuntimeEvidence
+      summary: List retained numeric JVM snapshots for an owned session
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      responses:
+        '200':
+          description: Up to 100 unexpired snapshots, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeEvidenceList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions/{id}/commands:
+    post:
+      tags: [Incidents]
+      operationId: runJavaRuntimeCommand
+      summary: Execute an allowed template in an active session
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeCommand'
+      responses:
+        '200':
+          description: Session response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeCommandResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Session state, concurrency or JVM identity conflicts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: The request body must be JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions/{id}/cancel:
+    post:
+      tags: [Incidents]
+      operationId: cancelJavaRuntimeSession
+      summary: Cancel a session before it becomes active
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      responses:
+        '202':
+          description: Request accepted. Poll session status for completion.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Session state, concurrency or JVM identity conflicts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/sessions/{id}/stop:
+    post:
+      tags: [Incidents]
+      operationId: stopJavaRuntimeSession
+      summary: Stop an active session and clean up runtime resources
+      security:
+        - PortalSession: []
+      parameters:
+        - $ref: '#/components/parameters/JavaRuntimeSessionID'
+      responses:
+        '202':
+          description: Request accepted. Poll session status for completion.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Session state, concurrency or JVM identity conflicts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
 components:
   securitySchemes:
     DiagnosticIngress:
@@ -2294,6 +2734,13 @@ components:
       in: cookie
       name: __Host-kube-aiops-session
   parameters:
+    JavaRuntimeSessionID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{32}$'
     ClusterPath:
       name: cluster
       in: path
@@ -2509,6 +2956,8 @@ components:
         - startedAt
         - scope
       properties:
+        javaSuggestion:
+          type: boolean
         sourceId:
           type: string
         namespace:
@@ -4252,6 +4701,229 @@ components:
           maxItems: 400
           items:
             $ref: '#/components/schemas/CorrelationSignal'
+
+    JavaRuntimeInstance:
+      type: object
+      additionalProperties: false
+      required: [cluster, namespace, pod, podUid, container, ready, restartCount, detection]
+      properties:
+        cluster:
+          type: string
+        namespace:
+          type: string
+        pod:
+          type: string
+        podUid:
+          type: string
+        container:
+          type: string
+        containerId:
+          type: string
+        image:
+          type: string
+        node:
+          type: string
+        phase:
+          type: string
+        ready:
+          type: boolean
+        restartCount:
+          type: integer
+          minimum: 0
+        startedAt:
+          type: string
+          format: date-time
+        ownerKind:
+          type: string
+        ownerName:
+          type: string
+        detection:
+          type: string
+          enum: [image, command, environment-name]
+    JavaRuntimeInstances:
+      type: object
+      additionalProperties: false
+      required: [cluster, namespace, items, limit]
+      properties:
+        cluster:
+          type: string
+        namespace:
+          type: string
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/JavaRuntimeInstance'
+        continueToken:
+          type: string
+          maxLength: 4096
+        sessionRead:
+          type: boolean
+        sessionCreate:
+          type: boolean
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+    JavaRuntimeTarget:
+      type: object
+      additionalProperties: false
+      required: [cluster, namespace, pod, podUid, container, containerId]
+      properties:
+        cluster: {type: string}
+        namespace: {type: string}
+        pod: {type: string}
+        podUid: {type: string}
+        container: {type: string}
+        containerId: {type: string}
+    JavaRuntimeSession:
+      type: object
+      additionalProperties: false
+      required: [id, target, state, createdAt, updatedAt, expiresAt]
+      properties:
+        id: {type: string}
+        target:
+          $ref: '#/components/schemas/JavaRuntimeTarget'
+        state:
+          type: string
+          enum: [REQUESTED, AUTHORIZING, INJECTING, DISCOVERING_PID, ATTACHING, ARTHAS_READY, PORT_FORWARDING, ACTIVE, STOPPING, STOPPED, FAILED, TIMED_OUT, CANCELED, STALE]
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        errorCode: {type: string}
+    JavaRuntimeSessions:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaRuntimeSession'
+    JavaRuntimeAlertSuggestion:
+      type: object
+      additionalProperties: false
+      required: [target, canCreate]
+      properties:
+        target:
+          $ref: '#/components/schemas/JavaRuntimeTarget'
+        canCreate: {type: boolean}
+    JavaRuntimeAlertConfirmation:
+      type: object
+      additionalProperties: false
+      required: [target, confirmed]
+      properties:
+        target:
+          $ref: '#/components/schemas/JavaRuntimeTarget'
+        confirmed: {type: boolean, enum: [true]}
+    JavaRuntimeSessionStatus:
+      type: object
+      additionalProperties: false
+      required: [session, candidates, canSelect, canEnd, canCommand, canInvestigate]
+      properties:
+        session:
+          $ref: '#/components/schemas/JavaRuntimeSession'
+        candidates:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [pid, pidNamespace, mountNamespace, startTimeTicks]
+            properties:
+              pid: {type: integer}
+              pidNamespace: {type: string}
+              mountNamespace: {type: string}
+              startTimeTicks: {type: integer, format: int64}
+        canSelect: {type: boolean}
+        canEnd: {type: boolean}
+        canCommand: {type: boolean}
+        canInvestigate: {type: boolean}
+    JavaRuntimeSessionCreate:
+      type: object
+      additionalProperties: false
+      required: [target]
+      properties:
+        target:
+          $ref: '#/components/schemas/JavaRuntimeTarget'
+        ttlSeconds: {type: integer, minimum: 60, maximum: 1800, default: 900}
+    JavaRuntimeJVMSelection:
+      type: object
+      additionalProperties: false
+      required: [pid]
+      properties:
+        pid: {type: integer, minimum: 1}
+    JavaRuntimeCommand:
+      type: object
+      additionalProperties: false
+      required: [template]
+      properties:
+        template:
+          type: string
+          enum: [jvm.dashboard, jvm.info, thread.top, thread.stack, class.search, method.search]
+        className: {type: string}
+        methodName: {type: string}
+        threadId: {type: integer, format: int64}
+        limit: {type: integer, minimum: 1, maximum: 20}
+    JavaRuntimeCommandResult:
+      type: object
+      additionalProperties: false
+      required: [output]
+      properties:
+        output: {type: string}
+        evidenceId: {type: string}
+        evidenceStatus: {type: string, enum: [saved, no_observations, unavailable]}
+    JavaRuntimeEvidence:
+      type: object
+      additionalProperties: false
+      required: [id, sessionId, template, source, pid, metrics, collectedAt, expiresAt, digest]
+      properties:
+        id: {type: string}
+        sessionId: {type: string}
+        template: {type: string, enum: [jvm.info]}
+        source:
+          $ref: '#/components/schemas/JavaRuntimeTarget'
+        pid: {type: integer}
+        metrics:
+          type: object
+          additionalProperties: {type: integer, format: int64, minimum: 0, maximum: 9007199254740991}
+        collectedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        digest: {type: string, pattern: '^[a-f0-9]{64}$'}
+    JavaRuntimeInvestigationRequest:
+      type: object
+      additionalProperties: false
+      required: [evidenceIds]
+      properties:
+        evidenceIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items: {type: string, pattern: '^[a-f0-9]{32}$'}
+    JavaRuntimeInvestigation:
+      type: object
+      additionalProperties: false
+      required: [state, judgment, references, gaps, next]
+      properties:
+        state: {type: string, enum: [supported, insufficient, conflicting]}
+        judgment: {type: string}
+        references:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: {type: string}
+        gaps: {type: string}
+        next: {type: string}
+    JavaRuntimeEvidenceList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/JavaRuntimeEvidence'
     ErrorDetail:
       type: object
       additionalProperties: false

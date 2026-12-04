@@ -236,3 +236,124 @@ Webhook 作为独立来源计入现有最近记录、趋势及等级分布，保
 错误排查时先区分 `HOLMES_SCOPE_UNCONFIGURED` 与 `HOLMES_UNAVAILABLE`，再核对 `HOLMES_CHAT_TIMEOUT`、模型返回的上游状态及入口代理 504。三条工作流的原始告警、诊断或事件证据仍可查询。
 
 [最近诊断交互](recent-diagnosis-investigation.html) · [Webhook 筛选统计原型](../resource-management/integration-workspace.html#diagnosis) · [部署时限](../install-deployment.md)
+
+
+## Java 运行时诊断（Arthas）· P1–P4 增量设计
+
+**状态说明（2026-12-03）：** 本分支提交安全策略与状态机领域契约及测试。真实 Kubernetes Pod/Container 发现、Ephemeral Container 注入、Attach、port-forward、MCP 和 HolmesGPT 证据调用仍需完成运行时适配器与集群验收，不得将原型或领域测试描述为生产能力已上线。
+
+### 架构边界
+
+- 复用诊断控制台、集群目录、现有认证/授权、审计、SQLite 和 HolmesGPT；不建立第二套身份、集群或 MCP 全局配置。
+- Java 候选发现是只读操作；发现阶段不得注入容器或执行 Attach。
+- 每个会话绑定 cluster ID、namespace、Pod name、Pod UID、container name、container ID。执行前重新读取并比对 Pod UID 与 Container ID，变化即标记 STALE。
+- Attach 执行器必须是显式注入的 RuntimeAdapter。未配置适配器时必须 fail closed，不得伪造 ACTIVE。
+- Arthas 命令仅接受命名模板和结构化参数。任意命令、OGNL、Shell、heapdump、redefine 默认拒绝。
+- 动态增强命令（trace/watch/monitor/profiler）需单独权限、最大持续时间、并发限制及审计。终端权限不得由创建诊断任务隐式继承。
+
+### P1–P4 交付边界
+
+| 阶段 | 范围 | 验收门槛 |
+| --- | --- | --- |
+| P1 | 实例发现、目标身份校验、实例详情、诊断入口 | 真实 API 返回授权范围内 Pod；不触发 Attach；跨集群/namespace 越权测试通过 |
+| P2 | Session 状态机、临时容器、PID 发现、Attach、只读模板、停止与 TTL | Java 8/21、containerd、目标容器多实例、Pod 重建及 API 重启测试通过 |
+| P3 | 证据标准化、脱敏、MCP 任务级代理、Holmes 调查引用 | Holmes 不直接持有集群凭据；证据有来源、时间、会话和摘要哈希 |
+| P4 | 告警建议联动、运营指标、容量和清理治理 | 只建议不自动 Attach；显式确认、限流、审计和故障降级完整 |
+
+### Session 状态机
+
+REQUESTED → AUTHORIZING → INJECTING → DISCOVERING_PID → ATTACHING → ARTHAS_READY → PORT_FORWARDING → ACTIVE → STOPPING → STOPPED。各中间态允许按策略进入 FAILED、TIMED_OUT、CANCELED 或 STALE；终态不可重新激活。领域状态转换见 api/internal/diagnosis/javaruntime。
+
+### 生产安全约束
+
+Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意味着停止 Arthas 进程、撤销隧道和令牌并关闭会话，不意味着删除 Ephemeral Container。调试镜像必须固定 digest、来源受控、非 root 优先、只挂载必要路径。不得把 8563/3658 暴露到 Service、Ingress 或公网。Pod Security、准入策略、SELinux、seccomp、AppArmor 和目标 JVM UID/GID 必须现场验证。
+
+### P2 会话元数据实现补充（2026-12-03）
+
+- SQLite 新增 `java_runtime_sessions`，会话文档与可检索字段同事务持久化；索引按操作者/创建时间、状态/过期时间组织。
+- 同一 cluster + namespace + Pod UID + container 的活动会话由部分唯一索引保证单会话，终态释放目标锁。使用 Pod UID 而不是 Pod name 作为稳定身份，避免 Pod 重建后错误复用会话。
+- Repository 的 Get/List/Transition 均按创建者隔离；Transition 在事务中读取当前状态并以旧状态作为 UPDATE 条件，阻止重放和并发覆盖。
+- Session Manager 生成随机会话 ID，默认 TTL 15 分钟、可配置 1–30 分钟；过期会话不能继续进入普通状态流转。运行时执行适配器未配置时仍必须拒绝执行。
+- 目前只完成会话元数据持久化与管理，不代表过期清理 worker、Evidence/Audit 关联、Ephemeral Container、PID 发现、Attach 或 PortForward 已实现。
+
+### 当前实现状态
+
+领域层已定义目标校验、TTL 上限、命令模板白名单和状态转换测试。它不是 Kubernetes 执行器，不会创建临时容器或连接 JVM。P1–P4 的真实执行链路必须在适配器实现和集群测试通过后才可标记完成。
+
+
+### P1 已落地实现补充（当前分支）
+
+- 新增 `GET /api/v1/diagnostics/java/instances`，必须提供集群和 Namespace，支持 1–200 条分页及 Kubernetes continue token。
+- 通过 `diagnosis.java-runtime.read` 权限点执行集群/Namespace 资源范围授权；Portal 页面能力可见性与 API 实际授权分离，API 每次请求仍重新鉴权。
+- 后端只读取 namespaced Pod 列表的 metadata/spec/status。Java 候选识别仅检查镜像名、command/args 是否包含 java/javaw 启动项，以及 JVM 环境变量名称；不会读取环境变量值、Secret、日志或进程参数，不会 exec/attach/注入。
+- 为候选实例返回 Pod UID、Container ID、容器镜像、Node、Phase、Ready、重启次数、Owner 和识别依据。P2 执行前仍必须重新 GET Pod 并验证 UID/Container ID。
+- `deploy/api/clusterrole.yaml` 为 Pods 增加 list（保留 get）；应用层仍按用户授权的 Namespace 过滤请求。
+- 当前 Portal 页面已接入筛选、分页、实例详情和 P2 阶段禁用的诊断入口。推送模式或不具备 Kubernetes API 读取能力的集群不提供实时 Pod 发现。
+
+
+候选识别会在 Pod Spec 中检查 `command/args` 是否含有 `java` 或 `javaw` 可执行项，但不会把完整启动参数回显给用户，也不会读取 JVM 运行时进程参数。环境变量只检查名称，不读取值。
+
+
+P2 状态机安全补充：过期会话回收仅自动处理 REQUESTED/AUTHORIZING；运行时副作用可能已经开始的状态保留唯一目标锁，必须显式 STOPPING 并完成清理后才释放。
+
+
+### P2 Streaming Transport 与 JVM 用户身份（2026-12-03 增量）
+
+固定 JVM 发现命令经 Kubernetes WebSocket remotecommand `v5.channel.k8s.io` 执行，不经过 Shell。传输层只开放 `discover-jvm.sh`，强制 HTTPS 和 Kubernetes CA 校验，使用集群服务身份认证，限制单帧大小并支持请求取消。stdout、stderr、远端执行错误和关闭信号分通道处理。Discovery Executor 另设整体输出上限与最长 15 秒预算。
+
+执行前，适配器必须用 Pod UID、Container ID、Namespace、容器名重新验证当前目标，并确认会话专属 Ephemeral Container 名称。Pod 重建或容器重启时禁止继续执行。调试容器需要与 JVM 运行用户一致：Container SecurityContext 的 runAsUser/runAsGroup 分别覆盖 Pod SecurityContext；没有明确 runAsUser 时拒绝注入，避免以固定 UID 或 root 猜测。注入继续采用 digest 固定镜像、非 privileged、drop ALL capabilities 和 RuntimeDefault seccomp。
+
+调试镜像固定 Arthas 4.3.4 官方发布包及 SHA256，基础 JDK 21 镜像由构建流程以 digest 提供。Arthas 4.3.4 的发布说明包含跨 mount namespace Attach 能力，但项目仍必须验证目标容器 PID/Mount Namespace、目标 UID、containerd、Java 8/21 和生产安全策略，不能仅凭版本说明宣称 Attach 已通过。
+
+当前完成：固定只读 PID 发现 WebSocket Transport、目标身份验证适配、调试镜像下载完整性固定及对应单元/HTTPS 模拟测试。当前未完成：真实集群注入验收、Arthas Attach/Ready、Terminal/PortForward、命令执行 API、Evidence、停止与异常清理。
+
+### P2 Arthas Attach 与批量命令执行增量（2026-12-03）
+
+Arthas Agent 通过调试容器内的 `arthas-boot.jar --attach-only` 注入目标 JVM，Telnet 端口按 Session 独立分配（30000–39999），HTTP 端口关闭（-1）。所有 Arthas 命令由同 Pod 的 `arthas-client.jar` 连接 loopback 执行，避免为诊断而将 3658/8563 暴露给 Service、Ingress 或外部网络。
+
+Attach 前重新发现并比较 PID、PID Namespace、Mount Namespace、进程 start-time ticks；发现脚本同时核对目标 Container ID 的 cgroup 路径及有效 UID。Ready Check 通过 `session` 命令返回的 `JAVA_PID` 与所选 PID 一致性确认。失败时尝试停止当前 Session 的 Arthas Agent。活动端口由 SQLite 部分唯一索引按 Pod UID 约束，终态释放。
+
+结构化命令模板编译成固定 Arthas CLI 命令；动态 monitor/trace 必须有独立授权和时长上限。命令结果先限长再做凭据脱敏。当前仅实现后端执行原语与模拟测试，尚未完成 Session API、权限点、审计、前端工作台、生产集群验证和三轮回归。
+
+
+### P2 Arthas 运行时隔离补充（2026-12-03）
+
+运行时调试容器必须是 Session 独占资源。服务端每次 Attach、Execute、Stop 前都校验 `session.Target.Cluster == clusterID`，并要求调试容器名称精确匹配 `arthas-<session.ID>`。仅校验固定前缀无法隔离不同会话，禁止作为授权依据。Session 目标、操作者和容器名任何一项不匹配时必须 fail closed，且不得发起 Kubernetes exec。
+
+执行流的取消状态必须从 Kubernetes WebSocket 传输层向上保留：握手或流读取期间 Context 被取消，返回 `context.Canceled` 或 `context.DeadlineExceeded`，不应被包装成不可区分的普通连接错误。测试夹具使用动态 UTC 时间，避免历史时间导致 CI 随日期变化而失败。
+
+当前自动化回归已覆盖跨 Session、跨 Cluster、过期会话、取消语义；GitHub Actions #573 全绿。真实集群验证仍须确认 WebSocket remotecommand 行为、Ephemeral Container 注入权限、Java 8/21 Attach、containerd PID/Mount Namespace 及异常清理。当前实现尚未提供完整 Session HTTP 生命周期接口和端到端工作台操作，不得将传输层能力视为可供生产用户直接使用的功能。
+
+### P2 会话编排与访问边界
+
+Portal 在绑定本人及资源范围后，将会话写入 SQLite，再启动编排。工作流按 REQUESTED → AUTHORIZING → INJECTING → DISCOVERING_PID → ATTACHING → ARTHAS_READY → ACTIVE 推进。等待用户选择本次发现返回的 PID。开始 Attach 前持久化 PID、命名空间与进程启动时间，Attach 和就绪检查共享最长两分钟的预算，并受会话剩余有效期约束。执行命令前再次校验 Pod、容器及 JVM 身份。命令通过本 Pod 内的回环地址执行白名单模板。
+
+| 会话操作 | 方法与路径后缀 |
+| --- | --- |
+| 创建、列表 | POST、GET `/sessions` |
+| 详情、状态与候选 PID | GET `/sessions/{id}`、`/sessions/{id}/status` |
+| 选择本次发现的 PID | POST `/sessions/{id}/select` |
+| 运行模板 | POST `/sessions/{id}/commands` |
+| 取消、停止 | POST `/sessions/{id}/cancel`、`/sessions/{id}/stop` |
+
+路径前缀为 `/api/v1/diagnostics/java`。写操作校验 Origin。Portal 权限点分为实例读取、会话读取、创建与选 PID、取消与停止、模板执行。读取及变更均按本人和当前授权范围复核。运行时通过服务端显式配置的 HTTPS 本地集群连接、专用凭据与命名空间授权运行。
+
+停止、取消、超时和中断均由编排器处理。已经尝试 Attach 时先确认 Agent 监听归属和退出，并持久化清理检查点，再结束调试容器进程。清理结果不明确时保持 STOPPING 并重试，期间保留目标及端口占用。进程重启后从 SQLite 恢复清理。Pod 仍保留已退出的临时容器记录。部署默认关闭执行入口，试点参见[安装部署指南](../install-deployment.md#启用-java-运行时会话试点)。
+
+### P3-01 JVM 会话证据
+
+成功的 `jvm.info` 在会话执行锁内采集数值证据。解析按 Arthas 表格的分组及指标名匹配，只保存类加载、线程、可用处理器及待终结对象的整数指标。只把即时输出回送当前请求，持久化使用字段白名单。证据附会话 ID、集群、命名空间、Pod UID、容器 ID、PID、采集时刻和 SHA-256 摘要。摘要覆盖证据 ID、来源、指标和采集及失效时间，以摘要值为空的 Go JSON 序列化为输入。
+
+`GET /api/v1/diagnostics/java/sessions/{id}/evidence` 沿用会话读取权限、当前资源范围和创建者校验。证据保留 7 天，每会话最多保留最近 100 条。读取过滤到期记录，Portal 每小时清理 SQLite 中的到期证据。Holmes 调查和任务级 MCP 接入跟踪 DC-JR-T09。
+
+### Java 证据调查的访问边界
+
+Session API 对每次请求创建独立的只读 MCP 工具。工具注册表仅包含 `read_java_session_evidence`，调用参数必须为空。Portal 在内存中执行 MCP 调用，Holmes 通过 SSE 暂停和继续协议接收结果。范围由会话所属集群和命名空间确定，必须绑定独立的 Java Holmes 实例。该实例不挂载 Kubernetes 凭据，并禁用服务端工具、MCP 和 Runbook。Portal 在发送请求前检查实例的工具配置。
+
+Portal 分别在调查前、读取证据时和返回结论前复核当前登录、权限、会话归属及快照有效期。只传入用户选中的结构化 JVM 快照。响应包含判断、引用快照、证据缺口和人工复核建议。Portal 校验引用范围后才显示结果。
+
+### P4 Alertmanager 建议与运行指标
+
+告警源通过已授权的 Alertmanager 轮询写入快照。发起建议端点按告警的来源 ID 和记录 ID 读取当前活跃快照，校验连接器、业务、命名空间和 Java 读取权限，再用定向 Kubernetes 只读请求匹配 Pod UID、容器 ID 与 Java 候选。源配置决定集群。客户端确认后，Portal 重新核对该目标与创建权限。普通 Session Orchestrator 在注入和 Attach 前再次核对告警、目标与权限。建议阶段没有集群副作用。
+
+单 API 实例上限为 4 个并发建议或确认核对，60 秒滚动窗口允许 6 个确认尝试进入会话编排。既有会话并发限制及同目标唯一占用继续生效。确认成功后记录告警来源、记录 ID 及会话 ID。采集端点以独立 Bearer Token 授权，按 SQLite 会话状态及证据保留数据输出固定标签的聚合值。

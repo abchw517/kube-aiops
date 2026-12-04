@@ -1046,3 +1046,90 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 - 同步发布 API 和 Web 镜像，确认 API 使用现有 SQLite 持久卷并成功启动。已有 Holmes 文件绑定和 Portal 范围绑定继续可读。
 - Webhook 使用单独的测试地址验收当前草稿；生产地址收到 Alertmanager 触发及恢复通知后，从诊断总览核对来源、范围和统计。Webhook 与轮询当前分别计数。
 - 验证 MCP 待部署配置已加载到指定实例，再检查诊断侧实际工具与范围。目录中暂只支持草稿的证据连接需按供应商部署要求进一步联调。
+
+## 启用 Java 运行时会话试点
+
+Java 运行时实例发现使用原有只读连接。会话执行使用当前集群 API、专用 ServiceAccount 和明确允许的命名空间。以下示例以 `java-runtime-lab` 为目标命名空间。
+
+```bash
+kubectl create namespace java-runtime-lab
+kubectl apply -f deploy/examples/java-runtime/runtime-rbac.yaml
+kubectl auth can-i patch pods --subresource=ephemeralcontainers -n java-runtime-lab --as=system:serviceaccount:kube-aiops-system:kube-aiops-java-runtime
+kubectl auth can-i get pods --subresource=exec -n java-runtime-lab --as=system:serviceaccount:kube-aiops-system:kube-aiops-java-runtime
+kubectl auth can-i create pods --subresource=exec -n java-runtime-lab --as=system:serviceaccount:kube-aiops-system:kube-aiops-java-runtime
+```
+
+用审核后的 JDK 21 镜像 digest 构建调试镜像，将产物的仓库地址和 digest 填入 `api-runtime.patch`。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。
+
+```bash
+nerdctl build --build-arg DEBUG_BASE_IMAGE=registry.example.com/base/jdk21@sha256:APPROVED_BASE_DIGEST -t registry.example.com/kube-aiops/arthas-debug:4.3.4-session deploy/arthas-debug
+nerdctl push registry.example.com/kube-aiops/arthas-debug:4.3.4-session
+kubectl -n kube-aiops-system create token kube-aiops-java-runtime --duration=1h | kubectl -n kube-aiops-system create secret generic kube-aiops-java-runtime-token --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n kube-aiops-system patch deployment kube-aiops-api --type=strategic --patch-file deploy/examples/java-runtime/api-runtime.patch
+kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
+```
+
+试点部署使用单个 Portal API 实例和持久化 SQLite，替换实例时由新实例恢复未完成会话的清理。使用专用凭据的实际有效期安排轮换。会话工作台的模板经 Kubernetes WebSocket Exec 在目标 Pod 内访问 Arthas 回环监听。记录目标身份、进入 ACTIVE 的时间、实际模板输出和清理后的 `ephemeralContainerStatuses`。如果会话持续在 STOPPING，先核对同一 Pod UID 下的调试容器与 Agent 状态、运行时凭据以及 API 连通性。
+
+### Java 会话证据调查
+
+在独立的 `holmes-java` 命名空间中应用前文的 `holmes-prerequisites.yaml`，使用其中不挂载凭据的 `holmes-model-only` ServiceAccount 和仅允许 Portal API 访问的入站策略。配置出站策略，仅允许 Holmes 访问模型服务和所需 DNS。保留前文 Wiki 示例中的 `modelList` 和模型凭据引用，其余隔离配置使用以下已在 0.48.0 核对的值。
+
+```yaml
+createServiceAccount: false
+customServiceAccountName: holmes-model-only
+k8sRBAC: false
+mcp_servers: {}
+toolsets:
+  kubernetes/core: {enabled: false}
+  kubernetes/logs: {enabled: false}
+  helm/core: {enabled: false}
+  robusta: {enabled: false}
+  internet: {enabled: false}
+  prometheus/metrics: {enabled: false}
+  skills: {enabled: false}
+  connectivity_check: {enabled: false}
+  core_investigation: {enabled: false}
+  bash: {enabled: false}
+  runbook: {enabled: false}
+```
+
+禁用 MCP 插件并且不给该实例挂载其他工具或 Runbook。安装后从专用实例的 `GET /api/info?detail=full` 核对 `toolsets_summary.enabled` 为 `0`、`mcp_servers` 为空、`runbooks_count` 为 `0`。Portal 发起调查前也会检查这些字段。
+
+示例中的端点按实际 Service 修改。HTTP 鉴权启用时，从 Secret 向 Portal API 注入 `HOLMES_JAVA_RUNTIME_API_KEY`，并向 Holmes 注入对应的 `HOLMES_API_KEY`。模型供应商凭据只配在专用 Holmes 实例。
+
+```bash
+kubectl create namespace holmes-java --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n holmes-java apply -f holmes-prerequisites.yaml
+helm upgrade --install holmes-java robusta/holmes --version 0.48.0 \
+  -n holmes-java -f holmes-java-values.yaml --atomic --timeout 5m
+kubectl -n holmes-java rollout status deployment/holmes-java-holmes --timeout=180s
+kubectl -n kube-aiops-system set env deployment/kube-aiops-api \
+  HOLMES_JAVA_RUNTIME_ENDPOINT=http://holmes-java-holmes.holmes-java.svc:80
+kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
+```
+
+在「AI 服务 → AI 服务配置 → 新增范围绑定 → Java 证据调查」输入准确的集群 ID 和命名空间，发现并选择专用实例的模型。为测试账号授予对应实例、会话、调查权限和目标命名空间的数据范围。进入真实 Java Pod 的运行时会话，执行 JVM 基础信息，停止会话后重新打开历史会话，勾选快照发起调查，然后核对引用与未选快照隔离。调查最长 45 秒。若 Portal 前面还有代理，为 Java 会话 POST 请求允许至少 60 秒的上游响应时间。
+
+### 从 Alertmanager 告警进入 Java 运行时诊断
+
+在诊断控制台接入目标范围的 Alertmanager 源。需要联动的告警规则应有意添加 `java_runtime_diagnostics: "true"`，并携带 `namespace`、`pod`、`pod_uid`、`container` 和 `container_id`。`pod_uid` 与 `container_id` 分别使用当前 Pod UID 和带运行时前缀的完整容器 ID，例如 `containerd://<id>`。集群取自 Portal 数据源绑定。共享源仍先应用配置的集群标签过滤；只有名称而无法提供稳定身份的告警继续显示在总览。旧快照会在下一次同步后按新字段处理。
+
+在诊断总览打开命中的活跃告警，核对并确认目标后进入会话。已有的 Java 执行范围、权限、PID 选择及清理规则继续适用。同步失败或最近同步记录超过两分钟时拒绝确认。确认请求在每个 API 进程滚动一分钟内最多六次，目标核对最多四个并发。
+
+### 采集 Java 运行时指标
+
+从 Secret 注入独立的 `JAVA_RUNTIME_METRICS_TOKEN`，使用 32–256 个可打印 ASCII 字符。Prometheus 使用同一密钥的挂载文件抓取内部 Service。公网 HTTPRoute 只转发 `/api/v1`，部署时保持指标路径不进入公网路由。应在集群内限制指标采集到可信网络，按部署条件使用受控 TLS 链路。
+
+```yaml
+scrape_configs:
+  - job_name: kube-aiops-java-runtime
+    metrics_path: /internal/metrics/java-runtime
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/java-runtime/token
+    static_configs:
+      - targets: ["kube-aiops-api.kube-aiops-system.svc:8080"]
+```
+
+`kube_aiops_java_runtime_session_records` 按有限的状态标签统计 SQLite 保留的会话记录，终态值可随数据维护变化。另有最长 STOPPING 时间、已过期未结束会话数和未过期证据数。将[告警规则](../config/prometheus/java-runtime-rules.yaml)纳入 Prometheus 的 `rule_files`，部署前执行 `promtool check rules config/prometheus/java-runtime-rules.yaml`。

@@ -1486,6 +1486,76 @@
           "status": "现有路由"
         }
       ]
+    },
+    {
+      "key": "java-runtime",
+      "module": "diagnosis",
+      "toolkit": "诊断中心",
+      "name": "Java 运行时诊断",
+      "scope": "资源范围",
+      "desc": "在授权集群和命名空间内发现 Java 容器实例",
+      "points": [
+        {
+          "action": "R",
+          "code": "diagnosis.java-runtime.read",
+          "label": "查看 Java JVM 实例",
+          "method": "GET",
+          "path": "/api/v1/diagnostics/java/instances",
+          "risk": "常规",
+          "rule": "必须绑定集群和命名空间；仅读取 Pod metadata/spec/status",
+          "status": "新增路由"
+        },
+        {
+          "action": "R",
+          "code": "diagnosis.java-runtime.session.read",
+          "label": "读取本人诊断会话",
+          "method": "GET",
+          "path": "/api/v1/diagnostics/java/sessions",
+          "risk": "敏感",
+          "rule": "本人会话与授权集群、命名空间",
+          "status": "新增路由"
+        },
+        {
+          "action": "C",
+          "code": "diagnosis.java-runtime.session.create",
+          "label": "创建会话并选择 JVM",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/sessions",
+          "risk": "敏感",
+          "rule": "本人会话与授权集群、命名空间",
+          "status": "新增路由"
+        },
+        {
+          "action": "D",
+          "code": "diagnosis.java-runtime.session.stop",
+          "label": "取消或停止本人会话",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/sessions/{id}/stop",
+          "risk": "敏感",
+          "rule": "本人会话与授权集群、命名空间",
+          "status": "新增路由"
+        },
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.session.command",
+          "label": "执行会话诊断模板",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/sessions/{id}/commands",
+          "risk": "敏感",
+          "rule": "本人会话与授权集群、命名空间",
+          "status": "新增路由"
+        },
+        {
+          "action": "C",
+          "code": "diagnosis.java-runtime.session.investigate",
+          "label": "发起 JVM 证据调查",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/sessions/{id}/investigate",
+          "risk": "敏感",
+          "rule": "本人会话、证据读取权限与授权集群和命名空间",
+          "status": "新增路由"
+        }
+      ]
     }
   ]
 }

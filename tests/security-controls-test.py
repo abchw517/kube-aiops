@@ -183,6 +183,38 @@ def test_rbac_lint_accepts_scoped_service_account_binding() -> None:
     assert completed.returncode == 0, completed.stderr
 
 
+def test_rbac_lint_requires_exact_java_runtime_role_and_service_account() -> None:
+    path = ROOT / "deploy/examples/java-runtime/runtime-rbac.yaml"
+
+    def fixture() -> tuple[dict, dict]:
+        _, role, binding, *_ = yaml.safe_load_all(path.read_text())
+        return role, binding
+
+    role, binding = fixture()
+    completed = run_rbac_lint([role, binding])
+    assert completed.returncode == 0, completed.stderr
+
+    role, binding = fixture()
+    role["rules"][2]["resources"] += ["pods/attach"]
+    completed = run_rbac_lint([role, binding])
+    assert completed.returncode != 0
+    assert "专用试点规则" in completed.stderr
+    assert "包含禁止 verbs" in completed.stderr
+
+    role, binding = fixture()
+    binding["subjects"][0]["name"] = "kube-aiops-api"
+    completed = run_rbac_lint([role, binding])
+    assert completed.returncode != 0
+    assert "只允许授予专用" in completed.stderr
+
+    role, binding = fixture()
+    role["metadata"]["namespace"] = "other"
+    binding["metadata"]["namespace"] = "other"
+    completed = run_rbac_lint([role, binding])
+    assert completed.returncode != 0
+    assert "包含禁止 verbs" in completed.stderr
+
+
 def test_rbac_lint_rejects_external_admin_and_broad_group() -> None:
     binding = {
         "apiVersion": "rbac.authorization.k8s.io/v1",

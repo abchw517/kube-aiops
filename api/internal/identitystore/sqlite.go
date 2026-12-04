@@ -261,6 +261,35 @@ func Open(path string) (*Store, error) {
 			password_ciphertext BLOB NOT NULL,
 			PRIMARY KEY(source_id, provider, subject)
 		);
+		CREATE TABLE IF NOT EXISTS java_runtime_sessions (
+			id TEXT PRIMARY KEY NOT NULL,
+			actor TEXT NOT NULL,
+			cluster TEXT NOT NULL,
+			namespace TEXT NOT NULL,
+			pod_uid TEXT NOT NULL,
+			container TEXT NOT NULL,
+			state TEXT NOT NULL,
+			telnet_port INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL,
+			document TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS java_runtime_sessions_actor_created ON java_runtime_sessions(actor, created_at DESC);
+		CREATE INDEX IF NOT EXISTS java_runtime_sessions_expiry ON java_runtime_sessions(state, expires_at);
+		CREATE UNIQUE INDEX IF NOT EXISTS java_runtime_sessions_active_target ON java_runtime_sessions(cluster, namespace, pod_uid, container)
+			WHERE state NOT IN ('STOPPED','FAILED','TIMED_OUT','CANCELED','STALE');
+
+		CREATE TABLE IF NOT EXISTS java_runtime_evidence (
+			id TEXT PRIMARY KEY NOT NULL,
+			session_id TEXT NOT NULL,
+			collected_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			document TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS java_runtime_evidence_session ON java_runtime_evidence(session_id, collected_at DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS java_runtime_evidence_expiry ON java_runtime_evidence(expires_at);
+
 		CREATE TABLE IF NOT EXISTS authorization_roles (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			document TEXT NOT NULL
@@ -279,6 +308,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	if err := migrateAuditReference(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := migrateJavaRuntimeSessionPort(db); err != nil {
 		db.Close()
 		return nil, err
 	}

@@ -42,6 +42,17 @@ type Review struct {
 	slots    chan struct{}
 }
 
+// ListJavaRuntimeCandidates forwards read-only Pod discovery to the underlying Kubernetes backend.
+func (f *Review) ListJavaRuntimeCandidates(ctx context.Context, namespace string, limit int, continueToken string) (kubernetes.JavaRuntimePage, error) {
+	lister, ok := f.Backend.(interface {
+		ListJavaRuntimeCandidates(context.Context, string, int, string) (kubernetes.JavaRuntimePage, error)
+	})
+	if !ok {
+		return kubernetes.JavaRuntimePage{}, errors.New("Kubernetes Pod discovery is not supported by this backend")
+	}
+	return lister.ListJavaRuntimeCandidates(ctx, namespace, limit, continueToken)
+}
+
 type findingRevision struct {
 	Revision   int    `json:"revision"`
 	Conclusion string `json:"conclusion"`

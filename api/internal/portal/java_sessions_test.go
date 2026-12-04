@@ -1,0 +1,625 @@
+package portal
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
+	"github.com/abchw517/kube-aiops/api/internal/holmes"
+	"github.com/abchw517/kube-aiops/api/internal/httpapi"
+	"github.com/abchw517/kube-aiops/api/internal/identitystore"
+	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
+	"github.com/abchw517/kube-aiops/api/internal/security"
+	"golang.org/x/net/websocket"
+)
+
+const labPodPath = "/api/v1/namespaces/orders/pods/orders-0"
+
+type javaRuntimeLab struct {
+	mu          sync.Mutex
+	debug       string
+	agent       bool
+	exited      bool
+	attachCount int
+	stopCount   int
+}
+
+func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	lab.mu.Lock()
+	defer lab.mu.Unlock()
+	pod := map[string]any{
+		"metadata": map[string]any{"name": "orders-0", "namespace": "orders", "uid": "pod-uid", "resourceVersion": "8"},
+		"spec": map[string]any{
+			"securityContext": map[string]any{"runAsUser": 1000, "runAsGroup": 1000},
+			"containers":      []map[string]any{{"name": "app", "image": "temurin:21"}},
+		},
+		"status": map[string]any{"phase": "Running", "containerStatuses": []map[string]any{{
+			"name": "app", "ready": true, "containerID": "containerd://abcd1234abcd", "state": map[string]any{"running": map[string]any{"startedAt": "2026-12-03T00:00:00Z"}},
+		}}},
+	}
+	switch r.URL.Path {
+	case labPodPath + "/ephemeralcontainers":
+		var patch struct {
+			Spec struct {
+				EphemeralContainers []kubernetes.JavaDebugContainer `json:"ephemeralContainers"`
+			} `json:"spec"`
+		}
+		if r.Method != http.MethodPatch || r.Header.Get("Authorization") != "Bearer lab-runtime" ||
+			json.NewDecoder(r.Body).Decode(&patch) != nil || len(patch.Spec.EphemeralContainers) != 1 {
+			http.Error(w, "injection refused", http.StatusBadRequest)
+			return
+		}
+		debug := patch.Spec.EphemeralContainers[0]
+		lab.debug, lab.exited = debug.Name, false
+		pod["spec"].(map[string]any)["ephemeralContainers"] = []kubernetes.JavaDebugContainer{debug}
+	case labPodPath:
+		if lab.debug != "" {
+			pod["spec"].(map[string]any)["ephemeralContainers"] = []map[string]string{{"name": lab.debug, "targetContainerName": "app"}}
+			key := "running"
+			if lab.exited {
+				key = "terminated"
+			}
+			pod["status"].(map[string]any)["ephemeralContainerStatuses"] = []map[string]any{{"name": lab.debug, "state": map[string]any{key: map[string]any{}}}}
+		}
+	case "/api/v1/namespaces/orders/pods":
+		adminhttp.WriteJSON(w, map[string]any{"items": []any{pod}})
+		return
+	case labPodPath + "/exec":
+		if r.URL.Query().Get("container") != lab.debug || r.Header.Get("Authorization") != "Bearer lab-runtime" || lab.exited {
+			http.Error(w, "exec denied", http.StatusForbidden)
+			return
+		}
+		lab.exec(w, r)
+		return
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	adminhttp.WriteJSON(w, pod)
+}
+
+func (lab *javaRuntimeLab) exec(w http.ResponseWriter, r *http.Request) {
+	args := r.URL.Query()["command"]
+	out := ""
+	switch {
+	case slices.Contains(args, "/opt/kube-aiops/discover-jvm.sh"):
+		out = "123\tpid:[1]\tmnt:[2]\t43\n456\tpid:[1]\tmnt:[2]\t89\n"
+	case slices.Contains(args, "--attach-only") && args[len(args)-1] == "123":
+		lab.agent = true
+		lab.attachCount++
+	case slices.Contains(args, "session") && lab.agent:
+		out = "JAVA_PID 123\n"
+	case slices.Contains(args, "jvm") && lab.agent:
+		out = "JVM lab sample <script>window.badOutput = true</script>\nRUNTIME\n INPUT-ARGUMENTS   -Dsample=discard-this-value\n\n\x1b[1mTHREAD\x1b[0m\n COUNT   12\n PEAK-COUNT   20\n"
+	case slices.Contains(args, "listener"):
+		out = "absent\n"
+		if lab.agent {
+			out = "present\n"
+		}
+	case slices.Contains(args, "stop") && lab.agent:
+		lab.agent = false
+		lab.stopCount++
+	case slices.Contains(args, "exit") && !lab.agent:
+		lab.exited = true
+	default:
+		http.Error(w, "unexpected lab command", http.StatusBadRequest)
+		return
+	}
+	server := websocket.Server{Handler: websocket.Handler(func(conn *websocket.Conn) {
+		if out != "" {
+			_ = websocket.Message.Send(conn, append([]byte{1}, out...))
+		}
+		_ = websocket.Message.Send(conn, append([]byte{3}, `{"status":"Success"}`...))
+	})}
+	server.ServeHTTP(w, r)
+}
+
+// The lab serves the Holmes 0.48 API contract. The Portal uses its real MCP
+// client and server to fulfill the tool call before resuming the investigation.
+func javaHolmesLabPause(tool string) map[string]any {
+	return map[string]any{
+		"pending_frontend_tool_calls": []map[string]any{{"tool_call_id": "call-1", "tool_name": tool, "arguments": map[string]any{}}},
+		"pending_approvals":           []any{},
+		"conversation_history":        []map[string]string{{"role": "assistant"}},
+	}
+}
+
+func javaHolmesLab(t *testing.T, store *identitystore.Store) (*atomic.Int32, *atomic.Int32) {
+	t.Helper()
+	var mode, chats atomic.Int32
+	serve := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-API-Key") != "portal-lab-key" {
+			t.Error("dedicated Holmes credentials missing")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/api/model" {
+			adminhttp.WriteJSON(w, map[string]string{"model_name": `["evidence-test"]`})
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/api/info" && r.URL.Query().Get("detail") == "full" {
+			enabled := 0
+			if mode.Load() == 1 {
+				enabled = 1
+			}
+			fmt.Fprintf(w, `{"toolsets_summary":{"enabled":%d},"toolsets":[],"mcp_servers":[],"runbooks_count":0}`, enabled)
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/api/chat" {
+			t.Errorf("unexpected Holmes request: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		chats.Add(1)
+		var body struct {
+			Ask     string
+			Model   string
+			Stream  bool
+			Tools   []struct{ Name, Mode string } `json:"frontend_tools"`
+			Results []struct {
+				ID     string `json:"tool_call_id"`
+				Tool   string `json:"tool_name"`
+				Result string
+			} `json:"frontend_tool_results"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !body.Stream || body.Model != "evidence-test" ||
+			len(body.Tools) != 1 || body.Tools[0].Name != holmes.JavaEvidenceTool || body.Tools[0].Mode != "pause" {
+			t.Errorf("unexpected investigation contract: %+v, %v", body, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if len(body.Results) == 0 {
+			if body.Ask != "请先调用 read_java_session_evidence，按照返回的 JVM 快照生成中文调查结论。" {
+				t.Errorf("unexpected initialization ask: %q", body.Ask)
+			}
+			tool := holmes.JavaEvidenceTool
+			if mode.Load() == 2 {
+				tool = "kubectl"
+			}
+			if mode.Load() == 4 {
+				if _, err := store.ExecContext(r.Context(), "UPDATE java_runtime_evidence SET expires_at=0"); err != nil {
+					t.Errorf("could not expire evidence while Holmes was paused: %v", err)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+			}
+			data, _ := json.Marshal(javaHolmesLabPause(tool))
+			fmt.Fprintf(w, "event: approval_required\ndata: %s\n\n", data)
+			return
+		}
+		var payload struct{ Items []javaruntime.Evidence }
+		if body.Ask != "" || len(body.Results) != 1 || body.Results[0].ID != "call-1" || body.Results[0].Tool != holmes.JavaEvidenceTool ||
+			json.Unmarshal([]byte(body.Results[0].Result), &payload) != nil || len(payload.Items) != 1 ||
+			payload.Items[0].PID != 123 || payload.Items[0].Metrics["threads"] != 12 || strings.Contains(body.Results[0].Result, "discard-this-value") {
+			t.Errorf("unexpected evidence passed to Holmes: %+v", body.Results)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		ref := payload.Items[0].ID
+		if mode.Load() == 3 {
+			ref = strings.Repeat("f", 32)
+		}
+		analysis, _ := json.Marshal(javaEvidenceAssessment{State: "supported", Judgment: "当前观测到 12 个线程", References: []string{ref}, Gaps: "仅一次采样", Next: "复核线程趋势"})
+		data, _ := json.Marshal(map[string]string{"analysis": string(analysis)})
+		fmt.Fprintf(w, "event: ai_answer_end\ndata: %s\n\n", data)
+	}))
+	t.Cleanup(serve.Close)
+	t.Setenv("HOLMES_JAVA_RUNTIME_ENDPOINT", serve.URL)
+	t.Setenv("HOLMES_JAVA_RUNTIME_API_KEY", "portal-lab-key")
+	t.Setenv("HOLMES_BINDINGS_FILE", "")
+	return &mode, &chats
+}
+
+func TestJavaRuntimeSessionPortal(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	lab := &javaRuntimeLab{}
+	kubeAPI := httptest.NewTLSServer(lab)
+	t.Cleanup(kubeAPI.Close)
+	ca := writeJavaSessionFixture(t, "kube-ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: kubeAPI.Certificate().Raw}))
+	token := writeJavaSessionFixture(t, "runtime-token", []byte("lab-runtime"))
+
+	store, err := identitystore.Open(filepath.Join(t.TempDir(), "identity.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	holmesMode, holmesChats := javaHolmesLab(t, store)
+	backend := kubernetes.NewClient(kubernetes.Config{APIURL: kubeAPI.URL, CAFile: ca, Token: "lab-readonly"})
+	registry := &httpapi.ClusterBackends{Backend: directoryBackend{
+		Backend: backend, remote: backend,
+		cluster: kubernetes.Cluster{ID: "local", Name: "Java lab", Environment: "production", Business: "orders", Status: "ready"},
+	}}
+	managed, err := newOnboarding(store, registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed.javaRuntimeClientConfig = kubernetes.Config{APIURL: kubeAPI.URL, CAFile: ca}
+	t.Setenv("JAVA_RUNTIME_NAMESPACES", "orders")
+	t.Setenv("JAVA_RUNTIME_DEBUG_IMAGE", "registry.test/arthas@sha256:"+strings.Repeat("a", 64))
+	t.Setenv("JAVA_RUNTIME_TOKEN_FILE", token)
+	t.Setenv("AUTH_BOOTSTRAP_ADMIN", "true")
+	t.Setenv("DIAGNOSTIC_ALERTMANAGER_ENDPOINTS", "https://alerts.example.test")
+	const metricsToken = "java-runtime-test-metrics-token-only"
+	t.Setenv("JAVA_RUNTIME_METRICS_TOKEN", metricsToken)
+	t.Setenv("AUTH_LDAP_CA_FILE", "")
+	writeIdentityTestFile(t, "AUTH_LDAP_ENCRYPTION_KEY_FILE", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+
+	var handler http.Handler
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	origin := "https://" + server.Listener.Addr().String()
+	t.Setenv("AUTH_ORIGIN", origin)
+	bundle := defaultProductionBundle(testLogger())
+	wrap, err := configureIdentityHandler(ctx, &bundle, store, nil, managed)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-managed.javaRuntimeDone:
+		case <-time.After(30 * time.Second):
+			t.Error("runtime worker did not shut down")
+		}
+	})
+	api, err := buildHandler(testLogger(), registry, time.Second, security.ModeProduction, bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	wrapped := wrap(api)
+	mux.Handle("/api/", wrapped)
+	mux.Handle("/internal/", wrapped)
+	webRoot := filepath.Join("..", "..", "..", "web")
+	mux.Handle("/", http.FileServer(http.Dir(filepath.Join(webRoot, "dist"))))
+	handler = mux
+	server.StartTLS()
+
+	jar, _ := cookiejar.New(nil)
+	client := server.Client()
+	client.Jar, client.Timeout = jar, 40*time.Second
+	request := func(method, path, data, requestOrigin string, want int) []byte {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, method, server.URL+path, strings.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Origin", requestOrigin)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		payload, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != want {
+			t.Fatalf("%s %s: status %d want %d (%s), error %v", method, path, res.StatusCode, want, payload, err)
+		}
+		return payload
+	}
+
+	request(http.MethodGet, javaSessionsPath, "", origin, http.StatusUnauthorized)
+	const password = "java-runtime-lab-admin-only"
+	request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"admin123"}`, origin, http.StatusNoContent)
+	request(http.MethodGet, javaSessionsPath, "", origin, http.StatusForbidden)
+	request(http.MethodPost, "/api/v1/admin/password", `{"current":"admin123","password":"`+password+`"}`, origin, http.StatusNoContent)
+	request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"`+password+`"}`, origin, http.StatusNoContent)
+
+	const bindingPath = "/api/v1/admin/ai-services?action="
+	request(http.MethodPost, bindingPath+"discover-binding", `{"source":"java-runtime"}`, origin, http.StatusOK)
+	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","model":"evidence-test"}`, origin, http.StatusBadRequest)
+	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"billing","model":"evidence-test"}`, origin, http.StatusOK)
+
+	discovered := request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", origin, http.StatusOK)
+	if !bytes.Contains(discovered, []byte(`"sessionCreate":true`)) {
+		t.Fatalf("discovery did not enable authorized session creation: %s", discovered)
+	}
+	target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abcd1234abcd"}
+	seedJavaAlertLab(t, store, target)
+	const suggestionPath = "/api/v1/diagnostics/java/alerts/lab-alertmanager/jvm-alert/suggestion"
+	confirm := func(target javaruntime.Target, confirmed bool) string {
+		encoded, _ := json.Marshal(map[string]any{"target": target, "confirmed": confirmed})
+		return string(encoded)
+	}
+	loaded := request(http.MethodGet, suggestionPath, "", origin, http.StatusOK)
+	if !bytes.Contains(loaded, []byte(`"canCreate":true`)) || !bytes.Contains(loaded, []byte(target.ContainerID)) {
+		t.Fatalf("unexpected suggestion: %s", loaded)
+	}
+	listed := request(http.MethodGet, "/api/v1/diagnostics/observability/alerts", "", origin, http.StatusOK)
+	if !bytes.Contains(listed, []byte(`"javaSuggestion":true`)) || bytes.Contains(listed, []byte(target.ContainerID)) {
+		t.Fatalf("alert list must advertise the suggestion without exposing the runtime identity: %s", listed)
+	}
+	request(http.MethodPost, suggestionPath, confirm(target, false), origin, http.StatusBadRequest)
+	request(http.MethodPost, suggestionPath, confirm(target, true), "http://wrong.example", http.StatusForbidden)
+	replaced := target
+	replaced.ContainerID = "containerd://replaced"
+	request(http.MethodPost, suggestionPath, confirm(replaced, true), origin, http.StatusConflict)
+	if _, err := store.ExecContext(ctx, "UPDATE diagnostic_observability SET failed=1 WHERE id='lab-alertmanager'"); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, suggestionPath, confirm(target, true), origin, http.StatusConflict)
+	if _, err := store.ExecContext(ctx, "UPDATE diagnostic_observability SET failed=0 WHERE id='lab-alertmanager'"); err != nil {
+		t.Fatal(err)
+	}
+	lab.mu.Lock()
+	if lab.debug != "" || lab.attachCount != 0 {
+		t.Error("suggestion lookup or rejected confirmations changed the Pod")
+	}
+	lab.mu.Unlock()
+	request(http.MethodGet, javaMetricsPath, "", origin, http.StatusUnauthorized)
+
+	createJSON, _ := json.Marshal(map[string]any{"target": target})
+	request(http.MethodPost, javaSessionsPath, string(createJSON), "http://wrong.example", http.StatusForbidden)
+	readState := func(path string) javaSessionView {
+		payload := request(http.MethodGet, path, "", origin, http.StatusOK)
+		var s javaSessionView
+		if err := json.Unmarshal(payload, &s); err != nil || s.ID == "" || bytes.Contains(payload, []byte("telnetPort")) {
+			t.Fatalf("unexpected session projection: %s", payload)
+		}
+		return s
+	}
+	waitForState := func(path string, want javaruntime.State) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if readState(path).State == want {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("session did not reach %s, last state %+v", want, readState(path))
+	}
+
+	created := request(http.MethodPost, suggestionPath, confirm(target, true), origin, http.StatusAccepted)
+	var s javaSessionView
+	if err := json.Unmarshal(created, &s); err != nil || s.State != javaruntime.StateRequested {
+		t.Fatalf("unexpected creation response: %s", created)
+	}
+	var auditTarget string
+	if err := store.QueryRowContext(ctx, "SELECT target FROM operation_audit WHERE action=?",
+		"从 Alertmanager 确认创建 Java 运行时会话").Scan(&auditTarget); err != nil || !strings.Contains(auditTarget, "lab-alertmanager/jvm-alert · "+s.ID) {
+		t.Fatalf("missing confirmation audit link: %q, %v", auditTarget, err)
+	}
+	path := javaSessionsPath + "/" + s.ID
+	request(http.MethodPost, javaSessionsPath, string(createJSON), origin, http.StatusConflict)
+	waitForState(path, javaruntime.StateDiscoveringPID)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		status := request(http.MethodGet, path+"/status", "", origin, http.StatusOK)
+		if bytes.Contains(status, []byte(`"pid":456`)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("discovery did not return identities: %s", status)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	request(http.MethodPost, path+"/select", `{"pid":999}`, origin, http.StatusConflict)
+	request(http.MethodPost, path+"/select", `{"pid":123}`, origin, http.StatusNoContent)
+	waitForState(path, javaruntime.StateActive)
+	request(http.MethodPost, path+"/commands", `{"template":"ognl"}`, origin, http.StatusBadRequest)
+	output := request(http.MethodPost, path+"/commands", `{"template":"jvm.info"}`, origin, http.StatusOK)
+	if !bytes.Contains(output, []byte("JVM lab sample")) {
+		t.Fatalf("Arthas command output missing: %s", output)
+	}
+	var commandResult javaruntime.CommandResult
+	if err := json.Unmarshal(output, &commandResult); err != nil || commandResult.EvidenceStatus != "saved" || commandResult.EvidenceID == "" {
+		t.Fatalf("expected persisted evidence: %s", output)
+	}
+	request(http.MethodPost, path+"/commands", `{"template":"jvm.info"}`, origin, http.StatusOK)
+	request(http.MethodPost, path+"/stop", "", origin, http.StatusAccepted)
+	waitForState(path, javaruntime.StateStopped)
+	evidence := request(http.MethodGet, path+"/evidence", "", origin, http.StatusOK)
+	var evidenceList struct {
+		Items []javaruntime.Evidence `json:"items"`
+	}
+	if err := json.Unmarshal(evidence, &evidenceList); err != nil || len(evidenceList.Items) != 2 {
+		t.Fatalf("unexpected evidence response: %s", evidence)
+	}
+	snapshot := evidenceList.Items[0]
+	if snapshot.ID != commandResult.EvidenceID {
+		snapshot = evidenceList.Items[1]
+	}
+	if snapshot.ID != commandResult.EvidenceID || snapshot.SessionID != s.ID || snapshot.Source != target ||
+		snapshot.PID != 123 || snapshot.Metrics["threads"] != 12 || snapshot.Metrics["peakThreads"] != 20 ||
+		len(snapshot.Digest) != 64 || bytes.Contains(evidence, []byte("discard-this-value")) {
+		t.Fatalf("unexpected persisted snapshot: %s", evidence)
+	}
+	metricsReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+javaMetricsPath, nil)
+	metricsReq.Header.Set("Authorization", "Bearer "+metricsToken)
+	metricsRes, err := client.Do(metricsReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metricsBody, readErr := io.ReadAll(metricsRes.Body)
+	metricsRes.Body.Close()
+	if readErr != nil || metricsRes.StatusCode != http.StatusOK ||
+		!bytes.Contains(metricsBody, []byte(`kube_aiops_java_runtime_session_records{state="STOPPED"} 1`)) ||
+		!bytes.Contains(metricsBody, []byte("kube_aiops_java_runtime_retained_evidence 2")) ||
+		bytes.Contains(metricsBody, []byte(target.ContainerID)) {
+		t.Fatalf("unexpected scrape (%d): %s", metricsRes.StatusCode, metricsBody)
+	}
+
+	investigationBody := `{"evidenceIds":["` + snapshot.ID + `"]}`
+	request(http.MethodPost, path+"/investigate", investigationBody, "http://wrong.example", http.StatusForbidden)
+	request(http.MethodPost, path+"/investigate", `{"evidenceIds":["`+snapshot.ID+`","`+snapshot.ID+`"]}`, origin, http.StatusBadRequest)
+	request(http.MethodPost, path+"/investigate", `{"evidenceIds":["`+strings.Repeat("f", 32)+`"]}`, origin, http.StatusConflict)
+	if holmesChats.Load() != 0 {
+		t.Fatal("rejected requests reached Holmes")
+	}
+	missingBinding := request(http.MethodPost, path+"/investigate", investigationBody, origin, http.StatusServiceUnavailable)
+	if !bytes.Contains(missingBinding, []byte("HOLMES_SCOPE_UNCONFIGURED")) || holmesChats.Load() != 0 {
+		t.Fatalf("binding for another namespace was used: %s", missingBinding)
+	}
+	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"orders","model":"evidence-test"}`, origin, http.StatusOK)
+
+	holmesMode.Store(1)
+	blocked := request(http.MethodPost, path+"/investigate", investigationBody, origin, http.StatusServiceUnavailable)
+	if !bytes.Contains(blocked, []byte("HOLMES_JAVA_SERVICE_UNSAFE_CONFIGURATION")) || holmesChats.Load() != 0 {
+		t.Fatalf("unsafe service was not blocked: %s", blocked)
+	}
+	holmesMode.Store(2)
+	request(http.MethodPost, path+"/investigate", investigationBody, origin, http.StatusServiceUnavailable)
+	if holmesChats.Load() != 1 {
+		t.Fatal("unlisted tool was allowed to resume")
+	}
+	holmesMode.Store(3)
+	request(http.MethodPost, path+"/investigate", investigationBody, origin, http.StatusBadGateway)
+	holmesMode.Store(0)
+	result := request(http.MethodPost, path+"/investigate", investigationBody, origin, http.StatusOK)
+	if !bytes.Contains(result, []byte(snapshot.ID)) || !bytes.Contains(result, []byte("当前观测到 12 个线程")) {
+		t.Fatalf("unexpected investigation result: %s", result)
+	}
+
+	before := holmesChats.Load()
+	holmesMode.Store(4)
+	expired := request(http.MethodPost, path+"/investigate", investigationBody, origin, http.StatusConflict)
+	holmesMode.Store(0)
+	if !bytes.Contains(expired, []byte("EVIDENCE_UNAVAILABLE")) || holmesChats.Load() != before+1 {
+		t.Fatalf("expired evidence was sent after the tool pause: %s", expired)
+	}
+
+	request(http.MethodPost, path+"/stop", "", origin, http.StatusAccepted)
+	created = request(http.MethodPost, javaSessionsPath, string(createJSON), origin, http.StatusAccepted)
+	if err := json.Unmarshal(created, &s); err != nil {
+		t.Fatal(err)
+	}
+	path = javaSessionsPath + "/" + s.ID
+	waitForState(path, javaruntime.StateDiscoveringPID)
+	request(http.MethodPost, path+"/cancel", "", origin, http.StatusAccepted)
+	waitForState(path, javaruntime.StateCanceled)
+	history := request(http.MethodGet, javaSessionsPath, "", origin, http.StatusOK)
+	if !bytes.Contains(history, []byte("STOPPED")) || !bytes.Contains(history, []byte("CANCELED")) {
+		t.Fatalf("terminal sessions missing from history: %s", history)
+	}
+	created = request(http.MethodPost, suggestionPath, confirm(target, true), origin, http.StatusAccepted)
+	if err := json.Unmarshal(created, &s); err != nil {
+		t.Fatal(err)
+	}
+	path = javaSessionsPath + "/" + s.ID
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		status := request(http.MethodGet, path+"/status", "", origin, http.StatusOK)
+		if bytes.Contains(status, []byte(`"pid":123`)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("alert session never discovered a JVM: %s", status)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := store.ExecContext(ctx, "UPDATE diagnostic_observability SET failed=1 WHERE id='lab-alertmanager'"); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, path+"/select", `{"pid":123}`, origin, http.StatusNoContent)
+	waitForState(path, javaruntime.StateFailed)
+	if _, err := store.ExecContext(ctx, "UPDATE diagnostic_observability SET failed=0 WHERE id='lab-alertmanager'"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify a replaced target cannot reach injection or attach.
+	stale := target
+	stale.PodUID = "replaced-pod"
+	staleBody, _ := json.Marshal(map[string]any{"target": stale})
+	created = request(http.MethodPost, javaSessionsPath, string(staleBody), origin, http.StatusAccepted)
+	if err := json.Unmarshal(created, &s); err != nil {
+		t.Fatal(err)
+	}
+	waitForState(javaSessionsPath+"/"+s.ID, javaruntime.StateFailed)
+
+	other := target
+	other.PodUID = "actor-isolation-fixture"
+	otherSession, err := javaruntime.NewManager(store).Create(ctx, other, "local:another-user", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodGet, javaSessionsPath+"/"+otherSession.ID, "", origin, http.StatusNotFound)
+	request(http.MethodGet, javaSessionsPath+"/"+otherSession.ID+"/evidence", "", origin, http.StatusNotFound)
+	request(http.MethodPost, javaSessionsPath+"/"+otherSession.ID+"/investigate", investigationBody, origin, http.StatusNotFound)
+	request(http.MethodPost, javaSessionsPath+"/"+otherSession.ID+"/cancel", "", origin, http.StatusNotFound)
+	lab.mu.Lock()
+	if lab.attachCount != 1 || lab.stopCount != 1 || !lab.exited {
+		t.Errorf("unexpected runtime effects: attaches=%d stops=%d exited=%t", lab.attachCount, lab.stopCount, lab.exited)
+	}
+	lab.mu.Unlock()
+
+	if chrome := os.Getenv("JAVA_RUNTIME_BROWSER_BIN"); chrome != "" {
+		cmd := exec.CommandContext(ctx, "node", filepath.Join(webRoot, "e2e", "java-runtime-session.mjs"), server.URL)
+		cmd.Env = append(os.Environ(), "JAVA_RUNTIME_BROWSER_PASSWORD="+password)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("browser + Portal API integration failed: %v\n%s", err, output)
+		}
+		t.Logf("%s", output)
+	}
+}
+
+func seedJavaAlertLab(t *testing.T, store *identitystore.Store, target javaruntime.Target) {
+	t.Helper()
+	if _, err := store.ExecContext(t.Context(), `INSERT OR IGNORE INTO resource_catalog(kind,id,name) VALUES
+		('environments','production','Production'), ('business-lines','orders','Orders');
+		INSERT OR IGNORE INTO resource_catalog_ids(kind,alias,id,stable_key) VALUES
+		('environments','production','production','production'), ('business-lines','orders','orders','orders');
+		INSERT OR IGNORE INTO namespace_business(cluster,namespace,business) VALUES ('local',?,'orders')`, target.Namespace); err != nil {
+		t.Fatal(err)
+	}
+	scope := incident.ObservabilityScope{Environment: "production", Business: "orders", Cluster: "local"}
+	spec, _ := json.Marshal(incident.ObservabilitySource{Kind: "alertmanager", Name: "Java Lab Alerts",
+		Endpoint: "https://alerts.example.test", Scope: scope})
+	now := time.Now().UTC()
+	snapshot, _ := json.Marshal([]incident.ObservabilityAlert{{
+		ID: "jvm-alert", Title: "JvmEvidenceLab", State: "active", Severity: "warning",
+		Namespace: target.Namespace, Scope: scope, StartedAt: now.Format(time.RFC3339Nano), JavaTarget: &target,
+	}})
+	if _, err := store.ExecContext(t.Context(), `INSERT INTO diagnostic_observability
+		(id,kind,environment,business,cluster,spec,credential,synced,coverage_from,snapshot)
+		VALUES ('lab-alertmanager','alertmanager','production','orders','local',?,x'',?,?,?)`,
+		spec, now.Unix(), now.Unix()-60, snapshot); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestJavaAlertConfirmationBudget(t *testing.T) {
+	var budget javaAlertBudget
+	now := time.Now()
+	for range 6 {
+		if !budget.allowConfirmation(now) {
+			t.Fatal("burst below six was denied")
+		}
+	}
+	if budget.allowConfirmation(now.Add(59*time.Second)) ||
+		!budget.allowConfirmation(now.Add(time.Minute)) {
+		t.Fatal("rolling confirmation budget was not enforced")
+	}
+}
+
+func writeJavaSessionFixture(t *testing.T, name string, data []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}

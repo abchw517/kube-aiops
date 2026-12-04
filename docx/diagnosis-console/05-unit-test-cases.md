@@ -172,3 +172,192 @@
 | DC-UT90-A 生产、测试与恢复 | Webhook 测试投递只出现在投递记录。重复生产投递只计一次，已恢复记录保留；见 `TestWebhookDraftTestDeliveryAndAlertLifecycle`。 |
 | DC-UT90-B 诊断超时与重试 | `TestFindingReviewTimeoutReturnsGatewayTimeout` 及 `TestHealthInvestigationFailureKeepsSafeCodeAndTimeoutStatus` 验证响应分类。浏览器以模拟 API 验证状态显示。前置代理和真实模型另做现场验收。 |
 | DC-UT90-C 统计和详情 | 测试桌面与窄屏的来源筛选、等比分组、详情打开及关闭。核对现有趋势不丢失。完整浏览器套件曾在基线复现 1280px 诊断总览高度断言，保留该限制与本次定向验证区分。 |
+
+
+## Java 运行时诊断测试用例
+
+| ID | 场景 | 预期 |
+| --- | --- | --- |
+| DC-JR-UT01 | 非 DNS 格式 cluster/namespace/pod/container | 拒绝目标 |
+| DC-JR-UT02 | Pod UID 注入换行或控制字符 | 拒绝目标 |
+| DC-JR-UT03 | dashboard/jvm/thread.top 模板 | allowlist 接受 |
+| DC-JR-UT04 | OGNL/Shell/raw/heapdump/redefine | 拒绝 |
+| DC-JR-UT05 | trace/monitor 无动态权限 | 拒绝 |
+| DC-JR-UT06 | trace 时长大于 30 秒或类/方法格式异常 | 拒绝 |
+| DC-JR-UT07 | Session 状态跳跃或终态重新激活 | 拒绝 |
+| DC-JR-UT08 | TTL 小于 1 分钟或超过 30 分钟 | 拒绝 |
+| DC-JR-UT09 | Pod UID/Container ID 变化 | 会话 STALE，不继续执行 |
+| DC-JR-UT10 | 用户跨 cluster/namespace 发起任务 | 403，且无 Kubernetes 写操作 |
+| DC-JR-UT11 | Attach/port-forward 失败 | 保存阶段和错误码，不显示 ACTIVE |
+| DC-JR-UT12 | 用户停止或 TTL 到期 | 关闭 Agent/隧道，审计留存 |
+| DC-JR-UT13 | Holmes MCP 调用会话过期 | 拒绝工具调用 |
+| DC-JR-UT14 | 原始证据包含 token/password/authorization | 脱敏后保存 |
+
+### 当前测试执行记录
+
+领域包的独立单元测试覆盖目标校验、命令白名单、状态转换和 TTL 边界；测试在独立 Go 1.23 临时模块中执行通过。该结果不等同于仓库 Go 1.26.5 全量测试、前端 E2E、三轮回归或真实 Kubernetes/Arthas 集成验收。后续 CI 与现场验证必须补齐 UT09–UT14。
+
+
+### P1 新增测试覆盖
+
+- Java 镜像、java/javaw command、JVM 环境变量名称识别；普通 Nginx 容器不识别。
+- namespaced Pod API 路径、Bearer 认证、Pod UID/Container ID/分页 token 映射。
+- 环境变量值不进入候选对象和页面输出。
+- 非法 Namespace、超出 200 的 page size、含控制字符的 continue token 拒绝。
+- Portal `directoryBackend` 正确转发发现请求及后端错误。
+- 页面对 Pod/容器数据进行 HTML escape；未完成 P2 前不暴露活动 Attach 动作。
+
+以上是 P1 单元/UI 测试覆盖；跨 Namespace 越权、集群 RBAC、真实 containerd 和 Java 8/21 集成仍需测试集群验收。
+
+
+### P2 会话持久化新增自动化覆盖（2026-12-03）
+
+- SQLite Repository：创建后重读及列表查询；跨操作者读取/状态转换返回 not found；状态 compare-and-swap 阻止旧状态重放。
+- 并发目标约束：同一 Pod UID/container 的第二个活动会话创建失败；首会话进入终态后允许新会话创建。
+- Manager：默认 15 分钟 TTL、31 分钟 TTL 拒绝、过期会话拒绝进入普通执行状态；任意 raw 命令模板仍拒绝。
+- 以上为自动化单元/SQLite 集成覆盖。TTL worker 清理、API 授权链路、真实多实例并发、进程重启后的执行器恢复以及 Kubernetes/Arthas Attach 尚未验收。
+
+
+### P2 会话元数据新增测试
+
+- SQLite 会话创建、读取、列表按 actor 隔离；其他 actor 读取或状态转换返回 not found。
+- 状态转换采用 compare-and-swap；旧状态重放返回 conflict，不能跨越状态图。
+- 同一 cluster/namespace/Pod UID/container 同时只能有一个活动会话；终态释放唯一锁。
+- 过期会话在 Manager 的创建/读取/列表路径触发回收，状态转为 `TIMED_OUT`，并允许目标创建新会话。
+- Repository 直接创建时再次拒绝缺失 Container ID、非法目标和超出 TTL 上限的会话。
+- Session 失败信息脱敏 token、password、Bearer 凭据，规整控制字符并限制长度。
+
+这些测试仅覆盖会话元数据与状态管理；Ephemeral Container、JVM Attach、PortForward、Evidence/MCP 及真实集群故障恢复仍待验证。
+
+
+### P2 Ephemeral Container 新增测试
+
+- 成功路径验证固定 digest 镜像、目标容器、UID/ResourceVersion 前置条件和非特权安全上下文。
+- 已存在同名 Ephemeral Container 时拒绝追加。
+- Pod ResourceVersion 变化、Pod UID 变化时拒绝写入。
+- 非 digest 固定镜像拒绝写入。
+- 所有拒绝路径断言 PATCH 写操作次数为 0；注入写入结果不明确时不自动重试。
+
+这些测试使用 HTTPS 测试服务器模拟 Kubernetes API；不替代真实 kubelet/containerd 对 targetContainerName、PID namespace、PodSecurity 和 Arthas Attach 的兼容性验收。
+
+
+### P2 Kubernetes Streaming / 目标用户身份新增测试
+
+- WebSocket Exec 使用 HTTPS、CA、Bearer Token，路径、container、command 和 stdin/tty 禁用参数正确；仅转发 stdout/stderr 指定通道。
+- 远端 Error 通道、未知通道、无效目标、HTTP API 地址和 Context 取消必须安全失败；超时或取消后不能继续保持活动连接。
+- Discovery Transport 必须先校验 cluster 和 Pod/Container 当前身份；Pod UID/Container ID 不匹配时断言 Exec 未发生。
+- 目标容器 runAsUser/runAsGroup 优先于 Pod 默认值；两者分别覆盖；没有显式 runAsUser 时拒绝注入。
+- 调试镜像安装包必须使用官方版本资产和固定 SHA256；构建参数必须提供 digest 固定的 JDK 21 基础镜像。
+- 当前自动化使用 HTTPS 测试服务器和 fake transport，不代表真实 kubelet/containerd/Java Attach 验收。真实集群还需验证 PID/Mount Namespace、UID/GID、Java 8/21、PSA、SELinux、网络策略和异常清理。
+
+### P2 Arthas Attach 与命令执行新增测试
+
+- 调试容器 Exec 参数必须是固定的 arthas-boot/arthas-client 命令及结构化参数，不接受 Shell；Attach 关闭 HTTP 端口并使用 Session 独立 Telnet 端口。
+- SQLite 对同一 Pod 网络命名空间内的活动 Session 端口建立唯一约束；终态释放端口，同 Pod 不同容器不得重复占用。
+- Attach 前重查 Pod UID/Container ID、目标有效 UID、cgroup 归属、PID/PID Namespace/Mount Namespace/start-time ticks；PID 重用或进程身份变化时不得 Attach。
+- Attach 成功后 `session` 返回的 JAVA_PID 必须与选中 PID 相同；Attach 或 Ready 失败由编排器验证 Agent 归属后清理。
+- 命令模板编译覆盖 dashboard、jvm、thread、sc、sm、monitor、trace；raw/OGNL/shell/heapdump/redefine 和未授权动态命令拒绝。
+- 命令输出限长、凭据脱敏；Stop 只能由 STOPPING 状态及会话独占端口触发。
+- 当前为模拟 Kubernetes/WebSocket 与 fake Arthas 客户端测试；真实 Java 8/21、containerd、PSA、SELinux、NetworkPolicy、故障注入和清理恢复仍是集群验收项。
+
+
+### P2 Arthas Runtime Session 隔离回归（2026-12-03）
+
+| 用例 | 输入/操作 | 预期结果 |
+| --- | --- | --- |
+| JR-P2-SEC-001 | 使用 Session A 的目标和 Session B 的 Ephemeral Container 名称执行 Attach | 拒绝；不得调用 Kubernetes Attach |
+| JR-P2-SEC-002 | Execute 时 clusterID 与 Session.Target.Cluster 不一致 | 返回目标无效；不得执行 JVM 发现或 Arthas 命令 |
+| JR-P2-SEC-003 | Execute 使用其他 Session 的调试容器名 | 返回目标无效；不得访问 Kubernetes exec |
+| JR-P2-SEC-004 | Stop 使用其他 Session 的调试容器名 | 返回目标无效；不得停止 Agent |
+| JR-P2-SEC-005 | Stop 使用不匹配的 clusterID | 返回目标无效；不得访问 Kubernetes exec |
+| JR-P2-SEC-006 | Session 已过期后执行 Attach | 返回 SessionExpired；不得执行 Attach |
+| JR-P2-SEC-007 | Attach/Execute/Stop 传入空 Runtime Client | 返回 RuntimeUnavailable，不 panic |
+| JR-P2-SEC-008 | WebSocket 握手期间取消 Context | 返回 context.Canceled，调用方可识别取消而非普通连接失败 |
+| JR-P2-SEC-009 | CI 在任意 UTC 执行时刻运行 Session 测试 | 测试不依赖固定历史时间，结果稳定 |
+
+以上自动化用例已纳入 GitHub Actions #573。真实集群 Attach/Stop、Java 8/21 和 PodSecurity/SELinux 测试仍需独立试点验收。
+
+### DC-JR-UT-P2-10 会话联调及回归
+
+| 轮次 | 链路与输入 | 验收结果应观察到 |
+| --- | --- | --- |
+| 第一轮 | 发现 → 创建 → PID 选择 → ACTIVE → JVM 模板 → 停止 | Portal 实际请求正式 API，返回真实状态和模板输出，手工停止清理成功 |
+| 第二轮 | 跨 Origin、非法 PID、重复会话、未授权模板、取消 | 请求被拒绝或正确取消，运行时无额外 Attach |
+| 第三轮 | 已存在会话的目标身份变化、清理重试与进程恢复 | 旧会话不能执行，只有确认清理后才释放目标占用 |
+| 真实集群 | Java 8/21、containerd、专用执行身份、Pod Security、目标重建 | 记录 Pod UID、容器身份、状态、Agent 监听与临时容器退出证据 |
+
+`TestJavaRuntimeSessionPortal` 启动正式 Portal、SQLite 和 Kubernetes TLS/WebSocket 协议夹具。设置 `JAVA_RUNTIME_BROWSER_BIN` 并预先运行 `npm --prefix web run build` 时加入 Chromium 端到端步骤。集群现场验收单独记录。
+
+#### P2-10 执行记录（2026-12-04）
+
+Chromium → 正式 Portal API → SQLite → Kubernetes HTTPS/WebSocket 夹具的会话专项连续执行三轮。每轮覆盖登录、创建、重复占用、PID 选择、模板输出、停止、取消、历史、跨 Origin 和跨用户访问、Pod UID 变化。每轮同时验证 WebSocket 退出状态，以及服务重启后 Agent 清理检查点和调试容器退出门槛。Go 全量、构建、竞态检测、OpenAPI 契约、Web 全量与三个受影响原型的浏览器交互检查均已执行。
+
+现场验收使用隔离的 K3s `v1.37.3+k3s1`、containerd `2.3.7-k3s1` 和 Debian 13。工作负载位于启用 Restricted 标签的试点命名空间，Portal 使用独立的只读与执行凭据。
+
+| 实际操作 | 观察结果 |
+| --- | --- |
+| Java 21 跨 Mount Namespace Attach | 正式 API 读到 PID 1 并进入 ACTIVE，JVM 模板返回内容，随后会话进入 STOPPED |
+| Java 8 跨 Mount Namespace Attach | 正式 API 读到 PID 1 并进入 ACTIVE，JVM 模板返回内容，随后会话进入 STOPPED |
+| 取消和目标锁释放 | Java 21 停止后，同一目标可再次创建会话。选择前取消进入 CANCELED |
+| 权限和请求边界 | 两套 JVM 均拒绝未经发现的 PID 与 raw 模板 |
+| 集群清理核对 | 两个应用容器持续 Running，重启次数均为 0。三个会话调试容器均进入 Terminated，退出码为 0 |
+
+初次现场验证遇到 Attach 超时。进一步复现看到 Java 8 的启动器可在 Agent 已加载时返回加载错误，因此最终实现根据回环端口的 `session` 返回值验证实际 JVM PID，同时保留时间预算和目标身份验收。以上结果针对该隔离集群，Rocky Linux/SELinux 与托管集群的验证仍属于对应环境的试点。
+
+### DC-JR-UT-P3-01 会话证据
+
+- Chromium 经正式 Portal API 执行 JVM 基础信息，展开证据，检查数值展示和任意 JVM 参数未进入证据。
+- HTTP 集成测试检查命令保存反馈、会话结束后的读取、目标及摘要和跨账号拒绝。
+- SQLite 集成测试检查重启回读、最近 100 条保留、到期即不可见及实际清理。
+
+2026-12-04 本地验收通过 Go 全量测试、证据域与 SQLite 竞态检测、OpenAPI、Web 检查和交互原型。Chromium 经正式 Portal HTTP API、SQLite 和 Kubernetes HTTPS/WebSocket 夹具连续通过三轮浏览器验证，确认停止后重新打开会话可回读快照。白名单解析边界新增参数续行与数值范围检查，最终复验通过。真实 Kubernetes 现场记录见 P2-10。
+
+### DC-JR-T09 Java 快照调查
+
+| 验收场景 | 预期行为 |
+| --- | --- |
+| 同一会话采集两份快照，只选一份后调查 | Portal 只向 Holmes 发送所选快照，通过 MCP 返回数值及来源。 |
+| 浏览器重新打开已停止会话 | 可以勾选证据、发起调查并看到结论与引用，同时保留快照详情。 |
+| 无效快照、重复 ID、其他用户会话、跨源请求 | 请求被拒绝，Holmes 无法收到快照。 |
+| 实例启用服务端工具，或模型请求其他工具 | Portal 拒绝调用或继续流程。 |
+| 模型引用未选快照 | Portal 拒绝返回结果。 |
+| Holmes 暂停等待工具结果时，所选证据已过期 | Portal 在工具调用前复核快照，拒绝发回证据。 |
+| 只发布了其他命名空间的绑定 | Portal 提示当前范围未配置。 |
+
+浏览器集成使用真实 Portal API 与 SQLite，Kubernetes 和 Holmes 由协议测试服务提供响应。三轮回归覆盖快照采集、会话停止后查看历史证据、调查及越权拒绝。另用官方 Holmes 0.48.0 镜像与本地模型协议测试服务跑通三次暂停、MCP 读取和恢复，核对了 Helm 渲染结果。正式环境验收还需连接真实集群的专用 Holmes 和获准使用的模型，用真实 Pod 快照复测。
+
+### DC-JR-T10 / DC-JR-T11 告警联动与指标
+
+| 视角 | 回归场景及验收结果 |
+| --- | --- |
+| 产品 | 从告警详情核对目标、看清影响、确认发起、打开会话并选择 PID。取消或未确认时无运行时副作用。 |
+| 架构 | 源范围校验先于目标探查。GET 只读，POST 需要显式确认及 Origin。目标 UID 和容器 ID 都须匹配，注入和 Attach 前复核。 |
+| 研发 | 类型客户端与契约一致。确认关联告警与会话审计，停留和证据计数使用 SQLite 记录。 |
+| 运维 | 不带采集凭据返回 401。授权采集只返回聚合值。清理长时间停留、已过期未结束及容量接近上限有规则样例。 |
+| 测试 | 验证未确认、错误 Origin、目标变化和同步失败；检查限流窗口。浏览器闭环串联告警、会话、证据与 Holmes 调查。 |
+
+三轮 Chromium 与真实 Portal、SQLite 联调均通过。浏览器回归走 Kubernetes 和 Holmes 协议测试服务，覆盖建议确认、会话、快照及调查。接口测试覆盖告警在等待选 PID 时失效，阻止 Attach 并确认清理。Prometheus `promtool` 校验三条规则以及清理、过期、容量告警触发场景均通过。隔离 K3s 首轮发现 Arthas 4.3.4 在 JVM 指标分组标题后的分隔线使证据为空，已修复并在证据解析用例覆盖真实表格分隔线。
+
+早期隔离 K3s 实验以测试告警快照和模型协议夹具验证 Java 8、Java 21 的底层 Attach、证据保存及清理。该记录属于实验室验证。
+
+### PR #141 发布前复核（2026-12-04）
+
+按本轮要求跳过真实环境验收。未访问目标 Kubernetes 集群、真实 Alertmanager 或实际模型。下表使用 Chromium、Portal API、临时 SQLite 与本地协议夹具。仓库级检查见 [PR #141 Checks](https://github.com/abchw517/kube-aiops/pull/141/checks)。
+
+| 轮次 | 独立执行结果 | 覆盖 |
+| --- | --- | --- |
+| 1 | PASS，7.32 秒 | 告警核对与确认、打开会话、选择 PID、执行 JVM 模板、停止、从历史证据发起调查 |
+| 2 | PASS，5.85 秒 | 从独立数据库和浏览器配置重复上述链路，并验证跨源和越权请求被拒绝 |
+| 3 | PASS，5.88 秒 | 再次独立执行完整链路，含移动视口、原始输出的 HTML 转义、停机后证据引用 |
+
+三轮分别执行 `JAVA_RUNTIME_BROWSER_BIN=/path/to/chromium go test -count=1 -v -run '^TestJavaRuntimeSessionPortal$' ./api/internal/portal`，前置运行 `make web-check` 构建前端。每轮还执行同一组后端断言，包括告警在等待 PID 时失效、容器身份变化、其他用户会话不可见、未配置或不安全的 Holmes 连接拒绝调用、证据在工具暂停期间过期。完整 Portal 浏览器 E2E、Go 全量测试、Go vet、OpenAPI 契约、Java Portal 竞态测试及三条 Prometheus 规则语法检查独立执行。
+
+| 评审视角 | 核对项 | 可复查证据 |
+| --- | --- | --- |
+| 技术 | 核对不可变目标身份、注入与 Attach 前的当前授权复核、未清理前保留唯一目标锁、调查工具只读取本次选中证据。 | `TestJavaRuntimeSessionPortal` 的目标变化、失效告警、证据引用和过期断言，以及 `TestOrchestratorRecoveryRetainsLockUntilCleanupSucceeds`。 |
+| 研发 | 核对 Session API 与生成客户端契约、SQLite 状态转换与证据隔离、执行与清理并发。 | `make api-contract-check`、`go vet ./...`、`go test -count=1 ./...` 及 Java Portal 的 `go test -race`。 |
+| 运维 | 原生 Prometheus 规则从 Kubernetes 清单目录迁出。试点调试写权限仅匹配精确的命名空间 Role 和专用 ServiceAccount，通用读取账号维持只读。指标接口需要独立鉴权。 | `config/prometheus/java-runtime-rules.yaml`、`test_rbac_lint_requires_exact_java_runtime_role_and_service_account`、`TestJavaMetricsReportsStuckCleanup` 与采集端点 401 / 200 断言。 |
+| 测试 | 三次独立运行同一前后端链路，同时核对未确认、跨源、限流、第三方会话访问及非法证据引用等拒绝行为。 | `TestJavaRuntimeSessionPortal`、`TestJavaAlertConfirmationBudget`、`web/e2e/java-runtime-session.mjs` 以及上方回归表。 |
+| 产品 | 从告警到会话的目标核对、人工确认、选择 JVM、停止后查看历史证据与结果引用均可操作。 | Chromium E2E 检查确认入口、自动定位新会话、窄屏证据详情和停止后重开调查。 |
+
+CI #577 在 Kubernetes Schema 检查中报 `missing 'kind' key`。规则继续使用 Prometheus 原生格式，部署文档的路径同步更新。完整预检另发现试点 Role 与通用只读基线冲突，修复限定为该示例角色及专用主体，同时增加正反例。调试容器等待脚本使用 POSIX 计数循环，并验证 960 次两秒等待及退出标记行为。

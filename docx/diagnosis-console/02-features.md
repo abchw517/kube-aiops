@@ -114,3 +114,49 @@
 - DC-F90 补充。 `GET /api/v1/diagnostics/webhook-alerts` 按环境、业务、集群及来源权限返回归一记录；默认查询近 90 天，至多返回 5000 项并标记截断。专用 Webhook 页首屏至多展示 100 项，过滤、分组以已返回记录为准。
 - `POST /api/v1/diagnostics/health/webhook/{sourceId}/{id}/investigate` 读取服务器快照并复核会话和精确范围。Finding 路径使用原有 `finding-analysis`。
 - API `504 AI_PROVIDER_TIMEOUT` 和 `HOLMES_CHAT_TIMEOUT` 显示可重试反馈；`HOLMES_SCOPE_UNCONFIGURED` 指向范围配置。带相同来源 ID 的新告警发生批次仍独立展示。
+
+
+## Java 运行时诊断功能拆解
+
+- 实例发现：仅读 Kubernetes Pod metadata/spec/status；仅展示候选判断依据，不读取或回显 Secret、环境变量值、完整启动参数。
+- 目标绑定：会话以 cluster/namespace/pod UID/container ID 为身份；名称相同不代表同一目标。
+- 能力检查：验证 ephemeralcontainers 子资源权限、调试镜像 digest、目标容器运行状态和安全策略；检查本身不执行注入。
+- 会话生命周期：严格状态机；终态不可恢复；Pod UID/Container ID 变化则 STALE；TTL 由服务端强制执行。
+- 命令模板：结构化参数、模板 allowlist、最大返回字节、最大执行时长、会话并发上限；拒绝任意 Arthas 文本。
+- 证据：保存 command template、参数摘要、采集时间、Pod UID、Container ID、session ID、脱敏正文和 SHA-256。
+- AI 调查：Go API 作为授权代理调用 Arthas MCP；按任务下发工具 allowlist；不将临时 MCP Endpoint 注册为长期全局连接。
+- 停止：关闭端口转发、停止 Arthas、撤销临时访问凭据、更新状态；Ephemeral Container 仍保留在 Pod spec 中，直至 Pod 重建。
+
+
+### P1 发现规则与 API
+
+`GET /api/v1/diagnostics/java/instances` 在已授权的单个 Namespace 内分页读取 Pod。候选判断依次检查 Java/OpenJDK/Temurin/Corretto/Dragonwell/Zulu/Liberica 等镜像标识、command/args 中的 java/javaw 可执行项、JAVA_HOME/JRE_HOME/JAVA_TOOL_OPTIONS/JDK_JAVA_OPTIONS 等环境变量名称。环境变量值不进入 API 响应。识别规则是候选筛选，不是 JVM 进程已成功 Attach 的证明。
+
+### P2 会话工作流
+
+- DC-JR-T03/T04/T05。创建先落库并锁定目标，校验授权和身份后注入调试容器。选中的 PID 由服务端发现结果映射到完整 JVM 身份。
+- DC-JR-T05/T07。对当前 JVM Attach 并确认 Agent 返回对应 PID。ACTIVE 后可执行单个并发白名单模板，输出脱敏并有限长。
+- DC-JR-T06/T11。正式 API 和 Portal 支持会话状态、取消、停止及历史。取消和停止由后台确认，超时和服务重启触发清理。
+
+### P3-01 证据采集与留存
+
+- DC-JR-T08。服务端在 JVM 基础信息模板成功后提取白名单数值。命令响应返回证据 ID 和保存状态，证据入口按会话 ID 查询。
+- 证据读取继承会话查看权限。SQL 按操作者过滤，保留期和数量上限由服务端执行。证据保存故障允许用户继续查看本次即时输出。
+
+### JVM 快照只读调查
+
+| 操作 | 规则 |
+| --- | --- |
+| 发起调查 | `POST /api/v1/diagnostics/java/sessions/{id}/investigate` 接收 1 至 10 个本会话的快照 ID。 |
+| 数据授权 | 会话所有者同时具备实例读取、会话读取、`diagnosis.java-runtime.session.investigate` 和目标命名空间数据范围。 |
+| 任务工具 | 一次调用，只读所选快照。工具无参数，无独立对外入口。 |
+| 结果 | 返回结论、引用、缺口和人工复核建议。引用必须属于已选快照。 |
+
+### P4 告警联动功能
+
+| 功能 | 实现约束 |
+| --- | --- |
+| 告警识别 | Alertmanager 快照必须为活跃，并带 `java_runtime_diagnostics=true`、`namespace`、`pod`、`pod_uid`、`container`、`container_id`。 |
+| 核对与确认 | 建议 API 使用 GET。确认使用 POST 并提交核对时展示的目标和 `confirmed: true`。后端重新校验告警、身份和资源范围。 |
+| 风险控制 | 启用已有执行范围及权限、Origin 检查、并发与提交限流、同目标防重及确认审计。 |
+| 运行指标 | SQLite 聚合会话状态、最长清理时间、已过期未结束数和保留证据数，由内部端点提供。 |

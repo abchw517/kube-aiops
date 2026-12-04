@@ -1,0 +1,27 @@
+groups:
+  - name: kube-aiops-java-runtime
+    rules:
+      - alert: KubeAIOpsJavaRuntimeCleanupDelayed
+        expr: kube_aiops_java_runtime_cleanup_oldest_seconds > 120
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Java 诊断会话清理长时间停留在 STOPPING
+          description: 检查 Portal 的 Java 会话审计和清理日志，核对调试容器退出状态。
+      - alert: KubeAIOpsJavaRuntimeExpiredUnfinished
+        expr: kube_aiops_java_runtime_expired_unfinished_sessions > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 存在超出有效期且尚未进入终态的 Java 诊断会话
+          description: 检查 Portal 与 Kubernetes API 的连接、授权和会话恢复日志。
+      - alert: KubeAIOpsJavaRuntimeCapacityHigh
+        expr: sum by (job, instance) (kube_aiops_java_runtime_session_records{state!~"STOPPED|FAILED|TIMED_OUT|CANCELED|STALE"}) >= 12
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Java 运行时未结束会话达到 12 个
+          description: 检查活动会话和清理中的会话数量，Portal 工作进程的会话上限为 16。

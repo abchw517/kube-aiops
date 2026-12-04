@@ -19,6 +19,9 @@ var (
 
 // Only deployment configuration can select a network destination or supply credentials.
 func portalService(source string) binding {
+	if source == JavaRuntimeSource {
+		return javaService()
+	}
 	if source == "wiki" {
 		endpoint := strings.TrimRight(strings.TrimSpace(os.Getenv("HOLMES_WIKI_ENDPOINT")), "/")
 		if endpoint == strings.TrimRight(pilotService().Endpoint, "/") {

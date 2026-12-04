@@ -22,6 +22,7 @@ import (
 
 func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, next http.Handler, review *diagnosis.Review, managed *onboarding, incidentServers ...*incident.Server) http.Handler {
 	mux := http.NewServeMux()
+	registerJavaRuntimeRoutes(mux, a, s, managed)
 	var incidents *incident.Server
 	if len(incidentServers) > 0 {
 		incidents = incidentServers[0]
@@ -32,6 +33,12 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			mux.Handle("/api/v1/diagnostics/", httpapi.WithRequestMetadata(incidentRoutes))
 		}
 	}
+	if managed != nil {
+		registerJavaSessionRoutes(mux, a, s, managed.javaRuntime, managed.store)
+		registerJavaAlertRoutes(mux, a, s, managed, incidents)
+		registerJavaMetrics(mux, managed.store)
+	}
+
 	var mcp mcpPortal
 	if managed != nil && incidents != nil {
 		mcp = mcpPortal{store: managed.store, read: incidents.MCPRead, origin: a.Origin(), audit: a.RecordOperation}
@@ -70,6 +77,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			status["interfaceRoleAccount"] = permissions.UsesInterfaceRoles(p)
 			status["findingChat"], _ = a.AuthorizeOperation(r.Context(), p, catalog.ReviewChat, "", authorization.GlobalScope(), true)
 			status["wikiAsk"] = a.HasScopedOperation(r.Context(), p, catalog.WikiAsk)
+			status["javaRuntimeRead"] = a.HasScopedOperation(r.Context(), p, catalog.JavaRuntimeRead)
 			if managed != nil {
 				status["manageEnvironments"] = read("environments")
 				status["manageBusinessLines"] = read("business-lines")

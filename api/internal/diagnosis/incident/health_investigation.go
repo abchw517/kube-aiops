@@ -98,6 +98,7 @@ func (s *Server) healthEvidence(ctx context.Context, p identity.Principal, sourc
 			}
 			scope.Environment, scope.Business, scope.Cluster, scope.Namespace = d.Scope.Environment, d.Scope.Business, d.Scope.Cluster, row.Namespace
 			row.Scope = d.Scope
+			row.JavaTarget = nil
 			return scope, row, nil
 		}
 	}

@@ -1,3 +1,5 @@
+export const javaRuntimePath = "#/diagnostics/java-runtime";
+
 export const diagnosticListPaths = {
   findings: "#/findings",
   overview: "#/diagnostics",
