@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 )
@@ -63,7 +64,7 @@ func DiscoverCandidates(ctx context.Context, transport DiscoveryTransport, sessi
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, ErrDiscoveryFailed
+		return nil, fmt.Errorf("%w: %w", ErrDiscoveryFailed, err)
 	}
 	return ParseJVMDiscovery(stdout.buffer.String())
 }

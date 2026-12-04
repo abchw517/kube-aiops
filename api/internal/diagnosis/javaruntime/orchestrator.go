@@ -1,0 +1,453 @@
+package javaruntime
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+)
+
+var (
+	ErrSessionBusy          = errors.New("Java runtime session is busy")
+	ErrCandidateUnavailable = errors.New("select a JVM from the current discovery results")
+	ErrSessionForbidden     = errors.New("Java runtime session authorization was revoked")
+)
+
+const (
+	arthasAttachTimeout   = 2 * time.Minute
+	sessionCleanupTimeout = 45 * time.Second
+)
+
+type Runtime interface {
+	Verify(context.Context, Session) error
+	Inject(context.Context, Session) error
+	Discover(context.Context, Session) ([]JVMCandidate, error)
+	Attach(context.Context, Session, JVMCandidate) error
+	Execute(context.Context, Session, JVMCandidate, CommandRequest) (string, error)
+	CleanupAgent(context.Context, Session) error
+	ExitDebugContainer(context.Context, Session) error
+}
+
+type OrchestratorRepository interface {
+	SessionRepository
+	ListUnfinishedJavaRuntimeSessions(context.Context) ([]Session, error)
+	RecordJavaRuntimeSelection(context.Context, string, string, JVMCandidate) error
+	RecordJavaRuntimeAgentCleanup(context.Context, string, string) error
+	SaveJavaRuntimeEvidence(context.Context, string, Evidence) error
+}
+
+type SessionStatus struct {
+	Session    Session        `json:"session"`
+	Candidates []JVMCandidate `json:"candidates"`
+}
+
+type sessionWorker struct {
+	ctx        context.Context
+	cancel     context.CancelCauseFunc
+	selectPID  chan JVMCandidate
+	mu         sync.Mutex
+	candidates []JVMCandidate
+	selected   JVMCandidate
+	command    sync.Mutex
+}
+
+type Orchestrator struct {
+	manager     *Manager
+	repository  OrchestratorRepository
+	resolve     func(Target) Runtime
+	audit       func(context.Context, Session)
+	ctx         context.Context
+	mu          sync.Mutex
+	workers     map[string]*sessionWorker
+	workerGroup sync.WaitGroup
+}
+
+func NewOrchestrator(ctx context.Context, repository OrchestratorRepository, resolve func(Target) Runtime, audit func(context.Context, Session)) *Orchestrator {
+	return &Orchestrator{
+		manager: NewManager(repository), repository: repository, resolve: resolve, audit: audit,
+		ctx: ctx, workers: make(map[string]*sessionWorker),
+	}
+}
+
+func (o *Orchestrator) Available(target Target) bool {
+	return o != nil && o.ctx.Err() == nil && o.resolve(target) != nil
+}
+
+func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, ttl time.Duration, authorize func(context.Context) error) (Session, error) {
+	if !o.Available(target) {
+		return Session{}, ErrRuntimeUnavailable
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.ctx.Err() != nil {
+		return Session{}, ErrRuntimeUnavailable
+	}
+	if len(o.workers) >= 16 {
+		return Session{}, ErrSessionBusy
+	}
+	session, err := o.manager.Create(ctx, target, actor, ttl)
+	if err != nil {
+		return Session{}, err
+	}
+	workerCtx, cancel := context.WithCancelCause(o.ctx)
+	worker := &sessionWorker{ctx: workerCtx, cancel: cancel, selectPID: make(chan JVMCandidate, 1)}
+	o.workers[session.ID] = worker
+	o.workerGroup.Add(1)
+	go o.run(session, worker, authorize)
+	return session, nil
+}
+
+func (o *Orchestrator) Get(ctx context.Context, id, actor string) (Session, error) {
+	return o.manager.Get(ctx, id, actor)
+}
+
+func (o *Orchestrator) List(ctx context.Context, actor string, limit int) ([]Session, error) {
+	return o.manager.List(ctx, actor, limit)
+}
+
+func (o *Orchestrator) worker(id string) *sessionWorker {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.workers[id]
+}
+
+func (o *Orchestrator) Status(ctx context.Context, id, actor string) (SessionStatus, error) {
+	session, err := o.Get(ctx, id, actor)
+	status := SessionStatus{Session: session, Candidates: []JVMCandidate{}}
+	if err != nil || session.State != StateDiscoveringPID {
+		return status, err
+	}
+	if worker := o.worker(id); worker != nil {
+		worker.mu.Lock()
+		defer worker.mu.Unlock()
+		if worker.selected.PID == 0 {
+			status.Candidates = append(status.Candidates, worker.candidates...)
+		}
+	}
+	return status, nil
+}
+
+func (o *Orchestrator) Select(ctx context.Context, id, actor string, pid int) error {
+	worker := o.worker(id)
+	if worker == nil {
+		return ErrInvalidTransition
+	}
+	worker.mu.Lock()
+	defer worker.mu.Unlock()
+	session, err := o.Get(ctx, id, actor)
+	if err != nil {
+		return err
+	}
+	if session.State != StateDiscoveringPID || !session.ExpiresAt.After(time.Now()) || worker.ctx.Err() != nil {
+		return ErrInvalidTransition
+	}
+	if worker.selected.PID != 0 {
+		if worker.selected.PID == pid {
+			return nil
+		}
+		return ErrInvalidTransition
+	}
+	for _, candidate := range worker.candidates {
+		if candidate.PID == pid {
+			worker.selected = candidate
+			worker.selectPID <- candidate
+			return nil
+		}
+	}
+	return ErrCandidateUnavailable
+}
+
+var (
+	errCanceled = errors.New("session canceled")
+	errStopped  = errors.New("session stopped")
+)
+
+func (o *Orchestrator) End(ctx context.Context, id, actor string, stop bool) (Session, error) {
+	worker := o.worker(id)
+	if worker != nil {
+		worker.mu.Lock()
+		defer worker.mu.Unlock()
+	}
+	session, err := o.Get(ctx, id, actor)
+	if err != nil {
+		return Session{}, err
+	}
+	if session.State == StateStopping || session.State.Terminal() {
+		return session, nil
+	}
+	if stop != (session.State == StateActive) {
+		return Session{}, ErrInvalidTransition
+	}
+	if worker == nil {
+		// A restarted process reconciles the persisted session through Run.
+		return Session{}, ErrSessionBusy
+	}
+	if stop {
+		worker.cancel(errStopped)
+	} else {
+		worker.cancel(errCanceled)
+	}
+	return session, nil
+}
+
+func (o *Orchestrator) Execute(ctx context.Context, id, actor string, request CommandRequest) (CommandResult, error) {
+	if err := ValidateCommand(request, false); err != nil {
+		return CommandResult{}, err
+	}
+	session, err := o.Get(ctx, id, actor)
+	if err != nil {
+		return CommandResult{}, err
+	}
+	worker := o.worker(id)
+	runtime := o.resolve(session.Target)
+	if session.State != StateActive || !session.ExpiresAt.After(time.Now()) || worker == nil || runtime == nil {
+		return CommandResult{}, ErrInvalidTransition
+	}
+	if !worker.command.TryLock() {
+		return CommandResult{}, ErrSessionBusy
+	}
+	defer worker.command.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, min(time.Until(session.ExpiresAt), 35*time.Second))
+	defer cancel()
+	unregister := context.AfterFunc(worker.ctx, cancel)
+	defer unregister()
+	if worker.ctx.Err() != nil {
+		return CommandResult{}, ErrInvalidTransition
+	}
+	worker.mu.Lock()
+	selected := worker.selected
+	worker.mu.Unlock()
+	output, err := runtime.Execute(ctx, session, selected, request)
+	if err != nil {
+		return CommandResult{}, err
+	}
+	result := CommandResult{Output: output}
+	if request.Template != JVMInfoTemplate {
+		return result, nil
+	}
+	evidence, err := newJVMInfoEvidence(session, selected.PID, output, time.Now())
+	switch {
+	case err != nil:
+		result.EvidenceStatus = "unavailable"
+	case evidence.ID == "":
+		result.EvidenceStatus = "no_observations"
+	case o.repository.SaveJavaRuntimeEvidence(ctx, actor, evidence) != nil:
+		result.EvidenceStatus = "unavailable"
+	default:
+		result.EvidenceID, result.EvidenceStatus = evidence.ID, "saved"
+	}
+	return result, nil
+}
+
+func (o *Orchestrator) run(session Session, worker *sessionWorker, authorize func(context.Context) error) {
+	defer o.workerGroup.Done()
+	defer o.removeWorker(session.ID)
+	defer worker.cancel(nil)
+	ctx, cancel := context.WithDeadline(worker.ctx, session.ExpiresAt)
+	defer cancel()
+	runtime := o.resolve(session.Target)
+	code, err := o.start(ctx, &session, worker, runtime, authorize)
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("Java runtime session startup failed", "session", session.ID, "stage", code, "error", sanitizeSessionError(err.Error()))
+	}
+	if err == nil {
+		<-ctx.Done()
+		err = ctx.Err()
+	}
+	if cause := context.Cause(ctx); cause != nil {
+		err = cause
+	}
+	worker.command.Lock()
+	defer worker.command.Unlock()
+	cleanupCtx, release := context.WithTimeout(context.WithoutCancel(o.ctx), sessionCleanupTimeout)
+	defer release()
+	if err := o.finish(cleanupCtx, session, runtime, code, err); err != nil {
+		slog.Warn("Java runtime session cleanup pending", "session", session.ID, "error", err)
+	}
+}
+
+func (o *Orchestrator) start(ctx context.Context, session *Session, worker *sessionWorker, runtime Runtime, authorize func(context.Context) error) (string, error) {
+	step := func(next State) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		current, err := o.manager.Transition(ctx, session.ID, session.CreatedBy, session.State, next, "", "")
+		if err == nil {
+			*session = current
+		}
+		return err
+	}
+	if err := step(StateAuthorizing); err != nil {
+		return "SESSION_AUTHORIZATION_FAILED", err
+	}
+	if runtime == nil || authorize == nil {
+		return "RUNTIME_UNAVAILABLE", ErrRuntimeUnavailable
+	}
+	if err := authorize(ctx); err != nil {
+		return "SESSION_AUTHORIZATION_FAILED", err
+	}
+	if err := runtime.Verify(ctx, *session); err != nil {
+		return "TARGET_VERIFICATION_FAILED", err
+	}
+	if err := step(StateInjecting); err != nil {
+		return "SESSION_TRANSITION_FAILED", err
+	}
+	if err := runtime.Inject(ctx, *session); err != nil {
+		return "DEBUG_CONTAINER_INJECTION_FAILED", err
+	}
+	if err := step(StateDiscoveringPID); err != nil {
+		return "SESSION_TRANSITION_FAILED", err
+	}
+	candidates, err := runtime.Discover(ctx, *session)
+	if err != nil {
+		return "JVM_DISCOVERY_FAILED", err
+	}
+	if len(candidates) == 0 {
+		return "JVM_NOT_FOUND", ErrCandidateUnavailable
+	}
+	worker.mu.Lock()
+	worker.candidates = candidates
+	worker.mu.Unlock()
+	var selected JVMCandidate
+	select {
+	case selected = <-worker.selectPID:
+	case <-ctx.Done():
+		return "JVM_SELECTION_INTERRUPTED", ctx.Err()
+	}
+	if err := authorize(ctx); err != nil {
+		return "SESSION_AUTHORIZATION_FAILED", err
+	}
+	if err := step(StateAttaching); err != nil {
+		return "SESSION_TRANSITION_FAILED", err
+	}
+	if err := o.repository.RecordJavaRuntimeSelection(ctx, session.ID, session.CreatedBy, selected); err != nil {
+		return "SESSION_TRANSITION_FAILED", err
+	}
+	// Let the bounded attach call settle before stop runs against the same port.
+	attachCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(time.Until(session.ExpiresAt), arthasAttachTimeout))
+	defer cancel()
+	if err := runtime.Attach(attachCtx, *session, selected); err != nil {
+		return "ARTHAS_ATTACH_FAILED", err
+	}
+	if err := step(StateReady); err != nil {
+		return "SESSION_TRANSITION_FAILED", err
+	}
+	worker.mu.Lock()
+	defer worker.mu.Unlock()
+	return "SESSION_TRANSITION_FAILED", step(StateActive)
+}
+
+func (o *Orchestrator) finish(ctx context.Context, session Session, runtime Runtime, code string, cause error) error {
+	current, err := o.repository.GetJavaRuntimeSession(ctx, session.ID, session.CreatedBy)
+	if err != nil || current.State.Terminal() {
+		return err
+	}
+	outcome := StateFailed
+	switch {
+	case errors.Is(cause, errCanceled):
+		outcome, code = StateCanceled, "SESSION_CANCELED"
+	case errors.Is(cause, errStopped):
+		outcome, code = StateStopped, "SESSION_STOPPED"
+	case errors.Is(cause, ErrSessionExpired), !current.ExpiresAt.After(time.Now()):
+		outcome, code = StateTimedOut, "SESSION_TTL_EXPIRED"
+	case errors.Is(cause, context.Canceled):
+		outcome, code = StateStale, "SESSION_INTERRUPTED"
+	}
+	if current.State != StateRequested && current.State != StateAuthorizing {
+		if current.State != StateStopping {
+			current, err = o.manager.Transition(ctx, current.ID, current.CreatedBy, current.State, StateStopping, code, "")
+			if err != nil {
+				return err
+			}
+		}
+		if runtime == nil {
+			return ErrRuntimeUnavailable
+		}
+		if !current.AgentCleaned {
+			if err := runtime.CleanupAgent(ctx, current); err != nil {
+				return err
+			}
+			if err := o.repository.RecordJavaRuntimeAgentCleanup(ctx, current.ID, current.CreatedBy); err != nil {
+				return err
+			}
+			current.AgentCleaned = true
+		}
+		if err := runtime.ExitDebugContainer(ctx, current); err != nil {
+			return err
+		}
+		switch current.ErrorCode {
+		case "SESSION_STOPPED":
+			outcome = StateStopped
+		case "SESSION_CANCELED":
+			outcome = StateCanceled
+		case "SESSION_TTL_EXPIRED":
+			outcome = StateTimedOut
+		case "SESSION_INTERRUPTED":
+			outcome = StateStale
+		default:
+			outcome = StateFailed
+		}
+		code = current.ErrorCode
+	} else if outcome == StateStale {
+		outcome = StateCanceled
+	}
+	message := ""
+	if outcome == StateFailed || outcome == StateTimedOut {
+		message = "Java runtime session could not complete"
+	}
+	finished, err := o.manager.Transition(ctx, current.ID, current.CreatedBy, current.State, outcome, code, message)
+	if err == nil && o.audit != nil {
+		o.audit(ctx, finished)
+	}
+	return err
+}
+
+func (o *Orchestrator) removeWorker(id string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.workers, id)
+}
+
+// Run reconciles orphaned sessions left by a process restart and retries failed
+// cleanup. The launcher owns the exclusive worker lock for this database.
+func (o *Orchestrator) Run() {
+	defer func() {
+		o.mu.Lock()
+		o.mu.Unlock()
+		o.workerGroup.Wait()
+	}()
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for o.ctx.Err() == nil {
+		o.reconcile()
+		select {
+		case <-o.ctx.Done():
+		case <-ticker.C:
+		}
+	}
+}
+
+func (o *Orchestrator) reconcile() {
+	sessions, err := o.repository.ListUnfinishedJavaRuntimeSessions(o.ctx)
+	if err != nil {
+		if o.ctx.Err() == nil {
+			slog.Warn("cannot reconcile Java runtime sessions", "error", err)
+		}
+		return
+	}
+	for _, session := range sessions {
+		if o.ctx.Err() != nil {
+			return
+		}
+		if o.worker(session.ID) != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(o.ctx, sessionCleanupTimeout)
+		err := o.finish(ctx, session, o.resolve(session.Target), "SESSION_INTERRUPTED", context.Canceled)
+		cancel()
+		if err != nil {
+			slog.Warn("Java runtime session recovery pending", "session", session.ID, "error", err)
+		}
+	}
+}

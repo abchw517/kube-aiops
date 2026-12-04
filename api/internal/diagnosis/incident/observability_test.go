@@ -41,6 +41,29 @@ func TestAlertmanagerScopedSnapshotAndDepartedHistory(t *testing.T) {
 	}
 }
 
+func TestAlertmanagerProjectsOptInJavaIdentity(t *testing.T) {
+	d := ObservabilitySource{Shared: true, Label: "cluster", Value: "prod-a",
+		Scope: ObservabilityScope{Environment: "production", Business: "orders", Cluster: "prod-a"}}
+	raw := []byte(`[
+		{"labels":{"cluster":"prod-a","alertname":"JvmThreads","java_runtime_diagnostics":"true","namespace":"orders","pod":"orders-0","pod_uid":"uid-1","container":"app","container_id":"containerd://abc123"},"startsAt":"2026-12-04T00:00:00Z","status":{"state":"active"}},
+		{"labels":{"cluster":"prod-a","alertname":"MissingContainerID","java_runtime_diagnostics":"true","namespace":"orders","pod":"orders-0","pod_uid":"uid-1","container":"app"},"startsAt":"2026-12-04T00:00:00Z","status":{"state":"active"}},
+		{"labels":{"cluster":"prod-a","alertname":"WithoutOptIn","namespace":"orders","pod":"orders-0","pod_uid":"uid-1","container":"app","container_id":"containerd://abc123"},"startsAt":"2026-12-04T00:00:00Z","status":{"state":"active"}},
+		{"labels":{"cluster":"prod-b","alertname":"OtherCluster","java_runtime_diagnostics":"true","namespace":"orders","pod":"orders-0","pod_uid":"uid-2","container":"app","container_id":"containerd://abc456"},"startsAt":"2026-12-04T00:00:00Z","status":{"state":"active"}}
+	]`)
+	result, err := readObservabilityAlerts(d, raw, true)
+	if err != nil || len(result.Alerts) != 3 {
+		t.Fatalf("incorrect shared-source filtering: %+v, %v", result, err)
+	}
+	if target := result.Alerts[0].JavaTarget; target == nil || target.Cluster != "prod-a" || target.PodUID != "uid-1" || target.ContainerID != "containerd://abc123" {
+		t.Fatalf("missing stable opted-in target: %+v", target)
+	}
+	for _, alert := range result.Alerts[1:] {
+		if alert.JavaTarget != nil {
+			t.Fatalf("unexpected target for %s", alert.Title)
+		}
+	}
+}
+
 func TestObservabilityPreviewValidatesPayloadAndDashboardSelection(t *testing.T) {
 	if result, err := readObservabilitySeries("prometheus", []byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`)); err != nil || result.Count != 0 {
 		t.Fatalf("valid empty vector: %+v %v", result, err)

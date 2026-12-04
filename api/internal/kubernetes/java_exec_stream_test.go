@@ -49,7 +49,7 @@ func TestDiscoverJVMInDebugContainerUsesWebSocketExecAndStreamsChannels(t *testi
 					return
 				}
 				_ = websocket.Message.Send(conn, append([]byte{javaExecStderr}, []byte("read-only discovery\n")...))
-				_ = websocket.Message.Send(conn, []byte{javaExecClose})
+				_ = websocket.Message.Send(conn, append([]byte{javaExecError}, `{"status":"Success"}`...))
 			}),
 		}
 		server.ServeHTTP(w, r)
@@ -122,5 +122,35 @@ func TestExecWebSocketRejectsPlainHTTPAPIEndpoint(t *testing.T) {
 		[]string{"/opt/kube-aiops/discover-jvm.sh"}, &strings.Builder{}, &strings.Builder{})
 	if err == nil || !strings.Contains(err.Error(), "HTTPS") {
 		t.Fatalf("expected HTTPS requirement, got %v", err)
+	}
+}
+
+func TestJavaExecRequiresExplicitRemoteExitStatus(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		frames [][]byte
+		want   error
+	}{
+		{"success at Kubernetes status channel", [][]byte{append([]byte{javaExecError}, `{"status":"Success","code":200}`...)}, nil},
+		{"failure after stdout stream closes", [][]byte{{javaExecClose, javaExecStdout}, append([]byte{javaExecError}, `{"status":"Failure","reason":"NonZeroExitCode"}`...)}, ErrJavaExecRemote},
+		{"truncated stream without exit status", [][]byte{append([]byte{javaExecStdout}, "123\n"...)}, ErrJavaExecRemote},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client, closeServer := newJavaExecTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				server := websocket.Server{Handler: websocket.Handler(func(conn *websocket.Conn) {
+					for _, frame := range tt.frames {
+						if err := websocket.Message.Send(conn, frame); err != nil {
+							t.Error(err)
+						}
+					}
+				})}
+				server.ServeHTTP(w, r)
+			})
+			defer closeServer()
+			err := client.DiscoverJVMInDebugContainer(t.Context(), "orders", "orders-0", "arthas-session", "containerd://abc123", 1000, &strings.Builder{}, &strings.Builder{})
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("got %v, want %v", err, tt.want)
+			}
+		})
 	}
 }

@@ -1,12 +1,14 @@
 import type { JavaRuntimeInstances } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePath } from "../../domain/diagnostic-routes.ts";
+import { bindJavaRuntimeSessions, renderJavaRuntimeSessions } from "./java-runtime-sessions.ts";
 
 export interface JavaRuntimePage {
   cluster: string;
   namespace: string;
   limit: number;
   result?: JavaRuntimeInstances;
+  session?: string;
 }
 
 export function javaRuntimeError(error: unknown): string {
@@ -27,7 +29,8 @@ export async function loadJavaRuntimePage(hash: string): Promise<JavaRuntimePage
   const namespace = query.get("namespace")?.trim() || "";
   const rawLimit = Number(query.get("limit") || 50);
   const limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50;
-  const page: JavaRuntimePage = { cluster, namespace, limit };
+  const session = query.get("session") ?? "";
+  const page: JavaRuntimePage = { cluster, namespace, limit, session: /^[a-f0-9]{32}$/.test(session) ? session : undefined };
   if (namespace) {
     const { apiClient } = await import("../../api/client.ts");
     page.result = await apiClient.listJavaRuntimeInstances({
@@ -43,7 +46,7 @@ function renderRows(result: JavaRuntimeInstances): string {
   }
   return `<div class="table-wrap"><table aria-label="Java JVM 候选实例">
     <thead><tr><th>Pod / 容器</th><th>镜像</th><th>节点</th><th>运行状态</th><th>重启</th><th>识别依据</th><th>操作</th></tr></thead>
-    <tbody>${result.items.map((item) => `<tr>
+    <tbody>${result.items.map((item, index) => `<tr>
       <td><strong>${escapeHtml(item.pod)}</strong><br><span class="muted">${escapeHtml(item.container)}</span></td>
       <td>${escapeHtml(item.image || "未知")}</td>
       <td>${escapeHtml(item.node || "未知")}</td>
@@ -55,7 +58,9 @@ function renderRows(result: JavaRuntimeInstances): string {
         <dt>Container ID</dt><dd><code>${escapeHtml(item.containerId || "尚无运行时 ID")}</code></dd>
         <dt>Owner</dt><dd>${escapeHtml([item.ownerKind, item.ownerName].filter(Boolean).join(" / ") || "无")}</dd>
         <dt>Started At</dt><dd>${escapeHtml(item.startedAt || "未知")}</dd>
-      </dl><button class="button secondary" type="button" disabled title="P2 阶段接入 Session 与 Attach">发起诊断（P2）</button></details></td>
+      </dl>${result.sessionCreate && item.containerId && item.phase === "Running"
+        ? `<button class="button secondary" type="button" data-java-session-create="${index}">发起诊断</button>`
+        : ""}</details></td>
     </tr>`).join("")}</tbody>
   </table></div>`;
 }
@@ -64,8 +69,7 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
   const result = page.result;
   return `
     <div class="diagnostic-toolbar">
-      <p>只读发现授权范围内的 Java Pod 与容器。该页面不会执行 kubectl exec、JVM Attach 或修改 Pod。</p>
-      <span class="status-pill success">只读发现</span>
+      <p>发现授权范围内的 Java Pod 与容器，有权限时可对目标 JVM 发起 Arthas 诊断。</p>
     </div>
     <section class="panel java-runtime-filter">
       <form data-java-runtime-filter>
@@ -96,10 +100,12 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
         ${result.continueToken ? `<div class="pagination"><button class="button" type="button" data-java-runtime-next data-token="${escapeHtml(result.continueToken)}">下一页</button></div>` : ""}
       </section>` : `
       <section class="state-card"><h2>选择诊断范围</h2><p>输入集群 ID 与 Namespace 后执行只读发现。建议先从单个业务命名空间开始，避免一次性扫描整个集群。</p></section>`}
+    ${result?.sessionRead ? renderJavaRuntimeSessions() : ""}
     <p class="muted">Java 候选识别只检查镜像名、Pod Spec 中的 java/javaw 启动项和环境变量名称；不回显完整启动参数，不读取 JVM 运行时参数、环境变量值、Secret 或日志。</p>`;
 }
 
 export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage): void {
+  void bindJavaRuntimeSessions(root, page.result, page.session);
   root.querySelector<HTMLFormElement>("[data-java-runtime-filter]")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;

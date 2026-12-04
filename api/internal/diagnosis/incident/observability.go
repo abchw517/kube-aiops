@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"github.com/abchw517/kube-aiops/api/internal/observability"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
@@ -52,15 +53,17 @@ type ObservabilityDashboard struct {
 }
 
 type ObservabilityAlert struct {
-	SourceID    string             `json:"sourceId,omitempty"`
-	Namespace   string             `json:"namespace,omitempty"`
-	ID          string             `json:"id"`
-	Title       string             `json:"title"`
-	State       string             `json:"state"`
-	Severity    string             `json:"severity"`
-	RawSeverity string             `json:"rawSeverity,omitempty"`
-	StartedAt   string             `json:"startedAt"`
-	Scope       ObservabilityScope `json:"scope"`
+	JavaSuggestion bool                `json:"javaSuggestion,omitempty"`
+	JavaTarget     *javaruntime.Target `json:"javaTarget,omitempty"`
+	SourceID       string              `json:"sourceId,omitempty"`
+	Namespace      string              `json:"namespace,omitempty"`
+	ID             string              `json:"id"`
+	Title          string              `json:"title"`
+	State          string              `json:"state"`
+	Severity       string              `json:"severity"`
+	RawSeverity    string              `json:"rawSeverity,omitempty"`
+	StartedAt      string              `json:"startedAt"`
+	Scope          ObservabilityScope  `json:"scope"`
 }
 
 type ObservabilitySource struct {
@@ -278,6 +281,9 @@ func (s *Server) readObservability(ctx context.Context, d ObservabilitySource, c
 			continue
 		}
 		if full || len(allowed.Alerts) < 5 {
+			if !full || alert.State != "active" {
+				alert.JavaTarget = nil
+			}
 			allowed.Alerts = append(allowed.Alerts, alert)
 		}
 	}
@@ -449,7 +455,7 @@ func readObservabilityAlerts(d ObservabilitySource, body []byte, full bool) (Obs
 		}
 		if (row.Status.State == "active" || d.IncludeSuppressed) && (full || len(result.Alerts) < 5) {
 			result.Alerts = append(result.Alerts, ObservabilityAlert{ID: id, Title: row.Labels["alertname"], State: row.Status.State, Severity: level,
-				RawSeverity: raw, StartedAt: start, Scope: d.Scope, Namespace: row.Labels["namespace"]})
+				RawSeverity: raw, StartedAt: start, Scope: d.Scope, Namespace: row.Labels["namespace"], JavaTarget: alertJavaTarget(d.Scope, row.Labels)})
 		}
 	}
 	if !d.IncludeSuppressed {

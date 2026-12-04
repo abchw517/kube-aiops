@@ -23,6 +23,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/config"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/correlation"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
@@ -53,11 +54,14 @@ type managedCluster struct {
 }
 
 type onboarding struct {
-	runDiagnostics func(context.Context)
-	store          *identitystore.Store
-	registry       *httpapi.ClusterBackends
-	mu             sync.Mutex
-	local          *kubernetes.Client
+	runDiagnostics          func(context.Context)
+	javaRuntime             *javaruntime.Orchestrator
+	javaRuntimeClientConfig kubernetes.Config
+	javaRuntimeDone         chan struct{}
+	store                   *identitystore.Store
+	registry                *httpapi.ClusterBackends
+	mu                      sync.Mutex
+	local                   *kubernetes.Client
 }
 
 func newOnboarding(store *identitystore.Store, registry *httpapi.ClusterBackends) (*onboarding, error) {
@@ -208,6 +212,17 @@ func (b directoryBackend) ListJavaRuntimeCandidates(ctx context.Context, namespa
 		return kubernetes.JavaRuntimePage{}, errors.New("Kubernetes Pod discovery is not supported by this backend")
 	}
 	return lister.ListJavaRuntimeCandidates(ctx, namespace, limit, continueToken)
+}
+
+func (b directoryBackend) MatchJavaRuntimeCandidate(ctx context.Context, namespace, pod, uid, container, containerID string) (bool, error) {
+	if b.remote != nil {
+		return b.remote.MatchJavaRuntimeCandidate(ctx, namespace, pod, uid, container, containerID)
+	}
+	matcher, ok := b.Backend.(javaAlertCandidateMatcher)
+	if !ok {
+		return false, errors.New("Kubernetes Pod discovery is not supported by this backend")
+	}
+	return matcher.MatchJavaRuntimeCandidate(ctx, namespace, pod, uid, container, containerID)
 }
 
 func (b directoryBackend) Clusters() []kubernetes.Cluster {

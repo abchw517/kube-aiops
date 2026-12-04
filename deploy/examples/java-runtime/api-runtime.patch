@@ -1,0 +1,24 @@
+spec:
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    spec:
+      containers:
+        - name: api
+          env:
+            - name: JAVA_RUNTIME_NAMESPACES
+              value: java-runtime-lab
+            - name: JAVA_RUNTIME_DEBUG_IMAGE
+              value: "registry.example.com/kube-aiops/arthas-debug@sha256:REPLACE_WITH_IMAGE_DIGEST"
+            - name: JAVA_RUNTIME_TOKEN_FILE
+              value: /var/run/kube-aiops/java-runtime/token
+          volumeMounts:
+            - name: java-runtime-token
+              mountPath: /var/run/kube-aiops/java-runtime
+              readOnly: true
+      volumes:
+        - name: java-runtime-token
+          secret:
+            secretName: kube-aiops-java-runtime-token
+            defaultMode: 0444

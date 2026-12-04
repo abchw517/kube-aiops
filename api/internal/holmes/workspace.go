@@ -223,7 +223,7 @@ func applyWorkspace(ctx context.Context, scope Scope, model string, record []byt
 			model = live.Accurate
 		}
 	}
-	if scope.Source == "wiki" {
+	if scope.Source == "wiki" || scope.Source == JavaRuntimeSource {
 		return model, json.RawMessage(record), nil
 	}
 	skills, err := ListEntries[Skill](ctx, state.workspace, "skill")

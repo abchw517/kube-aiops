@@ -1,6 +1,7 @@
 package kubernetes
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -25,13 +26,16 @@ func (c *Client) AttachArthasInDebugContainer(
 	stdout, stderr io.Writer,
 ) error {
 	if !validJavaAttachTarget(namespace, pod, debugContainer, pid, telnetPort) ||
-		sessionTimeoutSeconds < 60 || sessionTimeoutSeconds > 1800 ||
+		sessionTimeoutSeconds < 1 || sessionTimeoutSeconds > 1800 ||
 		stdout == nil || stderr == nil {
 		return errors.New("invalid Arthas attach parameters")
 	}
 	args := []string{
 		"java", "-jar", "/opt/arthas/arthas-boot.jar",
 		"--attach-only",
+		"--arthas-home", "/opt/arthas",
+		"--disabled-commands", "ognl,redefine,retransform,mc,heapdump,dump,vmtool,profiler,watch,tt,trace,monitor,sysprop,sysenv,options",
+
 		"--target-ip", "127.0.0.1",
 		"--telnet-port", strconv.Itoa(telnetPort),
 		"--http-port", "-1",
@@ -61,7 +65,7 @@ func (c *Client) RunArthasCommandInDebugContainer(
 	}
 	timeoutMS := strconv.Itoa(timeoutSeconds * 1000)
 	args := []string{
-		"java", "-jar", "/opt/arthas/arthas-client.jar",
+		"java", "-Xint", "-jar", "/opt/arthas/arthas-client.jar",
 		"-c", command,
 		"--execution-timeout", timeoutMS,
 		"127.0.0.1", strconv.Itoa(telnetPort),
@@ -82,7 +86,7 @@ func (c *Client) StopArthasInDebugContainer(
 		return errors.New("invalid Arthas stop parameters")
 	}
 	args := []string{
-		"java", "-jar", "/opt/arthas/arthas-client.jar",
+		"java", "-Xint", "-jar", "/opt/arthas/arthas-client.jar",
 		"-c", "stop",
 		"--execution-timeout", "5000",
 		"127.0.0.1", strconv.Itoa(telnetPort),
@@ -104,4 +108,34 @@ func formatArthasAttachError(err error) error {
 		return nil
 	}
 	return fmt.Errorf("Arthas runtime operation failed: %w", err)
+}
+
+// JavaArthasListenerPresent checks the session port in the Pod network namespace.
+// A failed exec is an unknown cleanup result.
+func (c *Client) JavaArthasListenerPresent(ctx context.Context, namespace, pod, debugContainer string, port int) (bool, error) {
+	if !validJavaAttachTarget(namespace, pod, debugContainer, 1, port) {
+		return false, errors.New("invalid Arthas listener target")
+	}
+	var out bytes.Buffer
+	err := c.execWebSocket(ctx, namespace, pod, debugContainer,
+		[]string{"/opt/kube-aiops/debug-lifetime.sh", "listener", fmt.Sprintf("%04X", port)}, &out, io.Discard)
+	if err != nil {
+		return false, err
+	}
+	switch strings.TrimSpace(out.String()) {
+	case "present":
+		return true, nil
+	case "absent":
+		return false, nil
+	default:
+		return false, errors.New("unknown Arthas listener state")
+	}
+}
+
+func (c *Client) ExitJavaDebugContainer(ctx context.Context, namespace, pod, name string) error {
+	if !validJavaAttachTarget(namespace, pod, name, 1, minJavaRuntimePort) {
+		return errors.New("invalid Java debug container")
+	}
+	return c.execWebSocket(ctx, namespace, pod, name,
+		[]string{"/opt/kube-aiops/debug-lifetime.sh", "exit"}, io.Discard, io.Discard)
 }

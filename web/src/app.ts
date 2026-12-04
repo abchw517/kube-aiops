@@ -170,11 +170,20 @@ export class PortalApp {
     this.diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
     if (!demoMode) {
       const isAuthenticationRoute = window.location.hash === "#/admin/ldap";
+      const isJavaRuntimeRoute = window.location.hash.split("?", 1)[0] === javaRuntimePath;
       try {
         const response = await fetch("/api/v1/admin/status");
         if (generation !== this.renderGeneration) return;
         if (isAuthenticationRoute && response.status === 401) {
           this.renderAuthenticationExpired();
+          return;
+        }
+        if (isJavaRuntimeRoute && response.status === 401) {
+          this.renderShell(authenticationRequiredState(), true);
+          return;
+        }
+        if (isJavaRuntimeRoute && !response.ok) {
+          this.renderShell(response.status === 403 ? authorizationDeniedState() : errorState("无法读取 Java 运行时权限。"));
           return;
         }
         if (isAuthenticationRoute && !response.ok) {
@@ -214,8 +223,8 @@ export class PortalApp {
         this.superAdministrator = status.superAdministrator === true;
       } catch {
         if (generation !== this.renderGeneration) return;
-        if (isAuthenticationRoute) {
-          this.renderShell(authenticationConfigError());
+        if (isAuthenticationRoute || isJavaRuntimeRoute) {
+          this.renderShell(isAuthenticationRoute ? authenticationConfigError() : errorState("无法读取 Java 运行时权限。"));
           return;
         }
       }

@@ -108,7 +108,8 @@ func (m *Manager) Transition(ctx context.Context, id, actor string, from, to Sta
 	if err != nil {
 		return Session{}, err
 	}
-	if !current.ExpiresAt.After(now) && from != StateStopping && to != StateStopping {
+	expiringBeforeInjection := to == StateTimedOut && (from == StateRequested || from == StateAuthorizing)
+	if !current.ExpiresAt.After(now) && from != StateStopping && to != StateStopping && !expiringBeforeInjection {
 		return Session{}, ErrSessionExpired
 	}
 	if to == StateFailed || to == StateTimedOut {

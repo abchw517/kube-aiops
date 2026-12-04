@@ -161,7 +161,7 @@ func (c *Client) execWebSocket(
 				return ctx.Err()
 			}
 			if errors.Is(err, io.EOF) {
-				return nil
+				return ErrJavaExecRemote
 			}
 			return fmt.Errorf("read Kubernetes exec stream: %w", err)
 		}
@@ -180,18 +180,23 @@ func (c *Client) execWebSocket(
 			}
 		case javaExecError:
 			var status struct {
-				Message string `json:"message"`
-				Code    int    `json:"code"`
+				Status string `json:"status"`
+				Code   int    `json:"code"`
 			}
 			if err := json.Unmarshal(payload, &status); err != nil {
 				return ErrJavaExecRemote
+			}
+			if status.Status == "Success" && (status.Code == 0 || status.Code == http.StatusOK) {
+				return nil
 			}
 			if status.Code != 0 {
 				return fmt.Errorf("%w (HTTP status %d)", ErrJavaExecRemote, status.Code)
 			}
 			return ErrJavaExecRemote
 		case javaExecClose:
-			return nil
+			if len(payload) != 1 {
+				return ErrJavaExecProtocol
+			}
 		default:
 			return ErrJavaExecProtocol
 		}

@@ -280,6 +280,16 @@ func Open(path string) (*Store, error) {
 		CREATE UNIQUE INDEX IF NOT EXISTS java_runtime_sessions_active_target ON java_runtime_sessions(cluster, namespace, pod_uid, container)
 			WHERE state NOT IN ('STOPPED','FAILED','TIMED_OUT','CANCELED','STALE');
 
+		CREATE TABLE IF NOT EXISTS java_runtime_evidence (
+			id TEXT PRIMARY KEY NOT NULL,
+			session_id TEXT NOT NULL,
+			collected_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			document TEXT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS java_runtime_evidence_session ON java_runtime_evidence(session_id, collected_at DESC, id DESC);
+		CREATE INDEX IF NOT EXISTS java_runtime_evidence_expiry ON java_runtime_evidence(expires_at);
+
 		CREATE TABLE IF NOT EXISTS authorization_roles (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			document TEXT NOT NULL

@@ -14,6 +14,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC_PATH = ROOT / "api" / "openapi.yaml"
+JAVA_EVIDENCE_PATH = ROOT / "api" / "internal" / "diagnosis" / "javaruntime" / "evidence.go"
+JAVA_SESSION_VIEW_PATH = ROOT / "api" / "internal" / "portal" / "java_sessions.go"
 SERVER_PATHS = [
     ROOT / "api" / "internal" / "httpapi" / "server.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "http.go",
@@ -24,6 +26,8 @@ SERVER_PATHS = [
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "zabbix.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "observability.go",
     ROOT / "api" / "internal" / "portal" / "java_runtime.go",
+    JAVA_SESSION_VIEW_PATH,
+    ROOT / "api" / "internal" / "portal" / "java_alert.go",
 ]
 INCIDENT_MODEL_PATH = ROOT / "api" / "internal" / "diagnosis" / "incident" / "model.go"
 GENERATED_PATH = ROOT / "web" / "src" / "api" / "generated.ts"
@@ -167,6 +171,9 @@ def validate_go_schema_projection(spec: dict[str, Any]) -> None:
         (KUBERNETES_MODEL_PATH, "ResourceStatus", "ResourceStatus"),
         (KUBERNETES_MODEL_PATH, "ResourceDetail", "ResourceDetail"),
         (JAVA_RUNTIME_MODEL_PATH, "JavaRuntimeCandidate", "JavaRuntimeInstance"),
+        (JAVA_SESSION_VIEW_PATH, "javaSessionView", "JavaRuntimeSession"),
+        (JAVA_EVIDENCE_PATH, "Evidence", "JavaRuntimeEvidence"),
+        (JAVA_EVIDENCE_PATH, "CommandResult", "JavaRuntimeCommandResult"),
         (FINDING_MODEL_PATH, "ResourceRef", "ResourceRef"),
         (FINDING_MODEL_PATH, "Finding", "Finding"),
         (FINDING_MODEL_PATH, "Pagination", "Pagination"),

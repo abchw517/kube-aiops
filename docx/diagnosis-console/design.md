@@ -323,3 +323,37 @@ Attach 前重新发现并比较 PID、PID Namespace、Mount Namespace、进程 s
 执行流的取消状态必须从 Kubernetes WebSocket 传输层向上保留：握手或流读取期间 Context 被取消，返回 `context.Canceled` 或 `context.DeadlineExceeded`，不应被包装成不可区分的普通连接错误。测试夹具使用动态 UTC 时间，避免历史时间导致 CI 随日期变化而失败。
 
 当前自动化回归已覆盖跨 Session、跨 Cluster、过期会话、取消语义；GitHub Actions #573 全绿。真实集群验证仍须确认 WebSocket remotecommand 行为、Ephemeral Container 注入权限、Java 8/21 Attach、containerd PID/Mount Namespace 及异常清理。当前实现尚未提供完整 Session HTTP 生命周期接口和端到端工作台操作，不得将传输层能力视为可供生产用户直接使用的功能。
+
+### P2 会话编排与访问边界
+
+Portal 在绑定本人及资源范围后，将会话写入 SQLite，再启动编排。工作流按 REQUESTED → AUTHORIZING → INJECTING → DISCOVERING_PID → ATTACHING → ARTHAS_READY → ACTIVE 推进。等待用户选择本次发现返回的 PID。开始 Attach 前持久化 PID、命名空间与进程启动时间，Attach 和就绪检查共享最长两分钟的预算，并受会话剩余有效期约束。执行命令前再次校验 Pod、容器及 JVM 身份。命令通过本 Pod 内的回环地址执行白名单模板。
+
+| 会话操作 | 方法与路径后缀 |
+| --- | --- |
+| 创建、列表 | POST、GET `/sessions` |
+| 详情、状态与候选 PID | GET `/sessions/{id}`、`/sessions/{id}/status` |
+| 选择本次发现的 PID | POST `/sessions/{id}/select` |
+| 运行模板 | POST `/sessions/{id}/commands` |
+| 取消、停止 | POST `/sessions/{id}/cancel`、`/sessions/{id}/stop` |
+
+路径前缀为 `/api/v1/diagnostics/java`。写操作校验 Origin。Portal 权限点分为实例读取、会话读取、创建与选 PID、取消与停止、模板执行。读取及变更均按本人和当前授权范围复核。运行时通过服务端显式配置的 HTTPS 本地集群连接、专用凭据与命名空间授权运行。
+
+停止、取消、超时和中断均由编排器处理。已经尝试 Attach 时先确认 Agent 监听归属和退出，并持久化清理检查点，再结束调试容器进程。清理结果不明确时保持 STOPPING 并重试，期间保留目标及端口占用。进程重启后从 SQLite 恢复清理。Pod 仍保留已退出的临时容器记录。部署默认关闭执行入口，试点参见[安装部署指南](../install-deployment.md#启用-java-运行时会话试点)。
+
+### P3-01 JVM 会话证据
+
+成功的 `jvm.info` 在会话执行锁内采集数值证据。解析按 Arthas 表格的分组及指标名匹配，只保存类加载、线程、可用处理器及待终结对象的整数指标。只把即时输出回送当前请求，持久化使用字段白名单。证据附会话 ID、集群、命名空间、Pod UID、容器 ID、PID、采集时刻和 SHA-256 摘要。摘要覆盖证据 ID、来源、指标和采集及失效时间，以摘要值为空的 Go JSON 序列化为输入。
+
+`GET /api/v1/diagnostics/java/sessions/{id}/evidence` 沿用会话读取权限、当前资源范围和创建者校验。证据保留 7 天，每会话最多保留最近 100 条。读取过滤到期记录，Portal 每小时清理 SQLite 中的到期证据。Holmes 调查和任务级 MCP 接入跟踪 DC-JR-T09。
+
+### Java 证据调查的访问边界
+
+Session API 对每次请求创建独立的只读 MCP 工具。工具注册表仅包含 `read_java_session_evidence`，调用参数必须为空。Portal 在内存中执行 MCP 调用，Holmes 通过 SSE 暂停和继续协议接收结果。范围由会话所属集群和命名空间确定，必须绑定独立的 Java Holmes 实例。该实例不挂载 Kubernetes 凭据，并禁用服务端工具、MCP 和 Runbook。Portal 在发送请求前检查实例的工具配置。
+
+Portal 分别在调查前、读取证据时和返回结论前复核当前登录、权限、会话归属及快照有效期。只传入用户选中的结构化 JVM 快照。响应包含判断、引用快照、证据缺口和人工复核建议。Portal 校验引用范围后才显示结果。
+
+### P4 Alertmanager 建议与运行指标
+
+告警源通过已授权的 Alertmanager 轮询写入快照。发起建议端点按告警的来源 ID 和记录 ID 读取当前活跃快照，校验连接器、业务、命名空间和 Java 读取权限，再用定向 Kubernetes 只读请求匹配 Pod UID、容器 ID 与 Java 候选。源配置决定集群。客户端确认后，Portal 重新核对该目标与创建权限。普通 Session Orchestrator 在注入和 Attach 前再次核对告警、目标与权限。建议阶段没有集群副作用。
+
+单 API 实例上限为 4 个并发建议或确认核对，60 秒滚动窗口允许 6 个确认尝试进入会话编排。既有会话并发限制及同目标唯一占用继续生效。确认成功后记录告警来源、记录 ID 及会话 ID。采集端点以独立 Bearer Token 授权，按 SQLite 会话状态及证据保留数据输出固定标签的聚合值。

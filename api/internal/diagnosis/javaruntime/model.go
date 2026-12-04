@@ -21,6 +21,15 @@ const (
 	StateStale          State = "STALE"
 )
 
+func (s State) Terminal() bool {
+	switch s {
+	case StateStopped, StateFailed, StateTimedOut, StateCanceled, StateStale:
+		return true
+	default:
+		return false
+	}
+}
+
 type Target struct {
 	Cluster     string `json:"cluster"`
 	Namespace   string `json:"namespace"`
@@ -31,16 +40,19 @@ type Target struct {
 }
 
 type Session struct {
-	ID           string    `json:"id"`
-	Target       Target    `json:"target"`
-	State        State     `json:"state"`
-	CreatedBy    string    `json:"createdBy"`
-	CreatedAt    time.Time `json:"createdAt"`
-	ExpiresAt    time.Time `json:"expiresAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
-	TelnetPort   int       `json:"telnetPort,omitempty"`
-	ErrorCode    string    `json:"errorCode,omitempty"`
-	ErrorMessage string    `json:"errorMessage,omitempty"`
+	ID           string        `json:"id"`
+	Target       Target        `json:"target"`
+	State        State         `json:"state"`
+	CreatedBy    string        `json:"createdBy"`
+	CreatedAt    time.Time     `json:"createdAt"`
+	ExpiresAt    time.Time     `json:"expiresAt"`
+	UpdatedAt    time.Time     `json:"updatedAt"`
+	TelnetPort   int           `json:"telnetPort,omitempty"`
+	SelectedJVM  *JVMCandidate `json:"selectedJVM,omitempty"`
+	AgentCleaned bool          `json:"agentCleaned,omitempty"`
+	CleanupFrom  State         `json:"cleanupFrom,omitempty"`
+	ErrorCode    string        `json:"errorCode,omitempty"`
+	ErrorMessage string        `json:"errorMessage,omitempty"`
 }
 
 type CommandRequest struct {
@@ -51,15 +63,4 @@ type CommandRequest struct {
 	Limit           int    `json:"limit,omitempty"`
 	ThresholdMS     int    `json:"thresholdMs,omitempty"`
 	DurationSeconds int    `json:"durationSeconds,omitempty"`
-}
-
-type Evidence struct {
-	ID          string    `json:"id"`
-	SessionID   string    `json:"sessionId"`
-	Type        string    `json:"type"`
-	Template    string    `json:"template"`
-	Content     string    `json:"content"`
-	Digest      string    `json:"digest"`
-	ObservedAt  time.Time `json:"observedAt"`
-	CollectedAt time.Time `json:"collectedAt"`
 }

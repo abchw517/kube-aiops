@@ -255,7 +255,7 @@
 - 调试容器 Exec 参数必须是固定的 arthas-boot/arthas-client 命令及结构化参数，不接受 Shell；Attach 关闭 HTTP 端口并使用 Session 独立 Telnet 端口。
 - SQLite 对同一 Pod 网络命名空间内的活动 Session 端口建立唯一约束；终态释放端口，同 Pod 不同容器不得重复占用。
 - Attach 前重查 Pod UID/Container ID、目标有效 UID、cgroup 归属、PID/PID Namespace/Mount Namespace/start-time ticks；PID 重用或进程身份变化时不得 Attach。
-- Attach 成功后 `session` 返回的 JAVA_PID 必须与选中 PID 相同；Attach/Ready 失败时执行 best-effort Stop，不得进入 ACTIVE。
+- Attach 成功后 `session` 返回的 JAVA_PID 必须与选中 PID 相同；Attach 或 Ready 失败由编排器验证 Agent 归属后清理。
 - 命令模板编译覆盖 dashboard、jvm、thread、sc、sm、monitor、trace；raw/OGNL/shell/heapdump/redefine 和未授权动态命令拒绝。
 - 命令输出限长、凭据脱敏；Stop 只能由 STOPPING 状态及会话独占端口触发。
 - 当前为模拟 Kubernetes/WebSocket 与 fake Arthas 客户端测试；真实 Java 8/21、containerd、PSA、SELinux、NetworkPolicy、故障注入和清理恢复仍是集群验收项。
@@ -276,3 +276,66 @@
 | JR-P2-SEC-009 | CI 在任意 UTC 执行时刻运行 Session 测试 | 测试不依赖固定历史时间，结果稳定 |
 
 以上自动化用例已纳入 GitHub Actions #573。真实集群 Attach/Stop、Java 8/21 和 PodSecurity/SELinux 测试仍需独立试点验收。
+
+### DC-JR-UT-P2-10 会话联调及回归
+
+| 轮次 | 链路与输入 | 验收结果应观察到 |
+| --- | --- | --- |
+| 第一轮 | 发现 → 创建 → PID 选择 → ACTIVE → JVM 模板 → 停止 | Portal 实际请求正式 API，返回真实状态和模板输出，手工停止清理成功 |
+| 第二轮 | 跨 Origin、非法 PID、重复会话、未授权模板、取消 | 请求被拒绝或正确取消，运行时无额外 Attach |
+| 第三轮 | 已存在会话的目标身份变化、清理重试与进程恢复 | 旧会话不能执行，只有确认清理后才释放目标占用 |
+| 真实集群 | Java 8/21、containerd、专用执行身份、Pod Security、目标重建 | 记录 Pod UID、容器身份、状态、Agent 监听与临时容器退出证据 |
+
+`TestJavaRuntimeSessionPortal` 启动正式 Portal、SQLite 和 Kubernetes TLS/WebSocket 协议夹具。设置 `JAVA_RUNTIME_BROWSER_BIN` 并预先运行 `npm --prefix web run build` 时加入 Chromium 端到端步骤。集群现场验收单独记录。
+
+#### P2-10 执行记录（2026-12-04）
+
+Chromium → 正式 Portal API → SQLite → Kubernetes HTTPS/WebSocket 夹具的会话专项连续执行三轮。每轮覆盖登录、创建、重复占用、PID 选择、模板输出、停止、取消、历史、跨 Origin 和跨用户访问、Pod UID 变化。每轮同时验证 WebSocket 退出状态，以及服务重启后 Agent 清理检查点和调试容器退出门槛。Go 全量、构建、竞态检测、OpenAPI 契约、Web 全量与三个受影响原型的浏览器交互检查均已执行。
+
+现场验收使用隔离的 K3s `v1.37.3+k3s1`、containerd `2.3.7-k3s1` 和 Debian 13。工作负载位于启用 Restricted 标签的试点命名空间，Portal 使用独立的只读与执行凭据。
+
+| 实际操作 | 观察结果 |
+| --- | --- |
+| Java 21 跨 Mount Namespace Attach | 正式 API 读到 PID 1 并进入 ACTIVE，JVM 模板返回内容，随后会话进入 STOPPED |
+| Java 8 跨 Mount Namespace Attach | 正式 API 读到 PID 1 并进入 ACTIVE，JVM 模板返回内容，随后会话进入 STOPPED |
+| 取消和目标锁释放 | Java 21 停止后，同一目标可再次创建会话。选择前取消进入 CANCELED |
+| 权限和请求边界 | 两套 JVM 均拒绝未经发现的 PID 与 raw 模板 |
+| 集群清理核对 | 两个应用容器持续 Running，重启次数均为 0。三个会话调试容器均进入 Terminated，退出码为 0 |
+
+初次现场验证遇到 Attach 超时。进一步复现看到 Java 8 的启动器可在 Agent 已加载时返回加载错误，因此最终实现根据回环端口的 `session` 返回值验证实际 JVM PID，同时保留时间预算和目标身份验收。以上结果针对该隔离集群，Rocky Linux/SELinux 与托管集群的验证仍属于对应环境的试点。
+
+### DC-JR-UT-P3-01 会话证据
+
+- Chromium 经正式 Portal API 执行 JVM 基础信息，展开证据，检查数值展示和任意 JVM 参数未进入证据。
+- HTTP 集成测试检查命令保存反馈、会话结束后的读取、目标及摘要和跨账号拒绝。
+- SQLite 集成测试检查重启回读、最近 100 条保留、到期即不可见及实际清理。
+
+2026-12-04 本地验收通过 Go 全量测试、证据域与 SQLite 竞态检测、OpenAPI、Web 检查和交互原型。Chromium 经正式 Portal HTTP API、SQLite 和 Kubernetes HTTPS/WebSocket 夹具连续通过三轮浏览器验证，确认停止后重新打开会话可回读快照。白名单解析边界新增参数续行与数值范围检查，最终复验通过。真实 Kubernetes 现场记录见 P2-10。
+
+### DC-JR-T09 Java 快照调查
+
+| 验收场景 | 预期行为 |
+| --- | --- |
+| 同一会话采集两份快照，只选一份后调查 | Portal 只向 Holmes 发送所选快照，通过 MCP 返回数值及来源。 |
+| 浏览器重新打开已停止会话 | 可以勾选证据、发起调查并看到结论与引用，同时保留快照详情。 |
+| 无效快照、重复 ID、其他用户会话、跨源请求 | 请求被拒绝，Holmes 无法收到快照。 |
+| 实例启用服务端工具，或模型请求其他工具 | Portal 拒绝调用或继续流程。 |
+| 模型引用未选快照 | Portal 拒绝返回结果。 |
+| Holmes 暂停等待工具结果时，所选证据已过期 | Portal 在工具调用前复核快照，拒绝发回证据。 |
+| 只发布了其他命名空间的绑定 | Portal 提示当前范围未配置。 |
+
+浏览器集成使用真实 Portal API 与 SQLite，Kubernetes 和 Holmes 由协议测试服务提供响应。三轮回归覆盖快照采集、会话停止后查看历史证据、调查及越权拒绝。另用官方 Holmes 0.48.0 镜像与本地模型协议测试服务跑通三次暂停、MCP 读取和恢复，核对了 Helm 渲染结果。正式环境验收还需连接真实集群的专用 Holmes 和获准使用的模型，用真实 Pod 快照复测。
+
+### DC-JR-T10 / DC-JR-T11 告警联动与指标
+
+| 视角 | 回归场景及验收结果 |
+| --- | --- |
+| 产品 | 从告警详情核对目标、看清影响、确认发起、打开会话并选择 PID。取消或未确认时无运行时副作用。 |
+| 架构 | 源范围校验先于目标探查。GET 只读，POST 需要显式确认及 Origin。目标 UID 和容器 ID 都须匹配，注入和 Attach 前复核。 |
+| 研发 | 类型客户端与契约一致。确认关联告警与会话审计，停留和证据计数使用 SQLite 记录。 |
+| 运维 | 不带采集凭据返回 401。授权采集只返回聚合值。清理长时间停留、已过期未结束及容量接近上限有规则样例。 |
+| 测试 | 验证未确认、错误 Origin、目标变化和同步失败；检查限流窗口。浏览器闭环串联告警、会话、证据与 Holmes 调查。 |
+
+三轮 Chromium 与真实 Portal、SQLite 联调均通过。浏览器回归走 Kubernetes 和 Holmes 协议测试服务，覆盖建议确认、会话、快照及调查。接口测试覆盖告警在等待选 PID 时失效，阻止 Attach 并确认清理。Prometheus `promtool` 校验三条规则以及清理、过期、容量告警触发场景均通过。隔离 K3s 首轮发现 Arthas 4.3.4 在 JVM 指标分组标题后的分隔线使证据为空，已修复并在证据解析用例覆盖真实表格分隔线。
+
+修复后在隔离 K3s `v1.37.3+k3s1`、containerd `2.3.7-k3s1` 上分别使用 Java 21 和 Java 8 Pod 通过现场回归。由已归一化的测试告警快照进入人工确认，经真实 Ephemeral Container、Arthas Attach、JVM 快照写入和停止清理，再用官方 HolmesGPT 0.48.0 读取本次所选证据并校验线程数与快照引用。现场测试的 Alertmanager 输入和模型推理由测试数据提供，目标环境 Alertmanager 和实际模型的接入验收仍待完成。

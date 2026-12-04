@@ -35,7 +35,7 @@ func (o *onboarding) publishLocal(spec managedCluster) {
 	if !spec.Deleted && spec.Enabled {
 		cluster := o.local.Clusters()[0]
 		cluster.Name, cluster.Environment, cluster.Business, cluster.Group = spec.Name, spec.Environment, spec.Business, spec.Group
-		target.Backend = directoryBackend{Backend: o.registry.Backend, cluster: cluster, spec: spec}
+		target.Backend = directoryBackend{Backend: o.registry.Backend, cluster: cluster, spec: spec, remote: o.local}
 	}
 	o.registry.SetLocal(target)
 }

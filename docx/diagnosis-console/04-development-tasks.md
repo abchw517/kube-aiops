@@ -317,7 +317,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - 调试容器内通过 `java -jar /opt/arthas/arthas-boot.jar --attach-only` 启动 Agent；固定 `--target-ip 127.0.0.1`、`--http-port -1`，关闭 HTTP 管理端口，只在 Pod 网络命名空间内启用 Telnet。Attach 命令不经 Shell。
 - 每个 Session 分配 30000–39999 范围内的独立 Telnet 端口；SQLite 按 cluster/namespace/Pod UID/port 建立活动端口唯一索引，避免同一 Pod 不同容器的诊断会话端口冲突。过期/终态释放端口锁。
 - Attach 前再次运行固定发现命令，要求 PID、PID Namespace、Mount Namespace、`/proc/<pid>/stat` start-time ticks 全部匹配；发现脚本同时以目标 Container ID 的 cgroup 路径及目标有效 UID 过滤进程。PID 重用、容器重启、cgroup namespace 隐藏或 UID 不符时 fail closed。
-- Attach 成功后使用 `arthas-client.jar -c session` 检查 Ready，并要求返回的 `JAVA_PID` 与用户选中的 PID 完全一致；Attach/Ready 失败时尝试通过该 Session 独占端口执行 `stop`。
+- Attach 成功后使用 `arthas-client.jar -c session` 检查 Ready，并要求返回的 `JAVA_PID` 与用户选中的 PID 完全一致；Attach 或 Ready 失败时由编排器验证 Agent 归属并处理停止。
 - 命令执行由 `BuildArthasCommand` 将结构化模板编译为 Arthas CLI 命令；不接受 Shell、OGNL/raw、heapdump、redefine。动态 monitor/trace 必须显式授权、限制时长和次数。结果经过诊断文本脱敏并限制大小。
 - 批处理客户端在同一 Pod 内连接 `127.0.0.1:<session-port>`，当前 P2 命令链路不需要把 Telnet/HTTP 端口暴露到 Service/Ingress，也不需要对外 PortForward。
 
@@ -332,3 +332,24 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 - Kubernetes WebSocket 握手阶段发生 Context Cancel 时，优先返回 `context.Canceled`，保持调用方取消语义。
 - GitHub Actions #573：Go Backend（格式、vet、单测、build）、Web checks、Docker backend/web smoke、Browser E2E、Portal demo smoke、Project preflight、RBAC 与 Secret Scan 全部通过。
 - 本项仅代表执行传输层隔离和当前仓库回归通过；不替代真实 Kubernetes/containerd 的 Attach 联调，也不代表完整 Session API、Evidence/Audit、PortForward UI 和资源回收已经交付。
+
+### P2-10 Session Orchestrator 与正式 Session API
+
+- 生命周期、取消、过期和恢复由 `api/internal/diagnosis/javaruntime/orchestrator.go` 编排。SQLite 保存状态和 JVM 身份。带副作用的会话完成清理后才释放目标唯一锁。
+- HTTP 路由、范围权限及审计位于 `api/internal/portal/java_sessions.go`。OpenAPI 和生成的 TypeScript 客户端使用相同契约。
+- Portal 页面在 `web/src/views/diagnosis/java-runtime-sessions.ts`，试点使用当前集群、专用执行 ServiceAccount 与命名空间 RoleBinding。Arthas 通信走 Pod 内回环批处理。
+- 浏览器、正式 Portal API、SQLite 和 Kubernetes HTTPS/WebSocket 协议测试见 DC-JR-UT-P2-10。真实 JVM、容器运行时和准入策略另有现场验收项。
+
+### P3-01 JVM 会话证据（DC-JR-T08）
+
+- Java Runtime 编排器在执行锁内投影 JVM 数值。SQLite 将证据保存和数量裁剪放在同一事务。保留策略由 Portal 启动时和每小时执行。
+- Portal 会话详情显示证据，正式 API 和生成的客户端支持按本人会话读取。检查命令输出与证据保存状态独立反馈。
+- 当期交付覆盖 JVM 基础信息模板的证据。DC-JR-T09 包含下一节的只读 MCP 和 Holmes 调查。
+
+### P3 任务级 MCP 与 Holmes 调查
+
+DC-JR-T09 实现专用 Holmes 范围绑定、调查权限点、Session 调查 API 和证据页交互。每次请求在 Portal 内建立独立 MCP 工具通道，Holmes 暂停后由 Portal 重查授权并转交所选证据。独立 Holmes 实例部署和生产环境模型验收见[部署指南](../install-deployment.md)。
+
+### P4 告警建议和指标交付
+
+DC-JR-T10 使用授权 Alertmanager 快照、单 Pod 只读匹配、人工确认和现有会话编排。增加确认限流、审计及内部指标与规则样例。DC-JR-T11 同步告警详情交互、会话深链接、OpenAPI、生成客户端及浏览器闭环。具体环境验证记录见[验收用例](05-unit-test-cases.md#dc-jr-t10--dc-jr-t11-告警联动与指标)。

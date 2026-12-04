@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kube-aiops-java-runtime
+  namespace: kube-aiops-system
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kube-aiops-java-runtime
+  namespace: java-runtime-lab
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/ephemeralcontainers"]
+    verbs: ["patch"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kube-aiops-java-runtime
+  namespace: java-runtime-lab
+subjects:
+  - kind: ServiceAccount
+    name: kube-aiops-java-runtime
+    namespace: kube-aiops-system
+roleRef:
+  kind: Role
+  name: kube-aiops-java-runtime
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kube-aiops-java-discovery
+  namespace: java-runtime-lab
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kube-aiops-java-discovery
+  namespace: java-runtime-lab
+subjects:
+  - kind: ServiceAccount
+    name: kube-aiops-api
+    namespace: kube-aiops-system
+roleRef:
+  kind: Role
+  name: kube-aiops-java-discovery
+  apiGroup: rbac.authorization.k8s.io

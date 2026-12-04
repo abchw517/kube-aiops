@@ -3,6 +3,7 @@ package javaruntime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"strconv"
@@ -51,11 +52,11 @@ func (t KubernetesArthasTransport) AttachCandidate(
 	if !session.ExpiresAt.After(now) {
 		return ErrSessionExpired
 	}
-	if err := t.verifyCandidate(ctx, session, debugContainer, selected, now); err != nil {
+	if err := t.verifyCandidate(ctx, session, debugContainer, selected); err != nil {
 		return err
 	}
 	remaining := int(session.ExpiresAt.Sub(now).Seconds())
-	if remaining < 60 {
+	if remaining < 1 {
 		return ErrSessionExpired
 	}
 	if remaining > 1800 {
@@ -63,47 +64,45 @@ func (t KubernetesArthasTransport) AttachCandidate(
 	}
 	attachOut := &boundedDiscoveryWriter{limit: 4096}
 	attachErr := &boundedDiscoveryWriter{limit: 4096}
-	if err := t.Client.AttachArthasInDebugContainer(
+	attachFailure := t.Client.AttachArthasInDebugContainer(
 		ctx, session.Target.Namespace, session.Target.Pod, debugContainer,
 		selected.PID, session.TelnetPort, remaining, attachOut, attachErr,
-	); err != nil {
-		_ = t.Client.StopArthasInDebugContainer(
-			context.Background(), session.Target.Namespace, session.Target.Pod,
-			debugContainer, session.TelnetPort, io.Discard, io.Discard,
-		)
-		return ErrArthasNotReady
+	)
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w: attach execution: %w", ErrArthasNotReady, err)
 	}
 
+	// Some combinations of attaching and target JDKs report a failed Attach
+	// after the agent has loaded. The session's dedicated port and verified
+	// process identity still have to pass the live readiness probe.
 	readyOut := &boundedDiscoveryWriter{limit: 8192}
 	readyErr := &boundedDiscoveryWriter{limit: 4096}
-	if err := t.Client.RunArthasCommandInDebugContainer(
+	probeFailure := t.Client.RunArthasCommandInDebugContainer(
 		ctx, session.Target.Namespace, session.Target.Pod, debugContainer,
 		session.TelnetPort, "session", 5, readyOut, readyErr,
-	); err != nil {
-		_ = t.Client.StopArthasInDebugContainer(
-			context.Background(), session.Target.Namespace, session.Target.Pod,
-			debugContainer, session.TelnetPort, io.Discard, io.Discard,
-		)
-		return ErrArthasNotReady
-	}
-	match := javaPIDLine.FindStringSubmatch(readyOut.buffer.String())
-	if len(match) != 2 {
-		_ = t.Client.StopArthasInDebugContainer(
-			context.Background(), session.Target.Namespace, session.Target.Pod,
-			debugContainer, session.TelnetPort, io.Discard, io.Discard,
-		)
-		return ErrArthasNotReady
-	}
-	readyPID, err := strconv.Atoi(match[1])
-	if err != nil || readyPID != selected.PID {
-		_ = t.Client.StopArthasInDebugContainer(
-			context.Background(), session.Target.Namespace, session.Target.Pod,
-			debugContainer, session.TelnetPort, io.Discard, io.Discard,
-		)
+	)
+	if probeFailure != nil || !arthasReadyPID(readyOut.buffer.String(), selected.PID) {
+		if attachFailure != nil {
+			return fmt.Errorf("%w: attach execution: %w", ErrArthasNotReady, attachFailure)
+		}
+		if probeFailure != nil {
+			return fmt.Errorf("%w: readiness probe: %w", ErrArthasNotReady, probeFailure)
+		}
 		return ErrArthasNotReady
 	}
 	return nil
 }
+
+func arthasReadyPID(output string, expected int) bool {
+	match := javaPIDLine.FindStringSubmatch(output)
+	if len(match) != 2 {
+		return false
+	}
+	pid, err := strconv.Atoi(match[1])
+	return err == nil && pid == expected
+}
+
+var terminalCSI = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]`)
 
 // ExecuteCommand accepts only the structured template policy and revalidates
 // the selected process identity before every Arthas command.
@@ -125,7 +124,7 @@ func (t KubernetesArthasTransport) ExecuteCommand(
 	if session.State != StateActive || !session.ExpiresAt.After(now) {
 		return "", ErrSessionExpired
 	}
-	if err := t.verifyCandidate(ctx, session, debugContainer, selected, now); err != nil {
+	if err := t.verifyCandidate(ctx, session, debugContainer, selected); err != nil {
 		return "", err
 	}
 	command, err := BuildArthasCommand(request, allowDynamicObservation)
@@ -150,7 +149,7 @@ func (t KubernetesArthasTransport) ExecuteCommand(
 	if stdout.failed || stderr.failed {
 		return "", ErrDiscoveryOutputLimit
 	}
-	return sanitizer.WikiText(stdout.buffer.String(), MaxDiscoveryBytes), nil
+	return sanitizer.WikiText(terminalCSI.ReplaceAllString(stdout.buffer.String(), ""), MaxDiscoveryBytes), nil
 }
 
 func (t KubernetesArthasTransport) Stop(
@@ -178,7 +177,6 @@ func (t KubernetesArthasTransport) verifyCandidate(
 	session Session,
 	debugContainer string,
 	selected JVMCandidate,
-	now time.Time,
 ) error {
 	if selected.PID <= 0 || selected.StartTimeTicks == 0 ||
 		selected.PIDNamespace == "" || selected.MountNamespace == "" {
@@ -208,9 +206,6 @@ func (t KubernetesArthasTransport) verifyCandidate(
 	}
 	for _, current := range candidates {
 		if current == selected {
-			if !session.ExpiresAt.After(now) {
-				return ErrSessionExpired
-			}
 			return nil
 		}
 	}

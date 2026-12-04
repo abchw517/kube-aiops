@@ -7,7 +7,7 @@ import { bindModelRegistry, modelRegistryMarkup, registryEndpoint, type ModelReg
 export const endpoint = aiServicesEndpoint;
 export const skillsEndpoint = "/api/v1/admin/ai-skills";
 const sources: Record<string, string> = {
-  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", webhook: "Webhook 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答",
+  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", webhook: "Webhook 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答", "java-runtime": "Java 证据调查",
 };
 
 export type Scope = { source: string; sourceId: string; environmentId: string; businessId: string; clusterId?: string; namespace?: string };
@@ -540,7 +540,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
     }
     fields.innerHTML = kind === "wiki" ? "<p>知识问答使用部署侧配置的独立 Holmes 服务。</p>" :
       `<label>集群 ID<input name="clusterId" required maxlength="128"></label>
-       <label>命名空间<input name="namespace" maxlength="128" placeholder="记录没有命名空间时留空"></label>
+       <label>命名空间<input name="namespace" maxlength="128" ${kind === "java-runtime" ? "required" : 'placeholder="记录没有命名空间时留空"'}></label>
        ${kind === "incident" ? '<label>环境 ID<input name="environmentId" maxlength="128"></label><label>业务 ID<input name="businessId" maxlength="128"></label>' : ""}`;
   };
   form.addEventListener("input", updateSave);

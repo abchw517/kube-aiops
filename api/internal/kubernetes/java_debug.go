@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"time"
 )
 
 var (
@@ -21,17 +22,21 @@ type JavaDebugConfig struct {
 	Image string
 }
 
+func (cfg JavaDebugConfig) Valid() bool {
+	return len(cfg.Image) <= 512 && debugImagePattern.MatchString(cfg.Image)
+}
+
 type JavaDebugContainer struct {
-	Name                string
-	TargetContainerName string
-	Image               string
+	Name                string `json:"name"`
+	TargetContainerName string `json:"targetContainerName"`
+	Image               string `json:"image"`
 }
 
 // InjectJavaDebugContainer appends a bounded-lifetime debug container. The caller
 // must authorize the operation and persist the session before calling this method.
 // No automatic retry is performed after an ambiguous write outcome.
 func (c *Client) InjectJavaDebugContainer(ctx context.Context, target JavaTargetIdentity, cfg JavaDebugConfig, name string) (JavaDebugContainer, error) {
-	if !debugImagePattern.MatchString(cfg.Image) || len(cfg.Image) > 512 {
+	if !cfg.Valid() {
 		return JavaDebugContainer{}, ErrJavaDebugImage
 	}
 	if !kubernetesDNSLabel.MatchString(name) || len(name) < 8 || name[:7] != "arthas-" {
@@ -59,7 +64,8 @@ func (c *Client) InjectJavaDebugContainer(ctx context.Context, target JavaTarget
 		"spec": map[string]any{"ephemeralContainers": []any{map[string]any{
 			"name": name, "targetContainerName": verified.Container, "image": cfg.Image,
 			"imagePullPolicy": "IfNotPresent",
-			"command":         []string{"/bin/sleep", "1800"},
+			"command":         []string{"/opt/kube-aiops/debug-lifetime.sh"},
+			"args":            []string{"wait"},
 			"securityContext": securityContext,
 		}}},
 	}
@@ -113,4 +119,96 @@ func (c *Client) InjectJavaDebugContainer(ctx context.Context, target JavaTarget
 		}
 	}
 	return JavaDebugContainer{}, ErrJavaDebugConflict
+}
+
+type JavaDebugState string
+
+const (
+	JavaDebugAbsent     JavaDebugState = "absent"
+	JavaDebugPending    JavaDebugState = "pending"
+	JavaDebugRunning    JavaDebugState = "running"
+	JavaDebugTerminated JavaDebugState = "terminated"
+)
+
+// JavaDebugStatus validates Pod identity even when the application container
+// has restarted. A replacement Pod cannot own an earlier session's agent.
+func (c *Client) JavaDebugStatus(ctx context.Context, target JavaTargetIdentity, name string) (JavaDebugState, error) {
+	if target.Cluster != c.config.ClusterID || !kubernetesDNSLabel.MatchString(target.Namespace) ||
+		!validJavaPodName(target.Pod) || !kubernetesDNSLabel.MatchString(name) || target.PodUID == "" {
+		return "", ErrJavaTargetChanged
+	}
+	var pod struct {
+		Metadata struct {
+			UID string `json:"uid"`
+		} `json:"metadata"`
+		Spec struct {
+			EphemeralContainers []JavaDebugContainer `json:"ephemeralContainers"`
+		} `json:"spec"`
+		Status struct {
+			EphemeralContainerStatuses []struct {
+				Name  string `json:"name"`
+				State struct {
+					Running    *struct{} `json:"running"`
+					Terminated *struct{} `json:"terminated"`
+				} `json:"state"`
+			} `json:"ephemeralContainerStatuses"`
+		} `json:"status"`
+	}
+	path := "/api/v1/namespaces/" + url.PathEscape(target.Namespace) + "/pods/" + url.PathEscape(target.Pod)
+	if err := c.getJSON(ctx, path, &pod); err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
+			return JavaDebugAbsent, nil
+		}
+		return "", err
+	}
+	if pod.Metadata.UID == "" {
+		return "", ErrJavaTargetChanged
+	}
+	if pod.Metadata.UID != target.PodUID {
+		return JavaDebugAbsent, nil
+	}
+	for _, container := range pod.Spec.EphemeralContainers {
+		if container.Name != name {
+			continue
+		}
+		if container.TargetContainerName != target.Container {
+			return "", ErrJavaDebugConflict
+		}
+		for _, status := range pod.Status.EphemeralContainerStatuses {
+			if status.Name != name {
+				continue
+			}
+			if status.State.Running != nil {
+				return JavaDebugRunning, nil
+			}
+			if status.State.Terminated != nil {
+				return JavaDebugTerminated, nil
+			}
+		}
+		return JavaDebugPending, nil
+	}
+	return JavaDebugAbsent, nil
+}
+
+func (c *Client) WaitJavaDebugRunning(ctx context.Context, target JavaTargetIdentity, name string) error {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		state, err := c.JavaDebugStatus(ctx, target, name)
+		if err != nil {
+			return err
+		}
+		switch state {
+		case JavaDebugRunning:
+			return nil
+		case JavaDebugAbsent, JavaDebugTerminated:
+			return ErrJavaDebugConflict
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }

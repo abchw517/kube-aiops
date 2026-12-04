@@ -20,21 +20,21 @@ func TestArthasRuntimeCommandsUseFixedWebSocketExec(t *testing.T) {
 			run: func(c *Client, stdout, stderr *strings.Builder) error {
 				return c.AttachArthasInDebugContainer(context.Background(), "orders", "orders-0", "arthas-session", 123, 32123, 900, stdout, stderr)
 			},
-			want: []string{"java", "-jar", "/opt/arthas/arthas-boot.jar", "--attach-only", "--target-ip", "127.0.0.1", "--telnet-port", "32123", "--http-port", "-1", "--session-timeout", "900", "123"},
+			want: []string{"java", "-jar", "/opt/arthas/arthas-boot.jar", "--attach-only", "--arthas-home", "/opt/arthas", "--disabled-commands", "ognl,redefine,retransform,mc,heapdump,dump,vmtool,profiler,watch,tt,trace,monitor,sysprop,sysenv,options", "--target-ip", "127.0.0.1", "--telnet-port", "32123", "--http-port", "-1", "--session-timeout", "900", "123"},
 		},
 		{
 			name: "batch command",
 			run: func(c *Client, stdout, stderr *strings.Builder) error {
 				return c.RunArthasCommandInDebugContainer(context.Background(), "orders", "orders-0", "arthas-session", 32123, "dashboard -n 1", 10, stdout, stderr)
 			},
-			want: []string{"java", "-jar", "/opt/arthas/arthas-client.jar", "-c", "dashboard -n 1", "--execution-timeout", "10000", "127.0.0.1", "32123"},
+			want: []string{"java", "-Xint", "-jar", "/opt/arthas/arthas-client.jar", "-c", "dashboard -n 1", "--execution-timeout", "10000", "127.0.0.1", "32123"},
 		},
 		{
 			name: "stop owned server",
 			run: func(c *Client, stdout, stderr *strings.Builder) error {
 				return c.StopArthasInDebugContainer(context.Background(), "orders", "orders-0", "arthas-session", 32123, stdout, stderr)
 			},
-			want: []string{"java", "-jar", "/opt/arthas/arthas-client.jar", "-c", "stop", "--execution-timeout", "5000", "127.0.0.1", "32123"},
+			want: []string{"java", "-Xint", "-jar", "/opt/arthas/arthas-client.jar", "-c", "stop", "--execution-timeout", "5000", "127.0.0.1", "32123"},
 		},
 	}
 	for _, tt := range tests {
@@ -55,7 +55,7 @@ func TestArthasRuntimeCommandsUseFixedWebSocketExec(t *testing.T) {
 				server := websocket.Server{
 					Handler: websocket.Handler(func(conn *websocket.Conn) {
 						_ = websocket.Message.Send(conn, append([]byte{javaExecStdout}, []byte("operation complete\n")...))
-						_ = websocket.Message.Send(conn, []byte{javaExecClose})
+						_ = websocket.Message.Send(conn, append([]byte{javaExecError}, `{"status":"Success"}`...))
 					}),
 				}
 				server.ServeHTTP(w, r)

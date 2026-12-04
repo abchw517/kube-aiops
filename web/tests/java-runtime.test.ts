@@ -5,7 +5,7 @@ import { renderJavaRuntimePage } from "../src/views/diagnosis/java-runtime.ts";
 
 test("Java runtime page explains read-only discovery and empty state", () => {
   const html = renderJavaRuntimePage({ cluster: "local", namespace: "", limit: 50 });
-  assert.match(html, /只读发现授权范围内的 Java Pod 与容器/);
+  assert.match(html, /发现授权范围内的 Java Pod 与容器/);
   assert.match(html, /选择诊断范围/);
   assert.match(html, /data-java-runtime-filter/);
 });
@@ -46,13 +46,13 @@ test("Java runtime page renders candidate identity and escapes API values", () =
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
 });
 
-test("Java runtime page exposes no active Attach action before P2", () => {
+test("Java runtime page hides create and session history when the server has not granted them", () => {
   const html = renderJavaRuntimePage({
     cluster: "local",
     namespace: "orders",
     limit: 50,
     result: { cluster: "local", namespace: "orders", limit: 50, items: [] },
   });
-  assert.doesNotMatch(html, /data-java-runtime-attach/);
+  assert.doesNotMatch(html, /data-java-session-create|data-java-sessions/);
   assert.match(html, /没有发现 Java 容器/);
 });

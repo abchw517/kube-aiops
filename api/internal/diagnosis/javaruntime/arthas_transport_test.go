@@ -197,3 +197,27 @@ func TestKubernetesArthasTransportRequiresMatchingClusterAndUnexpiredSession(t *
 		t.Fatal("invalid session reached runtime executor")
 	}
 }
+
+func TestAttachRequiresLivePIDProofAfterLauncherError(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		output string
+		want   error
+	}{
+		{"agent already loaded into the selected JVM", "JAVA_PID 123\n", nil},
+		{"listener returned another process", "JAVA_PID 456\n", ErrArthasNotReady},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeKubernetesArthasClient{
+				discovery:     "123\tpid:[1]\tmnt:[2]\t12345\n",
+				attachErr:     errors.New("attaching JVM reported a load error"),
+				commandOutput: tt.output,
+			}
+			transport := KubernetesArthasTransport{ClusterID: "prod", Client: client}
+			err := transport.AttachCandidate(t.Context(), testArthasSession(StateAttaching), "arthas-session", testJVMCandidate(), time.Now())
+			if !errors.Is(err, tt.want) || client.commandCalls != 1 {
+				t.Fatalf("unexpected readiness after attach error: %v, probes=%d", err, client.commandCalls)
+			}
+		})
+	}
+}

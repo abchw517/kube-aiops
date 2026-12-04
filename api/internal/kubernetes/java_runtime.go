@@ -71,6 +71,26 @@ func isJavaRuntimeCandidate(image string, command, args, envNames []string) (boo
 // ListJavaRuntimeCandidates reads Pod metadata/spec/status only. It never reads Secret values,
 // environment variable values, logs, execs into containers, or mutates Pod resources.
 func (c *Client) ListJavaRuntimeCandidates(ctx context.Context, namespace string, limit int, continueToken string) (JavaRuntimePage, error) {
+	return c.listJavaRuntimeCandidates(ctx, namespace, limit, continueToken, "")
+}
+
+// MatchJavaRuntimeCandidate reuses the discovery projection with a single-Pod
+// selector and also checks the current runtime identity in the response.
+func (c *Client) MatchJavaRuntimeCandidate(ctx context.Context, namespace, pod, uid, container, containerID string) (bool, error) {
+	page, err := c.listJavaRuntimeCandidates(ctx, namespace, 1, "", pod)
+	if err != nil {
+		return false, err
+	}
+	for _, item := range page.Items {
+		if item.Pod == pod && item.PodUID == uid && item.Container == container && item.ContainerID == containerID &&
+			item.Phase == "Running" && item.StartedAt != nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string, limit int, continueToken, pod string) (JavaRuntimePage, error) {
 	if !kubernetesDNSLabel.MatchString(namespace) {
 		return JavaRuntimePage{}, fmt.Errorf("invalid namespace")
 	}
@@ -86,6 +106,9 @@ func (c *Client) ListJavaRuntimeCandidates(ctx context.Context, namespace string
 
 	query := url.Values{}
 	query.Set("limit", strconv.Itoa(limit))
+	if pod != "" {
+		query.Set("fieldSelector", "metadata.name="+pod)
+	}
 	if continueToken != "" {
 		query.Set("continue", continueToken)
 	}

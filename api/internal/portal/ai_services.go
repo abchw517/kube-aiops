@@ -57,13 +57,17 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 		action := r.URL.Query().Get("action")
 		switch action {
 		case "discover-binding":
-			if !slices.Contains([]string{"zabbix", "alertmanager", "webhook", "finding", "incident", "wiki"}, input.Source) {
+			if !slices.Contains([]string{"zabbix", "alertmanager", "webhook", "finding", "incident", "wiki", holmes.JavaRuntimeSource}, input.Source) {
 				http.Error(w, "请选择绑定类型", 400)
 				return
 			}
 			aliases, err := holmes.DiscoverPortalModels(ctx, input.Source)
 			if errors.Is(err, holmes.ErrUnconfigured) {
-				http.Error(w, "请先配置独立的 Wiki Holmes 服务", 409)
+				message := "请先配置独立的 Wiki Holmes 服务"
+				if input.Source == holmes.JavaRuntimeSource {
+					message = "请先配置独立的 Java 诊断 Holmes 服务"
+				}
+				http.Error(w, message, 409)
 				return
 			}
 			if err != nil {
@@ -90,7 +94,11 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 			}
 			if err != nil {
 				if errors.Is(err, holmes.ErrUnconfigured) {
-					http.Error(w, "请先配置独立的 Wiki Holmes 服务", 409)
+					message := "请先配置独立的 Wiki Holmes 服务"
+					if input.Source == holmes.JavaRuntimeSource {
+						message = "请先配置独立的 Java 诊断 Holmes 服务"
+					}
+					http.Error(w, message, 409)
 					return
 				}
 				if errors.Is(err, holmes.ErrModelNotFound) || errors.Is(err, holmes.ErrAlreadyBound) {
@@ -287,6 +295,8 @@ func validBindingScope(scope holmes.Scope) bool {
 		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && scope.Cluster != ""
 	case "webhook":
 		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && (scope.Namespace == "" || scope.Cluster != "")
+	case holmes.JavaRuntimeSource:
+		return scope.Cluster != "" && scope.SourceID == scope.Cluster && scope.Namespace != "" && scope.Environment == "" && scope.Business == ""
 	case "finding":
 		return scope.Cluster != "" && scope.SourceID == scope.Cluster && scope.Environment == "" && scope.Business == ""
 	case "incident":

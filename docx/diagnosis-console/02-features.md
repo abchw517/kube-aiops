@@ -131,3 +131,32 @@
 ### P1 发现规则与 API
 
 `GET /api/v1/diagnostics/java/instances` 在已授权的单个 Namespace 内分页读取 Pod。候选判断依次检查 Java/OpenJDK/Temurin/Corretto/Dragonwell/Zulu/Liberica 等镜像标识、command/args 中的 java/javaw 可执行项、JAVA_HOME/JRE_HOME/JAVA_TOOL_OPTIONS/JDK_JAVA_OPTIONS 等环境变量名称。环境变量值不进入 API 响应。识别规则是候选筛选，不是 JVM 进程已成功 Attach 的证明。
+
+### P2 会话工作流
+
+- DC-JR-T03/T04/T05。创建先落库并锁定目标，校验授权和身份后注入调试容器。选中的 PID 由服务端发现结果映射到完整 JVM 身份。
+- DC-JR-T05/T07。对当前 JVM Attach 并确认 Agent 返回对应 PID。ACTIVE 后可执行单个并发白名单模板，输出脱敏并有限长。
+- DC-JR-T06/T11。正式 API 和 Portal 支持会话状态、取消、停止及历史。取消和停止由后台确认，超时和服务重启触发清理。
+
+### P3-01 证据采集与留存
+
+- DC-JR-T08。服务端在 JVM 基础信息模板成功后提取白名单数值。命令响应返回证据 ID 和保存状态，证据入口按会话 ID 查询。
+- 证据读取继承会话查看权限。SQL 按操作者过滤，保留期和数量上限由服务端执行。证据保存故障允许用户继续查看本次即时输出。
+
+### JVM 快照只读调查
+
+| 操作 | 规则 |
+| --- | --- |
+| 发起调查 | `POST /api/v1/diagnostics/java/sessions/{id}/investigate` 接收 1 至 10 个本会话的快照 ID。 |
+| 数据授权 | 会话所有者同时具备实例读取、会话读取、`diagnosis.java-runtime.session.investigate` 和目标命名空间数据范围。 |
+| 任务工具 | 一次调用，只读所选快照。工具无参数，无独立对外入口。 |
+| 结果 | 返回结论、引用、缺口和人工复核建议。引用必须属于已选快照。 |
+
+### P4 告警联动功能
+
+| 功能 | 实现约束 |
+| --- | --- |
+| 告警识别 | Alertmanager 快照必须为活跃，并带 `java_runtime_diagnostics=true`、`namespace`、`pod`、`pod_uid`、`container`、`container_id`。 |
+| 核对与确认 | 建议 API 使用 GET。确认使用 POST 并提交核对时展示的目标和 `confirmed: true`。后端重新校验告警、身份和资源范围。 |
+| 风险控制 | 启用已有执行范围及权限、Origin 检查、并发与提交限流、同目标防重及确认审计。 |
+| 运行指标 | SQLite 聚合会话状态、最长清理时间、已过期未结束数和保留证据数，由内部端点提供。 |

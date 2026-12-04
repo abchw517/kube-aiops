@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 11bfe1d7 89b5a4c2 a44968b8 4a9d17e3 fea5406d 50c91364 c5cd936f e12bae3a
+// Contract source SHA-256 groups: 5fbb72ef 52998b53 760f3d0e f1d8af7d 21a9d4c5 8cd7064d 36b02aea efa98abc
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -30,6 +30,7 @@ export interface HealthInvestigation {
 }
 
 export interface ObservabilityAlert {
+  "javaSuggestion"?: boolean;
   "sourceId"?: string;
   "namespace"?: string;
   "id": string;
@@ -751,7 +752,102 @@ export interface JavaRuntimeInstances {
   "namespace": string;
   "items": Array<JavaRuntimeInstance>;
   "continueToken"?: string;
+  "sessionRead"?: boolean;
+  "sessionCreate"?: boolean;
   "limit": number;
+}
+
+export interface JavaRuntimeTarget {
+  "cluster": string;
+  "namespace": string;
+  "pod": string;
+  "podUid": string;
+  "container": string;
+  "containerId": string;
+}
+
+export interface JavaRuntimeSession {
+  "id": string;
+  "target": JavaRuntimeTarget;
+  "state": "REQUESTED" | "AUTHORIZING" | "INJECTING" | "DISCOVERING_PID" | "ATTACHING" | "ARTHAS_READY" | "PORT_FORWARDING" | "ACTIVE" | "STOPPING" | "STOPPED" | "FAILED" | "TIMED_OUT" | "CANCELED" | "STALE";
+  "createdAt": string;
+  "updatedAt": string;
+  "expiresAt": string;
+  "errorCode"?: string;
+}
+
+export interface JavaRuntimeSessions {
+  "items": Array<JavaRuntimeSession>;
+}
+
+export interface JavaRuntimeAlertSuggestion {
+  "target": JavaRuntimeTarget;
+  "canCreate": boolean;
+}
+
+export interface JavaRuntimeAlertConfirmation {
+  "target": JavaRuntimeTarget;
+  "confirmed": true;
+}
+
+export interface JavaRuntimeSessionStatus {
+  "session": JavaRuntimeSession;
+  "candidates": Array<Record<string, unknown>>;
+  "canSelect": boolean;
+  "canEnd": boolean;
+  "canCommand": boolean;
+  "canInvestigate": boolean;
+}
+
+export interface JavaRuntimeSessionCreate {
+  "target": JavaRuntimeTarget;
+  "ttlSeconds"?: number;
+}
+
+export interface JavaRuntimeJVMSelection {
+  "pid": number;
+}
+
+export interface JavaRuntimeCommand {
+  "template": "jvm.dashboard" | "jvm.info" | "thread.top" | "thread.stack" | "class.search" | "method.search";
+  "className"?: string;
+  "methodName"?: string;
+  "threadId"?: number;
+  "limit"?: number;
+}
+
+export interface JavaRuntimeCommandResult {
+  "output": string;
+  "evidenceId"?: string;
+  "evidenceStatus"?: "saved" | "no_observations" | "unavailable";
+}
+
+export interface JavaRuntimeEvidence {
+  "id": string;
+  "sessionId": string;
+  "template": "jvm.info";
+  "source": JavaRuntimeTarget;
+  "pid": number;
+  "metrics": Record<string, number>;
+  "collectedAt": string;
+  "expiresAt": string;
+  "digest": string;
+}
+
+export interface JavaRuntimeInvestigationRequest {
+  "evidenceIds": Array<string>;
+}
+
+export interface JavaRuntimeInvestigation {
+  "state": "supported" | "insufficient" | "conflicting";
+  "judgment": string;
+  "references": Array<string>;
+  "gaps": string;
+  "next": string;
+}
+
+export interface JavaRuntimeEvidenceList {
+  "items": Array<JavaRuntimeEvidence>;
 }
 
 export interface ErrorDetail {
@@ -1062,6 +1158,60 @@ export interface ListJavaRuntimeInstancesParams {
   "namespace": string;
   "limit"?: number;
   "continue"?: string;
+}
+
+export interface GetJavaRuntimeAlertSuggestionParams {
+  "sourceId": string;
+  "alertId": string;
+}
+
+export interface ConfirmJavaRuntimeAlertSuggestionParams {
+  "sourceId": string;
+  "alertId": string;
+  "body": JavaRuntimeAlertConfirmation;
+}
+
+export interface ListJavaRuntimeSessionsParams {
+  "limit"?: number;
+}
+
+export interface CreateJavaRuntimeSessionParams {
+  "body": JavaRuntimeSessionCreate;
+}
+
+export interface GetJavaRuntimeSessionParams {
+  "id": string;
+}
+
+export interface GetJavaRuntimeSessionStatusParams {
+  "id": string;
+}
+
+export interface SelectJavaRuntimeJVMParams {
+  "id": string;
+  "body": JavaRuntimeJVMSelection;
+}
+
+export interface InvestigateJavaRuntimeEvidenceParams {
+  "id": string;
+  "body": JavaRuntimeInvestigationRequest;
+}
+
+export interface ListJavaRuntimeEvidenceParams {
+  "id": string;
+}
+
+export interface RunJavaRuntimeCommandParams {
+  "id": string;
+  "body": JavaRuntimeCommand;
+}
+
+export interface CancelJavaRuntimeSessionParams {
+  "id": string;
+}
+
+export interface StopJavaRuntimeSessionParams {
+  "id": string;
 }
 
 export interface ApiClientOptions {
@@ -1562,6 +1712,82 @@ export class KubeAIOpsApiClient {
     const queryString = query.toString();
     if (queryString) path += `?${queryString}`;
     return this.request<JavaRuntimeInstances>(path);
+  }
+
+  async getJavaRuntimeAlertSuggestion(params: GetJavaRuntimeAlertSuggestionParams): Promise<JavaRuntimeAlertSuggestion> {
+    let path = `/api/v1/diagnostics/java/alerts/${encodeURIComponent(String(params["sourceId"]))}/${encodeURIComponent(String(params["alertId"]))}/suggestion`;
+    return this.request<JavaRuntimeAlertSuggestion>(path);
+  }
+
+  async confirmJavaRuntimeAlertSuggestion(params: ConfirmJavaRuntimeAlertSuggestionParams): Promise<JavaRuntimeSession> {
+    let path = `/api/v1/diagnostics/java/alerts/${encodeURIComponent(String(params["sourceId"]))}/${encodeURIComponent(String(params["alertId"]))}/suggestion`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaRuntimeSession>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async listJavaRuntimeSessions(params: ListJavaRuntimeSessionsParams = {}): Promise<JavaRuntimeSessions> {
+    let path = `/api/v1/diagnostics/java/sessions`;
+    const query = new URLSearchParams();
+    if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRuntimeSessions>(path);
+  }
+
+  async createJavaRuntimeSession(params: CreateJavaRuntimeSessionParams): Promise<JavaRuntimeSession> {
+    let path = `/api/v1/diagnostics/java/sessions`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaRuntimeSession>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getJavaRuntimeSession(params: GetJavaRuntimeSessionParams): Promise<JavaRuntimeSession> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}`;
+    return this.request<JavaRuntimeSession>(path);
+  }
+
+  async getJavaRuntimeSessionStatus(params: GetJavaRuntimeSessionStatusParams): Promise<JavaRuntimeSessionStatus> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/status`;
+    return this.request<JavaRuntimeSessionStatus>(path);
+  }
+
+  async selectJavaRuntimeJVM(params: SelectJavaRuntimeJVMParams): Promise<void> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/select`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<void>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async investigateJavaRuntimeEvidence(params: InvestigateJavaRuntimeEvidenceParams): Promise<JavaRuntimeInvestigation> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/investigate`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaRuntimeInvestigation>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async listJavaRuntimeEvidence(params: ListJavaRuntimeEvidenceParams): Promise<JavaRuntimeEvidenceList> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/evidence`;
+    return this.request<JavaRuntimeEvidenceList>(path);
+  }
+
+  async runJavaRuntimeCommand(params: RunJavaRuntimeCommandParams): Promise<JavaRuntimeCommandResult> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/commands`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaRuntimeCommandResult>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async cancelJavaRuntimeSession(params: CancelJavaRuntimeSessionParams): Promise<void> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/cancel`;
+    const headers: Record<string, string> = {};
+    return this.request<void>(path, { method: "POST", headers });
+  }
+
+  async stopJavaRuntimeSession(params: StopJavaRuntimeSessionParams): Promise<void> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/stop`;
+    const headers: Record<string, string> = {};
+    return this.request<void>(path, { method: "POST", headers });
   }
 
 }

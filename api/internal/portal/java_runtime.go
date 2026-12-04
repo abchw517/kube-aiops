@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
@@ -95,7 +96,13 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			return
 		}
 		admin.RecordOperation(r.Context(), principal.Subject, "查询 Java 运行时实例", "低", cluster+"/"+namespace)
+		sessionRoutes := javaSessionRoutes{admin: admin, orchestrator: managed.javaRuntime}
+		sessionTarget := javaruntime.Target{Cluster: cluster, Namespace: namespace}
+		sessionRead := managed.javaRuntime != nil && sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionRead) == nil
+		sessionCreate := sessionRead && managed.javaRuntime.Available(sessionTarget) &&
+			sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil
 		adminhttp.WriteJSON(w, map[string]any{
+			"sessionRead": sessionRead, "sessionCreate": sessionCreate,
 			"cluster": cluster, "namespace": namespace,
 			"items": page.Items, "continueToken": page.ContinueToken, "limit": page.Limit,
 		})

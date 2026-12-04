@@ -33,6 +33,12 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			mux.Handle("/api/v1/diagnostics/", httpapi.WithRequestMetadata(incidentRoutes))
 		}
 	}
+	if managed != nil {
+		registerJavaSessionRoutes(mux, a, s, managed.javaRuntime, managed.store)
+		registerJavaAlertRoutes(mux, a, s, managed, incidents)
+		registerJavaMetrics(mux, managed.store)
+	}
+
 	var mcp mcpPortal
 	if managed != nil && incidents != nil {
 		mcp = mcpPortal{store: managed.store, read: incidents.MCPRead, origin: a.Origin(), audit: a.RecordOperation}

@@ -53,7 +53,7 @@ func discoverModels(ctx context.Context, selected binding) ([]string, error) {
 	switch res.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return nil, &DiscoveryError{fmt.Sprintf("Holmes 模型接口鉴权失败（HTTP %d）。请检查 Portal 的 HOLMES_PILOT_API_KEY 或 HOLMES_WIKI_API_KEY 是否与目标服务的 HOLMES_API_KEY 一致。", res.StatusCode)}
+		return nil, &DiscoveryError{fmt.Sprintf("Holmes 模型接口鉴权失败（HTTP %d）。请检查 Portal 为目标 Holmes 服务配置的 API Key 是否与服务的 HOLMES_API_KEY 一致。", res.StatusCode)}
 	case http.StatusNotFound:
 		return nil, &DiscoveryError{"Holmes 模型接口未找到（HTTP 404）。请检查服务根地址和 /api/model 路由。"}
 	default:

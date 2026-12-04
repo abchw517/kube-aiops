@@ -142,6 +142,9 @@ func Run() {
 				logger.Error("load managed cluster directory failed", "error", err)
 				os.Exit(1)
 			}
+			managed.javaRuntimeClientConfig = kubernetes.Config{
+				APIURL: cfg.KubernetesAPIURL, CAFile: cfg.KubernetesCAFile, TokenFile: cfg.KubernetesTokenFile,
+			}
 		}
 		wrap, err = configureIdentityHandler(ctx, &bundle, store, review, managed, correlator)
 		if err != nil {
@@ -234,6 +237,13 @@ func Run() {
 		logger.Error("graceful shutdown failed", "error", err)
 		os.Exit(1)
 	}
+	if managed != nil && managed.javaRuntimeDone != nil {
+		select {
+		case <-managed.javaRuntimeDone:
+		case <-shutdownCtx.Done():
+			logger.Warn("Java runtime cleanup will resume at the next startup")
+		}
+	}
 	logger.Info("kube-aiops-api stopped")
 }
 
@@ -257,9 +267,13 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 	sessions.ValidateSession, sessions.RecordLogin = admin.ValidateSession, admin.RecordLogin
 	if managed != nil {
 		admin.SetScopeResolvers(managed.clusterEnvironment, managed.namespaceBusiness)
+		if err := managed.configureJavaRuntime(ctx, admin); err != nil {
+			return nil, err
+		}
 	}
 	go admin.RunDirectoryChecks(ctx)
 	go admin.RunAuditRetention(ctx)
+	go store.RunJavaRuntimeEvidenceRetention(ctx)
 	bundle.Authenticator, bundle.Authorizer = sessions, admin
 	wikis := wiki.New(store, admin, admin.Origin())
 	workspace, err := holmes.OpenWorkspace(store.DB)

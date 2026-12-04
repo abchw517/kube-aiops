@@ -547,3 +547,14 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-runtime-filter ~ .panel details summary { cursor: pointer; color: var(--accent); font-weight: 650; }
 .java-runtime-filter ~ .panel details[open] { min-width: 220px; }
 .java-runtime-filter ~ .panel details .button:disabled { opacity: .65; cursor: not-allowed; }
+
+.java-sessions { margin: 16px 0; padding: 16px 18px; }
+.java-session-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; }
+.java-session-phase { margin: 0; }
+.java-session-phase[data-reported="true"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.java-sessions ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
+.java-session-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.java-session-actions label { display: grid; gap: 4px; }
+.java-sessions pre { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.java-sessions dialog { max-width: min(32rem, 92vw); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.java-sessions dialog::backdrop { background: rgb(19 39 32 / 38%); }

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var (
@@ -41,6 +43,10 @@ func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntim
 		session.ID, session.CreatedBy, session.Target.Cluster, session.Target.Namespace,
 		session.Target.PodUID, session.Target.Container, string(session.State), session.TelnetPort,
 		session.CreatedAt.UnixMilli(), session.ExpiresAt.UnixMilli(), session.UpdatedAt.UnixMilli(), string(document))
+	var constraint *sqlite.Error
+	if errors.As(err, &constraint) && constraint.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		return ErrJavaRuntimeSessionConflict
+	}
 	if err != nil {
 		return fmt.Errorf("create Java runtime session: %w", err)
 	}
@@ -69,7 +75,7 @@ func (s *Store) ListJavaRuntimeSessions(ctx context.Context, actor string, limit
 	if actor == "" || limit < 1 || limit > 100 {
 		return nil, errors.New("invalid Java runtime session list query")
 	}
-	rows, err := s.QueryContext(ctx, "SELECT document FROM java_runtime_sessions WHERE actor=? ORDER BY created_at DESC LIMIT ?", actor, limit)
+	rows, err := s.QueryContext(ctx, "SELECT document FROM java_runtime_sessions WHERE actor=? ORDER BY created_at DESC, id DESC LIMIT ?", actor, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +119,11 @@ func (s *Store) TransitionJavaRuntimeSession(ctx context.Context, id, actor stri
 	}
 	if session.State != from {
 		return javaruntime.Session{}, ErrJavaRuntimeSessionConflict
+	}
+	if to == javaruntime.StateStopping {
+		session.CleanupFrom = from
+	} else {
+		session.CleanupFrom = ""
 	}
 	session.State = to
 	session.UpdatedAt = updatedAt.UTC()
@@ -229,4 +240,62 @@ func migrateJavaRuntimeSessionPort(db *sql.DB) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// ListUnfinishedJavaRuntimeSessions is used only by the exclusive lifecycle worker.
+func (s *Store) ListUnfinishedJavaRuntimeSessions(ctx context.Context) ([]javaruntime.Session, error) {
+	rows, err := s.QueryContext(ctx, `SELECT document FROM java_runtime_sessions
+		WHERE state NOT IN ('STOPPED','FAILED','TIMED_OUT','CANCELED','STALE') ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sessions []javaruntime.Session
+	for rows.Next() {
+		var document string
+		var session javaruntime.Session
+		if err := rows.Scan(&document); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(document), &session); err != nil {
+			return nil, err
+		}
+		sessions = append(sessions, session)
+	}
+	return sessions, rows.Err()
+}
+
+// RecordJavaRuntimeSelection journals the server-discovered JVM before the attach side effect.
+func (s *Store) RecordJavaRuntimeSelection(ctx context.Context, id, actor string, candidate javaruntime.JVMCandidate) error {
+	value, err := json.Marshal(candidate)
+	if err != nil {
+		return err
+	}
+	result, err := s.ExecContext(ctx, `UPDATE java_runtime_sessions
+		SET document=json_set(document, '$.selectedJVM', json(?))
+		WHERE id=? AND actor=? AND state=? AND json_type(document, '$.selectedJVM') IS NULL`,
+		string(value), id, actor, string(javaruntime.StateAttaching))
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count != 1 {
+		return ErrJavaRuntimeSessionConflict
+	}
+	return err
+}
+
+// RecordJavaRuntimeAgentCleanup records verified agent shutdown before ending the debug container.
+func (s *Store) RecordJavaRuntimeAgentCleanup(ctx context.Context, id, actor string) error {
+	result, err := s.ExecContext(ctx, `UPDATE java_runtime_sessions
+		SET document=json_set(document, '$.agentCleaned', json('true'))
+		WHERE id=? AND actor=? AND state=?`, id, actor, string(javaruntime.StateStopping))
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count != 1 {
+		return ErrJavaRuntimeSessionConflict
+	}
+	return err
 }

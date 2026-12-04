@@ -129,10 +129,10 @@ func CanTransition(from, to State) bool {
 		StateInjecting:      {StateDiscoveringPID: true, StateStopping: true},
 		StateDiscoveringPID: {StateAttaching: true, StateStopping: true},
 		StateAttaching:      {StateReady: true, StateStopping: true},
-		StateReady:          {StatePortForwarding: true, StateStopping: true},
+		StateReady:          {StateActive: true, StatePortForwarding: true, StateStopping: true},
 		StatePortForwarding: {StateActive: true, StateStopping: true},
 		StateActive:         {StateStopping: true},
-		StateStopping:       {StateStopped: true, StateFailed: true, StateTimedOut: true, StateStale: true},
+		StateStopping:       {StateCanceled: true, StateStopped: true, StateFailed: true, StateTimedOut: true, StateStale: true},
 	}
 	return allowed[from][to]
 }
