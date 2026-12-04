@@ -5,9 +5,11 @@ marker=/tmp/kube-aiops-debug-exit
 case "${1:-wait}" in
     wait)
         # Longer than the maximum session TTL so cleanup can still exec at expiry.
-        for tick in $(awk 'BEGIN {for (i = 0; i < 960; i++) print i}'); do
+        tick=0
+        while [ "$tick" -lt 960 ]; do
             [ ! -e "$marker" ] || exit 0
             sleep 2
+            tick=$((tick + 1))
         done
         ;;
     exit)
