@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 5fbb72ef 52998b53 760f3d0e f1d8af7d 21a9d4c5 8cd7064d 36b02aea efa98abc
+// Contract source SHA-256 groups: 7caf07f2 f1ccf2a7 71ce1743 49f58b40 974be683 4b0d151c 5312a7dc 00fffbe7
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -744,7 +744,7 @@ export interface JavaRuntimeInstance {
   "startedAt"?: string;
   "ownerKind"?: string;
   "ownerName"?: string;
-  "detection": "image" | "command" | "environment-name";
+  "detection": "image" | "command" | "environment-name" | "label";
 }
 
 export interface JavaRuntimeInstances {

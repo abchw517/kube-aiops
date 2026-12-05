@@ -201,6 +201,7 @@
 ### P1 新增测试覆盖
 
 - Java 镜像、java/javaw command、JVM 环境变量名称识别；普通 Nginx 容器不识别。
+- `language_type=java` 能发现由脚本启动的私有镜像业务容器。覆盖单容器、默认业务容器、显式多选优先级、缺失或错误容器名。标签不会将普通 Sidecar、原生 Sidecar、初始化容器或临时容器加入列表。验证定向目标匹配复用相同规则，前端详情展示标签来源。
 - namespaced Pod API 路径、Bearer 认证、Pod UID/Container ID/分页 token 映射。
 - 环境变量值不进入候选对象和页面输出。
 - 非法 Namespace、超出 200 的 page size、含控制字符的 continue token 拒绝。

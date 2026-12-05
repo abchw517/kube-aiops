@@ -11,8 +11,10 @@ import (
 )
 
 const (
-	DefaultJavaRuntimePageSize = 50
-	MaxJavaRuntimePageSize     = 200
+	DefaultJavaRuntimePageSize      = 50
+	MaxJavaRuntimePageSize          = 200
+	javaRuntimeContainersAnnotation = "kube-aiops.io/java-containers"
+	defaultContainerAnnotation      = "kubectl.kubernetes.io/default-container"
 )
 
 var (
@@ -68,6 +70,23 @@ func isJavaRuntimeCandidate(image string, command, args, envNames []string) (boo
 	return false, ""
 }
 
+// javaRuntimeLabeledContainers selects named application containers in a Java Pod.
+func javaRuntimeLabeledContainers(annotations map[string]string) map[string]bool {
+	if names, explicit := annotations[javaRuntimeContainersAnnotation]; explicit {
+		selected := make(map[string]bool)
+		for _, name := range strings.Split(names, ",") {
+			if name = strings.TrimSpace(name); name != "" {
+				selected[name] = true
+			}
+		}
+		return selected
+	}
+	if name, explicit := annotations[defaultContainerAnnotation]; explicit {
+		return map[string]bool{strings.TrimSpace(name): true}
+	}
+	return nil
+}
+
 // ListJavaRuntimeCandidates reads Pod metadata/spec/status only. It never reads Secret values,
 // environment variable values, logs, execs into containers, or mutates Pod resources.
 func (c *Client) ListJavaRuntimeCandidates(ctx context.Context, namespace string, limit int, continueToken string) (JavaRuntimePage, error) {
@@ -120,9 +139,11 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 		} `json:"metadata"`
 		Items []struct {
 			Metadata struct {
-				Name            string `json:"name"`
-				Namespace       string `json:"namespace"`
-				UID             string `json:"uid"`
+				Name            string            `json:"name"`
+				Namespace       string            `json:"namespace"`
+				UID             string            `json:"uid"`
+				Labels          map[string]string `json:"labels"`
+				Annotations     map[string]string `json:"annotations"`
 				OwnerReferences []struct {
 					Kind string `json:"kind"`
 					Name string `json:"name"`
@@ -187,14 +208,30 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 			}
 			statusByName[status.Name] = item
 		}
+		labeledJava := pod.Metadata.Labels["language_type"] == "java"
+		var selected map[string]bool
+		if labeledJava {
+			selected = javaRuntimeLabeledContainers(pod.Metadata.Annotations)
+		}
+		// An explicit selection takes precedence even when it matches no ordinary container.
+		onlyContainer := len(pod.Spec.Containers) == 1 && selected == nil
 		for _, container := range pod.Spec.Containers {
-			envNames := make([]string, 0, len(container.Env))
-			for _, env := range container.Env {
-				envNames = append(envNames, env.Name)
-			}
-			candidate, reason := isJavaRuntimeCandidate(container.Image, container.Command, container.Args, envNames)
-			if !candidate {
-				continue
+			var reason string
+			if labeledJava {
+				if !onlyContainer && !selected[container.Name] {
+					continue
+				}
+				reason = "label"
+			} else {
+				envNames := make([]string, 0, len(container.Env))
+				for _, env := range container.Env {
+					envNames = append(envNames, env.Name)
+				}
+				candidate, detectedBy := isJavaRuntimeCandidate(container.Image, container.Command, container.Args, envNames)
+				if !candidate {
+					continue
+				}
+				reason = detectedBy
 			}
 			status := statusByName[container.Name]
 			var startedAt *time.Time

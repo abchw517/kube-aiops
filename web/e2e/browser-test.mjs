@@ -2814,7 +2814,8 @@ async function assertJavaRuntimeWorkspace(cdp) {
     input.dispatchEvent(new Event("input"));
   })()`);
   await click("[data-java-instance-open]");
-  await assertText(cdp, (text) => text.includes("java-pod-a") && text.includes("containerd://ordersfixture"), "Instance detail lacks target identity");
+  await assertText(cdp, (text) => text.includes("java-pod-a") && text.includes("containerd://ordersfixture") &&
+    text.includes("Pod 标签 language_type=java"), "Instance detail lacks target identity or label detection");
   await click("[data-java-session-create]");
   await click("[data-wizard-next]");
   await run('document.querySelector("[data-wizard-template]").value = "thread.top"');
