@@ -35,12 +35,12 @@ test("Java runtime page renders candidate identity and escapes API values", () =
         restartCount: 2,
         ownerKind: "ReplicaSet",
         ownerName: "orders-rs",
-        detection: "image",
+        detection: "label",
         startedAt: "2026-12-03T08:00:00Z",
       }],
     },
   });
-  assert.match(html, /Java 镜像特征/);
+  assert.match(html, /Pod 标签 language_type=java/);
   assert.match(html, /containerd:\/\/abc/);
   assert.match(html, /data-java-runtime-next/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);

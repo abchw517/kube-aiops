@@ -187,7 +187,7 @@ P0 与既有入口并行发布，回退提交即可恢复先前的导航与列�
 
 ### P1 当前实现补充
 
-Java 候选发现 API 使用 `GET /api/v1/diagnostics/java/instances`，要求明确 cluster 与 namespace，limit 最大 200。权限点 `diagnosis.java-runtime.read` 按资源范围授权。识别依据为 Java 镜像、Java 启动命令或 JVM 环境变量名称；不会读取环境变量值、Secret 或日志。页面提供集群/Namespace 输入、分页、Pod UID/Container ID 和只读发现说明。实例发现本身仅执行只读查询。执行入口按 P2 会话权限与运行时配置显示。
+Java 候选发现 API 使用 `GET /api/v1/diagnostics/java/instances`，要求明确 cluster 与 namespace，limit 最大 200。权限点 `diagnosis.java-runtime.read` 按资源范围授权。支持用 Pod 标签 `language_type=java` 发现自定义镜像中的 Java 业务容器。多容器 Pod 需要明确标注业务容器。初始化容器、原生 Sidecar 和临时容器不进入列表。未标记为 Java 的 Pod 继续按镜像、启动命令和 JVM 环境变量名称筛选。发现过程只使用只读 Pod 数据。页面提供集群/Namespace 输入、分页、Pod UID/Container ID 和只读发现说明。实例发现本身仅执行只读查询。执行入口按 P2 会话权限与运行时配置显示。
 
 ### P2 会话应用入口
 

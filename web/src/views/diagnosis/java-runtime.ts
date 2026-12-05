@@ -117,7 +117,10 @@ function taskForInstance(tasks: JavaRuntimeSession[], item: JavaRuntimeInstance,
 }
 
 function renderRows(page: JavaRuntimePage, result: JavaRuntimeInstances): string {
-  if (result.items.length === 0) return '<p class="muted java-runtime-message">没有发现 Java 容器。可以检查下一页或更换命名空间。</p>';
+  if (result.items.length === 0) {
+    const hint = result.continueToken ? "可查看下一页。" : "请核对命名空间及 Pod 的 Java 标签。多容器 Pod 需明确指定 Java 业务容器。";
+    return `<p class="muted java-runtime-message">当前页没有发现 Java 容器。${hint}</p>`;
+  }
   const compact = page.view === "overview";
   return `<div class="table-wrap"><table aria-label="Java JVM 候选实例">
     <thead><tr><th>服务 / Pod</th><th>集群 / Namespace</th>${compact ? "" : "<th>容器 / Node</th>"}<th>JVM 状态</th><th>诊断状态</th>${compact ? "" : "<th>最近诊断</th>"}<th>操作</th></tr></thead>
@@ -148,7 +151,7 @@ function instanceDetails(page: JavaRuntimePage, result: JavaRuntimeInstances): s
       ["节点", item.node || "—"], ["镜像", item.image || "—"],
       ["Pod 状态", `${item.phase || "Unknown"} · ${item.ready ? "Ready" : "Not Ready"}`],
       ["重启次数", String(item.restartCount)], ["容器启动时间", item.startedAt ? javaSessionDate(item.startedAt) : "—"],
-      ["识别依据", { image: "Java 镜像特征", command: "Java 启动命令", "environment-name": "JVM 环境变量名称" }[item.detection]],
+      ["识别依据", { image: "Java 镜像特征", command: "Java 启动命令", "environment-name": "JVM 环境变量名称", label: "Pod 标签 language_type=java" }[item.detection]],
     ];
     return `<dialog class="java-runtime-dialog" data-java-instance-detail="${index}" aria-labelledby="java-instance-title-${index}">
       <div class="java-session-heading"><h2 id="java-instance-title-${index}">${escapeHtml(item.pod)}</h2><form method="dialog"><button class="button secondary">关闭</button></form></div>

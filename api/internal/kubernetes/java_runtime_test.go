@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -73,6 +74,62 @@ func TestListJavaRuntimeCandidatesIsReadOnlyAndNamespaceScoped(t *testing.T) {
 	encoded := fmt.Sprintf("%+v", item)
 	if strings.Contains(encoded, "MUST_NOT_BE_RETURNED") {
 		t.Fatal("environment variable value leaked into candidate")
+	}
+}
+
+func TestListJavaRuntimeCandidatesWithLanguageLabel(t *testing.T) {
+	const app = `{"name":"app","image":"registry.example/orders:1","command":["/entrypoint.sh"]}`
+	const sidecar = `{"name":"sidecar","image":"registry.example/temurin:21","command":["java"]}`
+	const worker = `{"name":"worker","image":"registry.example/worker:1"}`
+	tests := []struct {
+		name, annotations, containers string
+		want                          []string
+	}{
+		{name: "single ordinary container alongside init and ephemeral", annotations: `{}`, containers: app, want: []string{"app"}},
+		{name: "ambiguity does not promote a Java sidecar", annotations: `{}`, containers: sidecar + "," + app},
+		{name: "default application after sidecar", annotations: `{"kubectl.kubernetes.io/default-container":"app"}`, containers: sidecar + "," + app, want: []string{"app"}},
+		{name: "explicit business containers take precedence", annotations: `{"kube-aiops.io/java-containers":"app, worker, app","kubectl.kubernetes.io/default-container":"sidecar"}`, containers: sidecar + "," + app + "," + worker, want: []string{"app", "worker"}},
+		{name: "ignore explicitly named init and ephemeral containers", annotations: `{"kube-aiops.io/java-containers":"init, native-sidecar, debug"}`, containers: app},
+		{name: "typo does not fall back to a different container", annotations: `{"kube-aiops.io/java-containers":"typo"}`, containers: app},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, `{"items":[{
+					"metadata":{"name":"orders-0","namespace":"orders","uid":"uid","labels":{"language_type":"java"},"annotations":%s},
+					"spec":{"containers":[%s],
+						"initContainers":[{"name":"init","image":"temurin:21"},{"name":"native-sidecar","image":"temurin:21","restartPolicy":"Always"}],
+						"ephemeralContainers":[{"name":"debug","image":"temurin:21"}]},
+					"status":{"phase":"Running","containerStatuses":[
+						{"name":"app","containerID":"containerd://app","state":{"running":{"startedAt":"2026-12-05T00:00:00Z"}}},
+						{"name":"sidecar","containerID":"containerd://sidecar","state":{"running":{"startedAt":"2026-12-05T00:00:00Z"}}}
+					]}
+				}]}`, tt.annotations, tt.containers)
+			}))
+			defer server.Close()
+			ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+			client := NewClient(Config{ClusterID: "dev", APIURL: server.URL, Token: "test-token", CAData: ca})
+			page, err := client.ListJavaRuntimeCandidates(t.Context(), "orders", 50, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, item := range page.Items {
+				if item.Detection != "label" {
+					t.Errorf("container %q has detection %q, want label", item.Container, item.Detection)
+				}
+				got = append(got, item.Container)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("candidate containers = %q, want %q", got, tt.want)
+			}
+			for _, name := range []string{"app", "sidecar"} {
+				matched, err := client.MatchJavaRuntimeCandidate(t.Context(), "orders", "orders-0", "uid", name, "containerd://"+name)
+				if want := slices.Contains(tt.want, name); err != nil || matched != want {
+					t.Errorf("target %s matched = %t, err = %v, want %t", name, matched, err, want)
+				}
+			}
+		})
 	}
 }
 

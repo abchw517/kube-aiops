@@ -130,7 +130,7 @@ async function javaRuntime(request, response, url) {
     const namespace = url.searchParams.get("namespace");
     if (namespace !== "default") return json(response, 503, {});
     const items = url.searchParams.has("continue") ? [] : [{ ...javaTarget, ownerName: "orders-java", phase: "Running",
-      ready: true, restartCount: 0, detection: "image", image: "temurin:21" }];
+      ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
       continueToken: items.length ? "java-fixture-next" : undefined, sessionRead: true, sessionCreate: javaRuntimeMode === "write" });
   }

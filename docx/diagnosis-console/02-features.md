@@ -137,7 +137,7 @@
 
 ### P1 发现规则与 API
 
-`GET /api/v1/diagnostics/java/instances` 在已授权的单个 Namespace 内分页读取 Pod。候选判断依次检查 Java/OpenJDK/Temurin/Corretto/Dragonwell/Zulu/Liberica 等镜像标识、command/args 中的 java/javaw 可执行项、JAVA_HOME/JRE_HOME/JAVA_TOOL_OPTIONS/JDK_JAVA_OPTIONS 等环境变量名称。环境变量值不进入 API 响应。识别规则是候选筛选，不是 JVM 进程已成功 Attach 的证明。
+`GET /api/v1/diagnostics/java/instances` 在已授权的单个 Namespace 内分页读取 Pod。Pod 带 `language_type=java` 时，单普通容器可直接识别。多普通容器按 `kube-aiops.io/java-containers` 注解指定的逗号分隔容器名筛选，也可使用 `kubectl.kubernetes.io/default-container` 指定单个业务容器。两种注解同时存在时采用前者。只从 `spec.containers` 选取目标，标记 Pod 缺少有效目标时返回空结果。未标记为 Java 的 Pod 继续检查镜像、`command/args` 中的 `java/javaw` 及 JVM 环境变量名称。API 返回识别依据，进程和 Attach 状态在诊断会话中验证。
 
 ### P2 会话工作流
 

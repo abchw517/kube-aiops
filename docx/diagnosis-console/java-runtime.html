@@ -68,7 +68,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer;border:0}.app{di
   </section>
 
   <section class="page" id="page-instances">
-   <div class="head"><div><div class="eyebrow">RUNTIME INVENTORY</div><div class="h1">JVM 实例</div><div class="sub">基于现有 Kubernetes 资源目录发现 Java 候选实例；列表发现不执行 Attach。</div></div><div class="actions"><button class="btn" onclick="toast('实例刷新为演示操作')">↻ 刷新实例</button><button class="btn primary" onclick="openWizard()">＋ 发起诊断</button></div></div>
+   <div class="head"><div><div class="eyebrow">RUNTIME INVENTORY</div><div class="h1">JVM 实例</div><div class="sub">支持按 Pod 标签 language_type=java 发现业务容器。多容器 Pod 需指定 Java 业务容器。</div></div><div class="actions"><button class="btn" onclick="toast('实例刷新为演示操作')">↻ 刷新实例</button><button class="btn primary" onclick="openWizard()">＋ 发起诊断</button></div></div>
    <div class="card"><div class="filters">
     <select class="field"><option>全部环境</option><option>production</option><option>staging</option></select><select class="field"><option>全部集群</option><option>ack-prod-01</option><option>tke-prod-02</option><option>self-k8s-01</option></select><select class="field"><option>全部 Namespace</option><option>order</option><option>payment</option><option>member</option></select><select class="field"><option>全部 JVM 状态</option><option>Java 候选</option><option>待探测</option><option>不支持</option></select><input class="field search" placeholder="搜索 Workload / Pod / 容器" oninput="filterRows(this,'instanceTable')"/>
    </div><div class="table-wrap"><table id="instanceTable"><thead><tr><th>服务 / Workload</th><th>Pod / Namespace</th><th>容器</th><th>集群 / Node</th><th>JVM 状态</th><th>诊断状态</th><th>最近诊断</th><th>操作</th></tr></thead><tbody>
@@ -173,7 +173,7 @@ function showInstance(button) {
   byId("instance-start").hidden = !item.ready;
   byId("instance-permission").textContent = item.ready ? "允许创建（演示）" : "当前不可发起";
   byId("instance-permission").className = item.ready ? "pill green" : "pill amber";
-  const fields = [["Workload", item.service], ["Pod UID", "demo-" + item.pod], ["Container", item.container], ["Container ID", "containerd://demo-" + item.container], ["Pod 状态", item.ready ? "Running · Ready" : "Pending"]];
+  const fields = [["Workload", item.service], ["Pod UID", "demo-" + item.pod], ["Container", item.container], ["Container ID", "containerd://demo-" + item.container], ["识别依据", item === pods[0] ? "Pod 标签 language_type=java" : "Java 镜像特征"], ["Pod 状态", item.ready ? "Running · Ready" : "Pending"]];
   byId("instance-data").replaceChildren(...fields.map(([key, value]) => {
     const row = document.createElement("div");
     row.className = "kv";

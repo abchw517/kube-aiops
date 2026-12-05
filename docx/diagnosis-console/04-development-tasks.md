@@ -262,7 +262,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 ### P1 实现进展（2026-12-03）
 
-- DC-JR-T01：已提交 Kubernetes namespaced Pod 只读发现、Java 候选识别、分页、Container ID/Pod UID 输出及测试；仍需在真实集群验收 Java 8/21 镜像和自定义镜像识别准确率。
+- DC-JR-T01：已提交 Kubernetes namespaced Pod 只读发现、Java 候选识别、分页、Container ID/Pod UID 输出及测试。实例列表与告警目标匹配共用 `language_type=java` 规则。OpenAPI 和 Portal 实例详情同步展示标签来源。真实集群的 Java 8/21 镜像和自定义镜像留待现场验收。
 - DC-JR-T02：已提交 Portal API、权限目录项、OpenAPI/TypeScript Client、导航和实例列表页面；实例详情当前是列表内折叠信息，正式独立详情 API/诊断入口仍待后续迭代。
 - P2–P4 任务尚未完成，不得将本轮 P1 交付描述为 Arthas 已可执行。
 

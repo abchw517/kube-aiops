@@ -4739,7 +4739,7 @@ components:
           type: string
         detection:
           type: string
-          enum: [image, command, environment-name]
+          enum: [image, command, environment-name, label]
     JavaRuntimeInstances:
       type: object
       additionalProperties: false

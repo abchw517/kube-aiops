@@ -285,7 +285,7 @@ Ephemeral Container 只能追加，不能从既有 Pod 删除；停止诊断意�
 
 - 新增 `GET /api/v1/diagnostics/java/instances`，必须提供集群和 Namespace，支持 1–200 条分页及 Kubernetes continue token。
 - 通过 `diagnosis.java-runtime.read` 权限点执行集群/Namespace 资源范围授权；Portal 页面能力可见性与 API 实际授权分离，API 每次请求仍重新鉴权。
-- 后端只读取 namespaced Pod 列表的 metadata/spec/status。Java 候选识别仅检查镜像名、command/args 是否包含 java/javaw 启动项，以及 JVM 环境变量名称；不会读取环境变量值、Secret、日志或进程参数，不会 exec/attach/注入。
+- 后端只读取 namespaced Pod 列表的 metadata/spec/status。Java 候选先检查 Pod 的 `metadata.labels.language_type=java`。有多个普通容器时，从 Pod 注解 `kube-aiops.io/java-containers`（逗号分隔）或 `kubectl.kubernetes.io/default-container`（单个）定位业务容器。只在 `spec.containers` 中匹配，显式容器名单优先。这样可以排除初始化、原生 Sidecar 及临时容器，并避免将标签传播给以普通容器方式部署的 Sidecar。没有 Java 标签的 Pod 继续使用镜像、`command/args` 和 JVM 环境变量名规则。列表和定向目标校验共享此逻辑，发现阶段仅发起只读 Pod 查询。
 - 为候选实例返回 Pod UID、Container ID、容器镜像、Node、Phase、Ready、重启次数、Owner 和识别依据。P2 执行前仍必须重新 GET Pod 并验证 UID/Container ID。
 - `deploy/api/clusterrole.yaml` 为 Pods 增加 list（保留 get）；应用层仍按用户授权的 Namespace 过滤请求。
 - 当前 Portal 页面已接入筛选、分页、实例详情和 P2 阶段禁用的诊断入口。推送模式或不具备 Kubernetes API 读取能力的集群不提供实时 Pod 发现。
