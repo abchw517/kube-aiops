@@ -101,8 +101,23 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 		sessionRead := managed.javaRuntime != nil && sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionRead) == nil
 		sessionCreate := sessionRead && managed.javaRuntime.Available(sessionTarget) &&
 			sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil
+		var executionReason string
+		switch {
+		case sessionCreate:
+			executionReason = "AVAILABLE"
+		case !managed.javaRuntime.Configured(sessionTarget):
+			executionReason = "EXECUTION_NOT_CONFIGURED"
+		case !managed.javaRuntime.Available(sessionTarget):
+			executionReason = "EXECUTION_SAFETY_GATE"
+		default:
+			executionReason = "SESSION_PERMISSION_REQUIRED"
+		}
 		adminhttp.WriteJSON(w, map[string]any{
-			"sessionRead": sessionRead, "sessionCreate": sessionCreate,
+			"executionReason":    executionReason,
+			"approvalRequired":   javaApprovalRequired(),
+			"canRequestApproval": sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil,
+			"canReviewApproval":  sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionReview) == nil,
+			"sessionRead":        sessionRead, "sessionCreate": sessionCreate,
 			"cluster": cluster, "namespace": namespace,
 			"items": page.Items, "continueToken": page.ContinueToken, "limit": page.Limit,
 		})

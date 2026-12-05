@@ -39,7 +39,18 @@ type Target struct {
 	ContainerID string `json:"containerId,omitempty"`
 }
 
+type Approval struct {
+	ID        string    `json:"id"`
+	Target    Target    `json:"target"`
+	Requester string    `json:"requester"`
+	Reviewer  string    `json:"reviewer,omitempty"`
+	Ticket    string    `json:"ticket"`
+	Status    string    `json:"status"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
 type Session struct {
+	ApprovalID   string        `json:"approvalId,omitempty"`
 	ID           string        `json:"id"`
 	Target       Target        `json:"target"`
 	State        State         `json:"state"`

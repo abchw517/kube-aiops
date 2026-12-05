@@ -1,7 +1,7 @@
 import { createOverviewClient } from "../../api/client.ts";
 import { ApiError, type HealthInvestigation, type IncidentEvidence, type JavaRuntimeAlertSuggestion } from "../../api/generated.ts";
 import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
-import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
+import { javaRuntimePaths, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { incidentHref } from "./incident-filters.ts";
 import { bindRcaPage, loadRcaPage } from "./incident-rca.ts";
 import { renderCorrelationError, renderCorrelationEvidence, renderCorrelationSection } from "./correlation.ts";
@@ -259,6 +259,7 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
         javaSuggestion = result;
         region.innerHTML = fields([["目标",`${result.target.cluster} / ${result.target.namespace} / ${result.target.pod} / ${result.target.container}`]]) +
           (result.canCreate ? `<p>确认后将在目标 Pod 添加临时调试容器。选择 JVM 后才会连接 Arthas。</p>${button("java-confirm","确认发起诊断","primary")}` :
+            result.approvalRequired ? `<p>发起诊断需要审批。</p><a class="btn" href="${h(`${javaRuntimePaths.instances}?${new URLSearchParams({ cluster: result.target.cluster, namespace: result.target.namespace })}`)}">查看 JVM 实例与审批</a>` :
             "<p>当前范围未启用运行时执行，或账号缺少创建会话权限。</p>");
       }
     } catch (error) {

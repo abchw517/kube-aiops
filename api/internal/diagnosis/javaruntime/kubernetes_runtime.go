@@ -66,7 +66,7 @@ func (r KubernetesRuntime) CleanupAgent(ctx context.Context, session Session) er
 	name := "arthas-" + session.ID
 	t := session.Target
 	state, err := r.Client.JavaDebugStatus(ctx, runtimeTarget(t), name)
-	if err != nil || state == kubernetes.JavaDebugAbsent {
+	if err != nil || state == kubernetes.JavaDebugTargetGone {
 		return err
 	}
 	if state != kubernetes.JavaDebugRunning {
@@ -108,7 +108,7 @@ func (r KubernetesRuntime) ExitDebugContainer(ctx context.Context, session Sessi
 	name := "arthas-" + session.ID
 	target := runtimeTarget(session.Target)
 	state, err := r.Client.JavaDebugStatus(ctx, target, name)
-	if err != nil || state == kubernetes.JavaDebugAbsent || state == kubernetes.JavaDebugTerminated {
+	if err != nil || state == kubernetes.JavaDebugAbsent || state == kubernetes.JavaDebugTerminated || state == kubernetes.JavaDebugTargetGone {
 		return err
 	}
 	if state != kubernetes.JavaDebugRunning {
@@ -121,7 +121,7 @@ func (r KubernetesRuntime) ExitDebugContainer(ctx context.Context, session Sessi
 	defer ticker.Stop()
 	for {
 		state, err := r.Client.JavaDebugStatus(ctx, target, name)
-		if err != nil || state == kubernetes.JavaDebugAbsent || state == kubernetes.JavaDebugTerminated {
+		if err != nil || state == kubernetes.JavaDebugAbsent || state == kubernetes.JavaDebugTerminated || state == kubernetes.JavaDebugTargetGone {
 			return err
 		}
 		select {

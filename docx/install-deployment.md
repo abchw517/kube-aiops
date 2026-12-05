@@ -1051,6 +1051,8 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 Java 运行时实例发现使用原有只读连接。会话执行使用当前集群 API、专用 ServiceAccount 和明确允许的命名空间。以下示例以 `java-runtime-lab` 为目标命名空间。
 
+新会话执行默认关闭，已配置的运行时继续做存量清理。仅隔离实验室可显式设置 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB=true`。诊断审批默认开启，隔离夹具可同时配置 `JAVA_RUNTIME_LAB_SKIP_APPROVAL=true` 复现旧流程。为独立审批人员分配 `diagnosis.java-runtime.approval.review` 与 JVM 读取权限，并限定集群、命名空间。生产继续等待回环鉴权与独立到期清理。
+
 ```bash
 kubectl create namespace java-runtime-lab
 kubectl apply -f deploy/examples/java-runtime/runtime-rbac.yaml

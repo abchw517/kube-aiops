@@ -99,13 +99,18 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 		}
 		if !confirm {
 			adminhttp.WriteJSON(w, struct {
-				Target    javaruntime.Target `json:"target"`
-				CanCreate bool               `json:"canCreate"`
-			}{target, a.orchestrator.Available(target) && a.authorize(r.Context(), actor, target, catalog.JavaSessionCreate) == nil})
+				Target           javaruntime.Target `json:"target"`
+				CanCreate        bool               `json:"canCreate"`
+				ApprovalRequired bool               `json:"approvalRequired"`
+			}{target, !javaApprovalRequired() && a.orchestrator.Available(target) && a.authorize(r.Context(), actor, target, catalog.JavaSessionCreate) == nil, javaApprovalRequired()})
 			return
 		}
 		if !a.orchestrator.Available(target) {
 			respondJavaSessionError(w, javaruntime.ErrRuntimeUnavailable)
+			return
+		}
+		if javaApprovalRequired() {
+			writeJavaSessionError(w, http.StatusConflict, "JAVA_APPROVAL_UNAVAILABLE")
 			return
 		}
 		if !budget.allowConfirmation(time.Now()) {

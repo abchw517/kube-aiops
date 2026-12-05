@@ -73,9 +73,11 @@ export function javaSessionDuration(task: JavaRuntimeSession): string {
   return Number.isFinite(seconds) ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : "—";
 }
 export function canStartJavaRuntime(result: JavaRuntimeInstances, item: JavaRuntimeInstance): boolean {
-  return result.sessionCreate === true && Boolean(item.containerId) && item.phase === "Running";
+  return result.sessionCreate === true && !item.attachBlocker && Boolean(item.containerId) && item.phase === "Running";
 }
 const errorLabels: Record<string, string> = {
+  JAVA_APPROVAL_UNAVAILABLE: "审批单不可用。请刷新审批记录，核对状态、有效期和目标。",
+  INVALID_APPROVAL_REQUEST: "请输入有效的工单编号和诊断目标。",
   INVALID_COMMAND: "模板参数无效，请检查线程 ID、类名和方法名。",
   FORBIDDEN: "当前账号没有这项会话操作权限。",
   RUNTIME_UNAVAILABLE: "诊断执行服务暂不可用，请检查集群连接和运行时配置。",
@@ -110,6 +112,11 @@ export function javaSessionError(error: unknown): string {
   return "诊断会话请求失败，请重试。";
 }
 
+export function canChooseJavaRuntime(result: JavaRuntimeInstances, item: JavaRuntimeInstance): boolean {
+  if (!result.approvalRequired) return canStartJavaRuntime(result, item);
+  return result.canRequestApproval === true && !item.attachBlocker && Boolean(item.containerId) && item.phase === "Running";
+}
+
 const templates = {
   "jvm.info": "JVM 基础信息",
   "jvm.dashboard": "JVM Dashboard",
@@ -139,7 +146,8 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
         <p>服务端会重新校验 Pod UID、Container ID 和容器运行状态。</p>
       </fieldset>
       <fieldset data-wizard-step="1" hidden><legend>能力选择</legend>
-        <label>首个诊断模板<select data-wizard-template>${templateOptions(["jvm.info", "jvm.dashboard", "thread.top"])}</select></label>
+        <p data-wizard-approval-capability hidden>审批范围为基础只读模板。批准后可在工作台选择具体模板。</p>
+        <label data-wizard-template-field>首个诊断模板<select data-wizard-template>${templateOptions(["jvm.info", "jvm.dashboard", "thread.top"])}</select></label>
         <p>会话就绪后，可在工作台执行所选模板。</p>
       </fieldset>
       <fieldset data-wizard-step="2" hidden><legend>安全提示</legend>
@@ -147,6 +155,7 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
         <label><input type="checkbox" data-wizard-ack> 我已了解临时容器和 JVM Attach 的影响</label>
       </fieldset>
       <fieldset data-wizard-step="3" hidden><legend>确认执行</legend>
+        <label data-wizard-ticket-field hidden>工单编号 <input data-wizard-ticket maxlength="80"></label>
         <p data-wizard-summary></p><p>默认有效期 15 分钟。提交时由服务端再次鉴权。</p>
       </fieldset>
       <p data-wizard-error role="alert"></p>
@@ -205,6 +214,7 @@ function detailMarkup(status: JavaRuntimeSessionStatus, template?: string): stri
   const errorHint = s.errorCode ? errorLabels[s.errorCode] ?? "会话状态发生变化。" : "";
   return `<p class="muted">任务 <code>${escapeHtml(s.id)}</code></p><h2>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h2>
     <p><strong>${javaSessionLabels[s.state]}</strong> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}</p>
+    ${s.approvalId ? `<p>审批单 <code>${escapeHtml(s.approvalId)}</code></p>` : ""}
     ${errorHint ? `<p>${escapeHtml(errorHint)} <code>${escapeHtml(s.errorCode ?? "")}</code></p>` : ""}${cleanup}
     <div class="java-session-actions">${candidates}${end}</div>${command}`;
 }
@@ -223,8 +233,16 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
   const next = form.querySelector<HTMLButtonElement>("[data-wizard-next]");
   const back = form.querySelector<HTMLButtonElement>("[data-wizard-back]");
   const cancel = form.querySelector<HTMLButtonElement>("[data-wizard-cancel]");
+  const ticket = form.querySelector<HTMLInputElement>("[data-wizard-ticket]");
+  const ticketField = form.querySelector<HTMLElement>("[data-wizard-ticket-field]");
+  if (!ticket || !ticketField) return;
+  ticketField.hidden = !discovery.approvalRequired;
+  const templateField = form.querySelector<HTMLElement>("[data-wizard-template-field]");
+  const approvalCapability = form.querySelector<HTMLElement>("[data-wizard-approval-capability]");
+  if (templateField) templateField.hidden = discovery.approvalRequired === true;
+  if (approvalCapability) approvalCapability.hidden = !discovery.approvalRequired;
   if (!target || !template || !ack || !progress || !summary || !errorText || !next || !back || !cancel) return;
-  const available = discovery.items.flatMap((item, index) => canStartJavaRuntime(discovery, item) ? [{ item, index }] : []);
+  const available = discovery.items.flatMap((item, index) => canChooseJavaRuntime(discovery, item) ? [{ item, index }] : []);
   target.innerHTML = available.map(({ item, index }) => `<option value="${index}">${escapeHtml(item.pod)} / ${escapeHtml(item.container)} · ${escapeHtml(discovery.cluster)} / ${escapeHtml(discovery.namespace)}</option>`).join("");
   let step = 0;
   let pending = false;
@@ -234,8 +252,9 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
     errorText.textContent = "";
     progress.textContent = `第 ${step + 1} / ${steps.length} 步`;
     back.hidden = step === 0;
-    next.textContent = step === 3 ? "确认创建" : "下一步";
-    if (step === 3) summary.textContent = `${target.selectedOptions[0]?.textContent} · ${template.selectedOptions[0]?.textContent}`;
+    next.textContent = step === 3 ? (discovery.approvalRequired ? "提交审批" : "确认创建") : "下一步";
+    ticket.required = step === 3 && discovery.approvalRequired === true;
+    if (step === 3) summary.textContent = `${target.selectedOptions[0]?.textContent} · ${discovery.approvalRequired ? "基础只读模板" : template.selectedOptions[0]?.textContent}`;
   };
   const open = (index?: string, source?: HTMLDialogElement | null) => {
     if (pending || dialog.open || !available.length) return;
@@ -271,11 +290,23 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
       cluster: discovery.cluster, namespace: discovery.namespace, pod: item.pod,
       podUid: item.podUid, container: item.container, containerId: item.containerId,
     };
+    if (discovery.approvalRequired && !ticket.value.trim()) {
+      errorText.textContent = "请输入工单编号。";
+      ticket.focus();
+      return;
+    }
     pending = true;
     next.disabled = back.disabled = cancel.disabled = true;
     errorText.textContent = "正在提交诊断任务…";
     try {
       const { apiClient } = await import("../../api/client.ts");
+      if (discovery.approvalRequired) {
+        await apiClient.requestJavaRuntimeApproval({ body: { target: request, ticket: ticket.value.trim() } });
+        sourceDialog = null;
+        dialog.close();
+        root.dispatchEvent(new Event("java-approval-created"));
+        return;
+      }
       const session = await apiClient.createJavaRuntimeSession({ body: { target: request } });
       sourceDialog = null;
       dialog.close();

@@ -2407,6 +2407,105 @@ paths:
           description: Java alert confirmation rate limit reached.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/approvals:
+    get:
+      tags: [Incidents]
+      operationId: listJavaRuntimeApprovals
+      summary: List authorized Java diagnosis approvals
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          required: true
+          schema: {type: string}
+        - name: namespace
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Approval operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeApprovals'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Approval cannot be used or changed.
+    post:
+      tags: [Incidents]
+      operationId: requestJavaRuntimeApproval
+      summary: Request approval for a Java diagnosis
+      security:
+        - PortalSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeApprovalRequest'
+      responses:
+        '201':
+          description: Approval operation completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeApproval'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Approval cannot be used or changed.
+  /api/v1/diagnostics/java/approvals/{id}/review:
+    post:
+      tags: [Incidents]
+      operationId: reviewJavaRuntimeApproval
+      summary: Review another user Java diagnosis request
+      security:
+        - PortalSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeApprovalReview'
+      responses:
+        '204':
+          description: Approval operation completed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Approval cannot be used or changed.
   /api/v1/diagnostics/java/sessions:
     get:
       tags: [Incidents]
@@ -4740,6 +4839,9 @@ components:
         detection:
           type: string
           enum: [image, command, environment-name, label]
+        attachBlocker:
+          type: string
+          enum: [HOST_NETWORK, CONTAINER_NOT_RUNNING, RUN_AS_USER_REQUIRED, NON_ROOT_REQUIRED]
     JavaRuntimeInstances:
       type: object
       additionalProperties: false
@@ -4761,6 +4863,12 @@ components:
           type: boolean
         sessionCreate:
           type: boolean
+        approvalRequired: {type: boolean}
+        canRequestApproval: {type: boolean}
+        canReviewApproval: {type: boolean}
+        executionReason:
+          type: string
+          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, SESSION_PERMISSION_REQUIRED]
         limit:
           type: integer
           minimum: 1
@@ -4782,6 +4890,7 @@ components:
       required: [id, target, state, createdAt, updatedAt, expiresAt]
       properties:
         id: {type: string}
+        approvalId: {type: string}
         target:
           $ref: '#/components/schemas/JavaRuntimeTarget'
         state:
@@ -4808,6 +4917,7 @@ components:
         target:
           $ref: '#/components/schemas/JavaRuntimeTarget'
         canCreate: {type: boolean}
+        approvalRequired: {type: boolean}
     JavaRuntimeAlertConfirmation:
       type: object
       additionalProperties: false
@@ -4838,6 +4948,46 @@ components:
         canEnd: {type: boolean}
         canCommand: {type: boolean}
         canInvestigate: {type: boolean}
+    JavaRuntimeApproval:
+      type: object
+      additionalProperties: false
+      required: [id, requester, target, ticket, status, expiresAt]
+      properties:
+        id: {type: string}
+        requester: {type: string}
+        reviewer: {type: string}
+        target:
+          $ref: '#/components/schemas/JavaRuntimeTarget'
+        ticket: {type: string}
+        status: {type: string, enum: [PENDING, APPROVED, REJECTED, EXPIRED, USED]}
+        expiresAt: {type: string, format: date-time}
+    JavaRuntimeApprovals:
+      type: object
+      additionalProperties: false
+      required: [items, viewer, canReview]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaRuntimeApproval'
+        viewer: {type: string}
+        canReview: {type: boolean}
+    JavaRuntimeApprovalRequest:
+      type: object
+      additionalProperties: false
+      required: [target, ticket]
+      properties:
+        target:
+          $ref: '#/components/schemas/JavaRuntimeTarget'
+        ticket: {type: string, maxLength: 80}
+    JavaRuntimeApprovalReview:
+      type: object
+      additionalProperties: false
+      required: [cluster, namespace, decision]
+      properties:
+        cluster: {type: string}
+        namespace: {type: string}
+        decision: {type: string, enum: [APPROVED, REJECTED]}
     JavaRuntimeSessionCreate:
       type: object
       additionalProperties: false
@@ -4845,6 +4995,7 @@ components:
       properties:
         target:
           $ref: '#/components/schemas/JavaRuntimeTarget'
+        approvalId: {type: string}
         ttlSeconds: {type: integer, minimum: 60, maximum: 1800, default: 900}
     JavaRuntimeJVMSelection:
       type: object

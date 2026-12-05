@@ -12,6 +12,8 @@ import (
 var (
 	ErrJavaTargetChanged      = errors.New("Java target identity changed")
 	ErrJavaTargetNotRunning   = errors.New("Java target container is not running")
+	ErrJavaTargetHostNetwork  = errors.New("Java Attach is unavailable on host network Pods")
+	ErrJavaTargetRoot         = errors.New("Java Attach requires an explicit non-root UID")
 	ErrJavaTargetUserUnknown  = errors.New("Java target runAsUser is not explicitly configured")
 	javaPodName               = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 	runtimeContainerIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]*://[A-Za-z0-9._-]{1,256}$`)
@@ -50,6 +52,7 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 			DeletionTimestamp *time.Time `json:"deletionTimestamp"`
 		} `json:"metadata"`
 		Spec struct {
+			HostNetwork     bool                    `json:"hostNetwork"`
 			SecurityContext *javaPodSecurityContext `json:"securityContext"`
 			Containers      []struct {
 				Name            string                  `json:"name"`
@@ -76,6 +79,9 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 	if pod.Metadata.UID != target.PodUID || pod.Metadata.Name != target.Pod ||
 		pod.Metadata.Namespace != target.Namespace || pod.Metadata.ResourceVersion == "" {
 		return JavaTargetIdentity{}, ErrJavaTargetChanged
+	}
+	if pod.Spec.HostNetwork {
+		return JavaTargetIdentity{}, ErrJavaTargetHostNetwork
 	}
 	if pod.Metadata.DeletionTimestamp != nil || pod.Status.Phase != "Running" {
 		return JavaTargetIdentity{}, ErrJavaTargetNotRunning
@@ -106,6 +112,9 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 	}
 	if target.RunAsUser == nil {
 		return JavaTargetIdentity{}, ErrJavaTargetUserUnknown
+	}
+	if *target.RunAsUser <= 0 {
+		return JavaTargetIdentity{}, ErrJavaTargetRoot
 	}
 	for _, status := range pod.Status.ContainerStatuses {
 		if status.Name != target.Container {

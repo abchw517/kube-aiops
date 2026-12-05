@@ -23,21 +23,22 @@ var (
 )
 
 type JavaRuntimeCandidate struct {
-	Cluster      string     `json:"cluster"`
-	Namespace    string     `json:"namespace"`
-	Pod          string     `json:"pod"`
-	PodUID       string     `json:"podUid"`
-	Container    string     `json:"container"`
-	ContainerID  string     `json:"containerId,omitempty"`
-	Image        string     `json:"image,omitempty"`
-	Node         string     `json:"node,omitempty"`
-	Phase        string     `json:"phase,omitempty"`
-	Ready        bool       `json:"ready"`
-	RestartCount int32      `json:"restartCount"`
-	StartedAt    *time.Time `json:"startedAt,omitempty"`
-	OwnerKind    string     `json:"ownerKind,omitempty"`
-	OwnerName    string     `json:"ownerName,omitempty"`
-	Detection    string     `json:"detection"`
+	Cluster       string     `json:"cluster"`
+	Namespace     string     `json:"namespace"`
+	Pod           string     `json:"pod"`
+	PodUID        string     `json:"podUid"`
+	Container     string     `json:"container"`
+	ContainerID   string     `json:"containerId,omitempty"`
+	Image         string     `json:"image,omitempty"`
+	Node          string     `json:"node,omitempty"`
+	Phase         string     `json:"phase,omitempty"`
+	Ready         bool       `json:"ready"`
+	RestartCount  int32      `json:"restartCount"`
+	StartedAt     *time.Time `json:"startedAt,omitempty"`
+	OwnerKind     string     `json:"ownerKind,omitempty"`
+	OwnerName     string     `json:"ownerName,omitempty"`
+	Detection     string     `json:"detection"`
+	AttachBlocker string     `json:"attachBlocker,omitempty"`
 }
 
 type JavaRuntimePage struct {
@@ -139,24 +140,28 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 		} `json:"metadata"`
 		Items []struct {
 			Metadata struct {
-				Name            string            `json:"name"`
-				Namespace       string            `json:"namespace"`
-				UID             string            `json:"uid"`
-				Labels          map[string]string `json:"labels"`
-				Annotations     map[string]string `json:"annotations"`
-				OwnerReferences []struct {
+				Name              string            `json:"name"`
+				Namespace         string            `json:"namespace"`
+				UID               string            `json:"uid"`
+				Labels            map[string]string `json:"labels"`
+				DeletionTimestamp *time.Time        `json:"deletionTimestamp"`
+				Annotations       map[string]string `json:"annotations"`
+				OwnerReferences   []struct {
 					Kind string `json:"kind"`
 					Name string `json:"name"`
 				} `json:"ownerReferences"`
 			} `json:"metadata"`
 			Spec struct {
-				NodeName   string `json:"nodeName"`
-				Containers []struct {
-					Name    string   `json:"name"`
-					Image   string   `json:"image"`
-					Command []string `json:"command"`
-					Args    []string `json:"args"`
-					Env     []struct {
+				NodeName        string                 `json:"nodeName"`
+				HostNetwork     bool                   `json:"hostNetwork"`
+				SecurityContext javaPodSecurityContext `json:"securityContext"`
+				Containers      []struct {
+					Name            string                 `json:"name"`
+					SecurityContext javaPodSecurityContext `json:"securityContext"`
+					Image           string                 `json:"image"`
+					Command         []string               `json:"command"`
+					Args            []string               `json:"args"`
+					Env             []struct {
 						Name string `json:"name"`
 					} `json:"env"`
 				} `json:"containers"`
@@ -238,11 +243,26 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 			if !status.started.IsZero() {
 				startedAt = &status.started
 			}
+			uid := container.SecurityContext.RunAsUser
+			if uid == nil {
+				uid = pod.Spec.SecurityContext.RunAsUser
+			}
+			var blocker string
+			switch {
+			case pod.Spec.HostNetwork:
+				blocker = "HOST_NETWORK"
+			case pod.Metadata.DeletionTimestamp != nil || pod.Status.Phase != "Running" || startedAt == nil || status.id == "":
+				blocker = "CONTAINER_NOT_RUNNING"
+			case uid == nil:
+				blocker = "RUN_AS_USER_REQUIRED"
+			case *uid <= 0:
+				blocker = "NON_ROOT_REQUIRED"
+			}
 			page.Items = append(page.Items, JavaRuntimeCandidate{
 				Cluster: c.config.ClusterID, Namespace: namespace, Pod: pod.Metadata.Name, PodUID: pod.Metadata.UID,
 				Container: container.Name, ContainerID: status.id, Image: container.Image, Node: pod.Spec.NodeName,
 				Phase: pod.Status.Phase, Ready: status.ready, RestartCount: status.restarts, StartedAt: startedAt,
-				OwnerKind: ownerKind, OwnerName: ownerName, Detection: reason,
+				OwnerKind: ownerKind, OwnerName: ownerName, Detection: reason, AttachBlocker: blocker,
 			})
 		}
 	}

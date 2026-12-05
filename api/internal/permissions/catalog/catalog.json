@@ -1526,6 +1526,16 @@
           "status": "新增路由"
         },
         {
+          "action": "U",
+          "code": "diagnosis.java-runtime.approval.review",
+          "label": "审批 Java 诊断申请",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/approvals/{id}/review",
+          "risk": "敏感",
+          "rule": "仅审批授权范围内其他用户的申请",
+          "status": "新增路由"
+        },
+        {
           "action": "D",
           "code": "diagnosis.java-runtime.session.stop",
           "label": "取消或停止本人会话",

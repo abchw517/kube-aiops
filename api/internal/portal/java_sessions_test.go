@@ -256,6 +256,8 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	t.Setenv("JAVA_RUNTIME_NAMESPACES", "orders")
 	t.Setenv("JAVA_RUNTIME_DEBUG_IMAGE", "registry.test/arthas@sha256:"+strings.Repeat("a", 64))
 	t.Setenv("JAVA_RUNTIME_TOKEN_FILE", token)
+	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "true")
+	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "true")
 	t.Setenv("AUTH_BOOTSTRAP_ADMIN", "true")
 	t.Setenv("DIAGNOSTIC_ALERTMANAGER_ENDPOINTS", "https://alerts.example.test")
 	const metricsToken = "java-runtime-test-metrics-token-only"
@@ -574,6 +576,47 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		}
 		t.Logf("%s", output)
 	}
+	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "")
+	const approvals = "/api/v1/diagnostics/java/approvals"
+	request(http.MethodPost, suggestionPath, confirm(target, true), origin, http.StatusConflict)
+	request(http.MethodPost, javaSessionsPath, string(createJSON), origin, http.StatusConflict)
+	approvalBody, _ := json.Marshal(map[string]any{"target": stale, "ticket": "OPS-123"})
+	pending := request(http.MethodPost, approvals, string(approvalBody), origin, http.StatusCreated)
+	var approval javaruntime.Approval
+	if err := json.Unmarshal(pending, &approval); err != nil || approval.Status != "PENDING" {
+		t.Fatalf("invalid approval response: %s, %v", pending, err)
+	}
+	approvalQuery := approvals + "?cluster=local&namespace=orders"
+	if listed := request(http.MethodGet, approvalQuery, "", origin, http.StatusOK); !bytes.Contains(listed, []byte("OPS-123")) {
+		t.Fatalf("approval missing from scope: %s", listed)
+	}
+	request(http.MethodPost, approvals+"/"+approval.ID+"/review", `{"cluster":"local","namespace":"orders","decision":"APPROVED"}`, origin, http.StatusConflict)
+	reviewerFixture := javaruntime.Approval{ID: strings.Repeat("c", 32), Target: stale, Requester: "local:operator",
+		Ticket: "OPS-124", ExpiresAt: time.Now().Add(time.Minute)}
+	if err := store.CreateJavaApproval(ctx, reviewerFixture, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, approvals+"/"+reviewerFixture.ID+"/review", `{"cluster":"local","namespace":"unrelated","decision":"APPROVED"}`, origin, http.StatusConflict)
+	request(http.MethodPost, approvals+"/"+reviewerFixture.ID+"/review", `{"cluster":"local","namespace":"orders","decision":"APPROVED"}`, origin, http.StatusNoContent)
+	otherApproval, _ := json.Marshal(map[string]any{"target": stale, "approvalId": reviewerFixture.ID})
+	request(http.MethodPost, javaSessionsPath, string(otherApproval), origin, http.StatusConflict)
+	approvalCreate, _ := json.Marshal(map[string]any{"target": stale, "approvalId": approval.ID})
+	request(http.MethodPost, javaSessionsPath, string(approvalCreate), origin, http.StatusConflict)
+	if err := store.ReviewJavaApproval(ctx, approval.ID, "local", "orders", "local:reviewer", "APPROVED", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	mismatch, _ := json.Marshal(map[string]any{"target": target, "approvalId": approval.ID})
+	request(http.MethodPost, javaSessionsPath, string(mismatch), origin, http.StatusConflict)
+	created = request(http.MethodPost, javaSessionsPath, string(approvalCreate), origin, http.StatusAccepted)
+	if err := json.Unmarshal(created, &s); err != nil || s.ApprovalID != approval.ID {
+		t.Fatalf("session did not return its approval: %s, %v", created, err)
+	}
+	waitForState(javaSessionsPath+"/"+s.ID, javaruntime.StateFailed)
+	request(http.MethodPost, javaSessionsPath, string(approvalCreate), origin, http.StatusConflict)
+	if listed := request(http.MethodGet, approvalQuery, "", origin, http.StatusOK); !bytes.Contains(listed, []byte(`"status":"USED"`)) {
+		t.Fatalf("approval consumption not visible: %s", listed)
+	}
+
 }
 
 func seedJavaAlertLab(t *testing.T, store *identitystore.Store, target javaruntime.Target) {
