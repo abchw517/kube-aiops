@@ -1,7 +1,7 @@
 import { createOverviewClient } from "../../api/client.ts";
 import { ApiError, type HealthInvestigation, type IncidentEvidence, type JavaRuntimeAlertSuggestion } from "../../api/generated.ts";
 import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
-import { javaRuntimePath } from "../../domain/diagnostic-routes.ts";
+import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { incidentHref } from "./incident-filters.ts";
 import { bindRcaPage, loadRcaPage } from "./incident-rca.ts";
 import { renderCorrelationError, renderCorrelationEvidence, renderCorrelationSection } from "./correlation.ts";
@@ -250,7 +250,7 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
       if (confirm && target) {
         const session = await client.confirmJavaRuntimeAlertSuggestion({...path, body:{target, confirmed:true}});
         if (signal.aborted) return;
-        const href = `${javaRuntimePath}?${new URLSearchParams({cluster:target.cluster, namespace:target.namespace, session:session.id})}`;
+        const href = javaWorkbenchLink(session.id);
         region.innerHTML = `<p>Java 诊断会话已提交。</p><a class="btn" href="${h(href)}">打开会话并选择 JVM</a>`;
         javaSuggestion = undefined;
       } else {

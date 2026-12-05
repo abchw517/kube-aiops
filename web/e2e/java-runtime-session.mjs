@@ -91,10 +91,11 @@ try {
   await until("document.querySelector('[data-session-evidence-list]').innerText.includes('当前线程数')");
   assert.equal(await evaluate("document.querySelector('[data-session-evidence-list]').textContent.includes('discard-this-value')"), false);
   assert.equal(await evaluate("Boolean(document.querySelector('[data-session-output] script') || window.badOutput)"), false);
-  await evaluate("document.querySelector('[data-session-action=end]').click()");
+  await evaluate("window.confirm = () => true; document.querySelector('[data-session-action=end]').click()");
   await until("document.querySelector('[data-session-detail] strong')?.textContent === '已停止'");
-  await until("document.querySelector('[data-session-list] button')?.textContent.includes('已停止')");
-  await evaluate("document.querySelector('[data-session-list] button').click()");
+  await evaluate("document.querySelector('a[href$=\"/java-runtime/tasks\"]').click()");
+  await until("Boolean(document.querySelector('[data-java-task][data-state=STOPPED] a'))");
+  await evaluate("document.querySelector('[data-java-task][data-state=STOPPED] a').click()");
   await until("Boolean(document.querySelector('[data-session-evidence-list] summary'))");
   await evaluate("document.querySelector('[data-session-evidence-list] summary').click()");
   await until("document.querySelector('[data-session-evidence-list]').innerText.includes('当前线程数')");

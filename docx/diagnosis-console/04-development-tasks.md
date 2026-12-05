@@ -312,6 +312,12 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 **当前边界：** 以上完成的是固定 JVM 发现命令的 Kubernetes Streaming Transport 与安全身份适配，不等于 Arthas Attach、Terminal、PortForward、命令工作台或停止清理已完成。仍需在 Kubernetes v1.36.4 + containerd 的真实集群验证 Ephemeral Container targetContainerName、跨 PID/Mount Namespace、Java 8/21 Attach、网络策略和 PSA/SELinux；随后才能继续实现 Attach/Ready/PortForward。
 
+### DC-JR-T12 Java Runtime 原型对齐
+
+- 在 `page-registry.ts` 注册 Java Runtime 分组，在 `diagnostic-routes.ts` 解析三个入口、工作台和旧链接。
+- 在 `java-runtime.ts` 拆分范围发现、总览统计、实例详情、分组筛选与任务历史。在 `java-runtime-sessions.ts` 实现创建向导、会话状态、只读模板及证据操作。
+- 验收使用前端测试、浏览器 API 夹具，以及真实 Go Portal API 配合本地运行时、Alertmanager 与 Holmes 夹具。对应 DC-JR-UT12。
+
 ### P2-08 Arthas Attach、Ready Check 与模板执行（2026-12-03）
 
 - 调试容器内通过 `java -jar /opt/arthas/arthas-boot.jar --attach-only` 启动 Agent；固定 `--target-ip 127.0.0.1`、`--http-port -1`，关闭 HTTP 管理端口，只在 Pod 网络命名空间内启用 Telnet。Attach 命令不经 Shell。

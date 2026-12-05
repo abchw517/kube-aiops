@@ -250,6 +250,17 @@
 - 调试镜像安装包必须使用官方版本资产和固定 SHA256；构建参数必须提供 digest 固定的 JDK 21 基础镜像。
 - 当前自动化使用 HTTPS 测试服务器和 fake transport，不代表真实 kubelet/containerd/Java Attach 验收。真实集群还需验证 PID/Mount Namespace、UID/GID、Java 8/21、PSA、SELinux、网络策略和异常清理。
 
+### DC-JR-UT12 Java Runtime 原型对齐回归
+
+| 层次 | 用例与预期 |
+| --- | --- |
+| 前端单测 | 三个入口及工作台激活正确，未授权用户无导航组。旧查询与会话链接继续路由；HTML 对实例字段做转义。 |
+| 浏览器 API 夹具 | 从总览直达历史，验证任务筛选与每页 10 条。发现实例后翻页、搜索并打开目标身份。向导缺少风险确认时创建请求数保持为零；提交后在工作台预选首个模板，发送线程 ID 参数。覆盖只读账号、无许可直链、发现失败与 390 px 窄屏。 |
+| Go Portal API 与浏览器 | 通过本地 SQLite 与运行时、告警、模型夹具，验证告警核对、PID 选择、模板输出、停止、历史回看与证据调查。 |
+| 可交互原型 | 打开 Java Runtime 场景，验证范围筛选、实例详情、跳过风险确认被阻止、模拟创建和 PID 选择。 |
+
+本地验收结果（2026-12-05）：`make web-check` 通过，47 条前端测试全部通过。`make web-e2e` 通过，含 958 px 总览卡片重排及 390 px 工作台检查。Java 发现与会话 Go Portal 测试、带浏览器的本地联调、三个相关 Go 包测试和打包原型交互均通过。真实集群、真实 Alertmanager 和实际模型的现场验收跳过。
+
 ### P2 Arthas Attach 与命令执行新增测试
 
 - 调试容器 Exec 参数必须是固定的 arthas-boot/arthas-client 命令及结构化参数，不接受 Shell；Attach 关闭 HTTP 端口并使用 Session 独立 Telnet 端口。

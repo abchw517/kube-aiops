@@ -108,6 +108,60 @@ const catalogs = {
   "business-lines": [{ id: "yunfan", name: "云帆" }, { id: "platform", name: "平台" }],
 };
 
+let javaRuntimeMode = "";
+let javaSessionPosts = 0;
+const javaTarget = { cluster: "local", namespace: "default", pod: "orders-java-0", podUid: "java-pod-a",
+  container: "app", containerId: "containerd://ordersfixture" };
+const javaSessionID = "a".repeat(32);
+const mockJavaSession = {
+  id: javaSessionID, target: javaTarget, state: "ACTIVE",
+  createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  expiresAt: new Date(Date.now() + 900_000).toISOString(),
+};
+const mockJavaHistory = Array.from({ length: 11 }, (_, index) => ({
+  ...mockJavaSession, id: (index + 1).toString(16).padStart(32, "0"),
+  target: { ...javaTarget, pod: `previous-java-${index}` }, state: index === 10 ? "FAILED" : "STOPPED",
+  errorCode: index === 10 ? "ARTHAS_ATTACH_FAILED" : undefined,
+}));
+
+async function javaRuntime(request, response, url) {
+  const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
+  if (path === "instances") {
+    const namespace = url.searchParams.get("namespace");
+    if (namespace !== "default") return json(response, 503, {});
+    const items = url.searchParams.has("continue") ? [] : [{ ...javaTarget, ownerName: "orders-java", phase: "Running",
+      ready: true, restartCount: 0, detection: "image", image: "temurin:21" }];
+    return json(response, 200, { cluster: "local", namespace, limit: 50, items,
+      continueToken: items.length ? "java-fixture-next" : undefined, sessionRead: true, sessionCreate: javaRuntimeMode === "write" });
+  }
+  if (path === "sessions" && request.method === "POST") {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { target } = JSON.parse(Buffer.concat(chunks).toString());
+    if (javaRuntimeMode !== "write" || Object.keys(javaTarget).some((key) => target[key] !== javaTarget[key])) {
+      return json(response, 403, { error: { code: "FORBIDDEN" } });
+    }
+    javaSessionPosts += 1;
+    return json(response, 202, mockJavaSession);
+  }
+  if (path === "sessions") {
+    if (javaRuntimeMode === "readonly") return json(response, 403, { error: { code: "FORBIDDEN" } });
+    return json(response, 200, { items: javaSessionPosts ? [mockJavaSession, ...mockJavaHistory] : mockJavaHistory });
+  }
+  if (path === `sessions/${javaSessionID}/status`) {
+    return json(response, 200, { session: mockJavaSession, candidates: [], canCommand: true, canEnd: false, canInvestigate: false });
+  }
+  if (path === `sessions/${javaSessionID}/evidence`) return json(response, 200, { items: [] });
+  if (path === `sessions/${javaSessionID}/commands` && request.method === "POST") {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const command = JSON.parse(Buffer.concat(chunks).toString());
+    if (command.template !== "thread.stack" || command.threadId !== 42) return json(response, 400, {});
+    return json(response, 200, { output: "线程夹具 · PID 42" });
+  }
+  return json(response, 404, {});
+}
+
 createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
   if (url.pathname === "/test/observability-unavailable") {
@@ -137,6 +191,12 @@ createServer(async (request, response) => {
     response.writeHead(204).end();
     return;
   }
+  if (url.pathname === "/test/java-runtime") {
+    javaRuntimeMode = url.searchParams.get("mode") || "write";
+    adminSession = authenticated = true;
+    return json(response, 200, { posts: javaSessionPosts });
+  }
+  if (javaRuntimeMode && url.pathname.startsWith("/api/v1/diagnostics/java/")) return javaRuntime(request, response, url);
   if (incidentMode && url.pathname.startsWith("/api/v1/diagnostics/")) {
     return incidents(request, response, url);
   }
@@ -234,7 +294,7 @@ createServer(async (request, response) => {
   }
   if (url.pathname === "/api/v1/admin/status" && adminSession) return json(response, 200, {
     admin: catalogMode !== "readonly", superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
-    incidents: incidentMode, incidentCreate: incidentMode,
+    incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
     diagnosticDatasources: incidentMode, diagnosticDatasourceWrite: incidentMode, diagnosticDatasourceDelete: incidentMode, diagnosticDatasourceTest: incidentMode,
     diagnosticPolicies: incidentMode, diagnosticPolicyWrite: incidentMode,
     wikiAsk: true, findingChat: true, findingAI: true, manageEnvironments: true, manageBusinessLines: true,

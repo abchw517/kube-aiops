@@ -1,5 +1,25 @@
 export const javaRuntimePath = "#/diagnostics/java-runtime";
 
+export const javaRuntimePaths = {
+  overview: `${javaRuntimePath}/overview`,
+  instances: `${javaRuntimePath}/instances`,
+  history: `${javaRuntimePath}/tasks`,
+  workbench: `${javaRuntimePath}/workbench`,
+} as const;
+
+export function javaRuntimeView(hash: string): keyof typeof javaRuntimePaths | undefined {
+  const [path, search] = hash.split("?", 2);
+  if (path === javaRuntimePath && /^[a-f0-9]{32}$/.test(new URLSearchParams(search).get("session") ?? "")) return "workbench";
+  if (path === javaRuntimePath) return new URLSearchParams(search).has("namespace") ? "instances" : "overview";
+  return (Object.keys(javaRuntimePaths) as Array<keyof typeof javaRuntimePaths>).find((view) => javaRuntimePaths[view] === path);
+}
+
+export function javaWorkbenchLink(session: string, template?: string): string {
+  const query = new URLSearchParams({ session });
+  if (template) query.set("template", template);
+  return `${javaRuntimePaths.workbench}?${query}`;
+}
+
 export const diagnosticListPaths = {
   findings: "#/findings",
   overview: "#/diagnostics",

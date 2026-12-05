@@ -128,6 +128,13 @@
 - 停止：关闭端口转发、停止 Arthas、撤销临时访问凭据、更新状态；Ephemeral Container 仍保留在 Pod spec 中，直至 Pod 重建。
 
 
+### DC-JR-F05 工作区与受控诊断
+
+- 总览关联任务时匹配 cluster、Namespace、Pod UID、容器名与 Container ID，Pod 或容器重建后不会显示旧身份的会话状态。
+- 实例分页使用 Kubernetes 返回的游标，容器搜索和就绪筛选只作用于当前 Pod 页。任务列表使用现有会话列表 API，筛选后回到第一页。
+- 工作台使用 `jvm.info`、`jvm.dashboard`、`thread.top`、`thread.stack`、`method.search`、`class.search`。线程堆栈使用正整数线程 ID，类和方法使用结构化入参，服务端继续校验模板及权限。
+- 下载当前会话已保存的脱敏证据 JSON。调查请求只提交所选快照 ID。会话状态接口拒绝读取时清空工作台详情和证据。
+
 ### P1 发现规则与 API
 
 `GET /api/v1/diagnostics/java/instances` 在已授权的单个 Namespace 内分页读取 Pod。候选判断依次检查 Java/OpenJDK/Temurin/Corretto/Dragonwell/Zulu/Liberica 等镜像标识、command/args 中的 java/javaw 可执行项、JAVA_HOME/JRE_HOME/JAVA_TOOL_OPTIONS/JDK_JAVA_OPTIONS 等环境变量名称。环境变量值不进入 API 响应。识别规则是候选筛选，不是 JVM 进程已成功 Attach 的证明。

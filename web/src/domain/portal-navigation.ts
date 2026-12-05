@@ -1,4 +1,4 @@
-import { diagnosticListView } from "./diagnostic-routes.ts";
+import { diagnosticListView, javaRuntimeView } from "./diagnostic-routes.ts";
 import { comparePageTrails, pageTrail, portalPages, type PageRegistry } from "./page-registry.ts";
 import { resourcePageIds, resolveResourceTab, type ResourceAccess } from "./resource-routes.ts";
 
@@ -46,7 +46,12 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     return [path === "#/wiki" ? "knowledge.search" : "knowledge.detail", "knowledge.search"];
   }
   if (path === portalPages["diagnosis.policy"]?.route) return ["diagnosis.policy", "diagnosis.policy"];
-  if (path === portalPages["diagnosis.java-runtime"]?.route) return ["diagnosis.java-runtime", "diagnosis.java-runtime"];
+  switch (javaRuntimeView(state.hash)) {
+    case "overview": return ["diagnosis.java-runtime", "diagnosis.java-runtime"];
+    case "instances": return ["diagnosis.java-instances", "diagnosis.java-instances"];
+    case "history": return ["diagnosis.java-tasks", "diagnosis.java-tasks"];
+    case "workbench": return ["diagnosis.java-workbench", "diagnosis.java-tasks"];
+  }
   if (/^#\/diagnostics\/(?:events|incidents)\/[^/]+/.test(path)) {
     const page = path.endsWith("/topology") ? "diagnosis.incidents.topology" : path.endsWith("/rca") ?
       "diagnosis.incidents.rca" : "diagnosis.incident-detail";
@@ -69,7 +74,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], modules: [] };
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents", "diagnosis.findings",
-    ...(state.javaRuntimeRead ? ["diagnosis.java-runtime"] : []),
+    ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks"] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),
     ...(!state.demoMode ? ["knowledge.search"] : []),

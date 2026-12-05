@@ -1419,6 +1419,7 @@ try {
     await assertPortalFollowupPrototypes(cdp);
     await assertPermissionPrototype(cdp);
     await assertAIIntegrationPrototypes(cdp);
+    await assertJavaRuntimeWorkspace(cdp);
   } finally {
     cdp.close();
   }
@@ -2763,6 +2764,88 @@ async function assertAIIntegrationPrototypes(cdp) {
   await assertDOM(cdp, `document.querySelector("#modal-feedback")?.textContent.includes("当前草稿已通过测试投递") === true &&
     document.querySelector("#demo-credentials input")?.value.startsWith("demo-test-") === true`,
     "Webhook prototype did not demonstrate credential issue and test revision");
+}
+
+async function assertJavaRuntimeWorkspace(cdp) {
+  const base = "http://127.0.0.1:4173";
+  const path = "#/diagnostics/java-runtime";
+  const run = (expression) => cdp.send("Runtime.evaluate", { expression, returnByValue: true });
+  const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  await fetch(`${base}/test/java-runtime`);
+  await assertPage(cdp, `${base}/${path}/overview`, (text) => text.includes("运行时总览") &&
+    text.includes("JVM 实例") && text.includes("诊断任务") && text.includes("近 24 小时诊断任务"), "Java Runtime overview unavailable");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 958, height: 960, deviceScaleFactor: 1, mobile: false });
+  await assertDOM(cdp, `(() => {
+    const grid = document.querySelector(".java-runtime-metrics");
+    return grid?.children.length === 4 && getComputedStyle(grid).gridTemplateColumns.split(" ").length === 2;
+  })()`, "Overview cards did not reflow into two columns at the prototype width");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await click(`a[href="${path}/tasks"]`);
+  await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 10", "History should load without namespace and paginate");
+  await click("[data-task-next]");
+  await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 1", "History pagination missing");
+  await run(`(() => {
+    const state = document.querySelector("[data-task-state]");
+    state.value = "FAILED";
+    state.dispatchEvent(new Event("input"));
+  })()`);
+  await assertText(cdp, (text) => text.includes("错误详情") && text.includes("匹配 1 条"), "History status filter missing");
+  await click(`a[href="${path}/instances"]`);
+  await assertDOM(cdp, "Boolean(document.querySelector('[data-java-runtime-filter]'))", "JVM discovery form missing");
+  await run(`(() => {
+    const form = document.querySelector("[data-java-runtime-filter]");
+    form.elements.namespace.value = "default";
+    form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance]'))", "Discovery did not load candidate");
+  await click("[data-java-runtime-next]");
+  await assertText(cdp, (text) => text.includes("没有发现 Java 容器") && text.includes("返回第一页"), "Pod continuation did not retain scope");
+  await click('a[href*="/instances?cluster"]');
+  await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance-open]'))", "Return to first instance page failed");
+  await run(`(() => {
+    const input = document.querySelector("[data-java-search]");
+    input.value = "no-match";
+    input.dispatchEvent(new Event("input"));
+  })()`);
+  await assertText(cdp, (text) => text.includes("本页没有匹配项"), "Instance search did not filter results");
+  await run(`(() => {
+    const input = document.querySelector("[data-java-search]");
+    input.value = "orders";
+    input.dispatchEvent(new Event("input"));
+  })()`);
+  await click("[data-java-instance-open]");
+  await assertText(cdp, (text) => text.includes("java-pod-a") && text.includes("containerd://ordersfixture"), "Instance detail lacks target identity");
+  await click("[data-java-session-create]");
+  await click("[data-wizard-next]");
+  await run('document.querySelector("[data-wizard-template]").value = "thread.top"');
+  await click("[data-wizard-next]");
+  await click("[data-wizard-next]");
+  await assertText(cdp, (text) => text.includes("请先确认诊断影响"), "Wizard skipped acknowledgement");
+  if ((await (await fetch(`${base}/test/java-runtime`)).json()).posts !== 0) throw new Error("Wizard posted a session early");
+  await click("[data-wizard-ack]");
+  await click("[data-wizard-next]");
+  await assertText(cdp, (text) => text.includes("繁忙线程") && text.includes("确认创建"), "Wizard confirmation omitted template");
+  await click("[data-wizard-next]");
+  await assertDOM(cdp, 'document.querySelector("[data-session-template]")?.value === "thread.top"', "Workbench did not retain first template");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "Workbench overflows at 390 px");
+  await run(`(() => {
+    const form = document.querySelector("[data-command-form]");
+    form.querySelector("select").value = "thread.stack";
+    form.querySelector("select").dispatchEvent(new Event("change", { bubbles: true }));
+    form.elements.threadId.value = "42";
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, (text) => text.includes("线程夹具 · PID 42"), "Workbench did not execute read-only thread template");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await fetch(`${base}/test/java-runtime?mode=readonly`);
+  await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default`,
+    (text) => text.includes("orders-java") && !text.includes("发起诊断"), "Read-only user received a create control");
+  await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
+    (text) => text.includes("Kubernetes API 或授权服务暂不可用") && text.includes("诊断历史"), "Discovery failure hid the runtime workspace");
+  await fetch(`${base}/test/java-runtime?mode=denied`);
+  await cdp.send("Page.navigate", { url: `${base}/${path}/tasks` });
+  await assertDOM(cdp, 'Boolean(document.querySelector("[data-testid=authorization-denied-state]")) && !document.body.innerText.includes("Java Runtime")', "Denied user can see Java Runtime");
 }
 
 async function assertPage(cdp, url, predicate, failureMessage) {
