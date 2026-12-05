@@ -307,6 +307,19 @@ P2 状态机安全补充：过期会话回收仅自动处理 REQUESTED/AUTHORIZI
 
 当前完成：固定只读 PID 发现 WebSocket Transport、目标身份验证适配、调试镜像下载完整性固定及对应单元/HTTPS 模拟测试。当前未完成：真实集群注入验收、Arthas Attach/Ready、Terminal/PortForward、命令执行 API、Evidence、停止与异常清理。
 
+### Java Runtime 工作区与统计口径
+
+[交互原型](java-runtime.html)采用运行时总览、JVM 实例、诊断任务三个侧栏入口，工作台从诊断任务及告警详情打开。页面复用现有按范围鉴权的实例、会话和证据 API，导航以实例读取权限显示，创建和工作台操作分别使用接口返回的范围许可。会话任务可在 Kubernetes 发现失败时独立查询。
+
+| 指标 | 口径 |
+| --- | --- |
+| Java 候选实例 | 当前授权命名空间与 Pod 分页的候选容器数。 |
+| 可发起诊断实例 | 当前页处于 Running 且有 Container ID、服务和创建授权可用的候选数。 |
+| 活动诊断会话 | 本人近期授权记录中的 ACTIVE 状态。 |
+| 近 24 小时诊断任务 | 本人最近至多 100 条返回记录中在过去 24 小时创建的会话。 |
+
+实例识别来自 Pod 元信息，Attach 在服务端执行阶段验证。工作台上限由现行命令与数据契约决定，方法分析使用已加载方法查询，类加载使用精确类名查询。证据 JSON 来自现行授权快照接口。
+
 ### P2 Arthas Attach 与批量命令执行增量（2026-12-03）
 
 Arthas Agent 通过调试容器内的 `arthas-boot.jar --attach-only` 注入目标 JVM，Telnet 端口按 Session 独立分配（30000–39999），HTTP 端口关闭（-1）。所有 Arthas 命令由同 Pod 的 `arthas-client.jar` 连接 loopback 执行，避免为诊断而将 3658/8563 暴露给 Service、Ingress 或外部网络。

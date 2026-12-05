@@ -47,3 +47,14 @@ test("datasource access alone enables the resource landing page and keeps diagno
   assert.ok(diagnostics.modules.some(({ href }) => href === "#/resources"));
   assert.ok(diagnostics.groups.flatMap(({ links }) => links).every(({ label }) => label !== "数据源管理"));
 });
+
+test("Java Runtime groups three visible destinations and highlights task detail", () => {
+  const workbench = { ...state, hash: "#/diagnostics/java-runtime/workbench?session=123" };
+  const allowed = resolvePortalNavigation({ ...workbench, javaRuntimeRead: true });
+  const group = allowed.groups.find(({ label }) => label === "Java Runtime");
+  assert.deepEqual(group?.links.map(({ label, active }) => [label, active]), [
+    ["运行时总览", false], ["JVM 实例", false], ["诊断任务", true],
+  ]);
+  assert.equal(allowed.title, "诊断工作台");
+  assert.ok(resolvePortalNavigation(workbench).groups.every(({ label }) => label !== "Java Runtime"));
+});

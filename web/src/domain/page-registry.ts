@@ -1,3 +1,5 @@
+import { javaRuntimePaths } from "./diagnostic-routes.ts";
+
 /** Portal presentation metadata. Capability and route enforcement do not consume this registry. */
 export type PortalPage = {
   id: string;
@@ -15,7 +17,8 @@ export const portalPages: PageRegistry = {
   "ai": {"id": "ai", "label": "AI 服务", "order": 4, "parentId": null, "route": null},
   "system": {"id": "system", "label": "系统管理", "order": 5, "parentId": null, "route": null},
   "group.diagnosis.workspace": {"id": "group.diagnosis.workspace", "label": "诊断工作区", "order": 1, "parentId": "diagnosis", "route": null},
-  "group.diagnosis.settings": {"id": "group.diagnosis.settings", "label": "诊断配置", "order": 2, "parentId": "diagnosis", "route": null},
+  "group.diagnosis.java-runtime": {"id": "group.diagnosis.java-runtime", "label": "Java Runtime", "order": 2, "parentId": "diagnosis", "route": null},
+  "group.diagnosis.settings": {"id": "group.diagnosis.settings", "label": "诊断配置", "order": 3, "parentId": "diagnosis", "route": null},
   "group.resources.cluster": {"id": "group.resources.cluster", "label": "集群资源", "order": 1, "parentId": "resources", "route": null},
   "group.resources.catalog": {"id": "group.resources.catalog", "label": "平台目录", "order": 2, "parentId": "resources", "route": null},
   "group.knowledge.workspace": {"id": "group.knowledge.workspace", "label": "知识工作区", "order": 1, "parentId": "knowledge", "route": null},
@@ -45,7 +48,10 @@ export const portalPages: PageRegistry = {
   "diagnosis.incidents.topology": {"id": "diagnosis.incidents.topology", "label": "关联拓扑", "order": 2, "parentId": "diagnosis.incidents", "route": null},
   "diagnosis.incidents.evidence": {"id": "diagnosis.incidents.evidence", "label": "关联证据", "order": 3, "parentId": "diagnosis.incidents", "route": null},
   "diagnosis.overview": {"id": "diagnosis.overview", "label": "诊断总览", "order": 1, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics"},
-  "diagnosis.java-runtime": {"id": "diagnosis.java-runtime", "label": "Java 运行时", "order": 4, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics/java-runtime"},
+  "diagnosis.java-runtime": {"id": "diagnosis.java-runtime", "label": "运行时总览", "order": 1, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.overview},
+  "diagnosis.java-instances": {"id": "diagnosis.java-instances", "label": "JVM 实例", "order": 2, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.instances},
+  "diagnosis.java-tasks": {"id": "diagnosis.java-tasks", "label": "诊断任务", "order": 3, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.history},
+  "diagnosis.java-workbench": {"id": "diagnosis.java-workbench", "label": "诊断工作台", "order": 1, "parentId": "diagnosis.java-tasks", "route": null},
   "diagnosis.incident-detail": {"id": "diagnosis.incident-detail", "label": "故障详情", "order": 4, "parentId": "diagnosis.incidents", "route": null},
   "diagnosis.finding-detail": {"id": "diagnosis.finding-detail", "label": "诊断详情", "order": 1, "parentId": "diagnosis.findings", "route": null},
   "resource.ownership": {"id": "resource.ownership", "label": "命名空间归属", "order": 1, "parentId": "resource.clusters", "route": null},

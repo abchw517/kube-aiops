@@ -25,7 +25,7 @@ import { invalidateLDAPDraft, renderIdentityAdmin } from "./views/permissions/id
 import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-data.ts";
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
 import { apiClient } from "./api/client.ts";
-import { diagnosticListPaths, diagnosticListView, javaRuntimePath } from "./domain/diagnostic-routes.ts";
+import { diagnosticListPaths, diagnosticListView, javaRuntimeView } from "./domain/diagnostic-routes.ts";
 import { bindJavaRuntimePage, javaRuntimeError, loadJavaRuntimePage, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { renderPortalShell } from "./components/portal-shell.ts";
 import {
@@ -170,7 +170,7 @@ export class PortalApp {
     this.diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
     if (!demoMode) {
       const isAuthenticationRoute = window.location.hash === "#/admin/ldap";
-      const isJavaRuntimeRoute = window.location.hash.split("?", 1)[0] === javaRuntimePath;
+      const isJavaRuntimeRoute = Boolean(javaRuntimeView(window.location.hash));
       try {
         const response = await fetch("/api/v1/admin/status");
         if (generation !== this.renderGeneration) return;
@@ -398,14 +398,14 @@ export class PortalApp {
     }
     const currentHash = window.location.hash;
     const diagnosticPath = currentHash.split("?", 1)[0] ?? "";
-    if (diagnosticPath === javaRuntimePath) {
+    if (javaRuntimeView(currentHash)) {
       if (!this.javaRuntimeRead) { this.renderShell(authorizationDeniedState()); return; }
-      this.renderShell(loadingState("正在发现 Java JVM 实例。"));
+      this.renderShell(loadingState("正在加载 Java 运行时诊断。"));
       try {
         const page = await loadJavaRuntimePage(currentHash);
         if (generation !== this.renderGeneration) return;
-        this.renderShell(renderJavaRuntimePage(page));
-        bindJavaRuntimePage(this.root, page);
+        this.renderShell(renderJavaRuntimePage(page), false, true);
+        bindJavaRuntimePage(this.root, page, () => { void this.route(); });
       } catch (error) {
         if (generation === this.renderGeneration) this.renderShell(errorState(javaRuntimeError(error)));
       }

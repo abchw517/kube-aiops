@@ -1,7 +1,8 @@
-import type { JavaRuntimeInvestigation, JavaRuntimeEvidence, JavaRuntimeInstances, JavaRuntimeSession, JavaRuntimeSessionStatus, JavaRuntimeTarget } from "../../api/generated.ts";
+import type { JavaRuntimeCommand, JavaRuntimeInvestigation, JavaRuntimeEvidence, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimeSession, JavaRuntimeSessionStatus, JavaRuntimeTarget } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
+import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 
-const stateLabels: Record<JavaRuntimeSession["state"], string> = {
+export const javaSessionLabels: Record<JavaRuntimeSession["state"], string> = {
   REQUESTED: "等待处理",
   AUTHORIZING: "校验权限和目标",
   INJECTING: "注入调试容器",
@@ -34,7 +35,7 @@ const metricLabels: Record<string, string> = {
 function evidenceMarkup(items: JavaRuntimeEvidence[], canInvestigate: boolean): string {
   if (items.length === 0) return "<p>暂无 JVM 基础信息快照。</p>";
   return items.map((item) => `<details>
-    <summary>${escapeHtml(new Date(item.collectedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }))} · PID ${escapeHtml(String(item.pid))} · JVM 基础信息</summary>
+    <summary>${javaSessionDate(item.collectedAt)} · PID ${escapeHtml(String(item.pid))} · JVM 基础信息</summary>
     ${canInvestigate ? `<label><input type="checkbox" data-evidence-id="${escapeHtml(item.id)}"> 用于本次调查</label>` : ""}
     <dl class="java-runtime-details">
       ${Object.entries(item.metrics).map(([key, value]) => `<dt>${escapeHtml(Object.hasOwn(metricLabels, key) ? (metricLabels[key] ?? key) : key)}</dt><dd>${escapeHtml(String(value))}</dd>`).join("")}
@@ -57,7 +58,25 @@ function investigationMarkup(result: JavaRuntimeInvestigation): string {
 }
 
 const terminal = new Set(["STOPPED", "FAILED", "TIMED_OUT", "CANCELED", "STALE"]);
+export const isTerminalSession = (state: string): boolean => terminal.has(state);
+
+const timeFormatter = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium",
+});
+export function javaSessionDate(value: string): string {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? escapeHtml(timeFormatter.format(time)) : "—";
+}
+export function javaSessionDuration(task: JavaRuntimeSession): string {
+  if (!isTerminalSession(task.state)) return "进行中";
+  const seconds = Math.max(0, Math.floor((Date.parse(task.updatedAt) - Date.parse(task.createdAt)) / 1000));
+  return Number.isFinite(seconds) ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : "—";
+}
+export function canStartJavaRuntime(result: JavaRuntimeInstances, item: JavaRuntimeInstance): boolean {
+  return result.sessionCreate === true && Boolean(item.containerId) && item.phase === "Running";
+}
 const errorLabels: Record<string, string> = {
+  INVALID_COMMAND: "模板参数无效，请检查线程 ID、类名和方法名。",
   FORBIDDEN: "当前账号没有这项会话操作权限。",
   RUNTIME_UNAVAILABLE: "诊断执行服务暂不可用，请检查集群连接和运行时配置。",
   SESSION_BUSY: "该目标已有会话，或当前会话已有请求在处理。",
@@ -82,7 +101,7 @@ const errorLabels: Record<string, string> = {
   HOLMES_UNAVAILABLE: "Holmes 调查暂不可用，请稍后重试。",
 };
 
-function errorMessage(error: unknown): string {
+export function javaSessionError(error: unknown): string {
   const response = error as { status?: number; body?: { error?: { code?: string } } } | null;
   const code = response?.body?.error?.code;
   if (code && errorLabels[code]) return errorLabels[code];
@@ -91,111 +110,237 @@ function errorMessage(error: unknown): string {
   return "诊断会话请求失败，请重试。";
 }
 
-export function renderJavaRuntimeSessions(): string {
-  return `<section class="panel java-sessions" data-java-sessions>
-    <div class="java-session-heading"><h2>我的诊断会话</h2><button type="button" class="button secondary" data-session-action="list">刷新列表</button></div>
+const templates = {
+  "jvm.info": "JVM 基础信息",
+  "jvm.dashboard": "JVM Dashboard",
+  "thread.top": "繁忙线程",
+  "thread.stack": "线程堆栈",
+  "class.search": "类加载查询",
+  "method.search": "已加载方法查询",
+} as const satisfies Record<JavaRuntimeCommand["template"], string>;
+const templateGroups = [
+  ["JVM 概览", ["jvm.info", "jvm.dashboard"]],
+  ["线程分析", ["thread.top", "thread.stack"]],
+  ["方法分析", ["method.search"]],
+  ["类加载", ["class.search"]],
+] as const;
+
+function templateOptions(keys: readonly JavaRuntimeCommand["template"][], selected?: string): string {
+  return keys.map((key) => `<option value="${key}"${key === selected ? " selected" : ""}>${templates[key]}</option>`).join("");
+}
+
+export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string {
+  const wizard = `<dialog class="java-runtime-dialog" data-session-confirm aria-labelledby="java-wizard-title">
+    <form data-java-wizard>
+      <h2 id="java-wizard-title">创建 JVM 诊断任务</h2>
+      <p class="muted" data-wizard-progress aria-live="polite"></p>
+      <fieldset data-wizard-step="0"><legend>目标确认</legend>
+        <label>Pod / 容器<select data-wizard-target required></select></label>
+        <p>服务端会重新校验 Pod UID、Container ID 和容器运行状态。</p>
+      </fieldset>
+      <fieldset data-wizard-step="1" hidden><legend>能力选择</legend>
+        <label>首个诊断模板<select data-wizard-template>${templateOptions(["jvm.info", "jvm.dashboard", "thread.top"])}</select></label>
+        <p>会话就绪后，可在工作台执行所选模板。</p>
+      </fieldset>
+      <fieldset data-wizard-step="2" hidden><legend>安全提示</legend>
+        <p>会话会在目标 Pod 追加临时调试容器并向 JVM 加载 Arthas Agent，可能增加运行开销。停止会话将关闭 Arthas 和诊断通道，临时容器记录仍保留在 Pod 中。默认有效期为 15 分钟。</p>
+        <label><input type="checkbox" data-wizard-ack> 我已了解临时容器和 JVM Attach 的影响</label>
+      </fieldset>
+      <fieldset data-wizard-step="3" hidden><legend>确认执行</legend>
+        <p data-wizard-summary></p><p>默认有效期 15 分钟。提交时由服务端再次鉴权。</p>
+      </fieldset>
+      <p data-wizard-error role="alert"></p>
+      <div class="java-session-actions">
+        <button class="button secondary" type="button" data-wizard-cancel>取消</button>
+        <button class="button secondary" type="button" data-wizard-back>上一步</button>
+        <button class="button" type="submit" data-wizard-next>下一步</button>
+      </div>
+    </form>
+  </dialog>`;
+  return `<section class="${mode === "workbench" ? "panel java-sessions" : ""}" data-java-sessions>
     <p class="muted" role="status" data-session-notice></p>
-    <div data-session-list></div><div data-session-detail></div>
+    ${mode === "create" ? wizard : `
+    <div data-session-detail></div>
     <p class="muted java-session-phase" data-session-phase role="status"></p>
     <pre data-session-output hidden></pre>
-    <section data-session-evidence hidden aria-label="会话证据">
-      <div class="java-session-heading"><h3>会话证据</h3><button class="button secondary" type="button" data-session-action="evidence">刷新证据</button></div>
+    <section data-session-evidence hidden aria-label="证据与 AI">
+      <div class="java-session-heading"><h3>证据与 AI</h3><div class="java-session-actions">
+        <button class="button secondary" type="button" data-session-action="export" hidden>导出证据</button>
+        <button class="button secondary" type="button" data-session-action="evidence">刷新证据</button></div></div>
       <div data-session-evidence-list></div>
       <button class="button" type="button" data-session-action="investigate" hidden>调查所选证据</button>
       <div data-session-investigation aria-live="polite"></div>
-    </section>
-    <dialog data-session-confirm><form method="dialog">
-      <h2>发起 Java 诊断</h2><p data-session-target></p>
-      <p>将在目标 Pod 注入临时调试容器。确认 JVM 后才会连接 Arthas。默认会话有效期为 15 分钟。</p>
-      <button class="button secondary" value="cancel">取消</button>
-      <button class="button" value="create">确认发起</button>
-    </form></dialog>
+    </section>`}
   </section>`;
 }
 
-function detailMarkup(status: JavaRuntimeSessionStatus): string {
+function renderCommand(template?: string): string {
+  const selected = templateGroups.find(([, keys]) => keys.some((key) => key === template)) ?? templateGroups[0];
+  return `<section class="java-runtime-command">
+    <div class="java-session-actions" role="group" aria-label="诊断能力">${templateGroups.map(([label], index) =>
+      `<button class="button secondary" type="button" data-command-group="${index}" aria-pressed="${label === selected[0]}">${label}</button>`).join("")}</div>
+    <form data-command-form>
+      <label>诊断模板 <select data-session-template aria-label="诊断模板">${templateOptions(selected[1], template)}</select></label>
+      <label hidden>线程 ID <input name="threadId" type="number" min="1" step="1"></label>
+      <label hidden>完整类名 <input name="className" maxlength="250"></label>
+      <label hidden>方法名 <input name="methodName" maxlength="128"></label>
+      <button class="button" type="submit" data-session-action="command">执行模板</button>
+    </form>
+  </section>`;
+}
+
+function detailMarkup(status: JavaRuntimeSessionStatus, template?: string): string {
   const s = status.session;
   const candidates = s.state === "DISCOVERING_PID" && status.canSelect && status.candidates.length > 0
     ? `<label>选择 JVM <select data-session-pid aria-label="选择 JVM">
        <option value="">请选择 PID</option>
-       ${status.candidates.map(({ pid }) => `<option value="${pid}">PID ${pid}</option>`).join("")}</select></label>
+       ${status.candidates.map(({ pid }) => Number.isSafeInteger(pid) ? `<option value="${Number(pid)}">PID ${Number(pid)}</option>` : "").join("")}</select></label>
        <button class="button" type="button" data-session-action="select">确认 JVM</button>`
     : "";
-  const command = s.state === "ACTIVE" && status.canCommand
-    ? `<label>诊断模板 <select data-session-template aria-label="诊断模板">
-       <option value="jvm.info">JVM 基础信息</option><option value="jvm.dashboard">JVM Dashboard</option>
-       <option value="thread.top">繁忙线程</option></select></label>
-       <button class="button" type="button" data-session-action="command">执行模板</button>`
-    : "";
+  const command = s.state === "ACTIVE" && status.canCommand ? renderCommand(template) : "";
   const end = status.canEnd && !terminal.has(s.state) && s.state !== "STOPPING"
     ? `<button class="button secondary" type="button" data-session-action="end">${s.state === "ACTIVE" ? "停止诊断" : "取消诊断"}</button>`
     : "";
   const cleanup = s.state === "STOPPING" ? "<p>正在确认 Arthas 已退出。清理期间该目标会保留会话占用。</p>" : "";
   const errorHint = s.errorCode ? errorLabels[s.errorCode] ?? "会话状态发生变化。" : "";
-  return `<h3>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h3>
-    <p><strong>${stateLabels[s.state]}</strong> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${escapeHtml(new Date(s.expiresAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }))}</p>
-    ${errorHint ? `<p>${escapeHtml(errorHint)}</p>` : ""}${cleanup}
-    <div class="java-session-actions">${candidates}${command}${end}</div>`;
+  return `<p class="muted">任务 <code>${escapeHtml(s.id)}</code></p><h2>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h2>
+    <p><strong>${javaSessionLabels[s.state]}</strong> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}</p>
+    ${errorHint ? `<p>${escapeHtml(errorHint)} <code>${escapeHtml(s.errorCode ?? "")}</code></p>` : ""}${cleanup}
+    <div class="java-session-actions">${candidates}${end}</div>${command}`;
 }
 
-export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: JavaRuntimeInstances, initialSessionID?: string): Promise<void> {
+function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRuntimeInstances): void {
+  const dialog = panel.querySelector<HTMLDialogElement>("[data-session-confirm]");
+  const form = dialog?.querySelector<HTMLFormElement>("[data-java-wizard]");
+  if (!dialog || !form) return;
+  const steps = [...form.querySelectorAll<HTMLFieldSetElement>("[data-wizard-step]")];
+  const target = form.querySelector<HTMLSelectElement>("[data-wizard-target]");
+  const template = form.querySelector<HTMLSelectElement>("[data-wizard-template]");
+  const ack = form.querySelector<HTMLInputElement>("[data-wizard-ack]");
+  const progress = form.querySelector<HTMLElement>("[data-wizard-progress]");
+  const summary = form.querySelector<HTMLElement>("[data-wizard-summary]");
+  const errorText = form.querySelector<HTMLElement>("[data-wizard-error]");
+  const next = form.querySelector<HTMLButtonElement>("[data-wizard-next]");
+  const back = form.querySelector<HTMLButtonElement>("[data-wizard-back]");
+  const cancel = form.querySelector<HTMLButtonElement>("[data-wizard-cancel]");
+  if (!target || !template || !ack || !progress || !summary || !errorText || !next || !back || !cancel) return;
+  const available = discovery.items.flatMap((item, index) => canStartJavaRuntime(discovery, item) ? [{ item, index }] : []);
+  target.innerHTML = available.map(({ item, index }) => `<option value="${index}">${escapeHtml(item.pod)} / ${escapeHtml(item.container)} · ${escapeHtml(discovery.cluster)} / ${escapeHtml(discovery.namespace)}</option>`).join("");
+  let step = 0;
+  let pending = false;
+  let sourceDialog: HTMLDialogElement | null = null;
+  const showStep = () => {
+    for (const [index, field] of steps.entries()) field.hidden = index !== step;
+    errorText.textContent = "";
+    progress.textContent = `第 ${step + 1} / ${steps.length} 步`;
+    back.hidden = step === 0;
+    next.textContent = step === 3 ? "确认创建" : "下一步";
+    if (step === 3) summary.textContent = `${target.selectedOptions[0]?.textContent} · ${template.selectedOptions[0]?.textContent}`;
+  };
+  const open = (index?: string, source?: HTMLDialogElement | null) => {
+    if (pending || dialog.open || !available.length) return;
+    sourceDialog = source ?? null;
+    sourceDialog?.close();
+    form.reset();
+    target.disabled = index !== undefined;
+    if (index !== undefined) target.value = index;
+    step = 0;
+    showStep();
+    dialog.showModal();
+  };
+  root.querySelector("[data-java-start]")?.addEventListener("click", () => open());
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-java-session-create]")) {
+    button.addEventListener("click", () => open(button.dataset.javaSessionCreate, button.closest("dialog")));
+  }
+  back.addEventListener("click", () => { step -= 1; showStep(); });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", (event) => { if (pending) event.preventDefault(); });
+  dialog.addEventListener("close", () => { if (sourceDialog?.isConnected) sourceDialog.showModal(); });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (pending) return;
+    if (step === 2 && !ack.checked) {
+      errorText.textContent = "请先确认诊断影响。";
+      ack.focus();
+      return;
+    }
+    if (step < 3) { step += 1; showStep(); return; }
+    const item = available.find(({ index }) => String(index) === target.value)?.item;
+    if (!ack.checked || !item?.containerId) return;
+    const request: JavaRuntimeTarget = {
+      cluster: discovery.cluster, namespace: discovery.namespace, pod: item.pod,
+      podUid: item.podUid, container: item.container, containerId: item.containerId,
+    };
+    pending = true;
+    next.disabled = back.disabled = cancel.disabled = true;
+    errorText.textContent = "正在提交诊断任务…";
+    try {
+      const { apiClient } = await import("../../api/client.ts");
+      const session = await apiClient.createJavaRuntimeSession({ body: { target: request } });
+      sourceDialog = null;
+      dialog.close();
+      if (panel.isConnected) window.location.hash = javaWorkbenchLink(session.id, template.value);
+    } catch (error) {
+      errorText.textContent = javaSessionError(error);
+    } finally {
+      next.disabled = back.disabled = cancel.disabled = false;
+      pending = false;
+    }
+  });
+}
+
+export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: JavaRuntimeInstances, initialSessionID?: string, initialTemplate?: string): Promise<void> {
   const panel = root.querySelector<HTMLElement>("[data-java-sessions]");
   if (!panel) return;
+  if (discovery) { bindCreation(root, panel, discovery); return; }
+  if (!initialSessionID) return;
+  const selectedID = initialSessionID;
   const { apiClient } = await import("../../api/client.ts");
   const notice = panel.querySelector<HTMLElement>("[data-session-notice]");
   const phase = panel.querySelector<HTMLElement>("[data-session-phase]");
-  const list = panel.querySelector<HTMLElement>("[data-session-list]");
   const detail = panel.querySelector<HTMLElement>("[data-session-detail]");
   const output = panel.querySelector<HTMLElement>("[data-session-output]");
   const evidencePanel = panel.querySelector<HTMLElement>("[data-session-evidence]");
   const evidenceList = panel.querySelector<HTMLElement>("[data-session-evidence-list]");
   const investigateButton = panel.querySelector<HTMLButtonElement>('[data-session-action="investigate"]');
+  const exportButton = panel.querySelector<HTMLButtonElement>('[data-session-action="export"]');
   const investigation = panel.querySelector<HTMLElement>("[data-session-investigation]");
-  const dialog = panel.querySelector<HTMLDialogElement>("[data-session-confirm]");
-  const targetLabel = panel.querySelector<HTMLElement>("[data-session-target]");
-  if (!notice || !phase || !list || !detail || !output || !dialog || !targetLabel || !evidencePanel || !evidenceList || !investigateButton || !investigation) return;
+  if (!notice || !phase || !detail || !output || !evidencePanel || !evidenceList || !investigateButton || !exportButton || !investigation) return;
 
-  let selectedID = "";
   let latest: JavaRuntimeSessionStatus | undefined;
-  let pendingTarget: JavaRuntimeTarget | undefined;
   let actionPending = false;
-  let selectedGeneration = 0;
-  let timer = 0;
+  let evidence: JavaRuntimeEvidence[] = [];
+  let evidenceRequest = 0;
 
-  async function refreshList(): Promise<void> {
-    const result = await apiClient.listJavaRuntimeSessions({});
-    if (!panel?.isConnected || !list) return;
-    list.innerHTML = result.items.length === 0 ? "<p>暂无诊断会话。</p>" : `<ul>${result.items.map((s) =>
-      `<li><button class="button secondary" type="button" data-session-action="open" data-session-id="${escapeHtml(s.id)}">
-      ${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)} · ${stateLabels[s.state]}</button></li>`
-    ).join("")}</ul>`;
-  }
-
-  async function refreshStatus(generation: number): Promise<void> {
-    if (!panel?.isConnected || !selectedID || !detail || !phase || generation !== selectedGeneration) return;
+  async function refreshStatus(): Promise<void> {
+    if (!panel?.isConnected || !selectedID || !detail || !phase) return;
     let keepPolling = true;
     try {
       const status = await apiClient.getJavaRuntimeSessionStatus({ id: selectedID });
-      if (!panel.isConnected || generation !== selectedGeneration) return;
+      if (!panel.isConnected) return;
       if (JSON.stringify(status) !== JSON.stringify(latest)) {
+        const firstStatus = latest === undefined;
         const permissionChanged = latest !== undefined && latest.canInvestigate !== status.canInvestigate;
         latest = status;
         if (permissionChanged && investigation) investigation.replaceChildren();
-        if (permissionChanged && evidencePanel && !evidencePanel.hidden) void refreshEvidence(generation);
-        detail.innerHTML = detailMarkup(status);
+        if (firstStatus || permissionChanged) void refreshEvidence();
+        detail.innerHTML = detailMarkup(status, initialTemplate);
+        const commandForm = detail.querySelector<HTMLFormElement>("[data-command-form]");
+        if (commandForm) updateCommandFields(commandForm);
       }
       phase.dataset.reported = "true";
-      phase.textContent = stateLabels[status.session.state];
+      phase.textContent = javaSessionLabels[status.session.state];
       keepPolling = !terminal.has(status.session.state);
-      if (!keepPolling) await refreshList();
     } catch (error) {
-      if (generation !== selectedGeneration) return;
+      if (!panel.isConnected) return;
       delete phase.dataset.reported;
-      phase.textContent = errorMessage(error);
+      phase.textContent = javaSessionError(error);
       const httpStatus = (error as { status?: number } | null)?.status;
       keepPolling = httpStatus !== 401 && httpStatus !== 403 && httpStatus !== 404;
       if (!keepPolling) {
         latest = undefined;
+        evidence = [];
+        evidenceRequest += 1;
         detail.replaceChildren();
         if (evidencePanel && evidenceList) {
           evidencePanel.hidden = true;
@@ -208,49 +353,31 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
         }
       }
     }
-    if (keepPolling && generation === selectedGeneration && panel.isConnected) {
-      timer = window.setTimeout(() => { void refreshStatus(generation); }, 1500);
+    if (keepPolling && panel.isConnected) {
+      window.setTimeout(() => { void refreshStatus(); }, 1500);
     }
   }
 
-  async function refreshEvidence(generation: number): Promise<void> {
-    if (!evidencePanel || !evidenceList || !panel?.isConnected || !latest || generation !== selectedGeneration) return;
+  async function refreshEvidence(): Promise<void> {
+    if (!evidencePanel || !evidenceList || !exportButton || !panel?.isConnected || !latest) return;
     evidencePanel.hidden = false;
+    const request = ++evidenceRequest;
     try {
       const result = await apiClient.listJavaRuntimeEvidence({ id: selectedID });
-      if (generation === selectedGeneration && panel.isConnected && latest) {
-        evidenceList.innerHTML = evidenceMarkup(result.items, latest.canInvestigate);
+      if (panel.isConnected && latest && request === evidenceRequest) {
+        evidence = result.items;
+        exportButton.hidden = evidence.length === 0;
+        evidenceList.innerHTML = evidenceMarkup(evidence, latest.canInvestigate);
         if (investigateButton) investigateButton.hidden = !latest.canInvestigate || result.items.length === 0;
       }
     } catch (error) {
-      if (generation === selectedGeneration) {
-        evidenceList.textContent = errorMessage(error);
+      if (panel.isConnected && request === evidenceRequest) {
+        evidence = [];
+        exportButton.hidden = true;
+        evidenceList.textContent = javaSessionError(error);
         if (investigateButton) investigateButton.hidden = true;
       }
     }
-  }
-
-  async function openSession(id: string): Promise<void> {
-    window.clearTimeout(timer);
-    selectedID = id;
-    latest = undefined;
-    if (output && detail && phase) {
-      output.textContent = "";
-      output.hidden = true;
-      detail.replaceChildren();
-      delete phase.dataset.reported;
-      phase.textContent = "正在读取会话状态…";
-    }
-    if (evidencePanel && evidenceList) {
-      evidencePanel.hidden = true;
-      evidenceList.replaceChildren();
-    }
-    investigation?.replaceChildren();
-    if (investigateButton) investigateButton.hidden = true;
-    selectedGeneration += 1;
-    const generation = selectedGeneration;
-    await refreshStatus(generation);
-    await refreshEvidence(generation);
   }
 
   async function investigate(): Promise<void> {
@@ -261,17 +388,16 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
       investigation.textContent = "请选择 1 至 10 条 JVM 快照。";
       return;
     }
-    const generation = selectedGeneration;
     investigateButton.disabled = true;
     investigation.textContent = "正在调查所选证据…";
     try {
       const result = await apiClient.investigateJavaRuntimeEvidence({ id: selectedID, body: { evidenceIds: ids } });
-      if (panel?.isConnected && generation === selectedGeneration && latest?.canInvestigate) {
+      if (panel?.isConnected && latest?.canInvestigate) {
         investigation.innerHTML = investigationMarkup(result);
       }
     } catch (error) {
-      if (panel?.isConnected && generation === selectedGeneration && latest?.canInvestigate) {
-        investigation.textContent = errorMessage(error);
+      if (panel?.isConnected && latest?.canInvestigate) {
+        investigation.textContent = javaSessionError(error);
       }
     } finally {
       investigateButton.disabled = false;
@@ -285,9 +411,17 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
     notice.textContent = "";
     try {
       switch (button.dataset.sessionAction) {
-        case "list": await refreshList(); break;
-        case "evidence": await refreshEvidence(selectedGeneration); break;
-        case "open": if (button.dataset.sessionId) await openSession(button.dataset.sessionId); break;
+        case "evidence": await refreshEvidence(); break;
+        case "export": {
+          if (!evidence.length) return;
+          const url = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `java-evidence-${selectedID}.json`;
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          break;
+        }
         case "select": {
           const pid = Number(detail.querySelector<HTMLSelectElement>("[data-session-pid]")?.value);
           if (!Number.isInteger(pid) || pid < 1) {
@@ -299,18 +433,25 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
           break;
         }
         case "command": {
-          const template = detail.querySelector<HTMLSelectElement>("[data-session-template]")?.value;
-          if (template !== "jvm.info" && template !== "jvm.dashboard" && template !== "thread.top") return;
+          const form = detail.querySelector<HTMLFormElement>("[data-command-form]");
+          const template = form?.querySelector<HTMLSelectElement>("[data-session-template]")?.value;
+          if (!form || !template || !Object.hasOwn(templates, template)) return;
+          const body: JavaRuntimeCommand = { template: template as JavaRuntimeCommand["template"] };
+          const values = new FormData(form);
+          if (body.template === "thread.stack") body.threadId = Number(values.get("threadId"));
+          if (body.template === "class.search" || body.template === "method.search") body.className = String(values.get("className")).trim();
+          if (body.template === "method.search") body.methodName = String(values.get("methodName")).trim();
           output.textContent = "";
           output.hidden = true;
           notice.textContent = "正在执行诊断模板…";
-          const result = await apiClient.runJavaRuntimeCommand({ id: selectedID, body: { template } });
+          const result = await apiClient.runJavaRuntimeCommand({ id: selectedID, body });
+          if (!panel?.isConnected || !latest?.canCommand) return;
           output.textContent = result.output;
           output.hidden = false;
           switch (result.evidenceStatus) {
             case "saved":
               notice.textContent = "模板执行完成，JVM 快照已保存。";
-              await refreshEvidence(selectedGeneration);
+              await refreshEvidence();
               break;
             case "no_observations":
               notice.textContent = "模板执行完成，本次输出中没有可保存的数值指标。";
@@ -323,13 +464,14 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
           break;
         }
         case "end":
+          if (!window.confirm("结束本次诊断？已保存的证据可以继续查看。")) return;
           if (latest?.session.state === "ACTIVE") await apiClient.stopJavaRuntimeSession({ id: selectedID });
           else await apiClient.cancelJavaRuntimeSession({ id: selectedID });
           notice.textContent = "请求已接受，正在确认清理结果。";
           return;
       }
     } catch (error) {
-      notice.textContent = errorMessage(error);
+      notice.textContent = javaSessionError(error);
     } finally {
       button.disabled = false;
       actionPending = false;
@@ -337,41 +479,48 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
   }
 
   panel.addEventListener("click", (event) => {
-    const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-session-action]");
-    if (button?.dataset.sessionAction === "investigate") void investigate();
-    else if (button) void action(button);
-  });
-  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-java-session-create]")) {
-    button.addEventListener("click", () => {
-      if (actionPending || !discovery?.sessionCreate) return;
-      const item = discovery.items[Number(button.dataset.javaSessionCreate)];
-      if (!item?.containerId) return;
-      pendingTarget = {
-        cluster: discovery.cluster, namespace: discovery.namespace, pod: item.pod,
-        podUid: item.podUid, container: item.container, containerId: item.containerId,
-      };
-      targetLabel.textContent = `${item.pod} / ${item.container} · ${discovery.cluster} / ${discovery.namespace}`;
-      dialog.returnValue = "";
-      dialog.showModal();
-    });
-  }
-  dialog.addEventListener("close", async () => {
-    const target = pendingTarget;
-    pendingTarget = undefined;
-    if (dialog.returnValue !== "create" || !target || actionPending) return;
-    actionPending = true;
-    notice.textContent = "正在提交会话…";
-    try {
-      const session = await apiClient.createJavaRuntimeSession({ body: { target } });
-      notice.textContent = "会话已提交。";
-      await openSession(session.id);
-      await refreshList();
-    } catch (error) {
-      notice.textContent = errorMessage(error);
-    } finally {
-      actionPending = false;
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>("button");
+    if (!button) return;
+    if (button.dataset.commandGroup !== undefined) {
+      const group = templateGroups[Number(button.dataset.commandGroup)];
+      const form = detail.querySelector<HTMLFormElement>("[data-command-form]");
+      const select = form?.querySelector<HTMLSelectElement>("[data-session-template]");
+      if (!group || !form || !select) return;
+      for (const tab of panel.querySelectorAll("[data-command-group]")) tab.setAttribute("aria-pressed", String(tab === button));
+      select.innerHTML = templateOptions(group[1]);
+      updateCommandFields(form);
+    } else if (button.dataset.sessionAction === "investigate") {
+      void investigate();
+    } else if (button.dataset.sessionAction && button.dataset.sessionAction !== "command") {
+      void action(button);
     }
   });
-  if (initialSessionID) void openSession(initialSessionID);
-  void refreshList().catch((error) => { notice.textContent = errorMessage(error); });
+  panel.addEventListener("change", (event) => {
+    const field = event.target as HTMLSelectElement;
+    if (field.matches("[data-session-template]") && field.form) updateCommandFields(field.form);
+  });
+  panel.addEventListener("submit", (event) => {
+    const form = event.target as HTMLFormElement;
+    if (!form.matches("[data-command-form]")) return;
+    event.preventDefault();
+    const button = form.querySelector<HTMLButtonElement>('[data-session-action="command"]');
+    if (button) void action(button);
+  });
+  phase.textContent = "正在读取会话状态…";
+  await refreshStatus();
+}
+
+function updateCommandFields(form: HTMLFormElement): void {
+  const template = form.querySelector<HTMLSelectElement>("[data-session-template]")?.value;
+  const visible: Record<string, boolean> = {
+    threadId: template === "thread.stack",
+    className: template === "class.search" || template === "method.search",
+    methodName: template === "method.search",
+  };
+  for (const field of form.querySelectorAll<HTMLInputElement>("input")) {
+    field.disabled = !visible[field.name];
+    field.required = !field.disabled;
+    const label = field.closest("label");
+    if (label) label.hidden = field.disabled;
+  }
 }

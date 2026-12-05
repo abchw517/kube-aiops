@@ -1,34 +1,287 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kube-AIOps · Java Runtime</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Kube-AIOps · Java 运行时诊断原型</title>
 <style>
-:root{--bg:#f5f7f4;--card:#fff;--ink:#293a31;--muted:#7c8b82;--line:#e6ece7;--green:#438b70;--soft:#eaf4ed;--shadow:0 8px 26px #263d3110}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}.shell{display:grid;grid-template-columns:220px 1fr;min-height:100vh}.side{background:#fbfcfa;border-right:1px solid var(--line);padding:22px}.logo{font-weight:800;font-size:18px;margin-bottom:28px}.nav{padding:10px 12px;border-radius:10px;color:var(--muted);cursor:pointer;margin:4px 0}.nav.active,.nav:hover{background:var(--soft);color:var(--green)}main{min-width:0}.top{height:62px;background:#ffffffd9;border-bottom:1px solid var(--line);padding:18px 28px;color:var(--muted)}.wrap{padding:26px;max-width:1300px;margin:auto}.head{display:flex;justify-content:space-between;gap:15px;align-items:center;margin-bottom:18px}.title{font-size:24px;font-weight:750}.muted{color:var(--muted);font-size:12px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:17px;margin-bottom:14px}.stat{font-size:27px;font-weight:800;margin:6px 0}.btn{padding:9px 13px;border:1px solid var(--line);border-radius:10px;background:#f5f7f5;color:#526259;cursor:pointer}.btn.primary{background:var(--green);color:white;border-color:var(--green)}.btn.danger{color:#b45750;background:#fff4f2}.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow:auto}.tab{padding:10px 13px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;white-space:nowrap}.tab.active{color:var(--green);border-color:var(--green);font-weight:700}.pane{display:none}.pane.active{display:block}table{border-collapse:collapse;width:100%;min-width:600px}th,td{text-align:left;padding:12px;border-bottom:1px solid var(--line);font-size:12px}th{color:var(--muted)}.table{overflow:auto}.pill{border-radius:20px;padding:3px 8px;background:var(--soft);color:#39805d;font-size:11px}.pill.warn{background:#fff4e4;color:#a7752f}.notice{background:#f1f7f2;border:1px solid #e1eee4;border-radius:11px;padding:13px;color:#557263;font-size:12px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.kv{display:grid;grid-template-columns:140px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px}.kv span:first-child{color:var(--muted)}.terminal{background:#1b2922;color:#c5ddcf;border-radius:12px;padding:16px;min-height:180px;font:12px/1.8 monospace}.terminal input{background:none;border:0;color:white;outline:0}.modal{display:none;position:fixed;inset:0;background:#1b2a2366;align-items:center;justify-content:center;padding:20px}.modal.show{display:flex}.dialog{background:white;border-radius:18px;padding:22px;width:min(570px,100%);box-shadow:0 20px 60px #1113}.dialog label{display:block;margin:12px 0;color:var(--muted);font-size:12px}.dialog select{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px}.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}@media(max-width:800px){.shell{grid-template-columns:1fr}.side{display:none}.wrap{padding:16px}.grid{grid-template-columns:repeat(2,1fr)}.head{align-items:flex-start;flex-direction:column}}
-</style></head><body><div class="shell"><aside class="side"><div class="logo">◈ Kube-AIOps</div><div class="nav active" data-view="overview">Java 运行时总览</div><div class="nav" data-view="instances">JVM 实例</div><div class="nav" data-view="workbench">诊断工作台</div><div class="nav" data-view="history">诊断任务</div><p class="muted">原型数据仅用于交互评审</p></aside><main><div class="top">诊断控制台　/　Java 运行时诊断</div><div class="wrap">
-<section class="view active" id="overview"><div class="head"><div><div class="title">Java 运行时诊断</div><div class="muted">发现 Java 候选实例，按授权发起 JVM 深度诊断</div></div><button class="btn primary" onclick="openModal()">＋ 发起诊断</button></div><div class="grid"><div class="card"><div class="muted">候选实例</div><div class="stat">128</div><div class="muted">授权范围内</div></div><div class="card"><div class="muted">可诊断实例</div><div class="stat">116</div><div class="muted">能力检查结果</div></div><div class="card"><div class="muted">活动会话</div><div class="stat" id="active">2</div><div class="muted">默认 TTL 15 分钟</div></div><div class="card"><div class="muted">今日任务</div><div class="stat">18</div><div class="muted">模拟数据</div></div></div><div class="card"><div class="row"><b>最近 JVM 实例</b><button class="btn" onclick="show('instances')">查看全部</button></div><div class="table"><table><thead><tr><th>服务</th><th>Pod / Namespace</th><th>JVM</th><th>诊断状态</th><th></th></tr></thead><tbody><tr><td>order-service</td><td>order-service-7c9f8d-x2k4p / order</td><td>Java 21.0.3</td><td><span class="pill warn">诊断中</span></td><td><a href="#" onclick="show('workbench')">工作台</a></td></tr><tr><td>payment-service</td><td>payment-65b8f6-bq2m1 / payment</td><td>Java 21.0.3</td><td><span class="pill">未诊断</span></td><td><a href="#" onclick="show('instances')">详情</a></td></tr></tbody></table></div></div><div class="card" id="alertFixture"><h3>Alertmanager · JVM 线程告警</h3><button class="btn" onclick="checkAlert()">核对 JVM 诊断目标</button><div id="alertSuggestion" hidden><p>local / orders / order-service-7c9f8d-x2k4p / application</p><p>确认后会添加临时调试容器。选择 JVM 后才会连接 Arthas。</p><button class="btn primary" onclick="confirmAlert()">确认发起诊断（模拟）</button></div></div></section>
-<section class="view" id="instances"><div class="head"><div><div class="title">JVM 实例</div><div class="muted">只读发现；列表加载不会注入调试容器</div></div><button class="btn primary" onclick="openModal()">发起诊断</button></div><div class="card"><input id="search" placeholder="搜索服务、Pod、Namespace" oninput="filter()" style="padding:10px;border:1px solid var(--line);border-radius:9px;width:min(360px,100%)"><div class="table"><table id="instanceTable"><thead><tr><th>服务</th><th>集群</th><th>Namespace</th><th>容器</th><th>JVM</th><th>状态</th><th></th></tr></thead><tbody><tr><td>order-service</td><td>ack-prod-01</td><td>order</td><td>application</td><td>Java 21.0.3</td><td><span class="pill">已识别</span></td><td><a href="#" onclick="show('workbench')">查看</a></td></tr><tr><td>member-api</td><td>tke-prod-02</td><td>member</td><td>app</td><td>Java 8u191</td><td><span class="pill">已识别</span></td><td><a href="#" onclick="show('workbench')">查看</a></td></tr><tr><td>report-worker</td><td>self-k8s-01</td><td>report</td><td>worker</td><td>待探测</td><td><span class="pill warn">候选</span></td><td><a href="#" onclick="openModal()">诊断</a></td></tr></tbody></table></div></div><div class="notice">执行前服务端必须再次校验 Pod UID、Container ID、数据范围和权限。Ephemeral Container 只能追加，不能从既有 Pod 删除。</div></section>
-<section class="view" id="workbench"><div class="head"><div><div class="title">Arthas 诊断工作台</div><div class="muted">order-service / application · JS-20261203-018 <span id="sessionState">诊断进行中</span></div></div><button class="btn danger" onclick="stop()">停止诊断</button></div><div class="card"><div id="pidPicker" hidden><label>选择 JVM <select id="pidChoice"><option value="">请选择 PID</option><option>123</option><option>456</option></select></label><button class="btn primary" onclick="selectPid()">确认 JVM</button></div><div class="tabs"><button class="tab active" data-tab="jvm">JVM 概览</button><button class="tab" data-tab="thread">线程</button><button class="tab" data-tab="method">方法分析</button><button class="tab" data-tab="terminal">诊断模板</button><button class="tab" data-tab="evidence">会话证据</button></div><div class="pane active" id="jvm"><div class="grid"><div class="card"><small>Heap 使用</small><div class="stat">2.1 / 4 GB</div></div><div class="card"><small>线程数</small><div class="stat">185</div></div><div class="card"><small>CPU</small><div class="stat">86.4%</div></div><div class="card"><small>GC 时间</small><div class="stat">2.3 s</div></div></div><div class="notice">演示值。生产页面从 Arthas 结构化证据转换，不将示例数值作为真实观测。</div></div><div class="pane" id="thread"><div class="table"><table><thead><tr><th>线程</th><th>状态</th><th>CPU</th><th>操作</th></tr></thead><tbody><tr><td>http-nio-8080-exec-21</td><td>RUNNABLE</td><td>38.2%</td><td><button class="btn" onclick="notify('线程堆栈已展开（演示）')">查看堆栈</button></td></tr></tbody></table></div></div><div class="pane" id="method"><div class="notice">Trace / Watch / Monitor 需要独立权限、时限和并发限制。</div><p>类：com.example.order.OrderService</p><p>方法：createOrder</p><button class="btn primary" onclick="notify('方法诊断请求已模拟提交')">开始 Trace（模拟）</button></div><div class="pane" id="terminal"><label>诊断模板 <select id="cmd"><option value="jvm.info">JVM 基础信息</option><option value="jvm.dashboard">JVM Dashboard</option><option value="thread.top">繁忙线程</option></select></label><button class="btn" onclick="runCmd()">执行模板</button><pre class="terminal" id="term">选中 JVM 并确认 Attach 后，可执行模板。</pre></div><div class="pane" id="evidence"><div class="notice">会话证据保留 7 天。执行 JVM 基础信息可保存数值快照。</div><p id="evidenceEmpty">暂无 JVM 基础信息快照。</p><details id="evidenceSample" hidden><summary>JVM 基础信息 · PID 123（模拟）</summary><dl><dt>当前线程数</dt><dd>12</dd><dt>已加载类数</dt><dd>630</dd><dt>Pod UID</dt><dd>demo-pod-uid</dd></dl><label><input id="evidenceSelected" type="checkbox" onchange="document.getElementById('investigateEvidence').disabled=!this.checked"> 用于本次调查</label></details><button class="btn" id="investigateEvidence" onclick="investigateEvidence()" hidden disabled>调查所选证据</button><p id="investigationResult" aria-live="polite"></p></div></div></div></section>
-<section class="view" id="history"><div class="title">诊断任务</div><p class="muted">任务状态、失败阶段、证据和审计记录</p><div class="card"><div class="table"><table><thead><tr><th>任务 ID</th><th>目标</th><th>模板</th><th>状态</th><th>耗时</th></tr></thead><tbody><tr><td>JS-20261203-018</td><td>order-service</td><td>CPU 热点初查</td><td><span class="pill warn">ACTIVE</span></td><td>进行中</td></tr><tr><td>JS-20261203-017</td><td>member-api</td><td>线程分析</td><td><span class="pill">STOPPED</span></td><td>2m 14s</td></tr><tr><td>JS-20261203-016</td><td>payment-service</td><td>JVM 检查</td><td><span class="pill warn">FAILED</span></td><td>43s</td></tr></tbody></table></div></div></section>
-</div></main></div>
-<div class="modal" id="modal"><div class="dialog"><h3>创建 JVM 诊断任务</h3><label>目标 Pod<select><option>order-service-7c9f8d-x2k4p</option><option>payment-65b8f6-bq2m1</option></select></label><label>诊断模板<select><option>JVM 基础 + Top Thread（只读）</option><option>线程堆栈（只读）</option><option disabled>Trace / Watch（需独立授权）</option></select></label><div class="notice">创建前校验权限、数据范围、Pod UID 和 Container ID。注入 Ephemeral Container 后不能从 Pod 中删除；停止或取消会话将停止 Agent 并结束调试容器进程，Pod 继续保留临时容器记录。</div><label><input type="checkbox" id="confirm"> 我已了解诊断影响</label><div class="foot"><button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="createTask()">确认创建（模拟）</button></div></div></div><div id="toast" style="position:fixed;right:20px;bottom:20px;background:#315943;color:white;padding:12px 16px;border-radius:10px;display:none"></div>
+[hidden]{display:none!important}
+:root{--bg:#f5f7f4;--panel:#fff;--ink:#26352f;--muted:#819089;--line:#e7ece7;--green:#438b70;--green2:#e9f4ee;--amber:#b98236;--red:#c45f5b;--blue:#5c83a8;--shadow:0 8px 26px rgba(36,61,49,.055);--r:16px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit}button{cursor:pointer;border:0}.app{display:flex;min-height:100vh}.sidebar{width:246px;background:#fbfcfa;border-right:1px solid var(--line);padding:22px 15px;flex-shrink:0}.brand{display:flex;align-items:center;gap:11px;padding:0 10px 24px}.logo{width:36px;height:36px;border-radius:12px;background:linear-gradient(145deg,#a7cfb7,#4d9075);display:grid;place-items:center;color:white;font-weight:800}.brand b{font-size:15px}.brand small{display:block;color:var(--muted);font-size:11px}.nav-label{font-size:10px;color:#9aa69f;letter-spacing:1px;padding:14px 12px 7px}.nav{display:flex;align-items:center;gap:11px;padding:10px 12px;margin:3px 0;border-radius:11px;color:#63736b;cursor:pointer}.nav:hover{background:#f0f5f1}.nav.active{background:var(--green2);color:#32775c;font-weight:650}.nav .ico{width:18px;text-align:center}.nav-sub{margin:3px 0 10px 26px;padding:8px 12px;border-left:1px solid #dce8df;color:#4c876c;background:#f5faf6;border-radius:0 9px 9px 0;font-size:12px}
+.main{flex:1;min-width:0}.topbar{height:66px;background:rgba(255,255,255,.82);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 30px;position:sticky;top:0;z-index:5;backdrop-filter:blur(12px)}.crumb{color:var(--muted);font-size:13px}.crumb b{color:var(--ink)}.top-right{display:flex;align-items:center;gap:16px;color:#75847c}.avatar{width:30px;height:30px;border-radius:50%;background:#dcece2;color:#377456;display:grid;place-items:center;font-weight:700}.content{padding:28px 30px 48px;max-width:1500px;margin:auto}.page{display:none}.page.active{display:block}.head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:22px}.eyebrow{color:var(--green);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}.h1{font-size:24px;font-weight:720;margin:3px 0 5px;letter-spacing:-.4px}.sub{color:var(--muted);font-size:13px}.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.btn{padding:9px 14px;border-radius:10px;background:#f2f5f2;color:#516158;border:1px solid #e8eee9;font-weight:600}.btn:hover{filter:brightness(.98)}.btn.primary{background:var(--green);color:white;border-color:var(--green);box-shadow:0 4px 12px #438b7025}.btn.soft{background:var(--green2);color:#34765b;border-color:#dcece1}.btn.danger{color:#b4514c;background:#fff5f4;border-color:#f3dfdc}.btn.small{padding:6px 10px;font-size:12px}.grid{display:grid;gap:15px}.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:17px}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px}.stat-top{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}.stat-icon{width:32px;height:32px;border-radius:10px;background:#eef6f0;color:var(--green);display:grid;place-items:center}.stat-value{font-size:26px;font-weight:750;margin:9px 0 2px}.stat-foot{font-size:11px;color:var(--muted)}.stat-foot em{font-style:normal;color:var(--green);font-weight:700}.layout2{grid-template-columns:minmax(0,1.55fr) minmax(280px,.8fr)}.section-title{font-weight:700;font-size:15px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}.section-title small{font-size:11px;color:var(--muted);font-weight:400}.filters{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}.field{border:1px solid var(--line);background:#fff;color:#53645b;border-radius:9px;padding:8px 10px;min-width:125px;outline:none}.field:focus{border-color:#91bea5;box-shadow:0 0 0 3px #eaf4ed}.search{min-width:210px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#8b9991;font-size:11px;font-weight:600;padding:11px 10px;border-bottom:1px solid var(--line)}td{padding:13px 10px;border-bottom:1px solid #f0f3f0;font-size:12px}tr:last-child td{border-bottom:0}tbody tr:hover{background:#fbfdfb}.primary-text{font-weight:650;color:#34463c}.secondary{color:var(--muted)}.pill{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:30px;font-size:10px;font-weight:650;background:#f0f3f1;color:#68766f}.pill.green{background:#e9f5ed;color:#3e8864}.pill.amber{background:#fff5e8;color:#a8752d}.pill.red{background:#fff0ef;color:#b65a55}.pill.blue{background:#edf4fa;color:#587da1}.dot{width:6px;height:6px;border-radius:50%;background:currentColor}.rowlink{color:#438b70;font-weight:650;cursor:pointer}.rowlink:hover{text-decoration:underline}.bar{height:7px;background:#edf1ed;border-radius:20px;overflow:hidden}.bar span{display:block;height:100%;background:#78ae8e;border-radius:20px}.mini-list{display:grid;gap:13px}.mini-item{display:flex;justify-content:space-between;align-items:center;gap:10px}.mini-item b{font-size:12px}.mini-item small{display:block;color:var(--muted);font-size:11px}.progress{display:flex;align-items:center;gap:8px}.progress .bar{width:90px}.notice{background:#f3f8f4;border:1px solid #e1eee4;border-radius:12px;padding:13px;color:#567364;font-size:12px}.empty{padding:30px;text-align:center;color:var(--muted)}.pagination{display:flex;align-items:center;justify-content:space-between;padding-top:13px;color:var(--muted);font-size:11px}.pages{display:flex;gap:5px}.pages button{background:#fff;border:1px solid var(--line);border-radius:7px;padding:5px 9px;color:#65746b}.pages button.sel{background:var(--green2);border-color:#cfe4d5;color:#36785b}.detail-grid{grid-template-columns:1.2fr .8fr}.kv{display:grid;grid-template-columns:130px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid #f0f3f0;font-size:12px}.kv:last-child{border:0}.kv span:first-child{color:var(--muted)}.tabs{display:flex;gap:5px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow:auto}.tab{padding:10px 13px;background:transparent;color:#849189;border-bottom:2px solid transparent;white-space:nowrap}.tab.active{color:var(--green);border-color:var(--green);font-weight:700}.tabpane{display:none}.tabpane.active{display:block}.metric-grid{grid-template-columns:repeat(4,1fr)}.metric{background:#f8faf8;border-radius:12px;padding:13px}.metric small{color:var(--muted);font-size:11px}.metric strong{display:block;font-size:20px;margin-top:5px}.terminal{background:#18241f;color:#c4ddce;border-radius:13px;padding:16px;font:12px/1.8 ui-monospace,monospace;min-height:250px;overflow:auto}.terminal .prompt{color:#8ed0a5}.terminal input{background:transparent;border:0;color:#fff;outline:none;width:75%;font:inherit}.modal-back{display:none;position:fixed;inset:0;background:#17251f66;z-index:20;align-items:center;justify-content:center;padding:20px}.modal-back.show{display:flex}.modal{width:min(650px,100%);background:#fff;border-radius:20px;box-shadow:0 25px 80px #14231b30;padding:23px;max-height:90vh;overflow:auto}.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.modal-head h3{margin:0;font-size:18px}.close{background:#f1f4f1;border-radius:9px;padding:7px 10px;color:#6d7c73}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.formitem label{display:block;font-size:11px;color:var(--muted);margin-bottom:6px}.formitem .field{width:100%}.wizard-steps{display:flex;gap:8px;margin-bottom:20px}.wizard-step{flex:1;padding:9px;border-radius:10px;background:#f4f6f4;color:#849188;font-size:11px;text-align:center}.wizard-step.active{background:#eaf4ed;color:#3c805f;font-weight:700}.wizard-step.done{background:#f0f6f1;color:#5d9273}.checkrow{display:flex;align-items:flex-start;gap:9px;padding:11px;border:1px solid var(--line);border-radius:10px;margin:8px 0}.checkrow input{accent-color:var(--green);margin-top:4px}.checkrow b{display:block;font-size:12px}.checkrow small{color:var(--muted);font-size:11px}.timeline{border-left:2px solid #e4eee6;margin:8px 0 8px 8px;padding-left:19px;display:grid;gap:17px}.timeline-item{position:relative}.timeline-item:before{content:"";position:absolute;left:-25px;top:5px;width:9px;height:9px;border-radius:50%;background:#80b594;border:2px solid #eff7f1}.timeline-item small{color:var(--muted);font-size:10px}.timeline-item b{display:block;font-size:12px}.toast{position:fixed;bottom:25px;right:25px;background:#294b3b;color:#fff;padding:12px 17px;border-radius:11px;box-shadow:var(--shadow);display:none;z-index:40}.toast.show{display:block;animation:fade 2.6s forwards}@keyframes fade{0%,75%{opacity:1}100%{opacity:0}}.mobile-menu{display:none}
+@media(max-width:1050px){.sidebar{width:205px}.stats{grid-template-columns:repeat(2,1fr)}.layout2,.detail-grid{grid-template-columns:1fr}.content{padding:22px 18px}}
+@media(max-width:700px){.sidebar{display:none}.topbar{padding:0 15px}.content{padding:18px 13px}.head{display:block}.head .actions{margin-top:14px}.stats{gap:9px}.card{padding:14px}.h1{font-size:21px}.formgrid{grid-template-columns:1fr}.metric-grid{grid-template-columns:repeat(2,1fr)}.search{min-width:100%}.filters .field{flex:1}.top-right .who{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+ <div class="brand"><div class="logo">K</div><div><b>Kube-AIOps</b><small>Intelligent Operations Platform</small></div></div>
+ <div class="nav-label">WORKSPACE</div>
+ <div class="nav" onclick="toast('诊断总览为现有模块，本原型聚焦 Java 运行时')"><span class="ico">◫</span>诊断总览</div>
+ <div class="nav" onclick="toast('故障事件入口沿用现有诊断中心')"><span class="ico">◉</span>故障事件</div>
+ <div class="nav" onclick="toast('诊断详情通过关联证据卡片进入')"><span class="ico">▤</span>诊断详情</div>
+ <div class="nav"><span class="ico">✧</span>AI 深度调查</div>
+ <div class="nav-label">JAVA RUNTIME</div>
+ <div class="nav active" data-page="overview" onclick="go('overview',this)"><span class="ico">⌂</span>运行时总览</div>
+ <div class="nav" data-page="instances" onclick="go('instances',this)"><span class="ico">▦</span>JVM 实例</div>
+ <div class="nav" data-page="history" onclick="go('history',this)"><span class="ico">◷</span>诊断任务</div>
+ <div class="nav-label">PLATFORM</div>
+ <div class="nav"><span class="ico">◈</span>资源管理</div>
+ <div class="nav"><span class="ico">⚙</span>系统管理</div>
+ <div style="position:absolute;bottom:20px;left:25px;color:#9aa69f;font-size:10px">交互原型 · 模拟数据</div>
+</aside>
+<main class="main">
+ <header class="topbar"><div class="crumb">诊断控制台　/　<b id="crumb">Java 运行时诊断</b></div><div class="top-right"><span>◇</span><span class="who">平台运维管理员</span><div class="avatar">运</div></div></header>
+ <div class="content">
+  <section class="page active" id="page-overview">
+   <div class="head"><div><div class="eyebrow">JAVA RUNTIME DIAGNOSIS</div><div class="h1">Java 运行时诊断</div><div class="sub">从 Kubernetes 工作负载进入 JVM，采集运行时证据并关联 AI 调查。</div></div><div class="actions"><button class="btn" onclick="go('history')">诊断历史</button><button class="btn primary" onclick="openWizard()">＋ 发起诊断</button></div></div>
+   <div class="grid stats">
+    <div class="card"><div class="stat-top"><span>Java 候选实例</span><span class="stat-icon">▦</span></div><div class="stat-value">4</div><div class="stat-foot">所选命名空间 · 当前 Pod 页</div></div>
+    <div class="card"><div class="stat-top"><span>可发起诊断实例</span><span class="stat-icon">◎</span></div><div class="stat-value">3</div><div class="stat-foot">当前页 · 有创建授权且 Pod 处于 Running</div></div>
+    <div class="card"><div class="stat-top"><span>活动诊断会话</span><span class="stat-icon">⌁</span></div><div class="stat-value" id="activeCount">2</div><div class="stat-foot">会话 TTL 默认 15 分钟</div></div>
+    <div class="card"><div class="stat-top"><span>近 24 小时诊断任务</span><span class="stat-icon">◷</span></div><div class="stat-value" id="taskCount">18</div><div class="stat-foot">本人近期可见记录（演示）</div></div>
+   </div>
+   <div class="grid layout2">
+    <div class="card"><div class="section-title">最近 JVM 实例 <small>授权范围内 · 实时资源视图</small></div>
+     <div class="filters"><select class="field"><option>全部环境</option><option>production</option><option>staging</option></select><select class="field"><option>全部集群</option><option>ack-prod-01</option><option>tke-prod-02</option><option>self-k8s-01</option></select><input class="field search" placeholder="搜索服务 / Pod / Namespace" oninput="filterRows(this,'overviewTable')"/></div>
+     <div class="table-wrap"><table id="overviewTable"><thead><tr><th>服务 / Pod</th><th>集群 / Namespace</th><th>JVM 状态</th><th>诊断状态</th><th></th></tr></thead><tbody>
+      <tr><td><b class="primary-text">order-service</b><br><span class="secondary">order-service-7c9f8d-x2k4p</span></td><td>ack-prod-01<br><span class="secondary">order</span></td><td><span class="pill green">● Java 候选</span></td><td><span class="pill amber">诊断中</span></td><td><a class="rowlink" onclick="showInstance(this)">查看</a></td></tr>
+      <tr><td><b class="primary-text">payment-service</b><br><span class="secondary">payment-65b8f6-bq2m1</span></td><td>ack-prod-01<br><span class="secondary">payment</span></td><td><span class="pill green">● Java 候选</span></td><td><span class="pill">未诊断</span></td><td><a class="rowlink" onclick="showInstance(this)">查看</a></td></tr>
+      <tr><td><b class="primary-text">member-api</b><br><span class="secondary">member-api-5fd8b7-9mv2s</span></td><td>tke-prod-02<br><span class="secondary">member</span></td><td><span class="pill green">● Java 候选</span></td><td><span class="pill blue">已完成</span></td><td><a class="rowlink" onclick="showInstance(this)">查看</a></td></tr>
+      <tr><td><b class="primary-text">report-worker</b><br><span class="secondary">report-worker-6b8f7d-r4x9k</span></td><td>self-k8s-01<br><span class="secondary">report</span></td><td><span class="pill amber">待探测</span></td><td><span class="pill">未诊断</span></td><td><a class="rowlink" onclick="showInstance(this)">查看</a></td></tr>
+     </tbody></table></div>
+     <div class="pagination"><span>显示 4 条实例（演示数据）</span><button class="btn small" onclick="go('instances')">查看全部实例 →</button></div>
+    </div>
+    <div class="card"><div class="section-title">告警关联诊断 <small>演示</small></div>
+     <p class="sub">从告警详情核对 JVM 目标和执行影响。</p>
+     <button class="btn small" onclick="document.getElementById('demoAlert').hidden=false">核对 JVM 诊断目标</button>
+     <div id="demoAlert" hidden><p>JvmCpuHigh · order-service / application</p><button class="btn primary small" onclick="openWizard(pods[0].pod)">查看目标并确认</button></div>
+    </div>
+   </div>
+   <div class="card" style="margin-top:15px"><div class="section-title">最近诊断任务 <a class="rowlink" onclick="go('history')">全部任务 →</a></div><div class="table-wrap"><table><thead><tr><th>任务 ID</th><th>目标实例</th><th>诊断类型</th><th>发起人</th><th>时间</th><th>状态</th></tr></thead><tbody>
+    <tr><td>JS-20261203-018</td><td>order-service / application</td><td>CPU 热点初查</td><td>张工</td><td>10:42</td><td><span class="pill amber">运行中</span></td></tr>
+    <tr><td>JS-20261203-017</td><td>member-api / app</td><td>线程分析</td><td>李工</td><td>09:36</td><td><span class="pill green">已完成</span></td></tr>
+    <tr><td>JS-20261203-016</td><td>payment-service / app</td><td>JVM 基础检查</td><td>王工</td><td>09:12</td><td><span class="pill red">Attach 失败</span></td></tr>
+   </tbody></table></div></div>
+  </section>
+
+  <section class="page" id="page-instances">
+   <div class="head"><div><div class="eyebrow">RUNTIME INVENTORY</div><div class="h1">JVM 实例</div><div class="sub">基于现有 Kubernetes 资源目录发现 Java 候选实例；列表发现不执行 Attach。</div></div><div class="actions"><button class="btn" onclick="toast('实例刷新为演示操作')">↻ 刷新实例</button><button class="btn primary" onclick="openWizard()">＋ 发起诊断</button></div></div>
+   <div class="card"><div class="filters">
+    <select class="field"><option>全部环境</option><option>production</option><option>staging</option></select><select class="field"><option>全部集群</option><option>ack-prod-01</option><option>tke-prod-02</option><option>self-k8s-01</option></select><select class="field"><option>全部 Namespace</option><option>order</option><option>payment</option><option>member</option></select><select class="field"><option>全部 JVM 状态</option><option>Java 候选</option><option>待探测</option><option>不支持</option></select><input class="field search" placeholder="搜索 Workload / Pod / 容器" oninput="filterRows(this,'instanceTable')"/>
+   </div><div class="table-wrap"><table id="instanceTable"><thead><tr><th>服务 / Workload</th><th>Pod / Namespace</th><th>容器</th><th>集群 / Node</th><th>JVM 状态</th><th>诊断状态</th><th>最近诊断</th><th>操作</th></tr></thead><tbody>
+    <tr><td><b class="primary-text">order-service</b><br><span class="secondary">Deployment</span></td><td>order-service-7c9f8d-x2k4p<br><span class="secondary">order</span></td><td>application</td><td>ack-prod-01<br><span class="secondary">worker-12</span></td><td><span class="pill green">Java 21.0.3</span></td><td><span class="pill amber">诊断中</span></td><td>今天 10:42</td><td><a class="rowlink" onclick="showInstance(this)">详情</a></td></tr>
+    <tr><td><b class="primary-text">payment-service</b><br><span class="secondary">Deployment</span></td><td>payment-65b8f6-bq2m1<br><span class="secondary">payment</span></td><td>app</td><td>ack-prod-01<br><span class="secondary">worker-08</span></td><td><span class="pill green">Java 21.0.3</span></td><td><span class="pill">未诊断</span></td><td>—</td><td><a class="rowlink" onclick="showInstance(this)">详情</a></td></tr>
+    <tr><td><b class="primary-text">member-api</b><br><span class="secondary">Deployment</span></td><td>member-api-5fd8b7-9mv2s<br><span class="secondary">member</span></td><td>app</td><td>tke-prod-02<br><span class="secondary">node-03</span></td><td><span class="pill green">Java 8u191</span></td><td><span class="pill blue">已完成</span></td><td>今天 09:36</td><td><a class="rowlink" onclick="showInstance(this)">详情</a></td></tr>
+    <tr><td><b class="primary-text">report-worker</b><br><span class="secondary">Deployment</span></td><td>report-worker-6b8f7d-r4x9k<br><span class="secondary">report</span></td><td>worker</td><td>self-k8s-01<br><span class="secondary">node-19</span></td><td><span class="pill amber">待探测</span></td><td><span class="pill">未诊断</span></td><td>—</td><td><a class="rowlink" onclick="showInstance(this)">详情</a></td></tr>
+    <tr><td><b class="primary-text">notify-consumer</b><br><span class="secondary">StatefulSet</span></td><td>notify-consumer-0<br><span class="secondary">notify</span></td><td>java</td><td>ack-prod-01<br><span class="secondary">worker-15</span></td><td><span class="pill red">不支持诊断</span></td><td><span class="pill red">能力未验证</span></td><td>—</td><td><a class="rowlink" onclick="showInstance(this)">检查</a></td></tr>
+   </tbody></table></div><div class="pagination"><span>共 5 个候选实例（演示）</span></div></div>
+   <div class="notice" style="margin-top:14px">安全提示：实例列表不执行容器注入或 JVM Attach。只有用户明确发起诊断并通过功能权限、数据范围和诊断策略校验后，才创建临时调试容器。</div>
+  </section>
+
+  <section class="page" id="page-instance">
+   <div class="head"><div><div class="eyebrow">INSTANCE DETAIL</div><div class="h1" id="instance-title">order-service</div><div class="sub" id="instance-scope">ack-prod-01 / order / order-service-7c9f8d-x2k4p</div></div><div class="actions"><button class="btn" onclick="go('instances')">← 返回实例列表</button><button class="btn primary" onclick="openWizard(selectedPod)" id="instance-start">发起 JVM 诊断</button></div></div>
+   <div class="grid detail-grid">
+    <div class="card"><div class="section-title">实例身份</div><div id="instance-data"></div>
+    </div>
+    <div class="card"><div class="section-title">诊断能力检查</div><div class="mini-list">
+     <div class="mini-item"><span>Ephemeral Container API</span><span class="pill green">支持</span></div><div class="mini-item"><span>目标容器</span><span class="pill green">已确认</span></div><div class="mini-item"><span>调试镜像</span><span class="pill green">白名单匹配</span></div><div class="mini-item"><span>Attach 兼容性</span><span class="pill amber">任务时验证</span></div><div class="mini-item"><span>发起诊断</span><span class="pill green" id="instance-permission">允许创建</span></div></div><div class="notice" style="margin-top:15px">当前范围的会话权限与容器运行状态决定是否显示创建入口。PID 与 Attach 条件由服务端在实际任务中验证。</div></div>
+   </div>
+   <div class="card" style="margin-top:15px"><div class="section-title">关联诊断与历史</div><p id="instance-no-history" class="sub" hidden>近期无可见记录。</p><div class="tabs" id="instance-history-tabs"><button class="tab active" onclick="tab(this,'inst-hist')">诊断历史</button><button class="tab" onclick="tab(this,'inst-incident')">关联故障</button></div><div id="inst-hist" class="tabpane active"><table><thead><tr><th>任务 ID</th><th>诊断模板</th><th>时间</th><th>状态</th><th></th></tr></thead><tbody><tr><td>JS-20261203-018</td><td>CPU 热点初查</td><td>今天 10:42</td><td><span class="pill amber">运行中</span></td><td><a class="rowlink" onclick="go('workbench')">打开工作台</a></td></tr></tbody></table></div><div id="inst-incident" class="tabpane"><div class="notice">INC-2026-00128 · 订单接口 P99 延迟升高 · P1</div></div></div>
+  </section>
+
+  <section class="page" id="page-workbench">
+   <div class="head"><div><div class="eyebrow">ARTHAS SESSION · JS-20261203-018</div><div class="h1">诊断工作台 <span class="pill amber" id="sessionStatus">运行中</span></div><div class="sub" id="workbenchTarget">order-service / application · ack-prod-01 / order</div></div><div class="actions"><button class="btn" onclick="exportEvidence()">导出证据</button><button class="btn danger" onclick="stopSession()">停止诊断</button></div></div>
+   <div class="card" id="demoPid" hidden><label>选择 JVM <select class="field" id="demoPidChoice"><option value="">请选择 PID</option><option value="1">PID 1</option></select></label> <button class="btn primary" onclick="selectPid()">确认 JVM</button></div>
+   <div id="workbenchTools">
+   <div class="card" style="padding:0 17px"><div class="tabs" style="margin:0"><button class="tab active" onclick="tab(this,'wb-jvm')">JVM 概览</button><button class="tab" onclick="tab(this,'wb-thread')">线程分析</button><button class="tab" onclick="tab(this,'wb-method')">方法分析</button><button class="tab" onclick="tab(this,'wb-class')">类加载</button><button class="tab" onclick="tab(this,'wb-evidence')">证据与 AI</button></div></div>
+   <div id="wb-jvm" class="tabpane active">
+    <div class="grid metric-grid" style="margin:15px 0"><div class="card metric"><small>Heap 使用</small><strong>2.1 / 4 GB</strong><div class="bar" style="margin-top:9px"><span style="width:52%"></span></div></div><div class="card metric"><small>线程数</small><strong>185</strong><small>RUNNABLE 32 · WAITING 121</small></div><div class="card metric"><small>进程 CPU</small><strong>86.4%</strong><small style="color:#b98236">高于预期</small></div><div class="card metric"><small>GC 耗时</small><strong>2.3 s</strong><small>累计 GC 时间</small></div></div>
+    <div class="grid layout2"><div class="card"><div class="section-title">JVM 基础信息</div><div class="kv"><span>Java 版本</span><b>OpenJDK 21.0.3</b></div><div class="kv"><span>JVM</span><span>OpenJDK 64-Bit Server VM</span></div><div class="kv"><span>PID</span><span>1（目标容器视角示例）</span></div><div class="kv"><span>运行时长</span><span>1 天 04 小时</span></div><div class="kv"><span>GC 算法</span><span>G1</span></div></div><div class="card"><div class="section-title">内存池使用（模拟）</div><div class="mini-list"><div><div class="mini-item"><b>Heap</b><span>52%</span></div><div class="bar"><span style="width:52%"></span></div></div><div><div class="mini-item"><b>Metaspace</b><span>38%</span></div><div class="bar"><span style="width:38%"></span></div></div><div><div class="mini-item"><b>线程栈估算</b><span>24%</span></div><div class="bar"><span style="width:24%"></span></div></div></div></div></div>
+   </div>
+   <div id="wb-thread" class="tabpane"><div class="card"><div class="section-title">Top CPU 线程 <button class="btn small soft" onclick="toast('已重新采集 thread -n 10（模拟）')">重新采集</button></div><table><thead><tr><th>线程 ID</th><th>线程名称</th><th>状态</th><th>CPU</th><th>操作</th></tr></thead><tbody><tr><td>142</td><td>http-nio-8080-exec-21</td><td><span class="pill green">RUNNABLE</span></td><td>38.2%</td><td><a class="rowlink" onclick="toast('线程堆栈已展开（模拟）')">查看堆栈</a></td></tr><tr><td>118</td><td>order-worker-7</td><td><span class="pill green">RUNNABLE</span></td><td>22.4%</td><td><a class="rowlink" onclick="toast('线程堆栈已展开（模拟）')">查看堆栈</a></td></tr><tr><td>96</td><td>ForkJoinPool-2-worker-3</td><td><span class="pill amber">WAITING</span></td><td>8.1%</td><td><a class="rowlink" onclick="toast('线程堆栈已展开（模拟）')">查看堆栈</a></td></tr></tbody></table></div></div>
+   <div id="wb-method" class="tabpane"><div class="card"><div class="section-title">已加载方法查询</div><div class="formgrid"><label>完整类名<input class="field" id="methodClass" value="com.example.order.OrderService"></label><label>方法名<input class="field" id="methodName" value="createOrder"></label></div><button class="btn primary" onclick="readMethod()">查询方法</button><p id="methodResult" role="status"></p></div></div>
+   <div id="wb-class" class="tabpane"><div class="card"><div class="section-title">类加载查询</div><div class="filters"><input class="field search" placeholder="输入完整类名" value="com.example.order.OrderService"/><button class="btn primary" onclick="document.getElementById('classResult').hidden=false">查询类</button></div><div class="kv" id="classResult" hidden><span>类名</span><b>com.example.order.OrderService</b></div><div class="kv"><span>ClassLoader</span><span>LaunchedURLClassLoader</span></div><div class="kv"><span>来源</span><span>/app/order-service.jar</span></div><div class="kv"><span>类版本</span><span>Java 21</span></div></div></div>
+   <div id="wb-evidence" class="tabpane"><div class="grid layout2"><div class="card"><div class="section-title">已采集证据</div><div class="checkrow"><input type="checkbox" checked/><div><b>JVM 基础信息</b><small>jvm · 10:43:02 · 已脱敏</small></div></div><div class="checkrow"><input type="checkbox" checked/><div><b>Top Thread</b><small>thread -n 10 · 10:43:08 · 已脱敏</small></div></div><div class="checkrow"><input type="checkbox" checked/><div><b>Dashboard 快照</b><small>dashboard · 10:43:12 · 已脱敏</small></div></div><button class="btn primary" onclick="toast('证据快照已保存（模拟）')">保存证据快照</button></div><div class="card"><div class="section-title">HolmesGPT AI 调查</div><p class="sub">选择已采集证据，结合监控、日志和故障事件进行综合分析。</p><div class="notice">当前示例判断：CPU 占用集中于 http-nio 工作线程。该结论为待验证假设，不代表已确认根因。</div><button class="btn primary" style="margin-top:13px" onclick="document.getElementById('demoAiResult').hidden=false">使用所选证据发起 AI 调查</button><p id="demoAiResult" hidden role="status">证据不足（演示）。请关联线程趋势与请求延迟再验证。</p></div></div></div>
+   </div>
+  </section>
+
+  <section class="page" id="page-history">
+   <div class="head"><div><div class="eyebrow">SESSION HISTORY</div><div class="h1">诊断任务</div><div class="sub">独立于 K8sGPT Finding 统计，记录每一次 JVM Attach 和运行时诊断。</div></div><div class="actions"><button class="btn primary" onclick="openWizard()">＋ 新建诊断任务</button></div></div>
+   <div class="card"><div class="filters"><select class="field"><option>全部状态</option><option>运行中</option><option>已完成</option><option>失败</option></select><select class="field"><option>全部集群</option><option>ack-prod-01</option></select><input class="field search" placeholder="搜索任务 ID / Pod / 操作者" oninput="filterRows(this,'historyTable')"/></div><div class="table-wrap"><table id="historyTable"><thead><tr><th>任务 ID</th><th>目标 JVM</th><th>诊断模板</th><th>发起人</th><th>开始时间</th><th>耗时</th><th>状态</th><th>操作</th></tr></thead><tbody>
+    <tr><td>JS-20261203-018</td><td>order-service / application</td><td>CPU 热点初查</td><td>张工</td><td>10:42:18</td><td>进行中</td><td><span class="pill amber">运行中</span></td><td><a class="rowlink" onclick="go('workbench')">工作台</a></td></tr>
+    <tr><td>JS-20261203-017</td><td>member-api / app</td><td>线程分析</td><td>李工</td><td>09:36:02</td><td>2m 14s</td><td><span class="pill green">已完成</span></td><td><a class="rowlink" onclick="go('workbench')">详情</a></td></tr>
+    <tr><td>JS-20261203-016</td><td>payment-service / app</td><td>JVM 基础检查</td><td>王工</td><td>09:12:44</td><td>43s</td><td><span class="pill red">Attach 失败</span></td><td><a class="rowlink" onclick="toast('错误：ATTACH_PERMISSION_DENIED（演示）')">错误详情</a></td></tr>
+    <tr><td>JS-20261202-092</td><td>order-service / application</td><td>JVM 基础检查</td><td>张工</td><td>昨天 18:20</td><td>1m 08s</td><td><span class="pill green">已完成</span></td><td><a class="rowlink" onclick="go('workbench')">详情</a></td></tr>
+   </tbody></table></div><div class="pagination"><span>当前可查看最近任务（演示）</span></div></div>
+   <div class="card" style="margin-top:15px"><div class="section-title">任务生命周期示例</div><div class="timeline"><div class="timeline-item"><small>10:42:18</small><b>任务已创建 · AUTHORIZING</b><span class="secondary">用户权限、数据范围和策略校验</span></div><div class="timeline-item"><small>10:42:20</small><b>临时容器已注入 · INJECTING</b><span class="secondary">arthas-debug 镜像 digest 已校验</span></div><div class="timeline-item"><small>10:42:26</small><b>Attach 成功 · ARTHAS_READY</b><span class="secondary">目标 JVM PID 已确认</span></div><div class="timeline-item"><small>10:42:28</small><b>诊断通道建立 · ACTIVE</b><span class="secondary">后端持有 port-forward 生命周期</span></div></div></div>
+  </section>
+ </div>
+</main>
+</div>
+
+<div class="modal-back" id="wizard">
+ <div class="modal">
+  <div class="modal-head"><div><div class="eyebrow">NEW DIAGNOSIS</div><h3>创建 JVM 诊断任务</h3></div><button class="close" onclick="closeWizard()">✕</button></div>
+  <div class="wizard-steps"><div class="wizard-step active" id="ws1">01 目标确认</div><div class="wizard-step" id="ws2">02 能力选择</div><div class="wizard-step" id="ws3">03 安全提示</div><div class="wizard-step" id="ws4">04 确认执行</div></div>
+  <div id="wstep1"><div class="formitem"><label for="wizardTarget">Pod / 容器</label><select id="wizardTarget" class="field"></select></div><div class="notice" style="margin-top:15px">服务端会重新校验 Pod UID、Container ID 和容器运行状态。</div></div>
+  <div id="wstep2" style="display:none"><div class="formitem"><label for="wizardTemplate">首个诊断模板</label><select id="wizardTemplate" class="field"><option>JVM 基础信息</option><option>JVM Dashboard</option><option>繁忙线程</option></select></div><p>会话就绪后，可在工作台执行所选模板。</p></div>
+  <div id="wstep3" style="display:none"><div class="notice">临时调试容器会追加到目标 Pod。会话结束后停止 Arthas 并关闭通道，临时容器记录保留。JVM Attach 可能增加运行开销。默认会话有效期 15 分钟。</div><label style="display:flex;gap:8px;margin-top:16px"><input type="checkbox" id="ackSafety">我已了解临时容器和 JVM Attach 的影响</label></div>
+  <div id="wstep4" style="display:none"><div class="kv"><span>目标</span><b id="wizardSummary"></b></div><div class="kv"><span>诊断模板</span><b id="wizardTemplateSummary"></b></div><div class="kv"><span>会话 TTL</span><b>15 分钟</b></div><p>提交时由服务端再次鉴权。此原型使用模拟数据。</p></div>
+  <div class="actions" style="justify-content:space-between;margin-top:22px"><button class="btn" id="wback" onclick="wizardBack()" style="visibility:hidden">上一步</button><div><button class="btn" onclick="closeWizard()">取消</button> <button class="btn primary" id="wnext" onclick="wizardNext()">下一步</button></div></div>
+ </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
 <script>
-function show(id){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===id));}
-document.querySelectorAll('.nav').forEach(x=>x.onclick=()=>show(x.dataset.view));
-document.querySelectorAll('.tab').forEach(x=>x.onclick=()=>{document.querySelectorAll('.tab').forEach(y=>y.classList.remove('active'));document.querySelectorAll('.pane').forEach(y=>y.classList.remove('active'));x.classList.add('active');document.getElementById(x.dataset.tab).classList.add('active')});
-function checkAlert(){document.getElementById('alertSuggestion').hidden=false}
-function confirmAlert(){
-  show('workbench')
-  document.getElementById('sessionState').textContent='等待选择 JVM'
-  document.getElementById('pidPicker').hidden=false
-  notify('告警关联会话已提交（模拟）')
+const pods = [
+  { service: "order-service", pod: "order-service-7c9f8d-x2k4p", cluster: "ack-prod-01", ns: "order", container: "application", env: "production", ready: true },
+  { service: "payment-service", pod: "payment-65b8f6-bq2m1", cluster: "ack-prod-01", ns: "payment", container: "app", env: "production", ready: true },
+  { service: "member-api", pod: "member-api-5fd8b7-9mv2s", cluster: "tke-prod-02", ns: "member", container: "app", env: "production", ready: true },
+  { service: "report-worker", pod: "report-worker-6b8f7d-r4x9k", cluster: "self-k8s-01", ns: "report", container: "worker", env: "staging", ready: false },
+  { service: "notify-consumer", pod: "notify-consumer-0", cluster: "ack-prod-01", ns: "notify", container: "java", env: "production", ready: false },
+];
+const labels = { overview: "Java 运行时诊断", instances: "JVM 实例", instance: "JVM 实例详情", workbench: "诊断工作台", history: "诊断任务" };
+const byId = (id) => document.getElementById(id);
+let step = 1;
+let selectedPod = "";
+let timer;
+
+function go(name) {
+  document.querySelectorAll(".page").forEach((item) => item.classList.toggle("active", item.id === "page-" + name));
+  const nav = name === "instance" ? "instances" : name === "workbench" ? "history" : name;
+  document.querySelectorAll(".nav[data-page]").forEach((item) => item.classList.toggle("active", item.dataset.page === nav));
+  byId("crumb").textContent = labels[name];
+  window.scrollTo(0, 0);
 }
-function openModal(){document.getElementById('modal').classList.add('show')}function closeModal(){document.getElementById('modal').classList.remove('show')}
-function notify(s){let t=document.getElementById('toast');t.textContent=s;t.style.display='block';setTimeout(()=>t.style.display='none',2200)}
-function createTask(){if(!document.getElementById('confirm').checked){notify('请先确认诊断影响');return}closeModal();show('workbench');document.getElementById('sessionState').textContent='等待选择 JVM';document.getElementById('pidPicker').hidden=false;document.getElementById('pidChoice').value='';notify('会话已创建（模拟）')}
-function selectPid(){if(!document.getElementById('pidChoice').value){notify('请选择 JVM PID');return}document.getElementById('pidPicker').hidden=true;document.getElementById('sessionState').textContent='诊断进行中';notify('Arthas 已连接（模拟）')}
-function stop(){if(confirm('确认结束诊断会话？')){document.getElementById('active').textContent='1';document.getElementById('pidPicker').hidden=true;document.getElementById('sessionState').textContent='已停止';notify('会话已停止，Pod 保留临时容器记录（模拟）')}}
-function filter(){let q=document.getElementById('search').value.toLowerCase();document.querySelectorAll('#instanceTable tbody tr').forEach(r=>r.style.display=r.innerText.toLowerCase().includes(q)?'':'none')}
-function investigateEvidence(){
-  if(!document.getElementById('evidenceSelected').checked)return
-  document.getElementById('investigationResult').textContent='证据不足（模拟）。快照 demo-jvm-123 显示 12 个线程。单次采样无法判断线程异常，请复核线程趋势。'
+function toast(message) {
+  byId("toast").textContent = message;
+  byId("toast").classList.add("show");
+  clearTimeout(timer);
+  timer = setTimeout(() => byId("toast").classList.remove("show"), 2700);
 }
-function runCmd(){if(document.getElementById('sessionState').textContent!=='诊断进行中'){notify('请先进入活动会话');return}const template=document.getElementById('cmd').value;document.getElementById('term').textContent=template+' · 模拟结果：JVM 运行正常';if(template==='jvm.info'){document.getElementById('evidenceEmpty').hidden=true;document.getElementById('evidenceSample').hidden=false;document.getElementById('investigateEvidence').hidden=false;notify('JVM 快照已保存（模拟）')}}
-</script></body></html>
+function rowPod(row) {
+  return pods.find((item) => row.textContent.includes(item.pod));
+}
+function showInstance(button) {
+  const item = rowPod(button.closest("tr"));
+  if (!item) return;
+  selectedPod = item.pod;
+  byId("instance-title").textContent = item.service;
+  byId("instance-scope").textContent = [item.cluster, item.ns, item.pod].join(" / ");
+  byId("instance-start").hidden = !item.ready;
+  byId("instance-permission").textContent = item.ready ? "允许创建（演示）" : "当前不可发起";
+  byId("instance-permission").className = item.ready ? "pill green" : "pill amber";
+  const fields = [["Workload", item.service], ["Pod UID", "demo-" + item.pod], ["Container", item.container], ["Container ID", "containerd://demo-" + item.container], ["Pod 状态", item.ready ? "Running · Ready" : "Pending"]];
+  byId("instance-data").replaceChildren(...fields.map(([key, value]) => {
+    const row = document.createElement("div");
+    row.className = "kv";
+    Object.assign(row.appendChild(document.createElement("span")), { textContent: key });
+    Object.assign(row.appendChild(document.createElement("strong")), { textContent: value });
+    return row;
+  }));
+  byId("instance-no-history").hidden = item === pods[0];
+  byId("instance-history-tabs").hidden = item !== pods[0];
+  byId("inst-hist").hidden = item !== pods[0];
+  byId("inst-incident").hidden = item !== pods[0];
+  go("instance");
+}
+function filterRows(input, id) {
+  const table = byId(id);
+  const page = table.closest(".page");
+  const selects = [...page.querySelectorAll(".filters select")];
+  const search = page.querySelector(".filters .search")?.value.trim().toLowerCase() || "";
+  for (const row of table.querySelectorAll("tbody tr")) {
+    const item = rowPod(row);
+    const words = row.textContent.toLowerCase();
+    row.hidden = !words.includes(search) || selects.some((select, index) => {
+      if (select.selectedIndex === 0) return false;
+      if (item) return (index === 0 ? item.env : index === 1 ? item.cluster : index === 2 ? item.ns : item.ready ? "Java 候选" : "待探测") !== select.value;
+      return !row.textContent.includes(select.value);
+    });
+  }
+}
+for (const id of ["overviewTable", "instanceTable", "historyTable"]) {
+  byId(id).closest(".page").querySelectorAll(".filters select").forEach((select) =>
+    select.addEventListener("change", () => filterRows(select, id)));
+}
+function tab(button, id) {
+  button.parentElement.querySelectorAll(".tab").forEach((item) => item.classList.toggle("active", item === button));
+  const group = id.split("-")[0] + "-";
+  button.closest(".page").querySelectorAll(".tabpane").forEach((pane) => {
+    if (pane.id.startsWith(group)) pane.classList.toggle("active", pane.id === id);
+  });
+}
+function openWizard(pod) {
+  const target = byId("wizardTarget");
+  target.replaceChildren(...pods.filter((item) => item.ready).map((item) =>
+    new Option([item.pod, item.container, item.cluster, item.ns].join(" / "), item.pod)));
+  target.disabled = Boolean(pod);
+  if (pod) target.value = pod;
+  byId("wizardTemplate").selectedIndex = 0;
+  byId("ackSafety").checked = false;
+  step = 1;
+  renderWizard();
+  byId("wizard").classList.add("show");
+}
+function closeWizard() { byId("wizard").classList.remove("show"); }
+function renderWizard() {
+  for (let i = 1; i <= 4; i++) {
+    byId("wstep" + i).style.display = i === step ? "block" : "none";
+    byId("ws" + i).className = "wizard-step " + (i === step ? "active" : i < step ? "done" : "");
+  }
+  byId("wback").style.visibility = step === 1 ? "hidden" : "visible";
+  byId("wnext").textContent = step === 4 ? "确认创建" : "下一步";
+  byId("wizardSummary").textContent = byId("wizardTarget").selectedOptions[0]?.textContent;
+  byId("wizardTemplateSummary").textContent = byId("wizardTemplate").value;
+}
+function wizardNext() {
+  if (step === 3 && !byId("ackSafety").checked) { toast("请先确认诊断影响"); return; }
+  if (step < 4) { step++; renderWizard(); return; }
+  closeWizard();
+  byId("workbenchTarget").textContent = byId("wizardSummary").textContent + " · " + byId("wizardTemplateSummary").textContent;
+  byId("sessionStatus").textContent = "等待选择 JVM";
+  byId("demoPid").hidden = false;
+  byId("workbenchTools").hidden = true;
+  const row = byId("historyTable").tBodies[0].insertRow(0);
+  for (const value of ["JS-DEMO-" + Date.now(), byId("wizardSummary").textContent, byId("wizardTemplateSummary").textContent, "本人（演示）", "刚刚", "进行中", "等待选择 JVM"]) {
+    row.insertCell().textContent = value;
+  }
+  const link = row.insertCell().appendChild(document.createElement("button"));
+  link.textContent = "工作台";
+  link.className = "btn small";
+  link.onclick = () => go("workbench");
+  byId("taskCount").textContent = String(Number(byId("taskCount").textContent) + 1);
+  go("workbench");
+}
+function wizardBack() { if (step > 1) { step--; renderWizard(); } }
+function selectPid() {
+  if (!byId("demoPidChoice").value) { toast("请选择 JVM PID"); return; }
+  byId("sessionStatus").textContent = "运行中";
+  byId("demoPid").hidden = true;
+  byId("workbenchTools").hidden = false;
+  byId("activeCount").textContent = "3";
+}
+function stopSession() {
+  if (!confirm("结束本次诊断并保留已保存的证据？")) return;
+  byId("sessionStatus").textContent = "已停止";
+  byId("sessionStatus").className = "pill";
+  byId("activeCount").textContent = String(Math.max(0, Number(byId("activeCount").textContent) - 1));
+  toast("会话已停止（演示）");
+}
+function readMethod() {
+  const name = byId("methodName").value.trim();
+  byId("methodResult").textContent = name && byId("methodClass").value.trim() ? name + " · 已加载方法（演示）" : "请输入完整类名和方法名。";
+}
+function exportEvidence() {
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ demo: true, threads: 185 }, null, 2)], { type: "application/json" }));
+  link.href = url;
+  link.download = "jvm-demo-evidence.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+</script>
+</body>
+</html>
