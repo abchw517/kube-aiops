@@ -31,17 +31,18 @@ type javaSessionRoutes struct {
 }
 
 type javaSessionView struct {
-	ID        string             `json:"id"`
-	Target    javaruntime.Target `json:"target"`
-	State     javaruntime.State  `json:"state"`
-	CreatedAt time.Time          `json:"createdAt"`
-	UpdatedAt time.Time          `json:"updatedAt"`
-	ExpiresAt time.Time          `json:"expiresAt"`
-	ErrorCode string             `json:"errorCode,omitempty"`
+	ApprovalID string             `json:"approvalId,omitempty"`
+	ID         string             `json:"id"`
+	Target     javaruntime.Target `json:"target"`
+	State      javaruntime.State  `json:"state"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	UpdatedAt  time.Time          `json:"updatedAt"`
+	ExpiresAt  time.Time          `json:"expiresAt"`
+	ErrorCode  string             `json:"errorCode,omitempty"`
 }
 
 func projectJavaSession(s javaruntime.Session) javaSessionView {
-	return javaSessionView{ID: s.ID, Target: s.Target, State: s.State, CreatedAt: s.CreatedAt,
+	return javaSessionView{ID: s.ID, ApprovalID: s.ApprovalID, Target: s.Target, State: s.State, CreatedAt: s.CreatedAt,
 		UpdatedAt: s.UpdatedAt, ExpiresAt: s.ExpiresAt, ErrorCode: s.ErrorCode}
 }
 
@@ -56,6 +57,9 @@ func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			serve(w, r, actor)
 		})
 	}
+	mux.HandleFunc("GET /api/v1/diagnostics/java/approvals", api.withSession(api.approvals))
+	mux.HandleFunc("POST /api/v1/diagnostics/java/approvals", api.withSession(api.requestApproval))
+	mux.HandleFunc("POST /api/v1/diagnostics/java/approvals/{id}/review", api.withSession(api.reviewApproval))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions", withRuntime(api.create))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions", withRuntime(api.list))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}", withRuntime(api.detail))
@@ -111,6 +115,7 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 	var request struct {
 		Target     javaruntime.Target `json:"target"`
 		TTLSeconds *int               `json:"ttlSeconds"`
+		ApprovalID string             `json:"approvalId"`
 	}
 	if !decodeJavaSession(w, r, &request) {
 		return
@@ -127,17 +132,39 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_SESSION_REQUEST")
 		return
 	}
+	if err := a.authorize(r.Context(), p, request.Target, catalog.JavaSessionCreate); err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	if !a.orchestrator.Available(request.Target) {
+		respondJavaSessionError(w, javaruntime.ErrRuntimeUnavailable)
+		return
+	}
+	if (javaApprovalRequired() || request.ApprovalID != "") && !javaSessionID.MatchString(request.ApprovalID) {
+		respondJavaSessionError(w, identitystore.ErrJavaApprovalUnavailable)
+		return
+	}
+	if request.ApprovalID != "" && ttl != 0 && ttl != javaruntime.DefaultSessionTTL {
+		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_SESSION_REQUEST")
+		return
+	}
 	authorize := func(ctx context.Context) error {
 		if err := a.admin.ValidateSession(ctx, p); err != nil {
 			return javaruntime.ErrSessionForbidden
 		}
-		return a.authorize(ctx, p, request.Target, catalog.JavaSessionCreate)
+		if err := a.authorize(ctx, p, request.Target, catalog.JavaSessionCreate); err != nil {
+			return err
+		}
+		if request.ApprovalID != "" {
+			return a.store.CheckJavaApproval(ctx, request.ApprovalID, p.Subject, request.Target, time.Now())
+		}
+		return nil
 	}
 	if err := authorize(r.Context()); err != nil {
 		respondJavaSessionError(w, err)
 		return
 	}
-	s, err := a.orchestrator.Create(r.Context(), request.Target, p.Subject, ttl, authorize)
+	s, err := a.orchestrator.Create(r.Context(), request.Target, p.Subject, ttl, authorize, request.ApprovalID)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -326,6 +353,8 @@ func respondJavaSessionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, javaruntime.ErrSessionForbidden):
 		writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
+	case errors.Is(err, identitystore.ErrJavaApprovalUnavailable):
+		writeJavaSessionError(w, http.StatusConflict, "JAVA_APPROVAL_UNAVAILABLE")
 	case errors.Is(err, identitystore.ErrJavaRuntimeSessionNotFound):
 		writeJavaSessionError(w, http.StatusNotFound, "SESSION_NOT_FOUND")
 	case errors.Is(err, javaruntime.ErrCandidateUnavailable):

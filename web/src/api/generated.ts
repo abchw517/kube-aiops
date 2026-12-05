@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 7caf07f2 f1ccf2a7 71ce1743 49f58b40 974be683 4b0d151c 5312a7dc 00fffbe7
+// Contract source SHA-256 groups: 4b32eab2 c04bcdbc ed408268 1de77ed5 e0ab8488 5c6830ae bc7bebe5 ebcfe4ec
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -745,6 +745,7 @@ export interface JavaRuntimeInstance {
   "ownerKind"?: string;
   "ownerName"?: string;
   "detection": "image" | "command" | "environment-name" | "label";
+  "attachBlocker"?: "HOST_NETWORK" | "CONTAINER_NOT_RUNNING" | "RUN_AS_USER_REQUIRED" | "NON_ROOT_REQUIRED";
 }
 
 export interface JavaRuntimeInstances {
@@ -754,6 +755,10 @@ export interface JavaRuntimeInstances {
   "continueToken"?: string;
   "sessionRead"?: boolean;
   "sessionCreate"?: boolean;
+  "approvalRequired"?: boolean;
+  "canRequestApproval"?: boolean;
+  "canReviewApproval"?: boolean;
+  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "SESSION_PERMISSION_REQUIRED";
   "limit": number;
 }
 
@@ -768,6 +773,7 @@ export interface JavaRuntimeTarget {
 
 export interface JavaRuntimeSession {
   "id": string;
+  "approvalId"?: string;
   "target": JavaRuntimeTarget;
   "state": "REQUESTED" | "AUTHORIZING" | "INJECTING" | "DISCOVERING_PID" | "ATTACHING" | "ARTHAS_READY" | "PORT_FORWARDING" | "ACTIVE" | "STOPPING" | "STOPPED" | "FAILED" | "TIMED_OUT" | "CANCELED" | "STALE";
   "createdAt": string;
@@ -783,6 +789,7 @@ export interface JavaRuntimeSessions {
 export interface JavaRuntimeAlertSuggestion {
   "target": JavaRuntimeTarget;
   "canCreate": boolean;
+  "approvalRequired"?: boolean;
 }
 
 export interface JavaRuntimeAlertConfirmation {
@@ -799,8 +806,36 @@ export interface JavaRuntimeSessionStatus {
   "canInvestigate": boolean;
 }
 
+export interface JavaRuntimeApproval {
+  "id": string;
+  "requester": string;
+  "reviewer"?: string;
+  "target": JavaRuntimeTarget;
+  "ticket": string;
+  "status": "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "USED";
+  "expiresAt": string;
+}
+
+export interface JavaRuntimeApprovals {
+  "items": Array<JavaRuntimeApproval>;
+  "viewer": string;
+  "canReview": boolean;
+}
+
+export interface JavaRuntimeApprovalRequest {
+  "target": JavaRuntimeTarget;
+  "ticket": string;
+}
+
+export interface JavaRuntimeApprovalReview {
+  "cluster": string;
+  "namespace": string;
+  "decision": "APPROVED" | "REJECTED";
+}
+
 export interface JavaRuntimeSessionCreate {
   "target": JavaRuntimeTarget;
+  "approvalId"?: string;
   "ttlSeconds"?: number;
 }
 
@@ -1169,6 +1204,20 @@ export interface ConfirmJavaRuntimeAlertSuggestionParams {
   "sourceId": string;
   "alertId": string;
   "body": JavaRuntimeAlertConfirmation;
+}
+
+export interface ListJavaRuntimeApprovalsParams {
+  "cluster": string;
+  "namespace": string;
+}
+
+export interface RequestJavaRuntimeApprovalParams {
+  "body": JavaRuntimeApprovalRequest;
+}
+
+export interface ReviewJavaRuntimeApprovalParams {
+  "id": string;
+  "body": JavaRuntimeApprovalReview;
 }
 
 export interface ListJavaRuntimeSessionsParams {
@@ -1724,6 +1773,30 @@ export class KubeAIOpsApiClient {
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
     return this.request<JavaRuntimeSession>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async listJavaRuntimeApprovals(params: ListJavaRuntimeApprovalsParams): Promise<JavaRuntimeApprovals> {
+    let path = `/api/v1/diagnostics/java/approvals`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRuntimeApprovals>(path);
+  }
+
+  async requestJavaRuntimeApproval(params: RequestJavaRuntimeApprovalParams): Promise<JavaRuntimeApproval> {
+    let path = `/api/v1/diagnostics/java/approvals`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaRuntimeApproval>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async reviewJavaRuntimeApproval(params: ReviewJavaRuntimeApprovalParams): Promise<void> {
+    let path = `/api/v1/diagnostics/java/approvals/${encodeURIComponent(String(params["id"]))}/review`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<void>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
   async listJavaRuntimeSessions(params: ListJavaRuntimeSessionsParams = {}): Promise<JavaRuntimeSessions> {

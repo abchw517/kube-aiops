@@ -77,3 +77,24 @@ test("task history and workbench can render independently of JVM discovery", () 
   assert.doesNotMatch(renderJavaRuntimePage({ ...page, view: "workbench", session: "a".repeat(32) }), /data-session-confirm/);
   assert.match(renderJavaRuntimePage({ ...page, view: "workbench" }), /会话链接格式无效/);
 });
+
+test("Java runtime shows target and approval constraints", () => {
+  const item = {
+    cluster: "local", namespace: "orders", pod: "orders-1", podUid: "pod-uid",
+    container: "app", containerId: "containerd://abc", phase: "Running",
+    ready: true, restartCount: 0, detection: "label" as const,
+  };
+  const result = { cluster: "local", namespace: "orders", limit: 20, sessionCreate: true };
+  const blocked = renderJavaRuntimePage({
+    ...result, result: { ...result, items: [{ ...item, attachBlocker: "RUN_AS_USER_REQUIRED" }] },
+  });
+  assert.match(blocked, /显式配置 runAsUser/);
+  assert.doesNotMatch(blocked, /data-java-session-create=/);
+  const approvedScope = renderJavaRuntimePage({
+    ...result,
+    result: { ...result, items: [item], sessionCreate: false, approvalRequired: true, canRequestApproval: true },
+  });
+  assert.match(approvedScope, /申请诊断审批/);
+  assert.match(approvedScope, /data-java-approvals/);
+  assert.match(approvedScope, /实际启动仍受运行时开通和安全门禁约束/);
+});

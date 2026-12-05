@@ -53,14 +53,15 @@ type sessionWorker struct {
 }
 
 type Orchestrator struct {
-	manager     *Manager
-	repository  OrchestratorRepository
-	resolve     func(Target) Runtime
-	audit       func(context.Context, Session)
-	ctx         context.Context
-	mu          sync.Mutex
-	workers     map[string]*sessionWorker
-	workerGroup sync.WaitGroup
+	RecoveryOnly bool // Set before Run to permit recovery without admitting new sessions.
+	manager      *Manager
+	repository   OrchestratorRepository
+	resolve      func(Target) Runtime
+	audit        func(context.Context, Session)
+	ctx          context.Context
+	mu           sync.Mutex
+	workers      map[string]*sessionWorker
+	workerGroup  sync.WaitGroup
 }
 
 func NewOrchestrator(ctx context.Context, repository OrchestratorRepository, resolve func(Target) Runtime, audit func(context.Context, Session)) *Orchestrator {
@@ -70,11 +71,13 @@ func NewOrchestrator(ctx context.Context, repository OrchestratorRepository, res
 	}
 }
 
-func (o *Orchestrator) Available(target Target) bool {
+func (o *Orchestrator) Configured(target Target) bool {
 	return o != nil && o.ctx.Err() == nil && o.resolve(target) != nil
 }
 
-func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, ttl time.Duration, authorize func(context.Context) error) (Session, error) {
+func (o *Orchestrator) Available(target Target) bool { return o.Configured(target) && !o.RecoveryOnly }
+
+func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, ttl time.Duration, authorize func(context.Context) error, approvalID ...string) (Session, error) {
 	if !o.Available(target) {
 		return Session{}, ErrRuntimeUnavailable
 	}
@@ -86,7 +89,7 @@ func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, 
 	if len(o.workers) >= 16 {
 		return Session{}, ErrSessionBusy
 	}
-	session, err := o.manager.Create(ctx, target, actor, ttl)
+	session, err := o.manager.Create(ctx, target, actor, ttl, approvalID...)
 	if err != nil {
 		return Session{}, err
 	}

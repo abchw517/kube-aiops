@@ -16,6 +16,7 @@ const (
 	JavaRuntimeRead        = "diagnosis.java-runtime.read"
 	JavaSessionInvestigate = "diagnosis.java-runtime.session.investigate"
 	JavaSessionRead        = "diagnosis.java-runtime.session.read"
+	JavaSessionReview      = "diagnosis.java-runtime.approval.review"
 	JavaSessionCreate      = "diagnosis.java-runtime.session.create"
 	JavaSessionStop        = "diagnosis.java-runtime.session.stop"
 	JavaSessionCommand     = "diagnosis.java-runtime.session.command"

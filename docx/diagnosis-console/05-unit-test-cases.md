@@ -373,3 +373,8 @@ Chromium → 正式 Portal API → SQLite → Kubernetes HTTPS/WebSocket 夹具�
 | 产品 | 从告警到会话的目标核对、人工确认、选择 JVM、停止后查看历史证据与结果引用均可操作。 | Chromium E2E 检查确认入口、自动定位新会话、窄屏证据详情和停止后重开调查。 |
 
 CI #577 在 Kubernetes Schema 检查中报 `missing 'kind' key`。规则继续使用 Prometheus 原生格式，部署文档的路径同步更新。完整预检另发现试点 Role 与通用只读基线冲突，修复限定为该示例角色及专用主体，同时增加正反例。调试容器等待脚本使用 POSIX 计数循环，并验证 960 次两秒等待及退出标记行为。
+
+
+### Java 运行时 P1 审批
+
+夹具覆盖无审批、待审批、自审、跨命名空间、替换目标、重放、告警绕过及关联审批单。浏览器覆盖现有诊断流程。真实集群、Alertmanager、模型验收跳过。

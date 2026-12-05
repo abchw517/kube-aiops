@@ -1,7 +1,8 @@
 import type { Cluster, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimeSession } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePaths, javaRuntimeView, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
-import { bindJavaRuntimeSessions, canStartJavaRuntime, isTerminalSession, javaSessionDate, javaSessionDuration, javaSessionError, javaSessionLabels, renderJavaRuntimeSessions } from "./java-runtime-sessions.ts";
+import { bindJavaRuntimeApprovals, renderJavaRuntimeApprovals } from "./java-runtime-approvals.ts";
+import { bindJavaRuntimeSessions, canChooseJavaRuntime, canStartJavaRuntime, isTerminalSession, javaSessionDate, javaSessionDuration, javaSessionError, javaSessionLabels, renderJavaRuntimeSessions } from "./java-runtime-sessions.ts";
 
 export interface JavaRuntimePage {
   view?: keyof typeof javaRuntimePaths;
@@ -141,6 +142,25 @@ function renderRows(page: JavaRuntimePage, result: JavaRuntimeInstances): string
   </table></div><p class="muted java-runtime-message" data-java-no-matches hidden>本页没有匹配项。可清除筛选或查看其他页。</p>`;
 }
 
+function executionMessage(result: JavaRuntimeInstances, item: JavaRuntimeInstance): string {
+  if (result.approvalRequired && canChooseJavaRuntime(result, item)) return result.sessionCreate ? "发起诊断前需填写工单并取得审批。" : "可申请审批，实际启动仍受运行时开通和安全门禁约束。";
+  if (canStartJavaRuntime(result, item)) return "当前范围允许发起诊断，实际 Attach 条件由服务端在执行时验证。";
+  const targetReasons = {
+    HOST_NETWORK: "此 Pod 使用主机网络，无法发起诊断。",
+    CONTAINER_NOT_RUNNING: "目标容器尚未运行或正在退出。",
+    RUN_AS_USER_REQUIRED: "请在 Pod 或容器的安全上下文中显式配置 runAsUser。",
+    NON_ROOT_REQUIRED: "常规诊断需要非 root 的 JVM 运行身份。",
+  };
+  const scopeReasons = {
+    EXECUTION_NOT_CONFIGURED: "当前集群或命名空间未开通 Java 运行时执行。",
+    EXECUTION_SAFETY_GATE: "当前范围仅允许发现和存量清理，生产执行仍待安全验证。",
+    SESSION_PERMISSION_REQUIRED: "当前账号缺少此范围的会话读取或创建权限。",
+  };
+  if (item.attachBlocker) return targetReasons[item.attachBlocker];
+  if (result.executionReason && result.executionReason !== "AVAILABLE") return scopeReasons[result.executionReason];
+  return "当前目标不可发起诊断，请核对容器运行状态和会话权限。";
+}
+
 function instanceDetails(page: JavaRuntimePage, result: JavaRuntimeInstances): string {
   return result.items.map((item, index) => {
     const task = taskForInstance(page.tasks ?? [], item, result);
@@ -156,9 +176,9 @@ function instanceDetails(page: JavaRuntimePage, result: JavaRuntimeInstances): s
     return `<dialog class="java-runtime-dialog" data-java-instance-detail="${index}" aria-labelledby="java-instance-title-${index}">
       <div class="java-session-heading"><h2 id="java-instance-title-${index}">${escapeHtml(item.pod)}</h2><form method="dialog"><button class="button secondary">关闭</button></form></div>
       <h3>实例身份</h3><dl class="java-runtime-details">${fields.map(([key, value]) => `<dt>${key}</dt><dd>${escapeHtml(value ?? "—")}</dd>`).join("")}</dl>
-      <h3>诊断能力</h3><p>${canStartJavaRuntime(result, item) ? "当前范围允许发起诊断，实际 Attach 条件由服务端在执行时验证。" : "当前目标不可发起诊断，请核对容器运行状态、集群运行时配置和会话创建权限。"}</p>
+      <h3>诊断能力</h3><p>${escapeHtml(executionMessage(result, item))}</p>
       <div class="java-session-actions">
-        ${canStartJavaRuntime(result, item) ? `<button class="button" type="button" data-java-session-create="${index}">发起 JVM 诊断</button>` : ""}
+        ${canChooseJavaRuntime(result, item) ? `<button class="button" type="button" data-java-session-create="${index}">${result.approvalRequired ? "申请诊断审批" : "发起 JVM 诊断"}</button>` : ""}
         ${task ? `<a class="button secondary" href="${escapeHtml(javaWorkbenchLink(task.id))}">查看关联任务</a>` : ""}
       </div>
     </dialog>`;
@@ -205,9 +225,9 @@ function renderOverview(page: JavaRuntimePage): string {
 export function renderJavaRuntimePage(page: JavaRuntimePage): string {
   const view = page.view ?? "instances";
   const [eyebrow, title, description] = copy[view];
-  const canChoose = page.result?.items.some((item) => page.result && canStartJavaRuntime(page.result, item));
+  const canChoose = page.result?.items.some((item) => page.result && canChooseJavaRuntime(page.result, item));
   const start = canChoose
-    ? '<button class="button" type="button" data-java-start>发起诊断</button>'
+    ? `<button class="button" type="button" data-java-start>${page.result?.approvalRequired ? "申请诊断审批" : "发起诊断"}</button>`
     : `<a class="button" href="${escapeHtml(scopedLink(page, "instances"))}">选择诊断目标</a>`;
   const actions = {
     overview: `<a class="button secondary" href="${javaRuntimePaths.history}">诊断历史</a>${start}`,
@@ -232,6 +252,7 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
           </div>
         </section>
         ${page.result ? instanceDetails(page, page.result) : ""}
+        ${page.result ? renderJavaRuntimeApprovals(page.result) : ""}
         ${canChoose ? renderJavaRuntimeSessions("create") : ""}
         ${view === "overview" ? renderTasks(page, true) : ""}`}
   </div>`;
@@ -268,6 +289,7 @@ function bindHistory(root: HTMLElement): void {
 
 export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, refresh: () => void): void {
   void bindJavaRuntimeSessions(root, page.result, page.session, page.template);
+  if (page.result) void bindJavaRuntimeApprovals(root, page.result);
   root.querySelector("[data-java-refresh]")?.addEventListener("click", (event) => {
     event.preventDefault();
     refresh();

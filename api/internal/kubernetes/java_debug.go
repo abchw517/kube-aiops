@@ -125,6 +125,7 @@ type JavaDebugState string
 
 const (
 	JavaDebugAbsent     JavaDebugState = "absent"
+	JavaDebugTargetGone JavaDebugState = "target-gone"
 	JavaDebugPending    JavaDebugState = "pending"
 	JavaDebugRunning    JavaDebugState = "running"
 	JavaDebugTerminated JavaDebugState = "terminated"
@@ -158,7 +159,7 @@ func (c *Client) JavaDebugStatus(ctx context.Context, target JavaTargetIdentity,
 	if err := c.getJSON(ctx, path, &pod); err != nil {
 		var apiErr *APIError
 		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
-			return JavaDebugAbsent, nil
+			return JavaDebugTargetGone, nil
 		}
 		return "", err
 	}
@@ -166,7 +167,7 @@ func (c *Client) JavaDebugStatus(ctx context.Context, target JavaTargetIdentity,
 		return "", ErrJavaTargetChanged
 	}
 	if pod.Metadata.UID != target.PodUID {
-		return JavaDebugAbsent, nil
+		return JavaDebugTargetGone, nil
 	}
 	for _, container := range pod.Spec.EphemeralContainers {
 		if container.Name != name {
@@ -202,7 +203,7 @@ func (c *Client) WaitJavaDebugRunning(ctx context.Context, target JavaTargetIden
 		switch state {
 		case JavaDebugRunning:
 			return nil
-		case JavaDebugAbsent, JavaDebugTerminated:
+		case JavaDebugAbsent, JavaDebugTerminated, JavaDebugTargetGone:
 			return ErrJavaDebugConflict
 		}
 		select {

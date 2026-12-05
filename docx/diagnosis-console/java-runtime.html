@@ -79,6 +79,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer;border:0}.app{di
     <tr><td><b class="primary-text">notify-consumer</b><br><span class="secondary">StatefulSet</span></td><td>notify-consumer-0<br><span class="secondary">notify</span></td><td>java</td><td>ack-prod-01<br><span class="secondary">worker-15</span></td><td><span class="pill red">不支持诊断</span></td><td><span class="pill red">能力未验证</span></td><td>—</td><td><a class="rowlink" onclick="showInstance(this)">检查</a></td></tr>
    </tbody></table></div><div class="pagination"><span>共 5 个候选实例（演示）</span></div></div>
    <div class="notice" style="margin-top:14px">安全提示：实例列表不执行容器注入或 JVM Attach。只有用户明确发起诊断并通过功能权限、数据范围和诊断策略校验后，才创建临时调试容器。</div>
+    <div class="card" style="margin-top:14px"><div class="section-title">诊断审批</div><p id="demoApprovalStatus">暂无审批记录。</p>
+      <button type="button" class="btn" id="demoReview" hidden onclick="reviewDemoApproval(true)">模拟审批人批准</button>
+      <button type="button" class="btn" id="demoReject" hidden onclick="reviewDemoApproval(false)">模拟审批人驳回</button>
+      <button type="button" class="btn primary" id="demoStart" hidden onclick="startDemoApproval()">启动诊断</button>
+    </div>
   </section>
 
   <section class="page" id="page-instance">
@@ -129,7 +134,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer;border:0}.app{di
   <div id="wstep1"><div class="formitem"><label for="wizardTarget">Pod / 容器</label><select id="wizardTarget" class="field"></select></div><div class="notice" style="margin-top:15px">服务端会重新校验 Pod UID、Container ID 和容器运行状态。</div></div>
   <div id="wstep2" style="display:none"><div class="formitem"><label for="wizardTemplate">首个诊断模板</label><select id="wizardTemplate" class="field"><option>JVM 基础信息</option><option>JVM Dashboard</option><option>繁忙线程</option></select></div><p>会话就绪后，可在工作台执行所选模板。</p></div>
   <div id="wstep3" style="display:none"><div class="notice">临时调试容器会追加到目标 Pod。会话结束后停止 Arthas 并关闭通道，临时容器记录保留。JVM Attach 可能增加运行开销。默认会话有效期 15 分钟。</div><label style="display:flex;gap:8px;margin-top:16px"><input type="checkbox" id="ackSafety">我已了解临时容器和 JVM Attach 的影响</label></div>
-  <div id="wstep4" style="display:none"><div class="kv"><span>目标</span><b id="wizardSummary"></b></div><div class="kv"><span>诊断模板</span><b id="wizardTemplateSummary"></b></div><div class="kv"><span>会话 TTL</span><b>15 分钟</b></div><p>提交时由服务端再次鉴权。此原型使用模拟数据。</p></div>
+  <div id="wstep4" style="display:none"><label for="wizardTicket">工单编号</label> <input id="wizardTicket" class="field" maxlength="80" placeholder="OPS-123"><p class="sub">提交后进入待审批。</p><div class="kv"><span>目标</span><b id="wizardSummary"></b></div><div class="kv"><span>诊断模板</span><b id="wizardTemplateSummary"></b></div><div class="kv"><span>会话 TTL</span><b>15 分钟</b></div><p>提交时由服务端再次鉴权。此原型使用模拟数据。</p></div>
   <div class="actions" style="justify-content:space-between;margin-top:22px"><button class="btn" id="wback" onclick="wizardBack()" style="visibility:hidden">上一步</button><div><button class="btn" onclick="closeWizard()">取消</button> <button class="btn primary" id="wnext" onclick="wizardNext()">下一步</button></div></div>
  </div>
 </div>
@@ -221,6 +226,7 @@ function openWizard(pod) {
   if (pod) target.value = pod;
   byId("wizardTemplate").selectedIndex = 0;
   byId("ackSafety").checked = false;
+  byId("wizardTicket").value = "";
   step = 1;
   renderWizard();
   byId("wizard").classList.add("show");
@@ -232,14 +238,36 @@ function renderWizard() {
     byId("ws" + i).className = "wizard-step " + (i === step ? "active" : i < step ? "done" : "");
   }
   byId("wback").style.visibility = step === 1 ? "hidden" : "visible";
-  byId("wnext").textContent = step === 4 ? "确认创建" : "下一步";
+  byId("wnext").textContent = step === 4 ? "提交审批" : "下一步";
   byId("wizardSummary").textContent = byId("wizardTarget").selectedOptions[0]?.textContent;
   byId("wizardTemplateSummary").textContent = byId("wizardTemplate").value;
 }
 function wizardNext() {
   if (step === 3 && !byId("ackSafety").checked) { toast("请先确认诊断影响"); return; }
   if (step < 4) { step++; renderWizard(); return; }
+  const ticket = byId("wizardTicket").value.trim();
+  if (!ticket) { toast("请输入工单编号"); return; }
+  demoApproval = { ticket, target: byId("wizardSummary").textContent, state: "待审批" };
+  renderDemoApproval();
   closeWizard();
+  go("instances");
+}
+let demoApproval;
+function renderDemoApproval() {
+  byId("demoApprovalStatus").textContent = demoApproval.ticket + " · " + demoApproval.target + " · " + demoApproval.state;
+  byId("demoReview").hidden = byId("demoReject").hidden = demoApproval.state !== "待审批";
+  byId("demoStart").hidden = demoApproval.state !== "已批准";
+}
+function reviewDemoApproval(allowed) {
+  if (demoApproval?.state !== "待审批") return;
+  demoApproval.state = allowed ? "已批准" : "已驳回";
+  renderDemoApproval();
+}
+function startDemoApproval() {
+  if (demoApproval?.state !== "已批准") return;
+  demoApproval.state = "已使用";
+  renderDemoApproval();
+  byId("wizardSummary").textContent = demoApproval.target;
   byId("workbenchTarget").textContent = byId("wizardSummary").textContent + " · " + byId("wizardTemplateSummary").textContent;
   byId("sessionStatus").textContent = "等待选择 JVM";
   byId("demoPid").hidden = false;

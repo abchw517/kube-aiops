@@ -35,7 +35,7 @@ func NewManager(repository SessionRepository) *Manager {
 	return &Manager{repository: repository, now: time.Now}
 }
 
-func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl time.Duration) (Session, error) {
+func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl time.Duration, approvalID ...string) (Session, error) {
 	if m == nil || m.repository == nil {
 		return Session{}, errors.New("Java runtime session repository is not configured")
 	}
@@ -63,6 +63,9 @@ func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl t
 	session := Session{
 		ID: hex.EncodeToString(idBytes[:]), Target: target, State: StateRequested,
 		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ttl), TelnetPort: telnetPort,
+	}
+	if len(approvalID) > 0 {
+		session.ApprovalID = approvalID[0]
 	}
 	if err := m.repository.CreateJavaRuntimeSession(ctx, session); err != nil {
 		return Session{}, err

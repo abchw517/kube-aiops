@@ -56,6 +56,7 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 	}, func(ctx context.Context, session javaruntime.Session) {
 		javaSessionRoutes{admin: admin}.audit(ctx, session, "Java 运行时会话结束 "+string(session.State))
 	})
+	o.javaRuntime.RecoveryOnly = strings.TrimSpace(os.Getenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB")) != "true"
 	o.javaRuntimeDone = make(chan struct{})
 	go func() {
 		defer close(o.javaRuntimeDone)

@@ -280,6 +280,20 @@ func Open(path string) (*Store, error) {
 		CREATE UNIQUE INDEX IF NOT EXISTS java_runtime_sessions_active_target ON java_runtime_sessions(cluster, namespace, pod_uid, container)
 			WHERE state NOT IN ('STOPPED','FAILED','TIMED_OUT','CANCELED','STALE');
 
+        CREATE UNIQUE INDEX IF NOT EXISTS java_runtime_sessions_approval ON java_runtime_sessions(json_extract(document, '$.approvalId'))
+            WHERE json_extract(document, '$.approvalId') IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS java_runtime_approvals (
+            id TEXT PRIMARY KEY NOT NULL,
+            cluster TEXT NOT NULL,
+            namespace TEXT NOT NULL,
+            requester TEXT NOT NULL,
+            reviewer TEXT NOT NULL DEFAULT '',
+            target TEXT NOT NULL,
+            ticket TEXT NOT NULL,
+            state TEXT NOT NULL,
+            expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS java_runtime_approvals_scope ON java_runtime_approvals(cluster, namespace, expires_at);
 		CREATE TABLE IF NOT EXISTS java_runtime_evidence (
 			id TEXT PRIMARY KEY NOT NULL,
 			session_id TEXT NOT NULL,
