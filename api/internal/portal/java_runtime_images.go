@@ -9,31 +9,38 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
 
 var javaImageCluster = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 
-type javaApprovedImage struct {
+type javaCatalogImage struct {
 	Image         string   `json:"image"`
 	ArthasVersion string   `json:"arthasVersion"`
 	JDK           string   `json:"jdk"`
 	Architectures []string `json:"architectures"`
+	Note          string   `json:"note"`
+	Author        string   `json:"author"`
+	CreatedAt     int64    `json:"createdAt"`
 }
 
-func approvedJavaImages() ([]javaApprovedImage, error) {
+func legacyJavaImages() ([]javaCatalogImage, error) {
 	path := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE"))
 	if path == "" {
-		return []javaApprovedImage{}, nil
+		return []javaCatalogImage{}, nil
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -48,7 +55,7 @@ func approvedJavaImages() ([]javaApprovedImage, error) {
 	if len(payload) > limit {
 		return nil, errors.New("Java image catalog too large")
 	}
-	var entries []javaApprovedImage
+	var entries []javaCatalogImage
 	if err := json.Unmarshal(payload, &entries); err != nil {
 		return nil, err
 	}
@@ -65,29 +72,43 @@ func approvedJavaImages() ([]javaApprovedImage, error) {
 		}
 		seen[entry.Image] = true
 	}
-	if entries == nil {
-		entries = []javaApprovedImage{}
-	}
 	return entries, nil
 }
 
-func knownJavaImage(entries []javaApprovedImage, image string) bool {
+func importLegacyJavaImages(ctx context.Context, store *identitystore.Store) error {
+	entries, err := legacyJavaImages()
+	if err != nil || len(entries) == 0 {
+		return err
+	}
+	tx, err := store.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, entry := range entries {
-		if entry.Image == image {
-			return true
+		architectures, err := json.Marshal(entry.Architectures)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, insertJavaImage+" ON CONFLICT(image) DO NOTHING",
+			entry.Image, entry.ArthasVersion, entry.JDK, string(architectures), "", "部署配置导入", time.Now().UnixMilli()); err != nil {
+			return err
 		}
 	}
-	return false
+	return tx.Commit()
 }
 
+const insertJavaImage = `INSERT INTO java_runtime_image_catalog(image,arthas_version,jdk,architectures,note,author,created_at)
+	VALUES(?,?,?,?,?,?,?)`
+
 type javaImageRow struct {
-	ID          int64  `json:"id"`
-	Image       string `json:"image"`
-	BaseVersion int64  `json:"baseVersion"`
-	Author      string `json:"author"`
-	Reviewer    string `json:"reviewer"`
-	State       string `json:"state"`
-	CreatedAt   int64  `json:"createdAt"`
+	ID           int64  `json:"id"`
+	Image        string `json:"image"`
+	BaseVersion  int64  `json:"baseVersion"`
+	Author       string `json:"author"`
+	CreatedAt    int64  `json:"createdAt"`
+	Note         string `json:"note"`
+	RollbackFrom int64  `json:"rollbackFrom"`
 }
 
 type javaEffectiveImage struct {
@@ -133,11 +154,54 @@ func resolveJavaImage(ctx context.Context, db javaRuleQuery, cluster, namespace 
 	return selected, rows.Err()
 }
 
-func javaImageVersion(ctx context.Context, db javaImageReader, cluster, namespace string) (int64, error) {
-	var version int64
-	err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id),0) FROM java_runtime_image_revisions
-		WHERE cluster=? AND namespace=? AND state='PUBLISHED'`, cluster, namespace).Scan(&version)
-	return version, err
+type javaImageAccess struct {
+	Read     bool
+	Register bool
+	Publish  bool
+	Rollback bool
+}
+
+func javaImagePermissions(ctx context.Context, admin *permissions.Admin, p identity.Principal, cluster, namespace string) (access javaImageAccess, err error) {
+	access.Register, err = admin.AuthorizeOperation(ctx, p, catalog.JavaImageRegister, "", authorization.GlobalScope(), false)
+	if err != nil {
+		return access, err
+	}
+	if permissions.IsAdministrator(p) {
+		access.Read, access.Publish, access.Rollback = true, true, true
+		return access, nil
+	}
+	scope := authorization.NamespaceScope(cluster, namespace)
+	publish, rollback := catalog.JavaImagePublish, catalog.JavaImageRollback
+	switch {
+	case cluster == "":
+		scope = authorization.GlobalScope()
+		publish, rollback = catalog.JavaImageGlobalPublish, catalog.JavaImageGlobalRollback
+	case namespace == "":
+		publish, rollback = catalog.JavaImageClusterPublish, catalog.JavaImageClusterRollback
+	default:
+		access.Read, err = admin.AuthorizeOperation(ctx, p, catalog.JavaRuntimeRead, authorization.CapabilityResourcesRead, scope, false)
+		if err != nil || !access.Read {
+			return access, err
+		}
+	}
+	access.Publish, err = admin.AuthorizeOperation(ctx, p, publish, "", scope, false)
+	if err != nil {
+		return access, err
+	}
+	access.Rollback, err = admin.AuthorizeOperation(ctx, p, rollback, "", scope, false)
+	access.Read = access.Read || access.Publish || access.Rollback
+	return access, err
+}
+
+type javaImageChange struct {
+	Action        string   `json:"action"`
+	Image         string   `json:"image"`
+	Version       *int64   `json:"version"`
+	Target        int64    `json:"target"`
+	Note          string   `json:"note"`
+	ArthasVersion string   `json:"arthasVersion"`
+	JDK           string   `json:"jdk"`
+	Architectures []string `json:"architectures"`
 }
 
 func registerJavaImageRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, store *identitystore.Store) {
@@ -150,61 +214,50 @@ func registerJavaImageRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 			writeJavaSessionError(w, http.StatusBadRequest, "INVALID_IMAGE_SCOPE")
 			return
 		}
-		adminRole := permissions.IsAdministrator(p)
-		if (!adminRole && (r.Method != http.MethodGet || namespace == "")) ||
-			(namespace != "" && !javaScopeAllowed(ctx, admin, p, cluster, namespace)) {
-			writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
-			return
-		}
-		entries, err := approvedJavaImages()
+		access, err := javaImagePermissions(ctx, admin, p, cluster, namespace)
 		if err != nil {
-			writeJavaSessionError(w, http.StatusServiceUnavailable, "IMAGE_CATALOG_UNAVAILABLE")
+			respondJavaSessionError(w, err)
 			return
 		}
 		if r.Method == http.MethodGet {
-			viewJavaImages(w, r, store, cluster, namespace, adminRole, p.Subject, entries)
+			if !access.Read && !(access.Register && cluster == "") {
+				writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
+				return
+			}
+			viewJavaImages(w, r, store, cluster, namespace, access)
 			return
 		}
-		var input struct {
-			Action  string `json:"action"`
-			Image   string `json:"image"`
-			Version int64  `json:"version"`
-		}
+		var input javaImageChange
 		if !decodeJavaSession(w, r, &input) {
 			return
 		}
+		input.Note = strings.TrimSpace(input.Note)
+		var allowed bool
 		switch input.Action {
-		case "validate", "submit":
-			if !(kubernetes.JavaDebugConfig{Image: input.Image}).Valid() || !knownJavaImage(entries, input.Image) {
-				writeJavaSessionError(w, http.StatusUnprocessableEntity, "IMAGE_NOT_APPROVED")
-				return
-			}
-			if input.Action == "validate" {
-				adminhttp.WriteJSON(w, map[string]bool{"approved": true})
-				return
-			}
-			fallthrough
-		case "inherit":
-			if input.Action == "inherit" {
-				input.Image = ""
-			}
-			result, err := store.ExecContext(ctx, `INSERT INTO java_runtime_image_revisions(cluster,namespace,image,base_version,author,state,created_at)
-				SELECT ?,?,?,?,?,'PENDING',? WHERE ?=(SELECT COALESCE(MAX(id),0) FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? AND state='PUBLISHED')`,
-				cluster, namespace, input.Image, input.Version, p.Subject, time.Now().UnixMilli(), input.Version, cluster, namespace)
-			if !javaImageMutation(w, result, err) {
-				return
-			}
-		case "publish", "reject":
-			if !reviewJavaImage(w, r, store, cluster, namespace, p.Subject, input.Version, input.Action, entries) {
-				return
-			}
+		case "register":
+			allowed = access.Register && cluster == ""
+		case "publish", "inherit":
+			allowed = access.Publish
+		case "rollback":
+			allowed = access.Rollback
 		default:
 			writeJavaSessionError(w, http.StatusBadRequest, "INVALID_IMAGE_ACTION")
 			return
 		}
+		if !allowed {
+			writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
+			return
+		}
+		if input.Action == "register" {
+			if !registerJavaCatalogImage(w, r, store, p.Subject, input) {
+				return
+			}
+		} else if !publishJavaImage(w, r, store, cluster, namespace, p.Subject, input) {
+			return
+		}
 		reference := input.Image
-		if reference == "" {
-			reference = "v" + strconv.FormatInt(input.Version, 10)
+		if input.Action == "rollback" {
+			reference = "v" + strconv.FormatInt(input.Target, 10)
 		}
 		admin.RecordOperation(ctx, p.Subject, "Java 调试镜像 "+input.Action, "高", cluster+"/"+namespace+" · "+reference)
 		w.WriteHeader(http.StatusNoContent)
@@ -213,99 +266,177 @@ func registerJavaImageRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 	mux.HandleFunc("POST /api/v1/diagnostics/java/runtime-images", handler)
 }
 
-func viewJavaImages(w http.ResponseWriter, r *http.Request, store *identitystore.Store, cluster, namespace string, admin bool, viewer string, entries []javaApprovedImage) {
-	ctx := r.Context()
-	effective, err := resolveJavaImage(ctx, store, cluster, namespace)
-	if err != nil {
-		respondJavaSessionError(w, err)
-		return
-	}
-	version, err := javaImageVersion(ctx, store, cluster, namespace)
-	if err != nil {
-		respondJavaSessionError(w, err)
-		return
-	}
-	history := []javaImageRow{}
-	if admin {
-		rows, err := store.QueryContext(ctx, `SELECT id,image,base_version,author,reviewer,state,created_at
-			FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? ORDER BY id DESC LIMIT 30`, cluster, namespace)
-		if err != nil {
-			respondJavaSessionError(w, err)
-			return
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var row javaImageRow
-			if err := rows.Scan(&row.ID, &row.Image, &row.BaseVersion, &row.Author, &row.Reviewer, &row.State, &row.CreatedAt); err != nil {
-				respondJavaSessionError(w, err)
-				return
-			}
-			history = append(history, row)
-		}
-		if err := rows.Err(); err != nil {
-			respondJavaSessionError(w, err)
-			return
-		}
-	} else {
-		filtered := []javaApprovedImage{}
-		for _, entry := range entries {
-			if entry.Image == effective.Image {
-				filtered = append(filtered, entry)
-			}
-		}
-		entries = filtered
-	}
-	adminhttp.WriteJSON(w, map[string]any{"effective": effective, "version": version, "history": history, "catalog": entries, "canEdit": admin, "viewer": viewer})
+func javaImageCatalogEntry(ctx context.Context, db javaImageReader, image string) (bool, error) {
+	var exists bool
+	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM java_runtime_image_catalog WHERE image=?)", image).Scan(&exists)
+	return exists, err
 }
 
-func reviewJavaImage(w http.ResponseWriter, r *http.Request, store *identitystore.Store, cluster, namespace, reviewer string, id int64, action string, entries []javaApprovedImage) bool {
+func registerJavaCatalogImage(w http.ResponseWriter, r *http.Request, store *identitystore.Store, author string, input javaImageChange) bool {
+	input.ArthasVersion, input.JDK = strings.TrimSpace(input.ArthasVersion), strings.TrimSpace(input.JDK)
+	if !(kubernetes.JavaDebugConfig{Image: input.Image}).Valid() {
+		writeJavaSessionError(w, http.StatusUnprocessableEntity, "INVALID_IMAGE_DIGEST")
+		return false
+	}
+	slices.Sort(input.Architectures)
+	if input.ArthasVersion == "" || utf8.RuneCountInString(input.ArthasVersion) > 40 ||
+		input.JDK == "" || utf8.RuneCountInString(input.JDK) > 40 || utf8.RuneCountInString(input.Note) > 240 ||
+		len(input.Architectures) == 0 || len(input.Architectures) > 2 ||
+		len(slices.Compact(input.Architectures)) != len(input.Architectures) ||
+		slices.ContainsFunc(input.Architectures, func(arch string) bool { return arch != "amd64" && arch != "arm64" }) {
+		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_IMAGE_METADATA")
+		return false
+	}
+	architectures, err := json.Marshal(input.Architectures)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return false
+	}
+	result, err := store.ExecContext(r.Context(), insertJavaImage+" ON CONFLICT(image) DO NOTHING",
+		input.Image, input.ArthasVersion, input.JDK, string(architectures), input.Note, author, time.Now().UnixMilli())
+	return javaImageMutation(w, result, err, "IMAGE_ALREADY_REGISTERED")
+}
+
+func publishJavaImage(w http.ResponseWriter, r *http.Request, store *identitystore.Store, cluster, namespace, author string, input javaImageChange) bool {
 	ctx := r.Context()
-	tx, err := store.BeginTx(ctx, nil)
-	if err != nil {
-		respondJavaSessionError(w, err)
+	if input.Version == nil || *input.Version < 0 || input.Note == "" || utf8.RuneCountInString(input.Note) > 240 ||
+		(input.Action == "rollback" && (input.Target < 1 || input.Target == *input.Version)) ||
+		(input.Action == "inherit" && (cluster == "" || *input.Version == 0)) {
+		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_IMAGE_CHANGE")
 		return false
 	}
-	defer tx.Rollback()
-	var row javaImageRow
-	err = tx.QueryRowContext(ctx, `SELECT image,base_version,author,state FROM java_runtime_image_revisions WHERE id=? AND cluster=? AND namespace=?`,
-		id, cluster, namespace).Scan(&row.Image, &row.BaseVersion, &row.Author, &row.State)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (row.State != "PENDING" || row.Author == reviewer) {
-		writeJavaSessionError(w, http.StatusConflict, "IMAGE_CHANGE_UNAVAILABLE")
-		return false
-	}
-	if err != nil {
-		respondJavaSessionError(w, err)
-		return false
-	}
-	next := "REJECTED"
-	if action == "publish" {
-		if row.Image != "" && !knownJavaImage(entries, row.Image) {
-			writeJavaSessionError(w, http.StatusUnprocessableEntity, "IMAGE_NOT_APPROVED")
+	image := ""
+	switch input.Action {
+	case "publish":
+		image = input.Image
+		if !(kubernetes.JavaDebugConfig{Image: image}).Valid() {
+			writeJavaSessionError(w, http.StatusUnprocessableEntity, "INVALID_IMAGE_DIGEST")
 			return false
 		}
-		version, err := javaImageVersion(ctx, tx, cluster, namespace)
-		if err != nil {
-			respondJavaSessionError(w, err)
-			return false
-		}
-		if version != row.BaseVersion {
+	case "rollback":
+		err := store.QueryRowContext(ctx, `SELECT image FROM java_runtime_image_revisions
+			WHERE id=? AND cluster=? AND namespace=? AND state='PUBLISHED'`, input.Target, cluster, namespace).Scan(&image)
+		if errors.Is(err, sql.ErrNoRows) {
 			writeJavaSessionError(w, http.StatusConflict, "IMAGE_CHANGE_UNAVAILABLE")
 			return false
 		}
-		next = "PUBLISHED"
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return false
+		}
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE java_runtime_image_revisions SET state=?, reviewer=? WHERE id=? AND state='PENDING'`, next, reviewer, id)
-	if !javaImageMutation(w, result, err) {
-		return false
+	if image != "" {
+		registered, err := javaImageCatalogEntry(ctx, store, image)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return false
+		}
+		if !registered || !(kubernetes.JavaDebugConfig{Image: image}).Valid() {
+			writeJavaSessionError(w, http.StatusUnprocessableEntity, "IMAGE_NOT_REGISTERED")
+			return false
+		}
+	}
+	rollbackFrom := int64(0)
+	if input.Action == "rollback" {
+		rollbackFrom = input.Target
+	}
+	// The version precondition and the new, effective history row are written together.
+	result, err := store.ExecContext(ctx, `INSERT INTO java_runtime_image_revisions(cluster,namespace,image,base_version,author,state,created_at,note,rollback_from)
+		SELECT ?,?,?,?,?,'PUBLISHED',?,?,? WHERE ?=(SELECT COALESCE(MAX(id),0)
+			FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? AND state='PUBLISHED')
+		AND NOT EXISTS(SELECT 1 FROM java_runtime_image_revisions WHERE id=? AND image=?)`,
+		cluster, namespace, image, *input.Version, author, time.Now().UnixMilli(), input.Note, rollbackFrom,
+		*input.Version, cluster, namespace, *input.Version, image)
+	return javaImageMutation(w, result, err, "IMAGE_CHANGE_UNAVAILABLE")
+}
+
+func viewJavaImages(w http.ResponseWriter, r *http.Request, store *identitystore.Store, cluster, namespace string, access javaImageAccess) {
+	ctx := r.Context()
+	tx, err := store.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	defer tx.Rollback()
+	entries, err := listJavaCatalogImages(ctx, tx)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	var version int64
+	var effective *javaEffectiveImage
+	history := []javaImageRow{}
+	if access.Read {
+		image, err := resolveJavaImage(ctx, tx, cluster, namespace)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+		effective = &image
+		history, err = listJavaImageHistory(ctx, tx, cluster, namespace)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+		if len(history) > 0 {
+			version = history[0].ID
+		}
+	}
+	view := map[string]any{
+		"version": version, "history": history, "catalog": entries,
+		"canRegister": access.Register, "canPublish": access.Publish, "canRollback": access.Rollback,
+	}
+	if effective != nil {
+		view["effective"] = effective
 	}
 	if err := tx.Commit(); err != nil {
 		respondJavaSessionError(w, err)
-		return false
+		return
 	}
-	return true
+	adminhttp.WriteJSON(w, view)
 }
 
-func javaImageMutation(w http.ResponseWriter, result sql.Result, err error) bool {
+func listJavaCatalogImages(ctx context.Context, db javaRuleQuery) ([]javaCatalogImage, error) {
+	rows, err := db.QueryContext(ctx, `SELECT image,arthas_version,jdk,architectures,note,author,created_at
+		FROM java_runtime_image_catalog ORDER BY created_at DESC,image`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	entries := []javaCatalogImage{}
+	for rows.Next() {
+		var entry javaCatalogImage
+		var architectures string
+		if err := rows.Scan(&entry.Image, &entry.ArthasVersion, &entry.JDK, &architectures, &entry.Note, &entry.Author, &entry.CreatedAt); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(architectures), &entry.Architectures); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}
+
+func listJavaImageHistory(ctx context.Context, db javaRuleQuery, cluster, namespace string) ([]javaImageRow, error) {
+	rows, err := db.QueryContext(ctx, `SELECT id,image,base_version,author,created_at,note,rollback_from
+		FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? AND state='PUBLISHED' ORDER BY id DESC`, cluster, namespace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	history := []javaImageRow{}
+	for rows.Next() {
+		var row javaImageRow
+		if err := rows.Scan(&row.ID, &row.Image, &row.BaseVersion, &row.Author, &row.CreatedAt, &row.Note, &row.RollbackFrom); err != nil {
+			return nil, err
+		}
+		history = append(history, row)
+	}
+	return history, rows.Err()
+}
+
+func javaImageMutation(w http.ResponseWriter, result sql.Result, err error, conflict string) bool {
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return false
@@ -316,7 +447,7 @@ func javaImageMutation(w http.ResponseWriter, result sql.Result, err error) bool
 		return false
 	}
 	if count != 1 {
-		writeJavaSessionError(w, http.StatusConflict, "IMAGE_CHANGE_UNAVAILABLE")
+		writeJavaSessionError(w, http.StatusConflict, conflict)
 		return false
 	}
 	return true

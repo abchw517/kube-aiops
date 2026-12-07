@@ -23,6 +23,7 @@ SOURCES = {
         ("来源读取、覆盖状态、分页与返回参数", "web/src/views/diagnosis/unified-overview.ts"),
         ("统一记录排序、归并和趋势计算", "web/src/domain/unified-diagnostics.ts"),
         ("Java Runtime 实例、总览及历史", "web/src/views/diagnosis/java-runtime.ts"),
+        ("Arthas 镜像清单、发布与回滚", "web/src/views/diagnosis/java-runtime-images.ts"),
         ("四步向导、工作台与证据操作", "web/src/views/diagnosis/java-runtime-sessions.ts"),
     ],
     "operations-knowledge": [

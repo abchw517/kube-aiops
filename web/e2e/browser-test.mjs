@@ -2923,7 +2923,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "Approval workspace overflows on mobile");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   const policyURL = `${base}/${path}/policy?cluster=local&namespace=default`;
-  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("校验镜像"), "Image config card unavailable");
+  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("登记镜像"), "Image config card unavailable");
   await assertText(cdp, text => text.includes("范围能力") && text.includes("诊断会话策略") && text.includes("活动会话上限"), "Policy cards do not match the prototype");
   await run(`(() => {
     const form = document.querySelector("[data-java-policy-form]");
@@ -2934,35 +2934,62 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`);
   await click('[data-java-policy-confirm] button[value="save"]');
   await assertText(cdp, text => text.includes("范围策略已保存") && text.includes("会话策略已关闭新诊断"), "Saved session policy was not reflected in the capability card");
-  await run(`(() => {
-    const form = document.querySelector("[data-image-form]");
-    form.elements.image.value = "registry.example/arthas:latest";
-    form.requestSubmit();
-  })()`);
-  await assertText(cdp, text => text.includes("镜像须使用 SHA-256 digest"), "Tag-only image was not rejected");
-  await run(`(() => {
-    const form = document.querySelector("[data-image-form]");
-    form.elements.image.value = "registry.example/arthas@sha256:" + "b".repeat(64);
-    form.requestSubmit();
-  })()`);
-  await assertText(cdp, text => text.includes("镜像通过批准清单校验"), "Approved image digest did not validate");
-  await click('[data-image-action="submit"]');
-  await click('[data-image-confirm] button[value="confirm"]');
-  await assertText(cdp, text => text.includes("等待另一位管理员审核") && !text.includes("批准并发布"), "Image author could publish own change");
-  await fetch(`${base}/test/java-runtime?mode=reviewer`);
+  const registerImage = async (image, version) => {
+    await click('[data-image-action="register"]');
+    await run(`(() => {
+      const form = document.querySelector("[data-image-dialog-form]");
+      form.elements.image.value = ${JSON.stringify(image)};
+      form.elements.arthasVersion.value = ${JSON.stringify(version)};
+      form.elements.jdk.value = "21";
+      form.requestSubmit();
+    })()`);
+  };
+  await fetch(`${base}/test/java-runtime?mode=image-registrar`);
   await cdp.send("Page.reload");
-  await assertDOM(cdp, 'document.querySelector("[data-image-action=publish]") !== null', "Independent reviewer has no publish control");
-  await run('document.querySelector("[data-image-history]").open = true');
-  await click('[data-image-action="publish"]');
-  await click('[data-image-confirm] button[value="confirm"]');
-  await assertText(cdp, text => text.includes("镜像配置已发布") && text.includes("命名空间覆盖") && text.includes("4.3.4 / 21"), "Published image not reflected in effective settings");
+  await assertText(cdp, text => text.includes("登记镜像"), "Registrar has no registration control");
+  await click('[data-image-tab="publish"]');
+  await assertDOM(cdp, 'document.querySelector("[data-image-form]") === null', "Registrar received publishing controls");
+  await click('[data-image-tab="catalog"]');
+  await registerImage("registry.example/arthas:latest", "4.3.4");
+  await assertText(cdp, text => text.includes("镜像须使用仓库地址和 64 位小写 SHA-256 digest"), "Tag-only image was not rejected");
+  await click('[data-image-cancel]');
+  const imageA = `registry.example/arthas@sha256:${"b".repeat(64)}`;
+  const imageB = `registry.example/arthas@sha256:${"c".repeat(64)}`;
+  await registerImage(imageA, "4.3.4");
+  await assertText(cdp, text => text.includes("镜像已登记") && text.includes(imageA), "Registered digest not shown");
+  await registerImage(imageB, "4.3.5");
+  await assertText(cdp, text => text.includes("镜像已登记") && text.includes(imageB), "Second digest not shown");
+  await fetch(`${base}/test/java-runtime?mode=image-publisher`);
+  await cdp.send("Page.reload");
+  await assertText(cdp, text => text.includes(imageB) && !text.includes("登记镜像"), "Publisher cannot read the catalog without registration controls");
+  const publishImage = async (image, note) => {
+    await click('[data-image-tab="publish"]');
+    await run(`(() => {
+      const form = document.querySelector("[data-image-form]");
+      form.elements.image.value = ${JSON.stringify(image)};
+      form.elements.note.value = ${JSON.stringify(note)};
+      form.requestSubmit();
+    })()`);
+  };
+  await publishImage(imageA, "OPS-1 首次发布");
+  await assertText(cdp, text => text.includes("镜像配置已发布") && text.includes("命名空间覆盖") && text.includes("4.3.4 / 21"), "Immediate publish not reflected in effective settings");
+  await publishImage(imageB, "OPS-2 升级");
+  await assertDOM(cdp, `document.querySelector("[data-image-effective]").textContent.includes(${JSON.stringify(imageB)})`, "Second version did not become effective");
+  await click('[data-image-action="rollback"][data-image-id="1"]');
+  await run(`(() => {
+    const form = document.querySelector("[data-image-dialog-form]");
+    form.elements.note.value = "OPS-3 回滚验证";
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, text => text.includes("回滚已生效") && text.includes("回滚到 v1") && text.includes("OPS-3 回滚验证"), "Rollback did not append an effective history row");
+  await assertDOM(cdp, `document.querySelector("[data-image-effective]").textContent.includes(${JSON.stringify(imageA)})`, "Rollback did not restore effective image");
   await fetch(`${base}/test/java-runtime?mode=old-api`);
   await cdp.send("Page.reload");
   await assertText(cdp, text => text.includes("Arthas 调试镜像") && text.includes("镜像配置接口未启用"), "Mixed deployment silently hid image settings");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await run('sessionStorage.removeItem("kube-aiops.java-runtime.last-success")');
   await assertPage(cdp, `${base}/${path}/policy`, text => text.includes("Arthas 调试镜像") && text.includes("选择授权的命名空间后查看生效镜像"), "Read-only unscoped policy hid the image feature");
-  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("当前账号可查看策略") && !text.includes("校验镜像"), "Read-only scoped policy exposed publishing controls");
+  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("当前账号可查看策略") && !text.includes("登记镜像"), "Read-only scoped policy exposed publishing controls");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default&limit=20`,
     (text) => text.includes("orders-java"), "Read-only user could not see authorized instances");

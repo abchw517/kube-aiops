@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 9b84d1b9 02ac68ef 592e4afc be92c333 a117783e 07ac12d7 7cd2dc2b b6b61751
+// Contract source SHA-256 groups: 23c848f6 7f33d653 75a1e7d4 59387bb4 c06b1dc7 e987cad2 6b9ca074 99853a5e
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -880,31 +880,40 @@ export interface JavaRuntimeImageRevision {
   "image": string;
   "baseVersion": number;
   "author": string;
-  "reviewer": string;
-  "state": "PENDING" | "PUBLISHED" | "REJECTED";
   "createdAt": number;
+  "note": string;
+  "rollbackFrom": number;
 }
 
-export interface JavaRuntimeApprovedImage {
+export interface JavaRuntimeCatalogImage {
   "image": string;
   "arthasVersion": string;
   "jdk": string;
   "architectures": Array<string>;
+  "note": string;
+  "author": string;
+  "createdAt": number;
 }
 
 export interface JavaRuntimeImages {
-  "effective": JavaRuntimeImageEffective;
+  "effective"?: JavaRuntimeImageEffective;
   "version": number;
-  "canEdit": boolean;
-  "viewer": string;
+  "canRegister": boolean;
+  "canPublish": boolean;
+  "canRollback": boolean;
   "history": Array<JavaRuntimeImageRevision>;
-  "catalog": Array<JavaRuntimeApprovedImage>;
+  "catalog": Array<JavaRuntimeCatalogImage>;
 }
 
 export interface JavaRuntimeImageChange {
-  "action": "validate" | "submit" | "inherit" | "publish" | "reject";
-  "version": number;
+  "action": "register" | "publish" | "inherit" | "rollback";
+  "version"?: number;
+  "target"?: number;
   "image"?: string;
+  "note"?: string;
+  "arthasVersion"?: string;
+  "jdk"?: string;
+  "architectures"?: Array<"amd64" | "arm64">;
 }
 
 export interface JavaRuntimeSession {
@@ -2061,7 +2070,7 @@ export class KubeAIOpsApiClient {
     return this.request<JavaRuntimeImages>(path);
   }
 
-  async changeJavaRuntimeImage(params: ChangeJavaRuntimeImageParams): Promise<Record<string, unknown>> {
+  async changeJavaRuntimeImage(params: ChangeJavaRuntimeImageParams): Promise<void> {
     let path = `/api/v1/diagnostics/java/runtime-images`;
     const query = new URLSearchParams();
     if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
@@ -2070,7 +2079,7 @@ export class KubeAIOpsApiClient {
     if (queryString) path += `?${queryString}`;
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
-    return this.request<Record<string, unknown>>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+    return this.request<void>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
   async listJavaRuntimeSessions(params: ListJavaRuntimeSessionsParams = {}): Promise<JavaRuntimeSessions> {

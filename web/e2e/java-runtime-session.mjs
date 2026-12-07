@@ -93,9 +93,13 @@ try {
   assert.equal(await evaluate("Boolean(document.querySelector('[data-session-output] script') || window.badOutput)"), false);
   await evaluate("window.confirm = () => true; document.querySelector('[data-session-action=end]').click()");
   await until("document.querySelector('[data-session-detail] strong')?.textContent === '已停止'");
+  const stoppedSession = await evaluate("new URLSearchParams(location.hash.split('?')[1]).get('session')");
   await evaluate("document.querySelector('a[href$=\"/java-runtime/tasks\"]').click()");
-  await until("Boolean(document.querySelector('[data-java-task][data-state=STOPPED] a'))");
-  await evaluate("document.querySelector('[data-java-task][data-state=STOPPED] a').click()");
+  const taskButton = `[data-state=STOPPED] [data-java-task-detail="${stoppedSession}"]`;
+  await until(`Boolean(document.querySelector(${JSON.stringify(taskButton)}))`);
+  await evaluate(`document.querySelector(${JSON.stringify(taskButton)}).click()`);
+  await until("Boolean(document.querySelector('[data-java-task-drawer][open] [data-java-task-info] a'))");
+  await evaluate("document.querySelector('[data-java-task-drawer] [data-java-task-info] a').click()");
   await until("Boolean(document.querySelector('[data-session-evidence-list] summary'))");
   await evaluate("document.querySelector('[data-session-evidence-list] summary').click()");
   await until("document.querySelector('[data-session-evidence-list]').innerText.includes('当前线程数')");
@@ -104,6 +108,46 @@ try {
   await evaluate("document.querySelector('[data-session-action=investigate]').click()");
   await until("document.querySelector('[data-session-investigation]')?.textContent.includes('当前观测到 12 个线程')");
   assert.equal(await evaluate("document.querySelector('[data-session-investigation]').textContent.includes(document.querySelector('[data-evidence-id]').dataset.evidenceId)"), true);
+  await send("Page.navigate", { url: `${process.argv[2]}/#/diagnostics/java-runtime/policy?cluster=local&namespace=orders` });
+  await until("Boolean(document.querySelector('[data-image-action=register]'))");
+  const image = `registry.test/arthas@sha256:${"c".repeat(64)}`;
+  await evaluate(`(() => {
+    document.querySelector('[data-image-scope]').value = 'global';
+    document.querySelector('[data-image-scope]').dispatchEvent(new Event('change'));
+  })()`);
+  await until("document.querySelector('[data-image-effective]')?.textContent.includes('部署环境变量')");
+  await evaluate("document.querySelector('[data-image-action=register]').click()");
+  await evaluate(`(() => {
+    const form = document.querySelector('[data-image-dialog-form]');
+    form.elements.image.value = ${JSON.stringify(image)};
+    form.elements.arthasVersion.value = '4.3.5';
+    form.elements.jdk.value = '21';
+    form.requestSubmit();
+  })()`);
+  await until("document.querySelector('[data-image-feedback]')?.textContent.includes('镜像已登记')");
+  const publishImage = async (target, note) => {
+    await evaluate("document.querySelector('[data-image-tab=publish]').click()");
+    await evaluate(`(() => {
+      const form = document.querySelector('[data-image-form]');
+      form.elements.image.value = ${JSON.stringify(target)};
+      form.elements.note.value = ${JSON.stringify(note)};
+      form.requestSubmit();
+    })()`);
+    await until(`document.querySelector('[data-image-effective]')?.textContent.includes(${JSON.stringify(target)}) &&
+      document.querySelector('[data-image-content]')?.textContent.includes(${JSON.stringify(note)})`);
+  };
+  const earlier = `registry.test/arthas@sha256:${"b".repeat(64)}`;
+  await publishImage(earlier, "OPS-BROWSER-1");
+  await publishImage(image, "OPS-BROWSER-2");
+  await evaluate("document.querySelector('[data-image-action=rollback]').click()");
+  await evaluate(`(() => {
+    const form = document.querySelector('[data-image-dialog-form]');
+    form.elements.note.value = 'OPS-BROWSER-3';
+    form.requestSubmit();
+  })()`);
+  await until(`document.querySelector('[data-image-effective]')?.textContent.includes(${JSON.stringify(earlier)}) &&
+    document.querySelector('[data-image-content]')?.textContent.includes('OPS-BROWSER-3')`);
+  console.log("PASS Browser → Portal API → SQLite Arthas image registration, direct publication and rollback");
   console.log("PASS Browser → Alertmanager suggestion and confirmation → Portal session lifecycle → evidence investigation after stop");
 } finally {
   socket?.close();

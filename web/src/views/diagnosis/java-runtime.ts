@@ -352,7 +352,7 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
       <div class="java-session-actions">${actions[view]}</div></header>
     ${view === "workbench" ? (page.session ? renderJavaRuntimeSessions("workbench") : '<div class="state-card">会话链接格式无效，请从诊断任务打开。</div>')
       : view === "policy" ? `<section class="panel java-runtime-query">${renderFilters(page)}</section>
-        ${renderJavaRuntimePolicy(page)}${renderJavaRuntimeImages(page, page.canManageRules === true)}
+        ${renderJavaRuntimePolicy(page)}${renderJavaRuntimeImages(page)}
         <section class="panel java-policy-card"><h2>操作边界</h2><p class="muted">运行能力、范围策略和用户权限共同决定诊断行为。保存策略仅影响新会话。</p></section>`
       : view === "history" ? renderTasks(page, false)
       : `<section class="panel java-runtime-query">${renderFilters(page)}

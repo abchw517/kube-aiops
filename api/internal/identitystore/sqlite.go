@@ -270,6 +270,15 @@ func Open(path string) (*Store, error) {
             created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS java_discovery_scope_revision ON java_discovery_revisions(cluster, namespace, version DESC);
+        CREATE TABLE IF NOT EXISTS java_runtime_image_catalog (
+            image TEXT PRIMARY KEY NOT NULL,
+            arthas_version TEXT NOT NULL,
+            jdk TEXT NOT NULL,
+            architectures TEXT NOT NULL,
+            note TEXT NOT NULL,
+            author TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS java_runtime_image_revisions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             cluster TEXT NOT NULL,
@@ -279,7 +288,9 @@ func Open(path string) (*Store, error) {
             author TEXT NOT NULL,
             reviewer TEXT NOT NULL DEFAULT '',
             state TEXT NOT NULL CHECK(state IN ('PENDING','PUBLISHED','REJECTED')),
-            created_at INTEGER NOT NULL
+            created_at INTEGER NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            rollback_from INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS java_runtime_image_scope ON java_runtime_image_revisions(cluster,namespace,state,id);
         CREATE TABLE IF NOT EXISTS java_runtime_approval_images (
@@ -361,6 +372,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	if err := migrateJavaRuntimeSessionPort(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := migrateJavaImageRevisions(db); err != nil {
 		db.Close()
 		return nil, err
 	}

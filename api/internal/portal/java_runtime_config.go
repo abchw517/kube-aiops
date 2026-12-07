@@ -107,8 +107,8 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 			return nil, javaruntime.ErrRuntimeUnavailable
 		}
 		if effective.Revision != 0 {
-			entries, err := approvedJavaImages()
-			if err != nil || !knownJavaImage(entries, effective.Image) {
+			registered, err := javaImageCatalogEntry(ctx, o.store, effective.Image)
+			if err != nil || !registered {
 				return nil, javaruntime.ErrRuntimeUnavailable
 			}
 		}

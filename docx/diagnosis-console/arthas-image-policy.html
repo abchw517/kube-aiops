@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>运行策略 · Arthas 镜像配置</title>
+<style>
+:root{color-scheme:light;--ink:#19342e;--muted:#54675f;--line:#dce6de;--mint:#e7f2eb;--green:#21594c;--canvas:#f2f5f0;--paper:#fffefa}*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Microsoft YaHei",sans-serif}button,input,select,textarea{font:inherit;color:inherit}button,select{cursor:pointer}button{min-height:40px;border:1px solid #bbcfc2;border-radius:12px;background:var(--paper);padding:7px 14px;font-weight:650}button:hover:enabled{background:var(--mint)}button.primary{background:var(--green);border-color:var(--green);color:white}button.primary:hover:enabled{background:#174439}button:disabled{opacity:.48;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--green);outline-offset:3px}input,textarea,select{width:100%;background:#fbfdfa;border:1px solid #bacdc0;border-radius:11px;padding:9px 11px}label{display:grid;gap:5px;font-weight:650}textarea{resize:vertical;min-height:80px}.bar{background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:12px max(20px,calc((100vw - 1370px)/2));gap:16px}.brand,.row,.actions{display:flex;align-items:center;gap:10px}.brand b{font-size:18px}.logo{background:var(--green);color:white;border-radius:12px;padding:5px 12px}.demo{display:flex;align-items:center;gap:9px;font-size:13px}.demo select{width:auto;padding:5px 10px}.frame{display:grid;grid-template-columns:180px minmax(0,1fr);gap:26px;max-width:1370px;margin:auto;padding:28px 20px 50px}aside{font-size:14px}aside p{padding-left:12px}.nav{display:block;padding:8px 12px;color:var(--muted)}.nav.active{border-radius:12px;background:#dfede3;font-weight:750;color:var(--green)}h1,h2,h3,p{margin:0}h1{font-size:32px;letter-spacing:-.03em}h2{font-size:23px}h3{font-size:17px}.muted,small{color:var(--muted)}.hero{margin:8px 0 20px}.card{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:23px;box-shadow:0 7px 18px #19342e08;margin-bottom:16px}.spread{justify-content:space-between;flex-wrap:wrap}.scope{min-width:220px}.overview{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px;margin-top:17px}.stat{background:#f3f7f2;border-radius:14px;padding:13px;min-width:0}.stat b{display:block;margin-top:4px;overflow-wrap:anywhere}.tabs{display:flex;gap:7px;border-bottom:1px solid var(--line);margin-top:20px;margin-bottom:18px}.tabs button{border:0;background:none;border-radius:8px 8px 0 0;border-bottom:3px solid transparent}.tabs [aria-selected=true]{background:#edf5ee;color:var(--green);border-bottom-color:var(--green)}.empty{padding:26px;border:1px dashed #b8cdbf;border-radius:15px;background:#f8fbf7;margin-top:14px;display:grid;gap:7px;justify-items:start}.table-wrap{overflow:auto;margin-top:13px}table{width:100%;border-collapse:collapse;text-align:left;min-width:550px}th,td{padding:12px 10px;vertical-align:top;border-bottom:1px solid var(--line)}th{background:#f2f6f1;font-size:13px}code{font-size:12px;overflow-wrap:anywhere;word-break:break-word}.pill{display:inline-block;background:var(--mint);border-radius:100px;padding:3px 9px;white-space:nowrap;font-size:12px}.actions{flex-wrap:wrap}.notice{background:var(--mint);padding:10px 13px;border-radius:10px;margin-top:13px}.notice.error,.error{color:#8b342d}.notice:empty{display:none}dialog{border:1px solid var(--line);border-radius:19px;color:var(--ink);background:var(--paper);width:min(550px,calc(100% - 30px));padding:23px;max-height:calc(100% - 30px);overflow:auto}dialog::backdrop{background:#142c2890}form{display:grid;gap:13px;margin-top:13px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.check{display:flex;align-items:flex-start;font-weight:500}.check input{width:auto;margin-top:6px}.tail{justify-content:flex-end}.help{font-size:13px}.space{margin-top:12px}[hidden]{display:none!important}@media(max-width:740px){.frame{display:block;padding:16px 12px}aside{display:none}.card{padding:15px}.overview{grid-template-columns:1fr}.bar{padding:10px 12px}.demo span{display:none}.scope{width:100%}.tabs button{padding-inline:8px}.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="brand"><span class="logo">K</span><b>kube-aiops</b></div><label class="demo"><span>原型演示 · 切换账号</span><select id="actor" aria-label="切换演示账号"><option value="admin">镜像管理员 · 张敏</option><option value="registry">登记权限 · 王宁</option><option value="publisher">发布与回滚权限 · 李晨</option><option value="reader">只读用户</option></select></label></header>
+<div class="frame">
+<aside aria-label="模块导航"><p><strong>诊断控制台</strong></p><p class="muted space">Java Runtime</p><span class="nav">运行时总览</span><span class="nav">JVM 实例</span><span class="nav">诊断任务</span><span class="nav">识别规则</span><span class="nav active" aria-current="page">运行策略</span></aside>
+<main>
+<small>诊断控制台 / Java Runtime / 运行策略</small>
+<div class="hero"><h1>运行策略</h1><p class="muted">配置各范围的 Arthas 调试镜像，查看发布与回滚记录。</p></div>
+<section class="card" aria-labelledby="image-heading">
+<div class="row spread"><div><h2 id="image-heading">Arthas 调试镜像</h2><p class="muted">发布或回滚后，新建诊断会话使用生效镜像。</p></div><label class="scope">发布范围<select id="scope"><option value="dev/dev-base">dev / dev-base</option><option value="dev">dev（集群）</option><option value="global">全局默认</option></select></label></div>
+<div id="overview" class="overview"></div>
+<div id="tabs" class="tabs" aria-label="镜像配置视图"><button data-tab="catalog" aria-selected="true">镜像清单</button><button data-tab="release" aria-selected="false">发布配置</button><button data-tab="history" aria-selected="false">版本历史</button></div>
+<div id="panel"></div>
+<p id="notice" class="notice" role="status" aria-live="polite"></p>
+</section>
+<p class="muted help">原型使用模拟数据。切换账号可演示不同操作权限。</p>
+</main>
+</div>
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="row spread"><h2 id="dialog-title"></h2><button type="button" id="close" aria-label="关闭弹窗">关闭</button></div><div id="dialog-content"></div></dialog>
+<script>
+const sample = "mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:0154e5a4fdde2309f60d8469f733391279cc9ade2e6862c69abe1c82dbf5be81";
+const samplePrevious = "registry.example.com/kube-aiops/arthas-debug@sha256:" + "a".repeat(64);
+const labels = {admin:"张敏",registry:"王宁",publisher:"李晨",reader:"只读用户",global:"全局默认",dev:"dev（集群）","dev/dev-base":"dev / dev-base"};
+const permissions = {admin:["register","publish","rollback"],registry:["register"],publisher:["publish","rollback"],reader:[]};
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+const date = () => new Date().toLocaleString("zh-CN",{hour12:false});
+const storageKey = "kube-aiops-arthas-image-policy-v2";
+let state = {catalog:[], releases:[]};
+try { const saved = JSON.parse(localStorage.getItem(storageKey)); if (Array.isArray(saved?.catalog) && Array.isArray(saved?.releases)) state = saved; } catch {}
+function persist(){try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}}
+let tab = "catalog";
+const actor = () => $("actor").value;
+const scope = () => $("scope").value;
+const allowed = permission => permissions[actor()].includes(permission);
+const latest = key => state.releases.find(record=>record.scope===key);
+const byImage = image => state.catalog.find(record=>record.image===image);
+const revision = id => id ? "v"+id : "未配置";
+const imagePattern = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]*@sha256:[a-f0-9]{64}$/;
+function effective(key){
+  const candidates = key==="dev/dev-base" ? ["dev/dev-base","dev","global"] : key==="dev" ? ["dev","global"] : ["global"];
+  return candidates.map(latest).find(record=>record?.image);
+}
+function explain(message,error=false){
+  $("notice").textContent=message;
+  $("notice").classList.toggle("error",error);
+}
+function open(title,html){
+  $("dialog-title").textContent=title;
+  $("dialog-content").innerHTML=html;
+  $("dialog").showModal();
+}
+function finish(message){
+  persist();
+  if($("dialog").open) $("dialog").close();
+  render();
+  explain(message);
+}
+function render(){
+  const active=effective(scope());
+  const local=latest(scope());
+  $("overview").innerHTML='<div class="stat"><small>生效镜像</small><b>'+(active?'<code>'+esc(active.image)+'</code>':'未配置')+'</b></div><div class="stat"><small>配置来源</small><b>'+(active?esc(labels[active.scope]):'—')+'</b></div><div class="stat"><small>生效版本</small><b>'+revision(active?.id)+'</b></div>';
+  $("tabs").querySelectorAll("button").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.tab===tab)));
+  if(tab==="catalog"){
+    const rows=state.catalog.map(r=>'<tr><td><code>'+esc(r.image)+'</code><br><small>Arthas '+esc(r.version)+' · JDK '+esc(r.jdk)+' · '+esc(r.arch)+'</small></td><td>'+esc(labels[r.author])+'<br><small>'+esc(r.created)+'</small></td><td>'+esc(r.note || "—")+'</td></tr>').join("");
+    $("panel").innerHTML='<div class="row spread"><div><h3>镜像清单</h3><p class="muted">清单供各发布范围共用。具备登记权限的用户可在此添加镜像。</p></div><div class="actions">'+(allowed("register")?'<button class="primary" data-action="register">登记镜像</button>':'')+'</div></div>'+
+      (rows?'<div class="table-wrap"><table><thead><tr><th>镜像 / 构建信息</th><th>登记人 / 时间</th><th>备注</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty"><strong>尚未登记镜像</strong><p class="muted">登记完整 digest 后，可在发布配置中选用。</p></div>');
+    return;
+  }
+  if(tab==="release"){
+    const options=state.catalog.map(r=>'<option value="'+esc(r.image)+'">'+esc(r.image)+'</option>').join("");
+    $("panel").innerHTML='<h3>发布到 '+esc(labels[scope()])+'</h3><p class="muted">发布将在当前范围创建新版本。已运行的会话继续使用启动时的镜像。</p>'+
+      (options && allowed("publish")?'<form id="publish-form"><label>选择已登记镜像<select name="image" required><option value="">请选择镜像</option>'+options+'</select></label><label>发布说明<textarea name="note" required maxlength="240" placeholder="填写升级原因或关联工单"></textarea></label><div><button class="primary">发布镜像</button></div></form>':
+      '<div class="empty"><strong>'+(allowed("publish")?'暂无可发布镜像':'当前账号可查看发布配置')+'</strong><button data-tab="catalog">查看镜像清单</button></div>')+
+      (allowed("publish") && scope()!=="global" && local?.image?'<button data-action="inherit">恢复继承</button>':'');
+    return;
+  }
+  const history=state.releases.filter(r=>r.scope===scope());
+  const rows=history.map(r=>{
+    const isCurrent=r===local;
+    const canRollback=allowed("rollback") && !isCurrent && r.image!==local?.image && (!r.image || byImage(r.image));
+    const label=r.rollbackFrom ? '回滚到 '+revision(r.rollbackFrom) : r.image ? '发布' : '恢复继承';
+    return '<tr><td><strong>'+revision(r.id)+'</strong> '+(isCurrent?'<span class="pill">当前生效</span>':'')+'<br><small>'+label+'</small></td><td><code>'+esc(r.image || '继承上级')+'</code><br><small>'+esc(r.note)+'</small></td><td>'+esc(labels[r.author])+'<br><small>'+esc(r.created)+'</small></td><td>'+(canRollback?'<button data-action="rollback" data-id="'+r.id+'">回滚到此版本</button>':'—')+'</td></tr>';
+  }).join("");
+  $("panel").innerHTML='<h3>版本历史</h3><p class="muted">'+esc(labels[scope()])+' · 每次发布、恢复继承和回滚都会创建新版本。</p>'+
+    (rows?'<div class="table-wrap"><table><thead><tr><th>版本 / 操作</th><th>镜像 / 操作说明</th><th>操作人 / 时间</th><th>操作</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="empty"><strong>当前范围暂无版本记录</strong><button data-tab="release">查看发布配置</button></div>');
+}
+function setTab(value){tab=value;render();explain("");}
+function register(){
+  open("登记 Arthas 镜像",'<form id="register-form"><label>镜像地址与 digest<input name="image" required maxlength="512" placeholder="registry/repository@sha256:…"></label><div class="actions"><button type="button" data-action="example">填入 Harbor 示例</button><button type="button" data-action="previous">填入旧版本示例</button></div><div class="pair"><label>Arthas 版本<input name="version" value="4.3.4" required maxlength="40"></label><label>JDK 版本<input name="jdk" value="21.0.3" required maxlength="40"></label></div><label>镜像架构<select name="arch"><option>amd64</option><option>arm64</option><option value="amd64 / arm64">amd64 / arm64</option></select></label><label>备注或验证记录（选填）<textarea name="note" maxlength="240"></textarea></label><p id="form-error" class="error" role="alert"></p><div class="actions tail"><button type="button" data-action="cancel">取消</button><button class="primary">保存镜像</button></div></form>');
+}
+function recordRelease(image,note,rollbackFrom){
+  if((image && !byImage(image)) || latest(scope())?.image===image) return false;
+  const id=(state.releases[0]?.id ?? 0)+1;
+  state.releases.unshift({id,scope:scope(),image,note,rollbackFrom,previousId:effective(scope())?.id,author:actor(),created:date()});
+  tab="history";
+  finish(rollbackFrom ? "回滚已生效，并已生成 "+revision(id)+"。" : (image ? "镜像已发布" : "已恢复继承")+"，并已生成 "+revision(id)+"。");
+  return true;
+}
+function rollbackTarget(id){
+  const record=state.releases.find(r=>r.id===id && r.scope===scope());
+  if(!record || (record.image && !byImage(record.image)) || record.image===latest(scope())?.image) return undefined;
+  return record;
+}
+document.addEventListener("click",event=>{
+  const button=event.target.closest("button");
+  if(!button) return;
+  if(button.dataset.tab) setTab(button.dataset.tab);
+  if(button.id==="close" || button.dataset.action==="cancel") $("dialog").close();
+  if(button.dataset.action==="register" && allowed("register")) register();
+  if(["example","previous"].includes(button.dataset.action)){
+    const previous=button.dataset.action==="previous";
+    const form=$("register-form");
+    form.elements.image.value=previous?samplePrevious:sample;
+    form.elements.version.value=previous?"4.3.3":"4.3.4";
+    form.elements.image.focus();
+  }
+  if(button.dataset.action==="inherit" && allowed("publish") && scope()!=="global" && latest(scope())?.image){
+    open("恢复继承",'<p>确认后新会话使用上级范围生效的镜像。</p><form id="inherit-form"><label>操作说明<textarea name="note" required maxlength="240"></textarea></label><p id="form-error" class="error" role="alert"></p><div class="actions tail"><button type="button" data-action="cancel">取消</button><button class="primary">确认恢复</button></div></form>');
+  }
+  if(button.dataset.action==="rollback" && allowed("rollback")){
+    const target=rollbackTarget(Number(button.dataset.id));
+    if(!target) return explain("当前版本已变化，请刷新后重试。",true);
+    open("回滚到 "+revision(target.id),'<p class="space">范围 '+esc(labels[scope()])+' · 当前 '+revision(latest(scope())?.id)+'</p><p><code>'+esc(target.image || '继承上级')+'</code></p><p class="muted">确认后立即生效，并写入新的版本记录。</p><form id="rollback-form"><input type="hidden" name="target" value="'+target.id+'"><label>回滚原因<textarea name="note" required maxlength="240"></textarea></label><p id="form-error" class="error" role="alert"></p><div class="actions tail"><button type="button" data-action="cancel">取消</button><button class="primary">确认回滚</button></div></form>');
+  }
+});
+$("actor").addEventListener("change",()=>{if($("dialog").open)$("dialog").close();render();explain("");});
+$("scope").addEventListener("change",()=>{if($("dialog").open)$("dialog").close();render();explain("");});
+document.addEventListener("submit",event=>{
+  const form=event.target;
+  if(!["register-form","publish-form","rollback-form","inherit-form"].includes(form.id)) return;
+  event.preventDefault();
+  const fields=new FormData(form);
+  const value=name=>String(fields.get(name)??"").trim();
+  if(form.id==="register-form" && allowed("register")){
+    const image=value("image");
+    const fail=message=>{$("form-error").textContent=message;};
+    if(!imagePattern.test(image)) return fail("请输入完整仓库地址和 64 位小写 SHA-256 digest。");
+    if(byImage(image)) return fail("该镜像已登记，请在镜像清单中查看。");
+    if(!value("version") || !value("jdk")) return fail("请填写 Arthas 和 JDK 版本。");
+    state.catalog.unshift({image,author:actor(),created:date(),version:value("version"),jdk:value("jdk"),arch:value("arch"),note:value("note")});
+    finish("镜像已保存，可在发布配置中选用。");
+  }
+  if(form.id==="publish-form" && allowed("publish")){
+    if(!value("note")) return explain("请填写发布说明。",true);
+    if(!byImage(value("image")) || !recordRelease(value("image"),value("note"))) explain("请选择已登记且与当前范围生效版本不同的镜像。",true);
+  }
+  if(form.id==="inherit-form" && allowed("publish") && scope()!=="global" && latest(scope())?.image){
+    if(!value("note")){$("form-error").textContent="请填写操作说明。";return;}
+    recordRelease("",value("note"));
+  }
+  if(form.id==="rollback-form" && allowed("rollback")){
+    const target=rollbackTarget(Number(value("target")));
+    if(!value("note")){$("form-error").textContent="请填写回滚原因。";return;}
+    if(!target || !recordRelease(target.image,value("note"),target.id)){
+      $("dialog").close();explain("目标版本不可用，请刷新版本历史后重试。",true);
+    }
+  }
+});
+render();
+</script>
+</body>
+</html>

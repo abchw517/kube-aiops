@@ -267,6 +267,9 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 	sessions.ValidateSession, sessions.RecordLogin = admin.ValidateSession, admin.RecordLogin
 	if managed != nil {
 		admin.SetScopeResolvers(managed.clusterEnvironment, managed.namespaceBusiness)
+		if err := importLegacyJavaImages(ctx, store); err != nil {
+			slog.Warn("could not import legacy Arthas image catalog", "error", err)
+		}
 		if err := managed.configureJavaRuntime(ctx, admin); err != nil {
 			return nil, err
 		}
