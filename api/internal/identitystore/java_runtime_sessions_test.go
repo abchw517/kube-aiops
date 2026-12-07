@@ -251,3 +251,71 @@ func TestJavaRuntimeSessionsReservePortsAcrossContainersInSamePod(t *testing.T) 
 		t.Fatalf("different Arthas port should be available: %v", err)
 	}
 }
+
+func TestScopedRuntimePolicyGatesNewSessions(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "scoped-policy.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := t.Context()
+	now := time.Now()
+	makeSession := func(id string, ttl time.Duration) javaruntime.Session {
+		return javaruntime.Session{ID: id, Target: javaruntime.Target{Cluster: "prod", Namespace: "orders", Pod: id, PodUID: id, Container: "java", ContainerID: "containerd://abc"},
+			TelnetPort: 31000, CreatedBy: "operator", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ttl), State: javaruntime.StateRequested}
+	}
+	save := func(policy JavaRuntimePolicy) {
+		t.Helper()
+		if err := store.SaveJavaRuntimePolicy(ctx, "prod", "orders", policy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := JavaRuntimePolicy{Enabled: true, DefaultTTLMinutes: 10, MaxActive: 1}
+	save(policy)
+	if err := store.CreateJavaRuntimeSession(ctx, makeSession("wrong-ttl", 15*time.Minute)); !errors.Is(err, ErrJavaPolicyChanged) {
+		t.Fatalf("outdated TTL allowed: %v", err)
+	}
+	first := makeSession("first-pod", 10*time.Minute)
+	if err := store.CreateJavaRuntimeSession(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	second := makeSession("second-pod", 10*time.Minute)
+	if err := store.CreateJavaRuntimeSession(ctx, second); !errors.Is(err, ErrJavaScopeAtCapacity) {
+		t.Fatalf("namespace limit did not apply to a different pod: %v", err)
+	}
+	policy.Revision, policy.Enabled = 1, false
+	save(policy)
+	if existing, err := store.GetJavaRuntimeSession(ctx, first.ID, first.CreatedBy); err != nil || existing.State != javaruntime.StateRequested {
+		t.Fatalf("policy save interrupted an existing session: %+v, %v", existing, err)
+	}
+	if err := store.CreateJavaRuntimeSession(ctx, second); !errors.Is(err, ErrJavaPolicyDisabled) {
+		t.Fatalf("new session not blocked by disabled policy: %v", err)
+	}
+	policy.Revision, policy.Enabled, policy.RequireApproval = 2, true, true
+	save(policy)
+	if err := store.CreateJavaRuntimeSession(ctx, second); !errors.Is(err, ErrJavaApprovalUnavailable) {
+		t.Fatalf("required approval not enforced at insertion: %v", err)
+	}
+	approved := makeSession("approved-pod", 10*time.Minute)
+	approved.Target.Namespace = "tools"
+	policy.Revision, policy.MaxActive = 0, 2
+	if err := store.SaveJavaRuntimePolicy(ctx, "prod", "tools", policy); err != nil {
+		t.Fatal(err)
+	}
+	approval := javaruntime.Approval{ID: "policy-approval", Target: approved.Target, Requester: approved.CreatedBy, Ticket: "TEST-1",
+		DebugImage: approved.DebugImage.SessionApprovalKey(1), ExpiresAt: now.Add(time.Hour)}
+	if err := store.CreateJavaApproval(ctx, approval, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReviewJavaApproval(ctx, approval.ID, "prod", "tools", "reviewer", "APPROVED", now, approval.DebugImage); err != nil {
+		t.Fatal(err)
+	}
+	policy.Revision, policy.DefaultTTLMinutes = 1, 20
+	if err := store.SaveJavaRuntimePolicy(ctx, "prod", "tools", policy); err != nil {
+		t.Fatal(err)
+	}
+	approved.ApprovalID, approved.ExpiresAt = approval.ID, now.Add(20*time.Minute)
+	if err := store.CreateJavaRuntimeSession(ctx, approved); !errors.Is(err, ErrJavaApprovalUnavailable) {
+		t.Fatalf("approval survived a runtime policy revision: %v", err)
+	}
+}

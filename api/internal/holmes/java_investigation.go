@@ -46,6 +46,16 @@ type javaChatEvent struct {
 	Other    []json.RawMessage `json:"pending_approvals"`
 }
 
+// JavaBindingConfigured reports configuration only, without contacting Holmes.
+func JavaBindingConfigured(ctx context.Context, cluster, namespace string) bool {
+	if javaService().Endpoint == "" {
+		return false
+	}
+	scope := Scope{Source: JavaRuntimeSource, SourceID: cluster, Cluster: cluster, Namespace: namespace}
+	_, err := configuredBinding(ctx, scope)
+	return err == nil
+}
+
 // InvestigateJava mediates one evidence tool call over Holmes' pause/resume
 // protocol. The callback is task-bound and runs inside Portal.
 func InvestigateJava(ctx context.Context, scope Scope, read func(context.Context) (string, error)) (string, error) {

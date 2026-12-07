@@ -1,0 +1,112 @@
+package portal
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
+	"github.com/abchw517/kube-aiops/api/internal/holmes"
+	"github.com/abchw517/kube-aiops/api/internal/httpapi"
+	"github.com/abchw517/kube-aiops/api/internal/identitystore"
+	"github.com/abchw517/kube-aiops/api/internal/permissions"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
+)
+
+func (a javaSessionRoutes) executionReason(ctx context.Context, actor identity.Principal, target javaruntime.Target, policy identitystore.JavaRuntimePolicy) string {
+	if !policy.Enabled {
+		return "EXECUTION_POLICY_DISABLED"
+	}
+	if blocker := a.orchestrator.ScopeBlocker(target); blocker != "" {
+		return blocker
+	}
+	if !a.orchestrator.Configured(target) {
+		return "EXECUTION_NOT_CONFIGURED"
+	}
+	if !a.orchestrator.Available(target) {
+		return "EXECUTION_SAFETY_GATE"
+	}
+	if a.authorize(ctx, actor, target, catalog.JavaSessionRead) != nil || a.authorize(ctx, actor, target, catalog.JavaSessionCreate) != nil {
+		return "SESSION_PERMISSION_REQUIRED"
+	}
+	if a.orchestrator.ResolveImage != nil {
+		if _, err := a.orchestrator.ResolveImage(ctx, target); err != nil {
+			return "EXECUTION_IMAGE_UNAVAILABLE"
+		}
+	}
+	return "AVAILABLE"
+}
+
+func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, managed *onboarding) {
+	a := javaSessionRoutes{admin: admin, sessions: sessions, orchestrator: managed.javaRuntime, store: managed.store}
+	handler := a.withSession(func(w http.ResponseWriter, r *http.Request, actor identity.Principal) {
+		ctx := r.Context()
+		cluster, namespace := r.URL.Query().Get("cluster"), r.URL.Query().Get("namespace")
+		if !javaImageCluster.MatchString(cluster) || !javaRuleNamespace.MatchString(namespace) {
+			writeJavaSessionError(w, http.StatusBadRequest, "INVALID_RUNTIME_POLICY_SCOPE")
+			return
+		}
+		if !javaScopeAllowed(ctx, admin, actor, cluster, namespace) {
+			writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
+			return
+		}
+		adminRole := permissions.IsAdministrator(actor)
+		if r.Method == http.MethodPost {
+			if !adminRole {
+				writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
+				return
+			}
+			var input struct {
+				Revision          int64 `json:"revision"`
+				Enabled           *bool `json:"enabled"`
+				RequireApproval   *bool `json:"requireApproval"`
+				DefaultTTLMinutes int   `json:"defaultTTLMinutes"`
+				MaxActive         int   `json:"maxActive"`
+			}
+			if !decodeJavaSession(w, r, &input) {
+				return
+			}
+			if input.Enabled == nil || input.RequireApproval == nil || input.Revision < 0 ||
+				input.DefaultTTLMinutes < 1 || input.DefaultTTLMinutes > int(javaruntime.MaxSessionTTL.Minutes()) ||
+				input.MaxActive < 1 || input.MaxActive > javaruntime.MaxActiveSessions {
+				writeJavaSessionError(w, http.StatusBadRequest, "INVALID_RUNTIME_POLICY")
+				return
+			}
+			if err := a.store.SaveJavaRuntimePolicy(ctx, cluster, namespace, identitystore.JavaRuntimePolicy{
+				Revision: input.Revision, Enabled: *input.Enabled, RequireApproval: *input.RequireApproval,
+				DefaultTTLMinutes: input.DefaultTTLMinutes, MaxActive: input.MaxActive,
+			}); err != nil {
+				respondJavaSessionError(w, err)
+				return
+			}
+			admin.RecordOperation(ctx, actor.Subject, "保存 Java 诊断会话策略", "高", cluster+"/"+namespace)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		policy, err := a.store.JavaRuntimePolicy(ctx, cluster, namespace)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+		var kube httpapi.ClusterTarget
+		var connected bool
+		if managed.registry != nil {
+			if cluster == "local" {
+				kube, connected = managed.registry.Local()
+			} else {
+				kube, connected = managed.registry.Lookup(cluster)
+			}
+		}
+		_, discovery := kube.Backend.(javaRuntimeCandidateLister)
+		target := javaruntime.Target{Cluster: cluster, Namespace: namespace}
+		adminhttp.WriteJSON(w, map[string]any{
+			"policy": policy, "canEdit": adminRole, "discoveryConfigured": connected && discovery,
+			"executorConfigured": a.orchestrator.Configured(target) && a.orchestrator.ScopeBlocker(target) == "", "approvalMandatory": javaApprovalRequired(),
+			"executionReason":    a.executionReason(ctx, actor, target, policy),
+			"investigationBound": holmes.JavaBindingConfigured(ctx, cluster, namespace),
+		})
+	})
+	mux.HandleFunc("GET /api/v1/diagnostics/java/runtime-policy", handler)
+	mux.HandleFunc("POST /api/v1/diagnostics/java/runtime-policy", handler)
+}

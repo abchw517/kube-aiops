@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
+	"github.com/abchw517/kube-aiops/api/internal/identitystore"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 	"net/http"
@@ -30,12 +31,17 @@ func (a javaSessionRoutes) approvals(w http.ResponseWriter, r *http.Request, p i
 		writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
 		return
 	}
+	policy, err := a.store.JavaRuntimePolicy(r.Context(), t.Cluster, t.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
 	image, err := resolveJavaImage(r.Context(), a.store, t.Cluster, t.Namespace)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
 	}
-	items, err := a.store.ListJavaApprovals(r.Context(), t.Cluster, t.Namespace, p.Subject, review, time.Now(), image.ApprovalKey())
+	items, err := a.store.ListJavaApprovals(r.Context(), t.Cluster, t.Namespace, p.Subject, review, time.Now(), image.SessionApprovalKey(policy.Revision))
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -64,13 +70,22 @@ func (a javaSessionRoutes) requestApproval(w http.ResponseWriter, r *http.Reques
 		respondJavaSessionError(w, err)
 		return
 	}
+	policy, err := a.store.JavaRuntimePolicy(r.Context(), input.Target.Cluster, input.Target.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	if !policy.Enabled {
+		respondJavaSessionError(w, identitystore.ErrJavaPolicyDisabled)
+		return
+	}
 	image, err := resolveJavaImage(r.Context(), a.store, input.Target.Cluster, input.Target.Namespace)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
 	}
 	now := time.Now().UTC()
-	approval := javaruntime.Approval{DebugImage: image.ApprovalKey(), ID: hex.EncodeToString(id[:]), Target: input.Target, Ticket: input.Ticket, Requester: p.Subject, Status: "PENDING", ExpiresAt: now.Add(24 * time.Hour)}
+	approval := javaruntime.Approval{DebugImage: image.SessionApprovalKey(policy.Revision), ID: hex.EncodeToString(id[:]), Target: input.Target, Ticket: input.Ticket, Requester: p.Subject, Status: "PENDING", ExpiresAt: now.Add(24 * time.Hour)}
 	if err := a.store.CreateJavaApproval(r.Context(), approval, now); err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -98,13 +113,18 @@ func (a javaSessionRoutes) reviewApproval(w http.ResponseWriter, r *http.Request
 		respondJavaSessionError(w, err)
 		return
 	}
+	policy, err := a.store.JavaRuntimePolicy(r.Context(), input.Cluster, input.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
 	image, err := resolveJavaImage(r.Context(), a.store, input.Cluster, input.Namespace)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
 	}
 	id := r.PathValue("id")
-	if err := a.store.ReviewJavaApproval(r.Context(), id, input.Cluster, input.Namespace, p.Subject, input.Decision, time.Now(), image.ApprovalKey()); err != nil {
+	if err := a.store.ReviewJavaApproval(r.Context(), id, input.Cluster, input.Namespace, p.Subject, input.Decision, time.Now(), image.SessionApprovalKey(policy.Revision)); err != nil {
 		respondJavaSessionError(w, err)
 		return
 	}

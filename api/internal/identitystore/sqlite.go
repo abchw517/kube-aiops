@@ -286,6 +286,16 @@ func Open(path string) (*Store, error) {
             approval_id TEXT PRIMARY KEY NOT NULL,
             image TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS java_runtime_policies (
+            cluster TEXT NOT NULL,
+            namespace TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK(revision > 0),
+            enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+            require_approval INTEGER NOT NULL CHECK(require_approval IN (0,1)),
+            ttl_minutes INTEGER NOT NULL CHECK(ttl_minutes BETWEEN 1 AND 30),
+            max_active INTEGER NOT NULL CHECK(max_active BETWEEN 1 AND 16),
+            PRIMARY KEY(cluster,namespace)
+        );
         CREATE TABLE IF NOT EXISTS java_runtime_sessions (
 			id TEXT PRIMARY KEY NOT NULL,
 			actor TEXT NOT NULL,

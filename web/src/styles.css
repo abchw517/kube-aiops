@@ -586,7 +586,8 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-rule-dragging > td { background: #deeee3; cursor: grabbing; user-select: none; }
 
 .java-rules-scope { margin-bottom: .85rem; }
-.java-rules-scope [data-rule-status]:empty { display: none; }
+.java-rules-scope :is([data-rule-status], #java-rule-catalog-status):empty { display: none; }
+.java-rules-scope select[name="cluster"] { min-width: min(15rem, 100%); max-width: 100%; }
 .java-rules-scope-line,.java-rules-card-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; }
 .java-rule-actions,.java-rules-scope-line > div:first-child { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
 .java-rule-tabs { display:flex; flex-wrap:wrap; gap:.35rem; margin:.8rem 0; }
@@ -622,4 +623,41 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-image-policy [data-image-scope] { width: min(100%, 26rem); }
 .java-image-policy [name="image"] { width: 100%; }
 .java-image-policy [data-image-history] { margin-top: 16px; }
-.java-image-policy button + button, .java-approval-panel button + button { margin-inline-start: 4px; }
+.java-image-policy button + button { margin-inline-start: 4px; }
+
+.java-policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.java-policy-card { padding: 16px 18px; }
+.java-policy-card h2, .java-policy-card p { margin: 0 0 8px; }
+.java-policy-card [data-java-policy-notice]:empty { display: none; }
+.java-policy-card fieldset { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.java-policy-check { display: flex; gap: 8px; align-items: center; margin-block: 8px; }
+.java-policy-check input { width: auto; min-height: auto; }
+.java-policy-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 12px; }
+.java-policy-fields label { display: grid; gap: 5px; }
+.java-policy-fields input { min-width: 0; width: 100%; }
+.java-runtime-workspace { overflow: hidden; }
+.java-inventory-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.java-inventory-heading .java-runtime-search { padding: 0; margin: 0 0 10px; }
+.java-inventory-heading p { margin: 4px 0 10px; }
+.java-runtime-drawer { margin: 0 0 0 auto; max-height: 100dvh; height: 100dvh; border-radius: 16px 0 0 16px; box-sizing: border-box; }
+.java-runtime-drawer h2, .java-runtime-drawer code { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .java-policy-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.java-approval-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; padding: 16px 18px; align-items: start; }
+.java-approval-toolbar h2, .java-approval-toolbar p { margin: 0; }
+.java-approval-scope { margin-top: 4px !important; }
+.java-approval-limits { grid-column: 1 / -1; }
+.java-approval-controls { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.java-approval-controls label { display: grid; gap: 4px; font-size: var(--text-label); color: var(--muted); }
+.java-approval-controls :is(select, button), .java-approval-actions .button { min-height: 38px; height: 38px; box-sizing: border-box; line-height: 1.2; padding: 0 12px; white-space: nowrap; }
+.java-approval-controls select { min-width: 116px; padding-right: 22px; }
+.java-approval-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.java-approval-panel td:last-child { vertical-align: middle; }
+.java-approval-feedback { margin: 0; padding: 0 18px 12px; }
+.java-approval-conditions { margin: 0 18px 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.java-approval-conditions p { margin: 4px 0; }
+@media (max-width: 640px) {
+  .java-approval-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .java-approval-controls { grid-row: 3; }
+  .java-approval-panel table { min-width: 600px; }
+}

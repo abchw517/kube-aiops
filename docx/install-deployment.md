@@ -1073,6 +1073,20 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 试点部署使用单个 Portal API 实例和持久化 SQLite，替换实例时由新实例恢复未完成会话的清理。使用专用凭据的实际有效期安排轮换。会话工作台的模板经 Kubernetes WebSocket Exec 在目标 Pod 内访问 Arthas 回环监听。记录目标身份、进入 ACTIVE 的时间、实际模板输出和清理后的 `ephemeralContainerStatuses`。如果会话持续在 STOPPING，先核对同一 Pod UID 下的调试容器与 Agent 状态、运行时凭据以及 API 连通性。
 
+### 绑定已接入的命名集群
+
+默认运行时执行器绑定内部 ID `local`。如需在资源目录中已启用的直连集群（例如 `dev`）执行诊断，在 Portal API 部署中配置以下选项。该部署的执行器绑定一个集群 ID：
+
+| 环境变量 | 示例与要求 |
+| --- | --- |
+| `JAVA_RUNTIME_CLUSTER_ID` | `dev`，与集群目录 ID 一致。 |
+| `JAVA_RUNTIME_API_URL` | `https://dev-kubernetes.example.com:6443`，须匹配该集群的 Kubernetes 直连地址。 |
+| `JAVA_RUNTIME_CA_FILE` | `/var/run/kube-aiops/java-runtime/dev-ca.pem`，挂载目标集群的 CA。 |
+| `JAVA_RUNTIME_TOKEN_FILE` | `/var/run/kube-aiops/java-runtime/dev-token`，挂载该集群的专用诊断 ServiceAccount 凭据文件。 |
+| `JAVA_RUNTIME_NAMESPACES` | `dev-base`，多个命名空间用逗号分隔。 |
+
+切换绑定前先结束旧集群的活动诊断并确认完成清理。新会话同时校验直连接入、独立执行凭据、命名空间和现有执行安全门禁。目录地址变化或停用时停止接收新会话。运行策略的「范围能力」以及诊断审批的「查看启动条件」会给出具体原因。
+
 ### 维护平台的 Arthas 镜像批准清单
 
 在 CI 或隔离测试环境核实镜像签名、包版本与校验和、脚本、支持的架构和 Attach 冒烟结果。将通过验证的完整镜像 digest 和元数据写入 API Pod 的只读配置文件，再将绝对路径设置为 `JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE`。记录格式示例：
@@ -1088,7 +1102,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 ]
 ```
 
-示例 digest 需替换为实际产物。运行时读取此清单进行发布和新会话准入。在「Java Runtime → 运行策略 → Arthas 调试镜像」选择配置范围，输入清单中的镜像，校验后提交，由另一个系统管理员发布。范围继承顺序为命名空间、集群、全局和 `JAVA_RUNTIME_DEBUG_IMAGE`。生产工作负载的执行限制仍由运行时执行连接、授权和安全门禁决定。
+示例 digest 需替换为实际产物。运行时读取此清单进行发布和新会话准入。在「Java Runtime → 运行策略 → Arthas 调试镜像」选择配置范围，输入清单中的镜像，校验后提交，由另一个系统管理员发布。范围继承顺序为命名空间、集群、全局和 `JAVA_RUNTIME_DEBUG_IMAGE`。生产工作负载的执行限制仍由运行时执行连接、授权和安全门禁决定。升级时使用同一发布版本的 Web 和 API。运行策略卡片显示镜像配置接口未启用时，核对 API 镜像以及 Web 静态资源的发布状态。
 
 ### Java 会话证据调查
 

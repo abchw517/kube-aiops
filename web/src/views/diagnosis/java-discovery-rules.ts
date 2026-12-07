@@ -22,9 +22,10 @@ export const javaRulesShell = `<div class="java-runtime-page java-rules-workspac
   <header class="java-runtime-head"><div><h1>Java 识别规则</h1><p>管理全局规则与命名空间覆盖。先验证命中差异，再发布。</p></div></header>
   <section class="panel java-rule-panel java-rules-scope"><form data-rule-scope class="java-rule-fields">
     <label>适用范围<select name="scope"><option value="global">全局默认</option><option value="namespace">指定集群 / Namespace</option></select></label>
-    <label>集群<input name="cluster" value="local" required list="java-rule-clusters"></label><datalist id="java-rule-clusters"></datalist>
-    <label>Namespace<input name="namespace" placeholder="选择或输入命名空间" list="java-rule-namespaces"></label><datalist id="java-rule-namespaces"></datalist>
+    <label>集群<select name="cluster" aria-describedby="java-rule-catalog-status" disabled><option value="">正在加载集群…</option></select></label>
+    <label>Namespace<input name="namespace" placeholder="选择或输入命名空间" list="java-rule-namespaces" disabled></label><datalist id="java-rule-namespaces"></datalist>
     <button class="button secondary" type="submit">载入配置</button></form>
+    <p class="muted" role="status" id="java-rule-catalog-status" aria-live="polite"></p>
     <p role="status" data-rule-status aria-live="polite"></p></section>
     <div data-rule-content></div>
   <dialog class="java-runtime-dialog" data-rule-dialog aria-labelledby="java-rule-dialog-title"></dialog></div>`;
@@ -50,12 +51,12 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
   if (!panel || !scopeForm || !contentNode || !status || !modalNode) return;
   const content = contentNode;
   const modal = modalNode;
-  const cluster = scopeForm.elements.namedItem("cluster") as HTMLInputElement;
+  const cluster = scopeForm.elements.namedItem("cluster") as HTMLSelectElement;
   const namespace = scopeForm.elements.namedItem("namespace") as HTMLInputElement;
   const scopeMode = scopeForm.elements.namedItem("scope") as HTMLSelectElement;
   const query = new URLSearchParams(hash.split("?")[1]);
-  cluster.value = query.get("cluster") || "local";
-  namespace.value = query.get("namespace") || "";
+  namespace.value = query.get("namespace")?.trim() || "";
+  const requestedCluster = query.get("cluster")?.trim() || (namespace.value ? "local" : "");
   scopeMode.value = namespace.value ? "namespace" : "global";
   let scope: Scope = {};
   let snapshot: Awaited<ReturnType<typeof apiClient.getJavaDiscoveryRules>> | undefined;
@@ -75,10 +76,21 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
     else if (error instanceof ApiError && error.status === 400 && typeof error.body === "string") message(error.body.trim());
     else message("操作失败，请检查权限与集群连接后重试。");
   }
+  function instancesLink(): string {
+    const coordinates = new URLSearchParams();
+    const activeCluster = scope.cluster ?? cluster.value;
+    const activeNamespace = scope.namespace ?? namespace.value.trim();
+    if (activeCluster) coordinates.set("cluster", activeCluster);
+    if (activeCluster && activeNamespace) coordinates.set("namespace", activeNamespace);
+    return coordinates.size ? `${javaRuntimePaths.instances}?${coordinates}` : javaRuntimePaths.instances;
+  }
+  function updateInstancesLink() {
+    const link = content.querySelector<HTMLAnchorElement>("[data-rule-view-instances]");
+    if (link) link.setAttribute("href", instancesLink());
+  }
   function draw() {
     if (!snapshot || !draft) { content.replaceChildren(); return; }
     const canEdit = editable() ? "" : " disabled";
-    const viewLink = `${javaRuntimePaths.instances}?${html(new URLSearchParams({ cluster: scope.cluster ?? cluster.value, namespace: scope.namespace ?? namespace.value }).toString())}`;
     content.innerHTML = `<section class="panel java-rule-panel java-rules-scope-line">
       <div><strong>${scope.namespace ? html(`${scope.cluster} / ${scope.namespace}`) : "全局默认"}</strong>
       <span class="status-pill muted">${snapshot.inherited ? "继承全局 · " : ""}${snapshot.version ? `v${snapshot.version}` : "内置规则"}</span>
@@ -88,7 +100,7 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
       ${scope.namespace && !snapshot.inherited ? '<button type="button" class="button secondary" data-rule-action="inherit">恢复全局继承</button>' : ""}
       ${dirty() ? '<button type="button" class="button secondary" data-rule-action="discard">放弃草稿</button>' : ""}
       <button type="button" class="button secondary" data-rule-action="preview-open">命中预览</button>
-      <a class="button secondary" href="${viewLink}">查看 JVM 实例</a><button type="button" class="button" data-rule-action="publish"${canEdit}>发布规则</button></div></section>
+      <a class="button secondary" data-rule-view-instances href="${html(instancesLink())}">查看 JVM 实例</a><button type="button" class="button" data-rule-action="publish"${canEdit}>发布规则</button></div></section>
       <nav class="java-rule-tabs" aria-label="识别规则分区">${Object.entries(tabs).map(([key,label]) =>
         `<button type="button" data-rule-tab="${key}" aria-pressed="${key === tab}">${label}</button>`).join("")}</nav>
       <section class="panel java-rules-card" ${tab === "rules" ? "" : "hidden"}>
@@ -288,22 +300,64 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
       finally { pending = false; }
     }
   });
-  const clusterOptions = root.querySelector<HTMLDataListElement>("#java-rule-clusters");
-  const namespaceOptions = root.querySelector<HTMLDataListElement>("#java-rule-namespaces");
-  void apiClient.listClusters().then(({ items }) => {
-    if (clusterOptions) clusterOptions.innerHTML = items.map(({ id, name }) => `<option value="${html(id)}">${html(name)}</option>`).join("");
-  }).catch(() => {});
+  const catalogStatus = panel.querySelector<HTMLElement>("#java-rule-catalog-status");
+  const namespaceOptions = panel.querySelector<HTMLDataListElement>("#java-rule-namespaces");
+  const describeCatalog = (text: string) => { if (catalogStatus) catalogStatus.textContent = text; };
+  let namespaceGeneration = 0;
   const lookupNamespaces = async () => {
-    const id = cluster.value.trim();
-    if (!namespaceOptions || !id) return;
+    const id = cluster.value;
+    const token = ++namespaceGeneration;
+    namespaceOptions?.replaceChildren();
+    namespace.disabled = !id;
+    if (!id) { describeCatalog("请选择已接入的 Kubernetes 集群。"); return; }
+    describeCatalog("正在加载所选集群的命名空间…");
     try {
       const { items } = await apiClient.listNamespaces({ cluster: id });
-      if (cluster.value.trim() === id) namespaceOptions.innerHTML = items.map(({ name }) => `<option value="${html(name)}"></option>`).join("");
-    } catch { namespaceOptions.replaceChildren(); }
+      if (!panel.isConnected || token !== namespaceGeneration) return;
+      if (namespaceOptions) namespaceOptions.innerHTML = items.map(({ name }) => `<option value="${html(name)}"></option>`).join("");
+      describeCatalog(items.length ? "" : "目录尚无可选命名空间，可输入已知且有权访问的命名空间。");
+    } catch {
+      if (panel.isConnected && token === namespaceGeneration) {
+        describeCatalog("暂时无法读取此集群的命名空间，可输入已知且有权访问的命名空间。");
+      }
+    }
   };
-  cluster.addEventListener("change", () => { namespace.value = ""; void lookupNamespaces(); });
-  void lookupNamespaces();
-  await load(namespace.value ? { cluster: cluster.value, namespace: namespace.value } : {});
+  cluster.addEventListener("change", () => {
+    namespace.value = "";
+    updateInstancesLink();
+    void lookupNamespaces();
+  });
+  namespace.addEventListener("input", updateInstancesLink);
+
+  const scopedRequest = scopeMode.value === "namespace";
+  if (!scopedRequest) void load({});
+  try {
+    const { items } = await apiClient.listClusters();
+    if (!panel.isConnected) return;
+    const unique = [...new Map(items.map((item) => [item.id, item])).values()];
+    if (!unique.length) {
+      cluster.replaceChildren(new Option("暂无可选集群", ""));
+      describeCatalog("当前账号没有可用的 Kubernetes 集群。");
+      return;
+    }
+    cluster.replaceChildren(new Option("选择已接入的集群", ""), ...unique.map(({ id, name }) =>
+      new Option(name && name !== id ? `${name} · ${id}` : id, id)));
+    cluster.disabled = false;
+    if (requestedCluster && unique.some(({ id }) => id === requestedCluster)) cluster.value = requestedCluster;
+    else if (!requestedCluster && !scopedRequest && unique.length === 1) cluster.value = unique[0]?.id ?? "";
+    if (scopedRequest && !cluster.value) {
+      namespace.value = "";
+      describeCatalog("链接中的集群不在当前可用目录中，请重新选择集群。");
+      return;
+    }
+    updateInstancesLink();
+    void lookupNamespaces();
+    if (scopedRequest) await load({ cluster: cluster.value, namespace: namespace.value.trim() });
+  } catch {
+    if (!panel.isConnected) return;
+    cluster.replaceChildren(new Option("集群加载失败", ""));
+    describeCatalog("暂时无法读取 Kubernetes 集群目录，请刷新页面后重试。");
+  }
 }
 
 function bindRowSorting(root: HTMLElement, move: (from: number, to: number) => void) {

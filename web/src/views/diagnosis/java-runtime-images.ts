@@ -6,16 +6,15 @@ const states = { PENDING: "待审核", PUBLISHED: "已发布", REJECTED: "已驳
 type Scope = { cluster?: string; namespace?: string };
 
 export function renderJavaRuntimeImages(scope: Scope, admin: boolean): string {
-  if (!scope.namespace && !admin) return "";
   return `<section class="panel java-image-policy" data-java-images>
     <div class="java-session-heading"><div><h2>Arthas 调试镜像</h2><p class="muted">发布供新建会话使用，运行中的会话继续使用原镜像。</p></div>
-      <button type="button" class="button secondary" data-image-refresh>刷新配置</button></div>
-    <label>配置范围<select data-image-scope>
+      <button type="button" class="button secondary" data-image-refresh ${!scope.namespace && !admin ? "disabled" : ""}>刷新配置</button></div>
+    <label>发布范围<select data-image-scope ${!scope.namespace && !admin ? "disabled" : ""}>
       ${scope.namespace ? `<option value="namespace">${h(scope.cluster ?? "")} / ${h(scope.namespace)}</option>` : ""}
       ${admin && scope.cluster ? `<option value="cluster">${h(scope.cluster)} · 集群默认</option>` : ""}
-      ${admin ? '<option value="global">全局默认</option>' : ""}
+      ${admin ? '<option value="global">全局默认</option>' : !scope.namespace ? '<option value="">请选择命名空间</option>' : ""}
     </select></label>
-    <p role="status" data-image-feedback></p><div data-image-content></div>
+    <p role="status" data-image-feedback>${!scope.namespace && !admin ? "选择授权的命名空间后查看生效镜像。" : ""}</p><div data-image-content></div>
     <dialog class="java-runtime-dialog" data-image-confirm aria-labelledby="image-confirm-title"><h2 id="image-confirm-title"></h2><div data-image-confirm-body></div>
       <form method="dialog" class="java-session-actions"><button class="button secondary" value="cancel">取消</button><button class="button" value="confirm">确认</button></form>
     </dialog>
@@ -26,6 +25,7 @@ function imageError(error: unknown): string {
   const status = (error as { status?: number } | null)?.status;
   if (status === 401) return "登录会话已过期，请重新登录。";
   if (status === 403) return "当前账号无权操作此范围的镜像配置。";
+  if (status === 404) return "镜像配置接口未启用，请核对 Web 和 API 的发布版本。";
   if (status === 409) return "配置版本已变化，或当前账号不能审核自己的变更。请刷新后重试。";
   if (status === 422) return "镜像须使用 SHA-256 digest，并出现在运维批准清单中。";
   return "镜像配置暂不可读，请检查批准清单或稍后重试。";
@@ -39,7 +39,7 @@ function imageFields(data: JavaRuntimeImages): string {
     ["Arthas / JDK", approved ? `${approved.arthasVersion} / ${approved.jdk}` : "—"],
     ["架构", approved?.architectures.join("、") ?? "—"],
     ["配置版本", data.effective.revision ? `v${data.effective.revision}` : "部署默认"],
-    ["校验状态", approved ? "已列入运维批准清单" : data.effective.source === "deployment" ? "沿用部署配置" : "已离开批准清单，新诊断暂停"],
+    ["校验状态", approved ? "已列入运维批准清单" : !data.effective.image ? "待配置" : data.effective.source === "deployment" ? "沿用部署配置" : "已离开批准清单，新诊断暂停"],
   ];
   return `<dl class="java-runtime-details">${fields.map(([key, value]) => `<dt>${key}</dt><dd>${h(value)}</dd>`).join("")}</dl>`;
 }
@@ -60,7 +60,7 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope): Pr
   const content = panel?.querySelector<HTMLElement>("[data-image-content]");
   const feedback = panel?.querySelector<HTMLElement>("[data-image-feedback]");
   const dialog = panel?.querySelector<HTMLDialogElement>("[data-image-confirm]");
-  if (!panel || !scope || !content || !feedback || !dialog) return;
+  if (!panel || !scope || !scope.value || !content || !feedback || !dialog) return;
   const { apiClient } = await import("../../api/client.ts");
   let data: JavaRuntimeImages | undefined;
   let validated = "";
@@ -85,9 +85,10 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope): Pr
       content.innerHTML = imageFields(data) + (data.canEdit ? `<form data-image-form>
         <label>镜像地址与 digest<input name="image" list="java-approved-images" maxlength="512" required placeholder="registry/repository@sha256:…"></label>
         <datalist id="java-approved-images">${data.catalog.map((entry) => `<option value="${h(entry.image)}">${h(`Arthas ${entry.arthasVersion} / JDK ${entry.jdk}`)}</option>`).join("")}</datalist>
-        <p class="muted">在 CI 或隔离环境验证镜像后，由运维将 digest 登记到批准清单。</p>
-        <div class="java-session-actions"><button type="submit" class="button secondary">校验镜像</button>
-        <button type="button" class="button" data-image-action="submit" disabled>提交发布审批</button>
+        <p class="muted">${data.catalog.length ? "校验仅接受运维批准清单中的镜像 digest。" : "当前批准清单为空。现有部署默认镜像可继续使用，登记 digest 后可提交新版本。"}</p>
+        <div class="java-session-actions"><button type="submit" class="button">校验镜像</button>
+        <button type="button" class="button secondary" data-image-action="submit" disabled>提交发布审批</button>
+        <button type="button" class="button secondary" data-image-history-open>版本历史</button>
         ${data.version ? '<button type="button" class="button secondary" data-image-action="inherit">恢复继承</button>' : ""}</div></form>${imageHistory(data)}` : "");
       if (historyOpen || message) content.querySelector<HTMLDetailsElement>("[data-image-history]")?.setAttribute("open", "");
       feedback.textContent = message;
@@ -160,7 +161,13 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope): Pr
     }
   });
   content.addEventListener("click", (event) => {
-    const control = (event.target as Element).closest<HTMLButtonElement>("[data-image-action]");
+    const target = event.target as Element;
+    if (target.closest("[data-image-history-open]")) {
+      const history = content.querySelector<HTMLDetailsElement>("[data-image-history]");
+      if (history) { history.open = true; history.querySelector("summary")?.focus(); }
+      return;
+    }
+    const control = target.closest<HTMLButtonElement>("[data-image-action]");
     if (!control || !data?.canEdit || control.disabled || busy) return;
     const row = data.history.find(({ id }) => id === Number(control.dataset.imageId));
     switch (control.dataset.imageAction) {

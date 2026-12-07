@@ -32,7 +32,7 @@ const metricLabels: Record<string, string> = {
   processors: "可用处理器数",
 };
 
-function evidenceMarkup(items: JavaRuntimeEvidence[], canInvestigate: boolean): string {
+export function javaEvidenceMarkup(items: JavaRuntimeEvidence[], canInvestigate: boolean): string {
   if (items.length === 0) return "<p>暂无 JVM 基础信息快照。</p>";
   return items.map((item) => `<details>
     <summary>${javaSessionDate(item.collectedAt)} · PID ${escapeHtml(String(item.pid))} · JVM 基础信息</summary>
@@ -81,6 +81,12 @@ const errorLabels: Record<string, string> = {
   INVALID_COMMAND: "模板参数无效，请检查线程 ID、类名和方法名。",
   FORBIDDEN: "当前账号没有这项会话操作权限。",
   RUNTIME_UNAVAILABLE: "诊断执行服务暂不可用，请检查集群连接和运行时配置。",
+  EXECUTION_CLUSTER_UNBOUND: "所选集群未绑定 Java 运行时执行器。",
+  EXECUTION_NAMESPACE_NOT_ALLOWED: "此命名空间未加入执行器允许范围。",
+  EXECUTION_CLUSTER_ENDPOINT_MISMATCH: "执行器地址与集群目录中的直连地址不匹配。",
+  JAVA_RUNTIME_POLICY_CHANGED: "运行策略已更新，请返回实例重新核对。",
+  JAVA_RUNTIME_POLICY_DISABLED: "当前命名空间的会话策略已关闭新诊断。",
+  JAVA_RUNTIME_SCOPE_CAPACITY: "当前命名空间的活动会话已达到上限。",
   SESSION_BUSY: "该目标已有会话，或当前会话已有请求在处理。",
   SESSION_STATE_CONFLICT: "会话状态已变化，已重新查询最新状态。",
   JVM_CANDIDATE_UNAVAILABLE: "该 PID 已不可选择，请按当前发现结果重试。",
@@ -113,6 +119,7 @@ export function javaSessionError(error: unknown): string {
 }
 
 export function canChooseJavaRuntime(result: JavaRuntimeInstances, item: JavaRuntimeInstance): boolean {
+  if (result.executionReason === "EXECUTION_POLICY_DISABLED") return false;
   if (!result.approvalRequired) return canStartJavaRuntime(result, item);
   return result.canRequestApproval === true && !item.attachBlocker && Boolean(item.containerId) && item.phase === "Running";
 }
@@ -136,7 +143,7 @@ function templateOptions(keys: readonly JavaRuntimeCommand["template"][], select
   return keys.map((key) => `<option value="${key}"${key === selected ? " selected" : ""}>${templates[key]}</option>`).join("");
 }
 
-export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string {
+export function renderJavaRuntimeSessions(mode: "create" | "workbench", defaultTTLMinutes = 15): string {
   const wizard = `<dialog class="java-runtime-dialog" data-session-confirm aria-labelledby="java-wizard-title">
     <form data-java-wizard>
       <h2 id="java-wizard-title">创建 JVM 诊断任务</h2>
@@ -151,12 +158,12 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
         <p>会话就绪后，可在工作台执行所选模板。</p>
       </fieldset>
       <fieldset data-wizard-step="2" hidden><legend>安全提示</legend>
-        <p>会话会在目标 Pod 追加临时调试容器并向 JVM 加载 Arthas Agent，可能增加运行开销。停止会话将关闭 Arthas 和诊断通道，临时容器记录仍保留在 Pod 中。默认有效期为 15 分钟。</p>
+        <p>会话会在目标 Pod 追加临时调试容器并向 JVM 加载 Arthas Agent，可能增加运行开销。停止会话将关闭 Arthas 和诊断通道，临时容器记录仍保留在 Pod 中。默认有效期为 ${defaultTTLMinutes} 分钟。</p>
         <label><input type="checkbox" data-wizard-ack> 我已了解临时容器和 JVM Attach 的影响</label>
       </fieldset>
       <fieldset data-wizard-step="3" hidden><legend>确认执行</legend>
         <label data-wizard-ticket-field hidden>工单编号 <input data-wizard-ticket maxlength="80"></label>
-        <p data-wizard-summary></p><p>默认有效期 15 分钟。提交时由服务端再次鉴权。</p>
+        <p data-wizard-summary></p><p>默认有效期 ${defaultTTLMinutes} 分钟。提交时由服务端再次鉴权。</p>
       </fieldset>
       <p data-wizard-error role="alert"></p>
       <div class="java-session-actions">
@@ -399,7 +406,7 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
       if (panel.isConnected && latest && request === evidenceRequest) {
         evidence = result.items;
         exportButton.hidden = evidence.length === 0;
-        evidenceList.innerHTML = evidenceMarkup(evidence, latest.canInvestigate);
+        evidenceList.innerHTML = javaEvidenceMarkup(evidence, latest.canInvestigate);
         if (investigateButton) investigateButton.hidden = !latest.canInvestigate || result.items.length === 0;
       }
     } catch (error) {

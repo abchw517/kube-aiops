@@ -67,6 +67,14 @@ func (s *ImageSelection) ApprovalKey() string {
 	return strconv.FormatInt(s.PolicyRevision, 10) + ":" + strconv.FormatInt(s.Revision, 10) + ":" + s.Image
 }
 
+// SessionApprovalKey also binds new approvals to the namespace's execution policy.
+func (s *ImageSelection) SessionApprovalKey(settingsRevision int64) string {
+	if settingsRevision == 0 {
+		return s.ApprovalKey()
+	}
+	return "policy:" + strconv.FormatInt(settingsRevision, 10) + ":" + s.ApprovalKey()
+}
+
 type Session struct {
 	DebugImage   *ImageSelection `json:"debugImage,omitempty"`
 	ApprovalID   string          `json:"approvalId,omitempty"`

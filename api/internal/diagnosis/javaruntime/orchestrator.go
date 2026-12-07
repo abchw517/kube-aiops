@@ -53,16 +53,17 @@ type sessionWorker struct {
 }
 
 type Orchestrator struct {
-	ResolveImage func(context.Context, Target) (*ImageSelection, error)
-	RecoveryOnly bool // Set before Run to permit recovery without admitting new sessions.
-	manager      *Manager
-	repository   OrchestratorRepository
-	resolve      func(Target) Runtime
-	audit        func(context.Context, Session)
-	ctx          context.Context
-	mu           sync.Mutex
-	workers      map[string]*sessionWorker
-	workerGroup  sync.WaitGroup
+	ResolveImage     func(context.Context, Target) (*ImageSelection, error)
+	AdmissionBlocker func(Target) string
+	RecoveryOnly     bool // Set before Run to permit recovery without admitting new sessions.
+	manager          *Manager
+	repository       OrchestratorRepository
+	resolve          func(Target) Runtime
+	audit            func(context.Context, Session)
+	ctx              context.Context
+	mu               sync.Mutex
+	workers          map[string]*sessionWorker
+	workerGroup      sync.WaitGroup
 }
 
 func NewOrchestrator(ctx context.Context, repository OrchestratorRepository, resolve func(Target) Runtime, audit func(context.Context, Session)) *Orchestrator {
@@ -76,7 +77,16 @@ func (o *Orchestrator) Configured(target Target) bool {
 	return o != nil && o.ctx.Err() == nil && o.resolve(target) != nil
 }
 
-func (o *Orchestrator) Available(target Target) bool { return o.Configured(target) && !o.RecoveryOnly }
+func (o *Orchestrator) Available(target Target) bool {
+	return o.Configured(target) && !o.RecoveryOnly && o.ScopeBlocker(target) == ""
+}
+
+func (o *Orchestrator) ScopeBlocker(target Target) string {
+	if o == nil || o.AdmissionBlocker == nil {
+		return ""
+	}
+	return o.AdmissionBlocker(target)
+}
 
 func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, ttl time.Duration, authorize func(context.Context) error, approvalID ...string) (Session, error) {
 	if !o.Available(target) {
@@ -102,7 +112,7 @@ func (o *Orchestrator) CreatePinned(ctx context.Context, target Target, actor st
 	if o.ctx.Err() != nil {
 		return Session{}, ErrRuntimeUnavailable
 	}
-	if len(o.workers) >= 16 {
+	if len(o.workers) >= MaxActiveSessions {
 		return Session{}, ErrSessionBusy
 	}
 	session, err := o.manager.create(ctx, target, actor, ttl, image, approvalID...)

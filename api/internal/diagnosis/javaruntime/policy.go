@@ -19,6 +19,8 @@ var (
 	javaMethod            = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]{0,127}$`)
 )
 
+const MaxActiveSessions = 16
+
 const DefaultSessionTTL = 15 * time.Minute
 const MaxSessionTTL = 30 * time.Minute
 const MaxCommandDuration = 30

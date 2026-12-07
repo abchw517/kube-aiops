@@ -132,34 +132,21 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 		admin.RecordOperation(r.Context(), principal.Subject, "查询 Java 运行时实例", "低", cluster+"/"+namespace)
 		sessionRoutes := javaSessionRoutes{admin: admin, orchestrator: managed.javaRuntime}
 		sessionTarget := javaruntime.Target{Cluster: cluster, Namespace: namespace}
-		sessionRead := sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionRead) == nil
-		imageAvailable := true
-		if managed.javaRuntime.Available(sessionTarget) && managed.javaRuntime.ResolveImage != nil {
-			_, err := managed.javaRuntime.ResolveImage(r.Context(), sessionTarget)
-			imageAvailable = err == nil
+		policy, err := managed.store.JavaRuntimePolicy(ctx, cluster, namespace)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
 		}
-		sessionCreate := sessionRead && imageAvailable && managed.javaRuntime.Available(sessionTarget) &&
-			sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil
-		var executionReason string
-		switch {
-		case sessionCreate:
-			executionReason = "AVAILABLE"
-		case !managed.javaRuntime.Configured(sessionTarget):
-			executionReason = "EXECUTION_NOT_CONFIGURED"
-		case !managed.javaRuntime.Available(sessionTarget):
-			executionReason = "EXECUTION_SAFETY_GATE"
-		case !imageAvailable:
-			executionReason = "EXECUTION_IMAGE_UNAVAILABLE"
-		default:
-			executionReason = "SESSION_PERMISSION_REQUIRED"
-		}
+		sessionRead := sessionRoutes.authorize(ctx, principal, sessionTarget, catalog.JavaSessionRead) == nil
+		executionReason := sessionRoutes.executionReason(ctx, principal, sessionTarget, policy)
 		adminhttp.WriteJSON(w, map[string]any{
 			"ruleVersion": snapshot.Version, "scannedPods": page.ScannedPods, "unresolved": page.Unresolved,
 			"executionReason":    executionReason,
-			"approvalRequired":   javaApprovalRequired(),
+			"approvalRequired":   javaApprovalRequired() || policy.RequireApproval,
+			"defaultTTLMinutes":  policy.DefaultTTLMinutes,
 			"canRequestApproval": sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil,
 			"canReviewApproval":  sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionReview) == nil,
-			"sessionRead":        sessionRead, "sessionCreate": sessionCreate,
+			"sessionRead":        sessionRead, "sessionCreate": executionReason == "AVAILABLE",
 			"cluster": cluster, "namespace": namespace,
 			"items": page.Items, "continueToken": page.ContinueToken, "limit": page.Limit,
 		})

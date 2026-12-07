@@ -108,6 +108,26 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", login, http.StatusForbidden)
 	request(http.MethodPost, "/api/v1/admin/password", fmt.Sprintf(`{"current":"admin123","password":%q}`, newPassword), login, http.StatusNoContent)
 	admin := request(http.MethodPost, "/api/v1/auth/login", fmt.Sprintf(`{"provider":"local","username":"admin","password":%q}`, newPassword), nil, http.StatusNoContent).Result().Cookies()[0]
+	t.Run("policy and image configuration independent of Pod discovery", func(t *testing.T) {
+		const route = "/api/v1/diagnostics/java/runtime-policy?cluster=local&namespace=orders"
+		request(http.MethodGet, route, "", nil, http.StatusUnauthorized)
+		request(http.MethodGet, "/api/v1/diagnostics/java/runtime-policy?cluster=local", "", admin, http.StatusBadRequest)
+		baseline := request(http.MethodGet, route, "", admin, http.StatusOK)
+		if !strings.Contains(baseline.Body.String(), `"discoveryConfigured":true`) {
+			t.Fatalf("configured discovery adapter missing: %s", baseline.Body)
+		}
+		const input = `{"revision":0,"enabled":false,"requireApproval":true,"defaultTTLMinutes":10,"maxActive":2}`
+		request(http.MethodPost, route, input, admin, http.StatusNoContent)
+		request(http.MethodPost, route, input, admin, http.StatusConflict)
+		saved := request(http.MethodGet, route, "", admin, http.StatusOK)
+		if !strings.Contains(saved.Body.String(), `"executionReason":"EXECUTION_POLICY_DISABLED"`) ||
+			!strings.Contains(saved.Body.String(), `"defaultTTLMinutes":10`) {
+			t.Fatalf("unexpected policy after save: %s", saved.Body)
+		}
+		request(http.MethodGet, "/api/v1/diagnostics/java/runtime-images?cluster=local&namespace=orders", "", admin, http.StatusOK)
+		request(http.MethodGet, "/api/v1/diagnostics/java/runtime-images", "", admin, http.StatusOK)
+	})
+
 	t.Run("session history without execution worker", func(t *testing.T) {
 		if managed.javaRuntime != nil {
 			t.Fatal("fixture unexpectedly configured a worker")
@@ -119,7 +139,7 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 		}
 
 		manager := javaruntime.NewManager(store)
-		target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
+		target := javaruntime.Target{Cluster: "local", Namespace: "history", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
 		own, err := manager.Create(t.Context(), target, "local:admin", 0)
 		if err != nil {
 			t.Fatal(err)
