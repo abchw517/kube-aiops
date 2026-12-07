@@ -2800,8 +2800,8 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance]'))", "Discovery did not load candidate");
   await click("[data-java-runtime-next]");
   await assertText(cdp, (text) => text.includes("没有发现 Java 容器") && text.includes("返回第一页"), "Pod continuation did not retain scope");
-  await click('a[href*="/instances?cluster"]');
-  await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance-open]'))", "Return to first instance page failed");
+  await click("[data-java-runtime-prev]");
+  await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance-open]'))", "Previous page lost the first cursor");
   await run(`(() => {
     const input = document.querySelector("[data-java-search]");
     input.value = "no-match";
@@ -2870,11 +2870,55 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`);
   await assertDOM(cdp,'location.hash.includes("podLabel=language_type%3Djava")',"Label filter was not preserved in the runtime URL");
   await assertDOM(cdp,'document.querySelector("[data-java-runtime-next]")?.href.includes("podLabel=language_type%3Djava")',"Label filter was lost on the next page");
+  await click(`a[href="${path}/overview"]`);
+  await assertDOM(cdp, 'document.querySelector("[name=namespace]")?.value === "default" && document.querySelector("[name=podLabel]")?.value === "language_type=java" && document.querySelector("[data-java-instance]") !== null', "Overview did not restore the latest successful scope");
+  await cdp.send("Page.reload");
+  await assertDOM(cdp, 'document.querySelector("[name=podLabel]")?.value === "language_type=java" && document.querySelector("[data-java-instance]") !== null', "Reload lost the last successful query");
+  await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
+    text => text.includes("正在显示上次成功结果") && text.includes("orders-java"), "Failed discovery discarded the earlier result");
+  await fetch(`${base}/test/java-runtime?mode=approval`);
+  await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default`,
+    text => text.includes("诊断审批"), "Approval entry not visible");
+  await click("[data-open-java-approvals]");
+  await assertDOM(cdp, 'document.querySelector("#java-approval-tab")?.getAttribute("aria-selected") === "true" && !document.querySelector("#java-approval-panel")?.hidden', "Approval workspace did not open from header");
+  await assertText(cdp, text => text.includes("值班员") && text.includes("查看启动条件") && !text.includes("ou=研发组"), "Approval reviewer identity overflowed or block was hidden");
+  await click('[data-approval-action="conditions"]');
+  await assertText(cdp, text => text.includes("当前集群或命名空间未开通"), "Approved but blocked record had no reason");
+
+  const policyURL = `${base}/${path}/policy?cluster=local&namespace=default`;
+  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("校验镜像"), "Image config card unavailable");
+  await run(`(() => {
+    const form = document.querySelector("[data-image-form]");
+    form.elements.image.value = "registry.example/arthas:latest";
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, text => text.includes("镜像须使用 SHA-256 digest"), "Tag-only image was not rejected");
+  await run(`(() => {
+    const form = document.querySelector("[data-image-form]");
+    form.elements.image.value = "registry.example/arthas@sha256:" + "b".repeat(64);
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, text => text.includes("镜像通过批准清单校验"), "Approved image digest did not validate");
+  await click('[data-image-action="submit"]');
+  await click('[data-image-confirm] button[value="confirm"]');
+  await assertText(cdp, text => text.includes("等待另一位管理员审核") && !text.includes("批准并发布"), "Image author could publish own change");
+  await fetch(`${base}/test/java-runtime?mode=reviewer`);
+  await cdp.send("Page.reload");
+  await assertDOM(cdp, 'document.querySelector("[data-image-action=publish]") !== null', "Independent reviewer has no publish control");
+  await run('document.querySelector("[data-image-history]").open = true');
+  await click('[data-image-action="publish"]');
+  await click('[data-image-confirm] button[value="confirm"]');
+  await assertText(cdp, text => text.includes("镜像配置已发布") && text.includes("命名空间覆盖") && text.includes("4.3.4 / 21"), "Published image not reflected in effective settings");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default&limit=20`,
     (text) => text.includes("orders-java") && !text.includes("发起诊断"), "Read-only user received a create control");
   await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
     (text) => text.includes("Kubernetes API 或授权服务暂不可用") && text.includes("诊断历史"), "Discovery failure hid the runtime workspace");
+  await fetch(`${base}/test/java-runtime?mode=scope-denied`);
+  await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=default`,
+    text => text.includes("无权读取该命名空间"), "Revoked scope did not show access denial");
+  await assertDOM(cdp, 'document.querySelector("[data-java-instance]") === null && sessionStorage.getItem("kube-aiops.java-runtime.last-success") === null',
+    "Revoked scope was still shown or retained in the cache");
   await fetch(`${base}/test/java-runtime?mode=denied`);
   await cdp.send("Page.navigate", { url: `${base}/${path}/tasks` });
   await assertDOM(cdp, 'Boolean(document.querySelector("[data-testid=authorization-denied-state]")) && !document.body.innerText.includes("Java Runtime")', "Denied user can see Java Runtime");

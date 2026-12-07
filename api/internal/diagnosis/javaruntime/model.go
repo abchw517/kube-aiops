@@ -1,6 +1,9 @@
 package javaruntime
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 type State string
 
@@ -40,30 +43,46 @@ type Target struct {
 }
 
 type Approval struct {
-	ID        string    `json:"id"`
-	Target    Target    `json:"target"`
-	Requester string    `json:"requester"`
-	Reviewer  string    `json:"reviewer,omitempty"`
-	Ticket    string    `json:"ticket"`
-	Status    string    `json:"status"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	DebugImage string    `json:"-"`
+	ID         string    `json:"id"`
+	Target     Target    `json:"target"`
+	Requester  string    `json:"requester"`
+	Reviewer   string    `json:"reviewer,omitempty"`
+	Ticket     string    `json:"ticket"`
+	Status     string    `json:"status"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+}
+
+type ImageSelection struct {
+	Image          string `json:"image"`
+	Revision       int64  `json:"revision"`
+	PolicyRevision int64  `json:"policyRevision,omitempty"`
+}
+
+// ApprovalKey binds authorizations to the effective immutable configuration.
+func (s *ImageSelection) ApprovalKey() string {
+	if s == nil || s.Image == "" {
+		return ""
+	}
+	return strconv.FormatInt(s.PolicyRevision, 10) + ":" + strconv.FormatInt(s.Revision, 10) + ":" + s.Image
 }
 
 type Session struct {
-	ApprovalID   string        `json:"approvalId,omitempty"`
-	ID           string        `json:"id"`
-	Target       Target        `json:"target"`
-	State        State         `json:"state"`
-	CreatedBy    string        `json:"createdBy"`
-	CreatedAt    time.Time     `json:"createdAt"`
-	ExpiresAt    time.Time     `json:"expiresAt"`
-	UpdatedAt    time.Time     `json:"updatedAt"`
-	TelnetPort   int           `json:"telnetPort,omitempty"`
-	SelectedJVM  *JVMCandidate `json:"selectedJVM,omitempty"`
-	AgentCleaned bool          `json:"agentCleaned,omitempty"`
-	CleanupFrom  State         `json:"cleanupFrom,omitempty"`
-	ErrorCode    string        `json:"errorCode,omitempty"`
-	ErrorMessage string        `json:"errorMessage,omitempty"`
+	DebugImage   *ImageSelection `json:"debugImage,omitempty"`
+	ApprovalID   string          `json:"approvalId,omitempty"`
+	ID           string          `json:"id"`
+	Target       Target          `json:"target"`
+	State        State           `json:"state"`
+	CreatedBy    string          `json:"createdBy"`
+	CreatedAt    time.Time       `json:"createdAt"`
+	ExpiresAt    time.Time       `json:"expiresAt"`
+	UpdatedAt    time.Time       `json:"updatedAt"`
+	TelnetPort   int             `json:"telnetPort,omitempty"`
+	SelectedJVM  *JVMCandidate   `json:"selectedJVM,omitempty"`
+	AgentCleaned bool            `json:"agentCleaned,omitempty"`
+	CleanupFrom  State           `json:"cleanupFrom,omitempty"`
+	ErrorCode    string          `json:"errorCode,omitempty"`
+	ErrorMessage string          `json:"errorMessage,omitempty"`
 }
 
 type CommandRequest struct {

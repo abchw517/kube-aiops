@@ -41,15 +41,17 @@ func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntim
 	if err != nil {
 		return err
 	}
+	debugImage := session.DebugImage.ApprovalKey()
 	result, err := s.ExecContext(ctx, `INSERT INTO java_runtime_sessions
 		(id, actor, cluster, namespace, pod_uid, container, state, telnet_port, created_at, expires_at, updated_at, document)
 		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         WHERE ? = '' OR EXISTS (SELECT 1 FROM java_runtime_approvals
-          WHERE id=? AND requester=? AND target=? AND state='APPROVED' AND expires_at>?)`,
+          WHERE id=? AND requester=? AND target=? AND state='APPROVED' AND expires_at>?
+          AND COALESCE((SELECT image FROM java_runtime_approval_images WHERE approval_id=java_runtime_approvals.id),'')=?)`,
 		session.ID, session.CreatedBy, session.Target.Cluster, session.Target.Namespace,
 		session.Target.PodUID, session.Target.Container, string(session.State), session.TelnetPort,
 		session.CreatedAt.UnixMilli(), session.ExpiresAt.UnixMilli(), session.UpdatedAt.UnixMilli(), string(document),
-		session.ApprovalID, session.ApprovalID, session.CreatedBy, string(target), session.CreatedAt.UnixMilli())
+		session.ApprovalID, session.ApprovalID, session.CreatedBy, string(target), session.CreatedAt.UnixMilli(), debugImage)
 	var constraint *sqlite.Error
 	if errors.As(err, &constraint) && constraint.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
 		return ErrJavaRuntimeSessionConflict

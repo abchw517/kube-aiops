@@ -26,7 +26,7 @@ import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-da
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
 import { apiClient } from "./api/client.ts";
 import { diagnosticListPaths, diagnosticListView, javaRuntimeView } from "./domain/diagnostic-routes.ts";
-import { bindJavaRuntimePage, javaRuntimeError, loadJavaRuntimePage, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
+import { bindJavaRuntimePage, clearJavaRuntimeQuery, javaRuntimeCachedScopeQuery, javaRuntimeError, loadJavaRuntimePage, previewJavaRuntimeQuery, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { renderPortalShell } from "./components/portal-shell.ts";
 import {
   authenticationConfigError,
@@ -87,6 +87,7 @@ export class PortalApp {
   private reviewAccess = false;
   private incidentsAvailable = false;
   private javaRuntimeRead = false;
+  private javaRuntimeViewer = "";
   private incidentCreate = false;
   private overviewRequest?: AbortController;
   private diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
@@ -167,18 +168,22 @@ export class PortalApp {
     this.incidentsAvailable = false;
     this.incidentCreate = false;
     this.javaRuntimeRead = false;
+    this.javaRuntimeViewer = "";
     this.diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
+    let javaCacheAuthorized = false;
     if (!demoMode) {
       const isAuthenticationRoute = window.location.hash === "#/admin/ldap";
       const isJavaRuntimeRoute = Boolean(javaRuntimeView(window.location.hash));
       try {
-        const response = await fetch("/api/v1/admin/status");
+        const javaCacheScope = isJavaRuntimeRoute ? javaRuntimeCachedScopeQuery() : "";
+        const response = await fetch("/api/v1/admin/status" + javaCacheScope);
         if (generation !== this.renderGeneration) return;
         if (isAuthenticationRoute && response.status === 401) {
           this.renderAuthenticationExpired();
           return;
         }
         if (isJavaRuntimeRoute && response.status === 401) {
+          clearJavaRuntimeQuery();
           this.renderShell(authenticationRequiredState(), true);
           return;
         }
@@ -211,6 +216,9 @@ export class PortalApp {
         this.incidentsAvailable = status.incidents === true;
         this.incidentCreate = status.incidentCreate === true;
         this.javaRuntimeRead = status.javaRuntimeRead === true;
+        this.javaRuntimeViewer = typeof status.javaRuntimeViewer === "string" ? status.javaRuntimeViewer : "";
+        javaCacheAuthorized = status.javaRuntimeCachedScopeRead === true;
+        if (javaCacheScope && !javaCacheAuthorized) clearJavaRuntimeQuery();
         this.diagnosticSettings = {
           datasourceWrite: status.diagnosticDatasourceWrite === true,
           datasourceDelete: status.diagnosticDatasourceDelete === true,
@@ -408,9 +416,10 @@ export class PortalApp {
         void bindJavaDiscoveryRules(this.root, currentHash);
         return;
       }
-      this.renderShell(loadingState("正在加载 Java 运行时诊断。"));
+      const preview = javaCacheAuthorized ? previewJavaRuntimeQuery(currentHash, this.javaRuntimeViewer) : undefined;
+      this.renderShell(preview ? renderJavaRuntimePage(preview) : loadingState("正在加载 Java 运行时诊断。"), false, Boolean(preview));
       try {
-        const page = await loadJavaRuntimePage(currentHash);
+        const page = await loadJavaRuntimePage(currentHash, this.javaRuntimeViewer, () => generation === this.renderGeneration, javaCacheAuthorized);
         if (generation !== this.renderGeneration) return;
         page.canManageRules = this.identityAdmin;
         this.renderShell(renderJavaRuntimePage(page), false, true);
@@ -877,6 +886,7 @@ export class PortalApp {
         credentials: "same-origin",
       });
       if (response.status !== 204) throw new Error("logout failed");
+      clearJavaRuntimeQuery();
       this.clusters = undefined;
       this.catalogFilters.clear();
       this.namespaces = new Map();

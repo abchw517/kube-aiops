@@ -1073,6 +1073,23 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 试点部署使用单个 Portal API 实例和持久化 SQLite，替换实例时由新实例恢复未完成会话的清理。使用专用凭据的实际有效期安排轮换。会话工作台的模板经 Kubernetes WebSocket Exec 在目标 Pod 内访问 Arthas 回环监听。记录目标身份、进入 ACTIVE 的时间、实际模板输出和清理后的 `ephemeralContainerStatuses`。如果会话持续在 STOPPING，先核对同一 Pod UID 下的调试容器与 Agent 状态、运行时凭据以及 API 连通性。
 
+### 维护平台的 Arthas 镜像批准清单
+
+在 CI 或隔离测试环境核实镜像签名、包版本与校验和、脚本、支持的架构和 Attach 冒烟结果。将通过验证的完整镜像 digest 和元数据写入 API Pod 的只读配置文件，再将绝对路径设置为 `JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE`。记录格式示例：
+
+```json
+[
+  {
+    "image": "registry.example.com/kube-aiops/arthas-debug@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "arthasVersion": "4.3.4",
+    "jdk": "21",
+    "architectures": ["amd64"]
+  }
+]
+```
+
+示例 digest 需替换为实际产物。运行时读取此清单进行发布和新会话准入。在「Java Runtime → 运行策略 → Arthas 调试镜像」选择配置范围，输入清单中的镜像，校验后提交，由另一个系统管理员发布。范围继承顺序为命名空间、集群、全局和 `JAVA_RUNTIME_DEBUG_IMAGE`。生产工作负载的执行限制仍由运行时执行连接、授权和安全门禁决定。
+
 ### Java 会话证据调查
 
 在独立的 `holmes-java` 命名空间中应用前文的 `holmes-prerequisites.yaml`，使用其中不挂载凭据的 `holmes-model-only` ServiceAccount 和仅允许 Portal API 访问的入站策略。配置出站策略，仅允许 Holmes 访问模型服务和所需 DNS。保留前文 Wiki 示例中的 `modelList` 和模型凭据引用，其余隔离配置使用以下已在 0.48.0 核对的值。

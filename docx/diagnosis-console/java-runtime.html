@@ -480,7 +480,7 @@ function tasks(){
   (!wanted||[s.id,s.target.name,s.target.pod].some((v)=>v.toLowerCase().includes(wanted))));
  const rows=items.map((s)=>'<tr><td>'+linkBtn(s.id,"work",s.id)+'<div class="muted smalltext">'+esc(s.target.name)+'</div></td><td>'+stateChip(s)+'</td><td>'+esc(dateFull(s.created))+'</td><td>'+s.evidence.length+' 份</td><td>'+esc(s.reason?reasonText[s.reason]??s.reason: s.status==="STOPPED"?"已确认清理":"—")+'</td><td>'+button(s.status==="ACTIVE"?"继续诊断":"查看任务","work",{id:s.id,small:true})+'</td></tr>').join("");
  return pageHead("诊断任务","查看本人在当前授权范围内的诊断进度、失败原因和证据。",button("选择新目标","nav-instances",{primary:true}))+
- panel("任务记录",all.length+" 条演示任务",'<div class="pad"><form class="inlineform" id="task-filter"><label class="field">任务或服务<input id="task-search" type="search" value="'+esc(state.taskQuery)+'" placeholder="任务 ID、服务或 Pod"></label>'+
+ panel("任务记录",all.length+" 条演示任务",(state.scenario==="executor"?'<div class="pad"><div class="notice warn">诊断执行服务不可用。可以继续查看已有任务及证据。</div></div>':"")+'<div class="pad"><form class="inlineform" id="task-filter"><label class="field">任务或服务<input id="task-search" type="search" value="'+esc(state.taskQuery)+'" placeholder="任务 ID、服务或 Pod"></label>'+
   '<label class="field">状态<select id="task-state">'+[["all","全部状态"],["active","进行中"],["STOPPED","已停止"],["FAILED","失败"],["STALE","目标已变化"],["CANCELED","已取消"]].map(([i,n])=>option(i,n,state.taskState)).join("")+'</select></label><button class="button small" type="submit" style="align-self:flex-end">筛选</button></form></div>'+
   '<div class="data-wrap" role="region" aria-label="诊断任务表格" tabindex="0"><table><thead><tr><th>任务 / 服务</th><th>状态</th><th>发起时间</th><th>证据</th><th>结果 / 阻塞</th><th>操作</th></tr></thead><tbody>'+
   (rows||'<tr><td colspan="6" class="empty">当前筛选下暂无任务。</td></tr>')+'</tbody></table></div>');
@@ -678,6 +678,75 @@ function beginCleanup(s,terminal,force=false){
   render();
  },650);
 }
+const imageRepository="registry.example.com/kube-aiops/arthas-debug";
+const demoImages=["a","b"].map(digit=>imageRepository+"@sha256:"+digit.repeat(64));
+const imageConfig={history:{},drafts:{}};
+function publishedImage(scope){
+ const records=imageConfig.history[scope];
+ return records?.[records.length-1]?.image ?? null;
+}
+function imagePolicy(){
+ const scope=state.scope;
+ const cluster="cluster:"+scopes[scope].cluster;
+ for(const [key,source] of [[scope,"命名空间覆盖"],[cluster,"集群默认"],["global","全局默认"]]){
+  const image=publishedImage(key);
+  if(image)return {image,source};
+ }
+ return {image:demoImages[0],source:"部署环境变量"};
+}
+function imageSettings(){
+ const effective=imagePolicy();
+ const scope=state.scope, cluster="cluster:"+scopes[scope].cluster, editable=state.role==="admin";
+ return panel("Arthas 调试镜像","发布后的镜像供新建会话使用。",'<div class="pad">'+
+  dl([["配置来源",effective.source],["生效镜像",effective.image],["Arthas / JDK","4.3.4 / 21"],["校验状态",effective.source==="部署环境变量"?"沿用部署配置":"演示校验通过"]])+
+  (editable?'<form class="workspace" id="image-policy-form"><label class="field">发布范围<select name="scope">'+option(scope,"当前命名空间",scope)+option(cluster,"当前集群",scope)+option("global","全局默认",scope)+'</select></label>'+
+   '<label class="field">镜像地址与 digest<input required name="image" maxlength="512" value="'+esc(imageConfig.drafts[scope]??demoImages[1])+'"></label>'+
+   '<div class="row"><button class="button primary" type="submit">校验镜像</button>'+button("版本历史","image-history")+'</div></form>':'')+
+   '<p class="muted smalltext">演示仅校验预置镜像。生产发布需要受信任制品、目标架构校验和独立审批。</p></div>');
+}
+function imageScopeName(key){
+ if(key==="global")return "全局默认";
+ if(key.startsWith("cluster:"))return key.slice(8);
+ return scopes[key].cluster+" / "+scopes[key].ns;
+}
+function confirmImage(form){
+ if(state.role!=="admin")return;
+ const data=new FormData(form);
+ const key=String(data.get("scope")),image=String(data.get("image")).trim();
+ imageConfig.drafts[state.scope]=image;
+ if(!demoImages.includes(image)){
+  showModal("镜像校验失败",'<p class="notice warn">演示镜像必须来自已批准仓库，并使用预置的 SHA-256 digest。当前生效镜像继续保留。</p>',button("返回","close-modal"));
+  return;
+ }
+ imageConfig.pending={key,image};
+ showModal("核对镜像发布",dl([["范围",imageScopeName(key)],["拟发布镜像",image],["校验","通过（演示）"]])+
+  '<p class="notice">发布影响新会话。未使用且镜像已变更的诊断审批需要重新确认。</p>',button("取消","close-modal")+button("模拟批准并发布","publish-image",{primary:true}));
+}
+function publishImage(){
+ if(state.role!=="admin"||!imageConfig.pending)return;
+ const {key,image}=imageConfig.pending;
+ const records=imageConfig.history[key]??=[];
+ records.push({image});
+ imageConfig.pending=null;
+ closeModal();render();toast("已发布镜像配置 v"+records.length+"（演示）。");
+}
+function showImageHistory(){
+ if(state.role!=="admin")return;
+ const scopesToShow=[state.scope,"cluster:"+scopes[state.scope].cluster,"global"];
+ const items=scopesToShow.flatMap(key=>(imageConfig.history[key]??[]).map(({image},version)=>
+  '<li>'+esc(imageScopeName(key))+' · v'+(version+1)+' · '+esc(image??"继承上级")+
+  button("回滚到此版","rollback-image",{id:key+"|"+version,small:true})+'</li>'));
+ const inherited=publishedImage(state.scope)?button("恢复命名空间继承","inherit-image"):"";
+ showModal("镜像配置版本",items.length?'<ul class="cleanlist">'+items.join("")+'</ul>':'<p>暂无平台发布记录。</p>',inherited+button("关闭","close-modal"));
+}
+function confirmImageRollback(value){
+ if(state.role!=="admin")return;
+ const [key,version]=value.split("|");
+ const record=imageConfig.history[key]?.[Number(version)];
+ if(!record)return;
+ imageConfig.pending={key,image:record.image};
+ showModal("确认回滚镜像配置",dl([["范围",imageScopeName(key)],["目标版本","v"+(Number(version)+1)],["镜像",record.image??"继承上级"]]),button("取消","close-modal")+button("模拟批准并回滚","publish-image",{primary:true}));
+}
 function policy(){
  const p=state.policy[state.scope],editable=state.role==="admin";
  return pageHead("运行策略","查看当前范围的发现、执行和调查能力。策略设置影响新会话。",button("回到实例","nav-instances"))+
@@ -690,7 +759,7 @@ function policy(){
   '<div class="sections"><label class="field">默认有效期（分钟）<input type="number" name="ttl" min="1" max="30" value="'+p.ttl+'" required '+(!editable?"disabled":"")+'></label>'+
   '<label class="field">活动会话上限<input type="number" name="max" min="1" max="8" value="'+p.max+'" required '+(!editable?"disabled":"")+'></label></div>'+
   '<div><button class="button primary" type="submit" '+(!editable?"disabled":"")+'>核对并保存</button></div></form></div>')+'</div>'+
- panel("操作边界","策略和角色共同决定实例发现、会话操作与证据读取。",'<div class="pad"><div class="notice">当前模板为预定义的基础诊断模板。方法动态增强、审批系统连接和数据源凭据由服务端策略独立管理。</div></div>');
+ imageSettings()+panel("操作边界","策略和角色共同决定实例发现、会话操作与证据读取。",'<div class="pad"><div class="notice">当前模板为预定义的基础诊断模板。方法动态增强、审批系统连接和数据源凭据由服务端策略独立管理。</div></div>');
 }
 function alertDialog(){
  const item=candidateById("orders-api-7d8c/orders-api");
@@ -872,6 +941,14 @@ document.addEventListener("click",(event)=>{
   case "alert":alertDialog();break;
   case "alert-start":startDialog(candidateById(id),true);break;
   case "capability-check":toast(state.policy[state.scope].discover?"当前范围的演示能力已重新核对。":"当前集群的 Pod 读取能力不可用。");break;
+  case "image-history":showImageHistory();break;
+  case "publish-image":publishImage();break;
+  case "rollback-image":confirmImageRollback(id);break;
+  case "inherit-image":
+   if(state.role!=="admin"||!publishedImage(state.scope))break;
+   imageConfig.pending={key:state.scope,image:null};
+   showModal("恢复镜像继承",'<p>此命名空间的新会话将使用上级范围的生效镜像。</p>',button("取消","close-modal")+button("模拟批准并恢复","publish-image",{primary:true}));
+   break;
   case "save-policy":
    if(control.dataset.scope===state.scope&&state.role==="admin"&&state.policyDraft){
     state.policy[state.scope]=state.policyDraft;state.policyDraft=null;closeModal();render();toast("当前范围的演示策略已保存。");
@@ -882,7 +959,7 @@ document.addEventListener("click",(event)=>{
 document.addEventListener("submit",(event)=>{
  const form=event.target;
  const name=form.id;
- if(!["instance-filter","task-filter","start-form","pid-form","command-form","scenario-form","policy-form"].includes(name))return;
+ if(!["instance-filter","task-filter","start-form","pid-form","command-form","scenario-form","policy-form","image-policy-form"].includes(name))return;
  event.preventDefault();
  const data=new FormData(form);
  switch(name){
@@ -893,6 +970,7 @@ document.addEventListener("submit",(event)=>{
   case "command-form":runTemplate(form);break;
   case "scenario-form":
    state.role=String(data.get("role"));state.scenario=String(data.get("scenario"));state.alertActive=data.has("alert");closeModal();render();break;
+  case "image-policy-form":confirmImage(form);break;
   case "policy-form":
    if(state.role!=="admin")return;
    {

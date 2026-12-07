@@ -270,6 +270,22 @@ func Open(path string) (*Store, error) {
             created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS java_discovery_scope_revision ON java_discovery_revisions(cluster, namespace, version DESC);
+        CREATE TABLE IF NOT EXISTS java_runtime_image_revisions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cluster TEXT NOT NULL,
+            namespace TEXT NOT NULL,
+            image TEXT NOT NULL,
+            base_version INTEGER NOT NULL,
+            author TEXT NOT NULL,
+            reviewer TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL CHECK(state IN ('PENDING','PUBLISHED','REJECTED')),
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS java_runtime_image_scope ON java_runtime_image_revisions(cluster,namespace,state,id);
+        CREATE TABLE IF NOT EXISTS java_runtime_approval_images (
+            approval_id TEXT PRIMARY KEY NOT NULL,
+            image TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS java_runtime_sessions (
 			id TEXT PRIMARY KEY NOT NULL,
 			actor TEXT NOT NULL,

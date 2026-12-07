@@ -119,6 +119,8 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 				http.Error(w, "Kubernetes API denied Pod listing; check the kube-aiops read-only ClusterRole", http.StatusForbidden)
 			case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound:
 				http.Error(w, "namespace not found", http.StatusNotFound)
+			case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusGone:
+				http.Error(w, "Pod 分页游标已过期，请返回第一页", http.StatusConflict)
 			default:
 				http.Error(w, "Java runtime discovery unavailable", http.StatusServiceUnavailable)
 			}
@@ -130,8 +132,13 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 		admin.RecordOperation(r.Context(), principal.Subject, "查询 Java 运行时实例", "低", cluster+"/"+namespace)
 		sessionRoutes := javaSessionRoutes{admin: admin, orchestrator: managed.javaRuntime}
 		sessionTarget := javaruntime.Target{Cluster: cluster, Namespace: namespace}
-		sessionRead := managed.javaRuntime != nil && sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionRead) == nil
-		sessionCreate := sessionRead && managed.javaRuntime.Available(sessionTarget) &&
+		sessionRead := sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionRead) == nil
+		imageAvailable := true
+		if managed.javaRuntime.Available(sessionTarget) && managed.javaRuntime.ResolveImage != nil {
+			_, err := managed.javaRuntime.ResolveImage(r.Context(), sessionTarget)
+			imageAvailable = err == nil
+		}
+		sessionCreate := sessionRead && imageAvailable && managed.javaRuntime.Available(sessionTarget) &&
 			sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil
 		var executionReason string
 		switch {
@@ -141,6 +148,8 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			executionReason = "EXECUTION_NOT_CONFIGURED"
 		case !managed.javaRuntime.Available(sessionTarget):
 			executionReason = "EXECUTION_SAFETY_GATE"
+		case !imageAvailable:
+			executionReason = "EXECUTION_IMAGE_UNAVAILABLE"
 		default:
 			executionReason = "SESSION_PERMISSION_REQUIRED"
 		}

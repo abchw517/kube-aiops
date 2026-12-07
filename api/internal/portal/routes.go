@@ -2,6 +2,8 @@ package portal
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -36,6 +38,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 	}
 	if managed != nil {
 		registerJavaSessionRoutes(mux, a, s, managed.javaRuntime, managed.store)
+		registerJavaImageRoutes(mux, a, s, managed.store)
 		registerJavaAlertRoutes(mux, a, s, managed, incidents)
 		registerJavaMetrics(mux, managed.store)
 	}
@@ -55,8 +58,9 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		resource := r.PathValue("resource")
 		admin := permissions.IsAdministrator(p)
 		if resource == "status" && r.Method == http.MethodGet {
+			w.Header().Set("Cache-Control", "no-store")
 			read := func(resource string) bool { return canEnterAdmin(a, r, p, resource) }
-			status := map[string]bool{"admin": admin, "findingAI": review.Enabled() && read("finding-analysis"), "permissionCatalog": read("permission-catalog"), "auditRead": read("operations"), "mustChangePassword": permissions.MustChangePassword(p), "canChangePassword": permissions.CanChangePassword(p), "superAdministrator": p.Subject == "local:admin" && p.Provider == permissions.AdminProvider}
+			status := map[string]any{"admin": admin, "findingAI": review.Enabled() && read("finding-analysis"), "permissionCatalog": read("permission-catalog"), "auditRead": read("operations"), "mustChangePassword": permissions.MustChangePassword(p), "canChangePassword": permissions.CanChangePassword(p), "superAdministrator": p.Subject == "local:admin" && p.Provider == permissions.AdminProvider}
 			for field, code := range map[string]string{
 				"wikiDraft": "knowledge.candidate.create", "wikiCandidates": "knowledge.candidate.list",
 				"wikiGovernance": "knowledge.governance.list",
@@ -79,6 +83,14 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			status["findingChat"], _ = a.AuthorizeOperation(r.Context(), p, catalog.ReviewChat, "", authorization.GlobalScope(), true)
 			status["wikiAsk"] = a.HasScopedOperation(r.Context(), p, catalog.WikiAsk)
 			status["javaRuntimeRead"] = a.HasScopedOperation(r.Context(), p, catalog.JavaRuntimeRead)
+			if status["javaRuntimeRead"] == true {
+				viewer := sha256.Sum256([]byte(p.Provider + "\x00" + p.Subject))
+				status["javaRuntimeViewer"] = hex.EncodeToString(viewer[:])
+				cluster, namespace := r.URL.Query().Get("javaCluster"), r.URL.Query().Get("javaNamespace")
+				if javaImageCluster.MatchString(cluster) && javaRuleNamespace.MatchString(namespace) {
+					status["javaRuntimeCachedScopeRead"] = javaScopeAllowed(r.Context(), a, p, cluster, namespace)
+				}
+			}
 			if managed != nil {
 				status["manageEnvironments"] = read("environments")
 				status["manageBusinessLines"] = read("business-lines")

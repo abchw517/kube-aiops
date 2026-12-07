@@ -110,6 +110,8 @@ const catalogs = {
 
 let javaRuntimeMode = "";
 let javaSessionPosts = 0;
+const javaDebugImage = "registry.example/arthas@sha256:" + "b".repeat(64);
+const javaImageDrafts = [];
 const javaTarget = { cluster: "local", namespace: "default", pod: "orders-java-0", podUid: "java-pod-a",
   container: "app", containerId: "containerd://ordersfixture" };
 const javaSessionID = "a".repeat(32);
@@ -145,13 +147,46 @@ async function javaRuntime(request, response, url) {
     javaRuleVersion += 1;
     return json(response,200,{version:javaRuleVersion});
   }
+  if (path === "runtime-images") {
+    const viewer = javaRuntimeMode === "reviewer" ? "local:reviewer" : "local:admin";
+    const current = javaImageDrafts.findLast(({ state }) => state === "PUBLISHED");
+    if (request.method === "GET") return json(response, 200, {
+      effective: { image: current?.image ?? "", revision: current?.id ?? 0, source: current ? "namespace" : "deployment" },
+      version: current?.id ?? 0, canEdit: true, viewer, history: javaImageDrafts,
+      catalog: [{ image: javaDebugImage, arthasVersion: "4.3.4", jdk: "21", architectures: ["amd64"] }],
+    });
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { action, image, version } = JSON.parse(Buffer.concat(chunks).toString());
+    if ((action === "validate" || action === "submit") && image !== javaDebugImage) return json(response, 422, {});
+    if (action === "validate") return json(response, 200, { approved: true });
+    if (action === "submit") javaImageDrafts.push({
+      id: javaImageDrafts.length + 1, image, baseVersion: version, state: "PENDING", author: viewer, reviewer: "", createdAt: Date.now(),
+    });
+    if (action === "publish") {
+      const row = javaImageDrafts.find(({ id }) => id === version);
+      if (!row || row.author === viewer) return json(response, 409, {});
+      row.state = "PUBLISHED";
+      row.reviewer = viewer;
+    }
+    return response.writeHead(204).end();
+  }
+  if (path === "approvals") return json(response, 200, {
+    viewer: "local:admin", canReview: false, items: [{
+      id: "b".repeat(32), requester: "local:admin", reviewer: "ldap:cn=值班员,ou=研发组,dc=example", target: javaTarget,
+      ticket: "OPS-12", status: "APPROVED", expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
+    }],
+  });
   if (path === "instances") {
+    if (javaRuntimeMode === "scope-denied") return json(response, 403, {});
     const namespace = url.searchParams.get("namespace");
     if (namespace !== "default") return json(response, 503, {});
     const items = url.searchParams.has("continue") ? [] : [{ ...javaTarget, ownerName: "orders-java", phase: "Running",
       ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
-      continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1, sessionRead: true, sessionCreate: javaRuntimeMode === "write" });
+      continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1, sessionRead: true, sessionCreate: javaRuntimeMode === "write",
+      approvalRequired: javaRuntimeMode === "approval", canRequestApproval: javaRuntimeMode === "approval",
+      executionReason: javaRuntimeMode === "approval" ? "EXECUTION_NOT_CONFIGURED" : undefined });
   }
   if (path === "sessions" && request.method === "POST") {
     const chunks = [];
@@ -314,6 +349,8 @@ createServer(async (request, response) => {
   if (url.pathname === "/api/v1/admin/status" && adminSession) return json(response, 200, {
     admin: catalogMode !== "readonly", superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
     incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
+    javaRuntimeViewer: javaRuntimeMode === "reviewer" ? "fixture-reviewer" : "fixture-admin",
+    javaRuntimeCachedScopeRead: url.searchParams.get("javaNamespace") === "default" && !["scope-denied", "denied"].includes(javaRuntimeMode),
     diagnosticDatasources: incidentMode, diagnosticDatasourceWrite: incidentMode, diagnosticDatasourceDelete: incidentMode, diagnosticDatasourceTest: incidentMode,
     diagnosticPolicies: incidentMode, diagnosticPolicyWrite: incidentMode,
     wikiAsk: true, findingChat: true, findingAI: true, manageEnvironments: true, manageBusinessLines: true,

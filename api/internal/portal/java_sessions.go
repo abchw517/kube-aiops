@@ -26,28 +26,30 @@ var javaSessionID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 type javaSessionRoutes struct {
 	admin        *permissions.Admin
 	orchestrator *javaruntime.Orchestrator
+	manager      *javaruntime.Manager
 	store        *identitystore.Store
 	sessions     *identity.Sessions
 }
 
 type javaSessionView struct {
-	ApprovalID string             `json:"approvalId,omitempty"`
-	ID         string             `json:"id"`
-	Target     javaruntime.Target `json:"target"`
-	State      javaruntime.State  `json:"state"`
-	CreatedAt  time.Time          `json:"createdAt"`
-	UpdatedAt  time.Time          `json:"updatedAt"`
-	ExpiresAt  time.Time          `json:"expiresAt"`
-	ErrorCode  string             `json:"errorCode,omitempty"`
+	DebugImage *javaruntime.ImageSelection `json:"debugImage,omitempty"`
+	ApprovalID string                      `json:"approvalId,omitempty"`
+	ID         string                      `json:"id"`
+	Target     javaruntime.Target          `json:"target"`
+	State      javaruntime.State           `json:"state"`
+	CreatedAt  time.Time                   `json:"createdAt"`
+	UpdatedAt  time.Time                   `json:"updatedAt"`
+	ExpiresAt  time.Time                   `json:"expiresAt"`
+	ErrorCode  string                      `json:"errorCode,omitempty"`
 }
 
 func projectJavaSession(s javaruntime.Session) javaSessionView {
-	return javaSessionView{ID: s.ID, ApprovalID: s.ApprovalID, Target: s.Target, State: s.State, CreatedAt: s.CreatedAt,
+	return javaSessionView{ID: s.ID, DebugImage: s.DebugImage, ApprovalID: s.ApprovalID, Target: s.Target, State: s.State, CreatedAt: s.CreatedAt,
 		UpdatedAt: s.UpdatedAt, ExpiresAt: s.ExpiresAt, ErrorCode: s.ErrorCode}
 }
 
 func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, orchestrator *javaruntime.Orchestrator, store *identitystore.Store) {
-	api := javaSessionRoutes{admin: admin, orchestrator: orchestrator, store: store, sessions: sessions}
+	api := javaSessionRoutes{admin: admin, orchestrator: orchestrator, manager: javaruntime.NewManager(store), store: store, sessions: sessions}
 	withRuntime := func(serve func(http.ResponseWriter, *http.Request, identity.Principal)) http.HandlerFunc {
 		return api.withSession(func(w http.ResponseWriter, r *http.Request, actor identity.Principal) {
 			if api.orchestrator == nil {
@@ -61,10 +63,10 @@ func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 	mux.HandleFunc("POST /api/v1/diagnostics/java/approvals", api.withSession(api.requestApproval))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/approvals/{id}/review", api.withSession(api.reviewApproval))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions", withRuntime(api.create))
-	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions", withRuntime(api.list))
-	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}", withRuntime(api.detail))
-	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/status", withRuntime(api.status))
-	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/evidence", withRuntime(api.evidence))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions", api.withSession(api.list))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}", api.withSession(api.detail))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/status", api.withSession(api.status))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/evidence", api.withSession(api.evidence))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/investigate", withRuntime(api.investigate))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/select", withRuntime(api.selectJVM))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/commands", withRuntime(api.command))
@@ -148,6 +150,16 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_SESSION_REQUEST")
 		return
 	}
+	var image *javaruntime.ImageSelection
+	if a.orchestrator.ResolveImage != nil {
+		var err error
+		image, err = a.orchestrator.ResolveImage(r.Context(), request.Target)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+	}
+	debugImage := image.ApprovalKey()
 	authorize := func(ctx context.Context) error {
 		if err := a.admin.ValidateSession(ctx, p); err != nil {
 			return javaruntime.ErrSessionForbidden
@@ -156,7 +168,7 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 			return err
 		}
 		if request.ApprovalID != "" {
-			return a.store.CheckJavaApproval(ctx, request.ApprovalID, p.Subject, request.Target, time.Now())
+			return a.store.CheckJavaApproval(ctx, request.ApprovalID, p.Subject, request.Target, time.Now(), debugImage)
 		}
 		return nil
 	}
@@ -164,7 +176,7 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		respondJavaSessionError(w, err)
 		return
 	}
-	s, err := a.orchestrator.Create(r.Context(), request.Target, p.Subject, ttl, authorize, request.ApprovalID)
+	s, err := a.orchestrator.CreatePinned(r.Context(), request.Target, p.Subject, ttl, image, authorize, request.ApprovalID)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -195,7 +207,7 @@ func (a javaSessionRoutes) list(w http.ResponseWriter, r *http.Request, p identi
 		return
 	}
 	// Filter recent sessions against current grants. The SQL query is actor scoped.
-	sessions, err := a.orchestrator.List(r.Context(), p.Subject, 100)
+	sessions, err := a.manager.List(r.Context(), p.Subject, 100)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -215,11 +227,18 @@ func (a javaSessionRoutes) list(w http.ResponseWriter, r *http.Request, p identi
 			break
 		}
 	}
-	adminhttp.WriteJSON(w, map[string]any{"items": items})
+	mode := "SCOPED"
+	switch {
+	case a.orchestrator == nil:
+		mode = "UNCONFIGURED"
+	case a.orchestrator.RecoveryOnly:
+		mode = "RECOVERY_ONLY"
+	}
+	adminhttp.WriteJSON(w, map[string]any{"items": items, "executionMode": mode})
 }
 
 func (a javaSessionRoutes) load(w http.ResponseWriter, r *http.Request, p identity.Principal, code string) (javaruntime.Session, bool) {
-	s, err := a.orchestrator.Get(r.Context(), r.PathValue("id"), p.Subject)
+	s, err := a.manager.Get(r.Context(), r.PathValue("id"), p.Subject)
 	if err == nil {
 		err = a.authorize(r.Context(), p, s.Target, code)
 	}
@@ -240,17 +259,25 @@ func (a javaSessionRoutes) status(w http.ResponseWriter, r *http.Request, p iden
 	if !ok {
 		return
 	}
-	status, err := a.orchestrator.Status(r.Context(), s.ID, p.Subject)
-	if err != nil {
-		respondJavaSessionError(w, err)
-		return
+	status := javaruntime.SessionStatus{Session: s}
+	configured := a.orchestrator.Configured(s.Target)
+	if configured && s.State == javaruntime.StateDiscoveringPID {
+		var err error
+		status, err = a.orchestrator.Status(r.Context(), s.ID, p.Subject)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+	}
+	if status.Candidates == nil {
+		status.Candidates = []javaruntime.JVMCandidate{}
 	}
 	adminhttp.WriteJSON(w, map[string]any{
 		"session": projectJavaSession(status.Session), "candidates": status.Candidates,
-		"canSelect":      a.authorize(r.Context(), p, s.Target, catalog.JavaSessionCreate) == nil,
-		"canEnd":         a.authorize(r.Context(), p, s.Target, catalog.JavaSessionStop) == nil,
-		"canInvestigate": a.authorize(r.Context(), p, s.Target, catalog.JavaSessionInvestigate) == nil,
-		"canCommand":     a.authorize(r.Context(), p, s.Target, catalog.JavaSessionCommand) == nil,
+		"canSelect":      configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionCreate) == nil,
+		"canEnd":         configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionStop) == nil,
+		"canInvestigate": configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionInvestigate) == nil,
+		"canCommand":     configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionCommand) == nil,
 	})
 }
 

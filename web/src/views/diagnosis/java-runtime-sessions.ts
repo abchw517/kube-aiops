@@ -214,6 +214,7 @@ function detailMarkup(status: JavaRuntimeSessionStatus, template?: string): stri
   const errorHint = s.errorCode ? errorLabels[s.errorCode] ?? "会话状态发生变化。" : "";
   return `<p class="muted">任务 <code>${escapeHtml(s.id)}</code></p><h2>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h2>
     <p><strong>${javaSessionLabels[s.state]}</strong> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}</p>
+    ${s.debugImage ? `<p class="java-session-image">调试镜像 ${escapeHtml(s.debugImage.image)} · ${s.debugImage.revision ? `v${s.debugImage.revision}` : "部署默认"}</p>` : ""}
     ${s.approvalId ? `<p>审批单 <code>${escapeHtml(s.approvalId)}</code></p>` : ""}
     ${errorHint ? `<p>${escapeHtml(errorHint)} <code>${escapeHtml(s.errorCode ?? "")}</code></p>` : ""}${cleanup}
     <div class="java-session-actions">${candidates}${end}</div>${command}`;
@@ -304,7 +305,7 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
         await apiClient.requestJavaRuntimeApproval({ body: { target: request, ticket: ticket.value.trim() } });
         sourceDialog = null;
         dialog.close();
-        root.dispatchEvent(new Event("java-approval-created"));
+        root.querySelector("[data-java-approvals]")?.dispatchEvent(new Event("java-approval-created"));
         return;
       }
       const session = await apiClient.createJavaRuntimeSession({ body: { target: request } });
