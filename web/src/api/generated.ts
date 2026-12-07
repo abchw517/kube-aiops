@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: a0a5cb87 32d8d7f4 e5d26eb9 b3ec63b7 50114136 7e63af33 dab034c3 1de57b82
+// Contract source SHA-256 groups: 9b84d1b9 02ac68ef 592e4afc be92c333 a117783e 07ac12d7 7cd2dc2b b6b61751
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -827,10 +827,11 @@ export interface JavaRuntimeInstances {
   "ruleVersion"?: number;
   "scannedPods"?: number;
   "unresolved"?: number;
+  "defaultTTLMinutes"?: number;
   "approvalRequired"?: boolean;
   "canRequestApproval"?: boolean;
   "canReviewApproval"?: boolean;
-  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED";
+  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
   "limit": number;
 }
 
@@ -841,6 +842,24 @@ export interface JavaRuntimeTarget {
   "podUid": string;
   "container": string;
   "containerId": string;
+}
+
+export interface JavaRuntimePolicy {
+  "revision": number;
+  "enabled": boolean;
+  "requireApproval": boolean;
+  "defaultTTLMinutes": number;
+  "maxActive": number;
+}
+
+export interface JavaRuntimePolicyStatus {
+  "policy": JavaRuntimePolicy;
+  "canEdit": boolean;
+  "discoveryConfigured": boolean;
+  "executorConfigured": boolean;
+  "approvalMandatory": boolean;
+  "executionReason": "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
+  "investigationBound": boolean;
 }
 
 export interface JavaRuntimeImageSelection {
@@ -1361,6 +1380,17 @@ export interface RequestJavaRuntimeApprovalParams {
 export interface ReviewJavaRuntimeApprovalParams {
   "id": string;
   "body": JavaRuntimeApprovalReview;
+}
+
+export interface GetJavaRuntimePolicyParams {
+  "cluster": string;
+  "namespace": string;
+}
+
+export interface SaveJavaRuntimePolicyParams {
+  "cluster": string;
+  "namespace": string;
+  "body": JavaRuntimePolicy;
 }
 
 export interface GetJavaRuntimeImagesParams {
@@ -1994,6 +2024,28 @@ export class KubeAIOpsApiClient {
 
   async reviewJavaRuntimeApproval(params: ReviewJavaRuntimeApprovalParams): Promise<void> {
     let path = `/api/v1/diagnostics/java/approvals/${encodeURIComponent(String(params["id"]))}/review`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<void>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getJavaRuntimePolicy(params: GetJavaRuntimePolicyParams): Promise<JavaRuntimePolicyStatus> {
+    let path = `/api/v1/diagnostics/java/runtime-policy`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRuntimePolicyStatus>(path);
+  }
+
+  async saveJavaRuntimePolicy(params: SaveJavaRuntimePolicyParams): Promise<void> {
+    let path = `/api/v1/diagnostics/java/runtime-policy`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
     return this.request<void>(path, { method: "POST", headers, body: JSON.stringify(params.body) });

@@ -2773,7 +2773,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
   await fetch(`${base}/test/java-runtime`);
   await assertPage(cdp, `${base}/${path}/overview`, (text) => text.includes("运行时总览") &&
-    text.includes("JVM 实例") && text.includes("诊断任务") && text.includes("近 24 小时诊断任务"), "Java Runtime overview unavailable");
+    text.includes("JVM 实例") && text.includes("诊断任务") && text.includes("当前页已就绪") && text.includes("待审批"), "Java Runtime overview unavailable");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 958, height: 960, deviceScaleFactor: 1, mobile: false });
   await assertDOM(cdp, `(() => {
     const grid = document.querySelector(".java-runtime-metrics");
@@ -2790,6 +2790,9 @@ async function assertJavaRuntimeWorkspace(cdp) {
     state.dispatchEvent(new Event("input"));
   })()`);
   await assertText(cdp, (text) => text.includes("错误详情") && text.includes("匹配 1 条"), "History status filter missing");
+  await click("[data-java-task]:not([hidden]) [data-java-task-detail]");
+  await assertDOM(cdp, 'document.querySelector("[data-java-task-drawer]")?.open === true && document.querySelector("[data-java-task-evidence]")?.textContent.includes("暂无 JVM")', "Historical evidence did not open in the prototype drawer");
+  await click('[data-java-task-drawer] form button');
   await click(`a[href="${path}/instances"]`);
   await assertDOM(cdp, "Boolean(document.querySelector('[data-java-runtime-filter]'))", "JVM discovery form missing");
   await run(`(() => {
@@ -2839,8 +2842,35 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`);
   await assertText(cdp, (text) => text.includes("线程夹具 · PID 42"), "Workbench did not execute read-only thread template");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
-  await assertPage(cdp, `${base}/${path}/rules?cluster=local&namespace=default`,
-    (text) => text.includes("Java 镜像特征") && text.includes("发布规则"), "Discovery rules did not load");
+  await assertPage(cdp, `${base}/${path}/rules`, text => text.includes("Java 识别规则"), "Rules workspace unavailable");
+  await assertDOM(cdp, `(() => {
+    const cluster = document.querySelector("[data-rule-scope] select[name=cluster]");
+    return !cluster?.disabled && Boolean([...cluster.options].find(option => option.value === "test-k8s" && option.text.includes("测试实例")));
+  })()`, "Rules cluster dropdown did not show configured Kubernetes clusters without typing");
+  await run(`(() => {
+    const form = document.querySelector("[data-rule-scope]");
+    form.elements.scope.value = "namespace";
+    form.elements.cluster.value = "local";
+    form.elements.cluster.dispatchEvent(new Event("change"));
+  })()`);
+  await assertDOM(cdp, 'Boolean(document.querySelector("#java-rule-namespaces option[value=default]"))', "Rules did not automatically load namespaces for the selected cluster");
+  await run(`(() => {
+    const form = document.querySelector("[data-rule-scope]");
+    form.elements.namespace.value = "default";
+    form.elements.cluster.value = "test-k8s";
+    form.elements.cluster.dispatchEvent(new Event("change"));
+  })()`);
+  await assertDOM(cdp, `document.querySelector("[data-rule-scope] [name=namespace]")?.value === "" &&
+    Boolean(document.querySelector("#java-rule-namespaces option[value=sandbox]")) &&
+    !document.querySelector("#java-rule-namespaces option[value=default]")`, "Switching clusters leaked the previous namespace or suggestions");
+  await run(`(() => {
+    const form = document.querySelector("[data-rule-scope]");
+    form.elements.namespace.value = "sandbox";
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, text => text.includes("test-k8s / sandbox"), "Rules did not load the explicitly selected scope");
+  await run(`location.hash = "${path}/rules?cluster=local&namespace=default"`);
+  await assertText(cdp, (text) => text.includes("local / default") && text.includes("Java 镜像特征") && text.includes("发布规则"), "Discovery rules did not restore the linked scope");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1360, height: 1000, deviceScaleFactor: 1, mobile: false });
   await run('document.querySelector("[data-rule-rows]").scrollIntoView({block:"center",behavior:"instant"})');
   const geometry = (await run(`(() => {
@@ -2882,11 +2912,28 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click("[data-open-java-approvals]");
   await assertDOM(cdp, 'document.querySelector("#java-approval-tab")?.getAttribute("aria-selected") === "true" && !document.querySelector("#java-approval-panel")?.hidden', "Approval workspace did not open from header");
   await assertText(cdp, text => text.includes("值班员") && text.includes("查看启动条件") && !text.includes("ou=研发组"), "Approval reviewer identity overflowed or block was hidden");
+  await assertDOM(cdp, `(() => {
+    const height = (selector) => document.querySelector(selector)?.getBoundingClientRect().height;
+    return height("[data-approval-filter]") === 38 && height("[data-approval-refresh]") === 38 && height('[data-approval-action="conditions"]') === 38;
+  })()`, "Approval filter and action buttons are not aligned");
   await click('[data-approval-action="conditions"]');
-  await assertText(cdp, text => text.includes("当前集群或命名空间未开通"), "Approved but blocked record had no reason");
+  await assertText(cdp, text => text.includes("所选集群未绑定 Java 运行时执行器") && text.includes("查看当前范围的运行策略"), "Approved but blocked record had no scoped reason or policy link");
 
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "Approval workspace overflows on mobile");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
   const policyURL = `${base}/${path}/policy?cluster=local&namespace=default`;
   await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("校验镜像"), "Image config card unavailable");
+  await assertText(cdp, text => text.includes("范围能力") && text.includes("诊断会话策略") && text.includes("活动会话上限"), "Policy cards do not match the prototype");
+  await run(`(() => {
+    const form = document.querySelector("[data-java-policy-form]");
+    form.elements.enabled.checked = false;
+    form.elements.defaultTTLMinutes.value = 10;
+    form.elements.maxActive.value = 2;
+    form.requestSubmit();
+  })()`);
+  await click('[data-java-policy-confirm] button[value="save"]');
+  await assertText(cdp, text => text.includes("范围策略已保存") && text.includes("会话策略已关闭新诊断"), "Saved session policy was not reflected in the capability card");
   await run(`(() => {
     const form = document.querySelector("[data-image-form]");
     form.elements.image.value = "registry.example/arthas:latest";
@@ -2909,9 +2956,17 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click('[data-image-action="publish"]');
   await click('[data-image-confirm] button[value="confirm"]');
   await assertText(cdp, text => text.includes("镜像配置已发布") && text.includes("命名空间覆盖") && text.includes("4.3.4 / 21"), "Published image not reflected in effective settings");
+  await fetch(`${base}/test/java-runtime?mode=old-api`);
+  await cdp.send("Page.reload");
+  await assertText(cdp, text => text.includes("Arthas 调试镜像") && text.includes("镜像配置接口未启用"), "Mixed deployment silently hid image settings");
+  await fetch(`${base}/test/java-runtime?mode=readonly`);
+  await run('sessionStorage.removeItem("kube-aiops.java-runtime.last-success")');
+  await assertPage(cdp, `${base}/${path}/policy`, text => text.includes("Arthas 调试镜像") && text.includes("选择授权的命名空间后查看生效镜像"), "Read-only unscoped policy hid the image feature");
+  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("当前账号可查看策略") && !text.includes("校验镜像"), "Read-only scoped policy exposed publishing controls");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default&limit=20`,
-    (text) => text.includes("orders-java") && !text.includes("发起诊断"), "Read-only user received a create control");
+    (text) => text.includes("orders-java"), "Read-only user could not see authorized instances");
+  await assertDOM(cdp, 'document.querySelector("[data-java-start], [data-java-session-create]") === null', "Read-only user received a create control");
   await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
     (text) => text.includes("Kubernetes API 或授权服务暂不可用") && text.includes("诊断历史"), "Discovery failure hid the runtime workspace");
   await fetch(`${base}/test/java-runtime?mode=scope-denied`);

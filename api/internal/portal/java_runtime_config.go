@@ -21,10 +21,30 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 	debug := kubernetes.JavaDebugConfig{Image: strings.TrimSpace(os.Getenv("JAVA_RUNTIME_DEBUG_IMAGE"))}
 	namespaces := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_NAMESPACES"))
 	token := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_TOKEN_FILE"))
-	if debug.Image == "" && namespaces == "" && token == "" {
+	clusterID := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_CLUSTER_ID"))
+	endpoint := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_API_URL"))
+	caFile := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_CA_FILE"))
+	if debug.Image == "" && namespaces == "" && token == "" && clusterID == "" && endpoint == "" && caFile == "" {
 		return nil
 	}
-	if (debug.Image != "" && !debug.Valid()) || !remoteHTTPS(cfg.APIURL) || !filepath.IsAbs(token) || token == cfg.TokenFile || namespaces == "" {
+	if clusterID == "" {
+		clusterID = "local"
+	}
+	if !javaImageCluster.MatchString(clusterID) {
+		return errors.New("invalid JAVA_RUNTIME_CLUSTER_ID")
+	}
+	if clusterID != "local" {
+		if !remoteHTTPS(endpoint) || !filepath.IsAbs(caFile) {
+			return errors.New("named Java runtime requires JAVA_RUNTIME_API_URL and an absolute JAVA_RUNTIME_CA_FILE")
+		}
+	} else if endpoint != "" || caFile != "" {
+		return errors.New("JAVA_RUNTIME_API_URL and JAVA_RUNTIME_CA_FILE require a named runtime cluster")
+	}
+	discoveryToken := cfg.TokenFile
+	if clusterID != "local" {
+		cfg = kubernetes.Config{APIURL: endpoint, CAFile: caFile}
+	}
+	if (debug.Image != "" && !debug.Valid()) || !remoteHTTPS(cfg.APIURL) || !filepath.IsAbs(token) || token == discoveryToken || namespaces == "" {
 		return errors.New("Java runtime requires a distinct absolute token file, HTTPS Kubernetes API, namespace allowlist and a digest for any deployment image")
 	}
 	allowed := make(map[string]bool)
@@ -36,9 +56,10 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		}
 		allowed[ns] = true
 	}
-	cfg.TokenFile = token
+	cfg.ClusterID, cfg.TokenFile = clusterID, token
+	cfg.Token, cfg.ClientCertificate = "", nil
 	client := kubernetes.NewClient(cfg)
-	runtime := javaruntime.KubernetesRuntime{ClusterID: "local", Client: client, Debug: debug}
+	runtime := javaruntime.KubernetesRuntime{ClusterID: clusterID, Client: client, Debug: debug}
 
 	lock, err := os.OpenFile(o.store.Path()+".java-runtime.lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
@@ -49,13 +70,34 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		return errors.New("another Java runtime worker owns this identity database")
 	}
 	o.javaRuntime = javaruntime.NewOrchestrator(ctx, o.store, func(t javaruntime.Target) javaruntime.Runtime {
-		if t.Cluster == "local" && allowed[t.Namespace] {
+		if t.Cluster == clusterID && allowed[t.Namespace] {
 			return runtime
 		}
 		return nil
 	}, func(ctx context.Context, session javaruntime.Session) {
 		javaSessionRoutes{admin: admin}.audit(ctx, session, "Java 运行时会话结束 "+string(session.State))
 	})
+	o.javaRuntime.AdmissionBlocker = func(target javaruntime.Target) string {
+		if target.Cluster != clusterID {
+			return "EXECUTION_CLUSTER_UNBOUND"
+		}
+		if !allowed[target.Namespace] {
+			return "EXECUTION_NAMESPACE_NOT_ALLOWED"
+		}
+		if clusterID != "local" {
+			if o.registry == nil {
+				return "EXECUTION_CLUSTER_ENDPOINT_MISMATCH"
+			}
+			targetCluster, ok := o.registry.Lookup(clusterID)
+			backend, direct := targetCluster.Backend.(directoryBackend)
+			if !ok || !direct || backend.remote == nil || backend.spec.Mode != "pull" ||
+				strings.TrimRight(backend.spec.APIURL, "/") != strings.TrimRight(endpoint, "/") {
+				return "EXECUTION_CLUSTER_ENDPOINT_MISMATCH"
+			}
+		}
+		return ""
+	}
+
 	o.javaRuntime.ResolveImage = func(ctx context.Context, target javaruntime.Target) (*javaruntime.ImageSelection, error) {
 		effective, err := resolveJavaImage(ctx, o.store, target.Cluster, target.Namespace)
 		if err != nil {

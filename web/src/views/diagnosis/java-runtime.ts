@@ -3,7 +3,8 @@ import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePaths, javaRuntimeView, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { bindJavaRuntimeApprovals, javaApprovalExecutionReason, renderJavaRuntimeApprovals } from "./java-runtime-approvals.ts";
 import { bindJavaRuntimeImages, renderJavaRuntimeImages } from "./java-runtime-images.ts";
-import { bindJavaRuntimeSessions, canChooseJavaRuntime, canStartJavaRuntime, isTerminalSession, javaSessionDate, javaSessionDuration, javaSessionError, javaSessionLabels, renderJavaRuntimeSessions } from "./java-runtime-sessions.ts";
+import { bindJavaRuntimePolicy, renderJavaRuntimePolicy } from "./java-runtime-policy.ts";
+import { bindJavaRuntimeSessions, javaEvidenceMarkup, canChooseJavaRuntime, canStartJavaRuntime, isTerminalSession, javaSessionDate, javaSessionDuration, javaSessionError, javaSessionLabels, renderJavaRuntimeSessions } from "./java-runtime-sessions.ts";
 
 export interface JavaRuntimePage {
   view?: Exclude<keyof typeof javaRuntimePaths, "rules">;
@@ -92,7 +93,7 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
   const query = new URLSearchParams(hash.split("?", 2)[1]);
   const requested = javaRuntimeView(hash);
   const view = requested === "rules" ? "overview" : requested ?? "overview";
-  const cached = cacheAuthorized && (view === "overview" || view === "instances") ? readQuerySnapshot(viewer) : undefined;
+  const cached = cacheAuthorized && (view === "overview" || view === "instances" || view === "policy") ? readQuerySnapshot(viewer) : undefined;
   const restoring = Boolean(cached && query.size === 0);
   if (cached && restoring) {
     const restored = new URLSearchParams({ cluster: cached.cluster, namespace: cached.namespace, limit: String(cached.limit) });
@@ -117,6 +118,14 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
   if (view === "workbench") return page;
 
   const { apiClient } = await import("../../api/client.ts");
+  const loadClusters = () => apiClient.listClusters().then((result) => { page.clusters = result.items; }).catch(() => { page.clusters = []; });
+  const loadNamespaces = () => apiClient.listNamespaces({ cluster: page.cluster }).then((result) => {
+    page.namespaces = result.items.map(({ name }) => name);
+  }).catch(() => { page.namespaces = []; });
+  if (view === "policy") {
+    await Promise.all([loadClusters(), loadNamespaces()]);
+    return page;
+  }
   const tasks = apiClient.listJavaRuntimeSessions({ limit: 100 }).then(
     (result) => { page.tasks = result.items; page.taskExecutionMode = result.executionMode; },
     (error: unknown) => {
@@ -131,12 +140,10 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
 
   await Promise.all([
     tasks,
-    apiClient.listClusters().then((result) => { page.clusters = result.items; }).catch(() => { page.clusters = []; }),
-    apiClient.listNamespaces({ cluster: page.cluster }).then((result) => {
-      page.namespaces = result.items.map(({ name }) => name);
-    }).catch(() => { page.namespaces = []; }),
+    loadClusters(),
+    loadNamespaces(),
     page.namespace ? apiClient.listJavaRuntimeInstances({
-      cluster: page.cluster, namespace: page.namespace, limit: view === "policy" ? 1 : page.limit, podLabel: view === "policy" ? undefined : page.podLabel, continue: page.cursor,
+      cluster: page.cluster, namespace: page.namespace, limit: page.limit, podLabel: page.podLabel, continue: page.cursor,
     }).catch((error: unknown) => {
       if (!restoring || !page.cursor || (error as { status?: number } | null)?.status !== 409) throw error;
       page.cursor = undefined;
@@ -171,10 +178,10 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
 }
 
 const copy = {
-  overview: ["JAVA RUNTIME DIAGNOSIS", "Java 运行时诊断", "从 Kubernetes 工作负载进入 JVM，采集运行时证据并关联 AI 调查。"],
-  instances: ["RUNTIME INVENTORY", "JVM 实例", "在授权命名空间内发现 Java 候选实例，浏览列表时只执行只读查询。"],
-  history: ["SESSION HISTORY", "诊断任务", "查看本人在当前授权范围内的 JVM 诊断任务及证据。"],
-  policy: ["RUNTIME POLICY", "运行策略", "查看当前范围实际生效的诊断能力与审批要求。"],
+  overview: ["", "运行时总览", "查看最近一次实例发现结果和诊断活动。"],
+  instances: ["", "JVM 实例", "按 Pod 和容器定位应用，发起诊断或处理审批。浏览列表时只执行只读查询。"],
+  history: ["", "诊断任务", "查看既有诊断任务、失败原因和已保存的证据。"],
+  policy: ["", "运行策略", "查看当前范围的发现、执行和调查能力。策略设置影响新会话。"],
   workbench: ["ARTHAS SESSION", "诊断工作台", "跟踪会话状态，执行诊断模板并查看证据。"],
 };
 
@@ -194,7 +201,7 @@ function options(items: string[], selected = "", first = ""): string {
 
 function renderFilters(page: JavaRuntimePage): string {
   const environments = [...new Set((page.clusters ?? []).flatMap((cluster) => cluster.environment ? [cluster.environment] : []))].sort();
-  const limits = [...new Set([20, 50, 100, 200, page.limit])].sort((a, b) => a - b).map(String);
+  const limits = [...new Set([25, 50, 100, page.limit])].sort((a, b) => a - b).map(String);
   return `<div class="java-runtime-filter">
     <form data-java-runtime-filter aria-label="JVM 查询范围">
       <label>环境<select name="environment"${environments.length ? "" : " disabled"}>${options(environments, page.environment, "全部环境")}</select></label>
@@ -222,26 +229,21 @@ function taskForInstance(tasks: JavaRuntimeSession[], item: JavaRuntimeInstance,
   return matches.find((task) => !isTerminalSession(task.state)) ?? matches[0];
 }
 
-function renderRows(page: JavaRuntimePage, result: JavaRuntimeInstances): string {
+function renderRows(result: JavaRuntimeInstances): string {
   if (result.items.length === 0) {
     const hint = result.continueToken ? "可查看下一页。" : "请核对命名空间及 Pod 的 Java 标签。多容器 Pod 需明确指定 Java 业务容器。";
     return `<p class="muted java-runtime-message">当前页没有发现 Java 容器。${hint}</p>`;
   }
-  const compact = page.view === "overview";
   return `<div class="table-wrap"><table aria-label="Java JVM 候选实例">
-    <thead><tr><th>服务 / Pod</th><th>集群 / Namespace</th>${compact ? "" : "<th>容器 / Node</th>"}<th>JVM 状态</th><th>诊断状态</th>${compact ? "" : "<th>最近诊断</th>"}<th>操作</th></tr></thead>
+    <thead><tr><th>服务 / Pod</th><th>容器 / 节点</th><th>容器状态</th><th>操作</th></tr></thead>
     <tbody>${result.items.map((item, index) => {
-      const task = taskForInstance(page.tasks ?? [], item, result);
       const workload = item.ownerName || item.pod;
       const identity = [workload, item.pod, item.container, result.cluster, result.namespace].join(" ").toLowerCase();
       return `<tr data-java-instance data-search="${escapeHtml(identity)}" data-ready="${item.ready ? "ready" : "waiting"}">
         <td><strong>${escapeHtml(workload)}</strong><br><span class="muted">${escapeHtml(item.pod)}</span></td>
-        <td>${escapeHtml(result.cluster)}<br><span class="muted">${escapeHtml(result.namespace)}</span></td>
-        ${compact ? "" : `<td>${escapeHtml(item.container)}<br><span class="muted">${escapeHtml(item.node || "未知")}</span></td>`}
-        <td><span class="status-pill success">Java 候选</span></td>
-        <td>${task ? `<a href="${escapeHtml(javaWorkbenchLink(task.id))}">${javaSessionLabels[task.state]}</a>` : canChooseJavaRuntime(result,item) ? result.approvalRequired ? "需审批" : "可发起" : "不可发起"}</td>
-        ${compact ? "" : `<td>${task ? javaSessionDate(task.createdAt) : "—"}</td>`}
-        <td><button type="button" class="button secondary" data-java-instance-open="${index}">${compact ? "查看" : "详情"}</button></td>
+        <td>${escapeHtml(item.container)}<br><span class="muted">${escapeHtml(item.node || "未知")}</span></td>
+        <td><span class="status-pill ${item.ready ? "success" : "warning"}">${item.ready ? "已就绪" : "未就绪"}</span></td>
+        <td><button type="button" class="button secondary" data-java-instance-open="${index}">详情 / 诊断</button></td>
       </tr>`;
     }).join("")}</tbody>
   </table></div><p class="muted java-runtime-message" data-java-no-matches hidden>本页没有匹配项。可清除筛选或查看其他页。</p>`;
@@ -256,14 +258,8 @@ function executionMessage(result: JavaRuntimeInstances, item: JavaRuntimeInstanc
     RUN_AS_USER_REQUIRED: "请在 Pod 或容器的安全上下文中显式配置 runAsUser。",
     NON_ROOT_REQUIRED: "常规诊断需要非 root 的 JVM 运行身份。",
   };
-  const scopeReasons = {
-    EXECUTION_NOT_CONFIGURED: "当前集群或命名空间未开通 Java 运行时执行。",
-    EXECUTION_IMAGE_UNAVAILABLE: "此范围没有可用的 Arthas 调试镜像，请在运行策略中核对。",
-    EXECUTION_SAFETY_GATE: "当前范围仅允许发现和存量清理，生产执行仍待安全验证。",
-    SESSION_PERMISSION_REQUIRED: "当前账号缺少此范围的会话读取或创建权限。",
-  };
   if (item.attachBlocker) return targetReasons[item.attachBlocker];
-  if (result.executionReason && result.executionReason !== "AVAILABLE") return scopeReasons[result.executionReason];
+  if (result.executionReason && result.executionReason !== "AVAILABLE") return javaApprovalExecutionReason(result);
   return "当前目标不可发起诊断，请核对容器运行状态和会话权限。";
 }
 
@@ -279,7 +275,7 @@ function instanceDetails(page: JavaRuntimePage, result: JavaRuntimeInstances): s
       ["重启次数", String(item.restartCount)], ["容器启动时间", item.startedAt ? javaSessionDate(item.startedAt) : "—"],
       ["识别依据", item.ruleName ?? { annotation: "Java 应用注解", custom: "自定义规则", image: "Java 镜像特征", command: "Java 启动命令", "environment-name": "JVM 环境变量名称", label: "Pod 标签 language_type=java" }[item.detection]],
     ];
-    return `<dialog class="java-runtime-dialog" data-java-instance-detail="${index}" aria-labelledby="java-instance-title-${index}">
+    return `<dialog class="java-runtime-dialog java-runtime-drawer" data-java-instance-detail="${index}" aria-labelledby="java-instance-title-${index}">
       <div class="java-session-heading"><h2 id="java-instance-title-${index}">${escapeHtml(item.pod)}</h2><form method="dialog"><button class="button secondary">关闭</button></form></div>
       <h3>实例身份</h3><dl class="java-runtime-details">${fields.map(([key, value]) => `<dt>${key}</dt><dd>${escapeHtml(value ?? "—")}</dd>`).join("")}</dl>
       <h3>诊断能力</h3><p>${escapeHtml(executionMessage(result, item))}</p>
@@ -315,7 +311,8 @@ function renderTasks(page: JavaRuntimePage, recent: boolean): string {
             <td><code title="${escapeHtml(task.id)}">${escapeHtml(task.id.slice(0, 12))}</code></td>
             <td><strong>${escapeHtml(task.target.pod)} / ${escapeHtml(task.target.container)}</strong><br><span class="muted">${escapeHtml(task.target.cluster)} / ${escapeHtml(task.target.namespace)}</span></td>
             <td>${javaSessionDate(task.createdAt)}</td><td>${javaSessionDuration(task)}</td><td><span class="status-pill ${task.state === "FAILED" ? "danger" : isTerminalSession(task.state) ? "" : "warning"}">${javaSessionLabels[task.state]}</span></td>
-            <td><a href="${escapeHtml(javaWorkbenchLink(task.id))}">${task.state === "FAILED" ? "错误详情" : isTerminalSession(task.state) ? "详情" : "工作台"}</a></td>
+            <td><button class="button secondary" type="button" data-java-task-detail="${escapeHtml(task.id)}">${task.state === "FAILED" ? "错误详情" : "查看详情"}</button>
+              ${isTerminalSession(task.state) ? "" : `<a href="${escapeHtml(javaWorkbenchLink(task.id))}">工作台</a>`}</td>
           </tr>`).join("")}</tbody>
         </table></div>
         ${recent ? "" : `<p class="muted java-runtime-message" data-task-count aria-live="polite"></p><nav aria-label="诊断任务分页" class="java-runtime-pagination"><button class="button secondary" data-task-prev>上一页</button><button class="button secondary" data-task-next>下一页</button></nav>`}`
@@ -323,15 +320,14 @@ function renderTasks(page: JavaRuntimePage, recent: boolean): string {
 }
 
 function renderOverview(page: JavaRuntimePage): string {
-  const lastDay = page.tasks?.filter((task) => Date.parse(task.createdAt) >= Date.now() - 86_400_000);
   const cards = [
     ["Java 候选实例", page.result?.items.length, "所选命名空间 · 当前 Pod 页"],
-    ["可发起诊断实例", page.result?.items.filter((item) => page.result && canStartJavaRuntime(page.result, item)).length, "当前页 · 有创建授权且 Pod 处于 Running"],
+    ["当前页已就绪", page.result?.items.filter(({ ready }) => ready).length, "按容器就绪状态统计"],
     ["活动诊断会话", page.tasks?.filter(({ state }) => state === "ACTIVE").length, "本人近期可见记录"],
-    ["近 24 小时诊断任务", lastDay?.length, "本人近期可见记录 · 最多返回 100 条"],
+    ["待审批", undefined, "当前账号可见记录"],
   ] as const;
   return `<section class="summary-grid java-runtime-metrics" aria-label="Java 运行时统计">${cards.map(([label, value, description]) =>
-    `<article class="metric-card"><span>${label}</span><strong>${value ?? "—"}</strong><small>${description}</small></article>`).join("")}</section>`;
+    `<article class="metric-card"><span>${label}</span><strong ${label === "待审批" ? 'data-approval-count="metric"' : ""}>${value ?? "—"}</strong><small>${description}</small></article>`).join("")}</section>`;
 }
 
 export function renderJavaRuntimePage(page: JavaRuntimePage): string {
@@ -352,24 +348,23 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
     workbench: `<a class="button secondary" href="${javaRuntimePaths.history}">返回诊断任务</a>`,
   };
   return `<div class="java-runtime-page">
-    <header class="java-runtime-head"><div><p class="java-runtime-eyebrow">${eyebrow}</p><h1>${title}</h1><p>${description}</p></div>
+    <header class="java-runtime-head"><div>${eyebrow ? `<p class="java-runtime-eyebrow">${eyebrow}</p>` : ""}<h1>${title}</h1><p>${description}</p></div>
       <div class="java-session-actions">${actions[view]}</div></header>
     ${view === "workbench" ? (page.session ? renderJavaRuntimeSessions("workbench") : '<div class="state-card">会话链接格式无效，请从诊断任务打开。</div>')
-      : view === "policy" ? `<section class="panel java-rule-panel">${renderFilters(page)}
-        ${page.discoveryError ? `<p role="status">${escapeHtml(page.discoveryError)}</p>` : page.result ? `<dl class="java-runtime-details">
-        <dt>Pod 发现</dt><dd>可用</dd><dt>会话执行</dt><dd>${page.result.sessionCreate ? "当前范围允许发起" : escapeHtml(javaApprovalExecutionReason(page.result))}</dd>
-        <dt>审批要求</dt><dd>${page.result.approvalRequired ? "需要有效的审批记录" : "按服务端会话权限校验"}</dd>
-        <dt>识别规则</dt><dd>${page.result.ruleVersion ? "v"+page.result.ruleVersion : "内置规则"}</dd></dl>` : "<p>选择集群与 Namespace 查看能力。</p>"}</section>${renderJavaRuntimeImages({ cluster: page.cluster, namespace: page.namespace }, page.canManageRules === true)}`
+      : view === "policy" ? `<section class="panel java-runtime-query">${renderFilters(page)}</section>
+        ${renderJavaRuntimePolicy(page)}${renderJavaRuntimeImages(page, page.canManageRules === true)}
+        <section class="panel java-policy-card"><h2>操作边界</h2><p class="muted">运行能力、范围策略和用户权限共同决定诊断行为。保存策略仅影响新会话。</p></section>`
       : view === "history" ? renderTasks(page, false)
       : `<section class="panel java-runtime-query">${renderFilters(page)}
           ${page.queriedAt && page.result ? `<p class="muted java-runtime-message" role="status">${page.cachedResult ? "上次成功查询" : "查询时间"} · ${escapeHtml(page.result.cluster)} / ${escapeHtml(page.result.namespace)} · ${escapeHtml(javaSessionDate(new Date(page.queriedAt).toISOString()))}${page.cachedResult && !page.discoveryError ? " · 正在后台刷新" : ""}</p>` : ""}
           ${page.discoveryError ? `<p role="status" class="java-runtime-message">${escapeHtml(page.discoveryError)}${page.cachedResult ? " 正在显示上次成功结果。" : ""} <button type="button" class="button secondary" data-java-refresh>重试查询</button></p>` : ""}
         </section>
         ${view === "overview" ? renderOverview(page) : ""}
-        ${approvalPanel ? '<div class="java-runtime-tabs" role="tablist" aria-label="JVM 工作区"><button type="button" id="java-inventory-tab" role="tab" aria-controls="java-inventory-panel" aria-selected="true">JVM 候选实例</button><button type="button" id="java-approval-tab" role="tab" aria-controls="java-approval-panel" aria-selected="false" tabindex="-1">诊断审批 <span class="status-pill warning" data-approval-count hidden></span></button></div>' : ""}
-        <section class="panel table-panel java-runtime-table" id="java-inventory-panel"${approvalPanel ? ' role="tabpanel" aria-labelledby="java-inventory-tab"' : ""}><div class="panel-heading"><h2>${view === "overview" ? "最近 JVM 实例" : "JVM 候选实例"}</h2></div>
-          ${page.result?.items.length ? renderInventorySearch() : ""}
-          ${page.result ? renderRows(page, page.result) : page.discoveryError ? "" :
+        <section class="panel java-runtime-workspace" aria-label="JVM 工作区">
+        ${approvalPanel ? '<div class="java-runtime-tabs" role="tablist" aria-label="JVM 工作区"><button type="button" id="java-inventory-tab" role="tab" aria-controls="java-inventory-panel" aria-selected="true">JVM 候选实例</button><button type="button" id="java-approval-tab" role="tab" aria-controls="java-approval-panel" aria-selected="false" tabindex="-1">诊断审批 <span class="status-pill warning" data-approval-count="tab" hidden></span></button></div>' : ""}
+        <section class="table-panel java-runtime-table" id="java-inventory-panel"${approvalPanel ? ' role="tabpanel" aria-labelledby="java-inventory-tab"' : ""}><div class="panel-heading java-inventory-heading"><div><h2>${view === "overview" ? "最近 JVM 实例" : "JVM 候选实例"}</h2>${page.result ? `<p class="muted" data-java-inventory-count>本页 ${page.result.items.length} 个候选</p>` : ""}</div>
+          ${page.result?.items.length ? renderInventorySearch() : ""}</div>
+          ${page.result ? renderRows(page.result) : page.discoveryError ? "" :
             '<p class="muted java-runtime-message">选择诊断范围后查询当前命名空间中的 Java 候选容器。</p>'}
           ${page.result?.scannedPods !== undefined ? `<p class="muted java-runtime-message">当前页扫描 ${page.result.scannedPods} 个 Pod · ${page.result.items.length} 个候选 · ${page.result.unresolved ?? 0} 个容器待定位 · ${page.result.ruleVersion ? "规则 v"+page.result.ruleVersion : "内置规则"}</p>` : ""}
           <div class="java-runtime-pagination">
@@ -379,11 +374,44 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
             ${view === "overview" ? `<a class="button secondary" href="${escapeHtml(scopedLink(page, "instances"))}">查看全部实例</a>` : ""}
           </div>
         </section>
+        ${approvalPanel}</section>
         ${page.result ? instanceDetails(page, page.result) : ""}
-        ${approvalPanel}
-        ${canChoose ? renderJavaRuntimeSessions("create") : ""}
+        ${canChoose ? renderJavaRuntimeSessions("create", page.result?.defaultTTLMinutes) : ""}
         ${view === "overview" ? renderTasks(page, true) : ""}`}
+    ${page.tasks?.length ? `<dialog class="java-runtime-dialog java-runtime-drawer" data-java-task-drawer aria-labelledby="java-task-title">
+      <div class="java-session-heading"><h2 id="java-task-title">诊断任务详情</h2><form method="dialog"><button class="button secondary">关闭</button></form></div>
+      <div data-java-task-info></div><h3>已有证据</h3><div data-java-task-evidence role="status"></div></dialog>` : ""}
   </div>`;
+}
+
+function bindTaskDetails(root: HTMLElement, tasks: JavaRuntimeSession[]): void {
+  const dialog = root.querySelector<HTMLDialogElement>("[data-java-task-drawer]");
+  const info = dialog?.querySelector<HTMLElement>("[data-java-task-info]");
+  const evidence = dialog?.querySelector<HTMLElement>("[data-java-task-evidence]");
+  if (!dialog || !info || !evidence) return;
+  let generation = 0;
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-java-task-detail]")) {
+    button.addEventListener("click", async () => {
+      const task = tasks.find(({ id }) => id === button.dataset.javaTaskDetail);
+      if (!task) return;
+      const selected = ++generation;
+      info.innerHTML = `<dl class="java-runtime-details"><dt>目标</dt><dd>${escapeHtml(task.target.pod)} / ${escapeHtml(task.target.container)}</dd>
+        <dt>范围</dt><dd>${escapeHtml(task.target.cluster)} / ${escapeHtml(task.target.namespace)}</dd>
+        <dt>状态</dt><dd>${javaSessionLabels[task.state]}</dd>
+        ${task.errorCode ? `<dt>失败原因</dt><dd>${escapeHtml(javaSessionError({ body: { error: { code: task.errorCode } } }))}</dd>` : ""}</dl>
+        <a class="button secondary" href="${escapeHtml(javaWorkbenchLink(task.id))}">打开工作台</a>`;
+      evidence.textContent = "正在读取已有证据…";
+      dialog.showModal();
+      try {
+        const { apiClient } = await import("../../api/client.ts");
+        const result = await apiClient.listJavaRuntimeEvidence({ id: task.id });
+        if (selected === generation && dialog.open && dialog.isConnected) evidence.innerHTML = javaEvidenceMarkup(result.items, false);
+      } catch (error) {
+        if (selected === generation && dialog.open && dialog.isConnected) evidence.textContent = javaSessionError(error);
+      }
+    });
+  }
+  dialog.addEventListener("close", () => { generation++; evidence.replaceChildren(); });
 }
 
 function bindHistory(root: HTMLElement): void {
@@ -418,7 +446,12 @@ function bindHistory(root: HTMLElement): void {
 export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, refresh: () => void): void {
   void bindJavaRuntimeSessions(root, page.result, page.session, page.template);
   if (page.result) void bindJavaRuntimeApprovals(root, page.result);
-  if (page.view === "policy") void bindJavaRuntimeImages(root, { cluster: page.cluster, namespace: page.namespace });
+  if (page.view === "policy") {
+    const scope = { cluster: page.cluster, namespace: page.namespace };
+    void bindJavaRuntimeImages(root, scope);
+    void bindJavaRuntimePolicy(root, scope);
+  }
+  bindTaskDetails(root, page.tasks ?? []);
   const tabs = [...root.querySelectorAll<HTMLButtonElement>(".java-runtime-tabs [role=tab]")];
   const selectTab = (selected: HTMLButtonElement) => {
     for (const tab of tabs) {
@@ -498,10 +531,13 @@ export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, re
   const ready = root.querySelector<HTMLSelectElement>("[data-java-ready]");
   const rows = [...root.querySelectorAll<HTMLTableRowElement>("[data-java-instance]")];
   const noMatches = root.querySelector<HTMLElement>("[data-java-no-matches]");
+  const count = root.querySelector<HTMLElement>("[data-java-inventory-count]");
   const filterRows = () => {
     const query = search?.value.trim().toLowerCase() ?? "";
     for (const row of rows) row.hidden = !row.dataset.search?.includes(query) || Boolean(ready?.value && row.dataset.ready !== ready.value);
-    if (noMatches) noMatches.hidden = rows.some((row) => !row.hidden);
+    const matched = rows.filter((row) => !row.hidden).length;
+    if (noMatches) noMatches.hidden = matched > 0;
+    if (count) count.textContent = `本页 ${rows.length} 个候选${matched === rows.length ? "" : ` · 筛选后 ${matched} 个`}`;
   };
   search?.addEventListener("input", filterRows);
   ready?.addEventListener("change", filterRows);

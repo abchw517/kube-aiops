@@ -2649,6 +2649,64 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
         '409':
           description: Approval cannot be used or changed.
+  /api/v1/diagnostics/java/runtime-policy:
+    parameters:
+      - name: cluster
+        in: query
+        required: true
+        schema: {type: string}
+      - name: namespace
+        in: query
+        required: true
+        schema: {type: string}
+    get:
+      tags: [Incidents]
+      operationId: getJavaRuntimePolicy
+      summary: Read scoped Java execution capabilities and session policy
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Effective scope policy and capabilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimePolicyStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Incidents]
+      operationId: saveJavaRuntimePolicy
+      summary: Update a namespace session policy using its current revision
+      security:
+        - PortalSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimePolicy'
+      responses:
+        '204':
+          description: Session policy saved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Scope policy changed since it was read.
+        '415':
+          description: Request body must be JSON.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/java/runtime-images:
     parameters:
       - name: cluster
@@ -5175,12 +5233,13 @@ components:
         ruleVersion: {type: integer}
         scannedPods: {type: integer}
         unresolved: {type: integer}
+        defaultTTLMinutes: {type: integer}
         approvalRequired: {type: boolean}
         canRequestApproval: {type: boolean}
         canReviewApproval: {type: boolean}
         executionReason:
           type: string
-          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED]
+          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
         limit:
           type: integer
           minimum: 1
@@ -5196,6 +5255,30 @@ components:
         podUid: {type: string}
         container: {type: string}
         containerId: {type: string}
+    JavaRuntimePolicy:
+      type: object
+      additionalProperties: false
+      required: [revision, enabled, requireApproval, defaultTTLMinutes, maxActive]
+      properties:
+        revision: {type: integer, minimum: 0}
+        enabled: {type: boolean}
+        requireApproval: {type: boolean}
+        defaultTTLMinutes: {type: integer, minimum: 1, maximum: 30}
+        maxActive: {type: integer, minimum: 1, maximum: 16}
+    JavaRuntimePolicyStatus:
+      type: object
+      required: [policy, canEdit, discoveryConfigured, executorConfigured, approvalMandatory, executionReason, investigationBound]
+      properties:
+        policy:
+          $ref: '#/components/schemas/JavaRuntimePolicy'
+        canEdit: {type: boolean}
+        discoveryConfigured: {type: boolean}
+        executorConfigured: {type: boolean}
+        approvalMandatory: {type: boolean}
+        executionReason:
+          type: string
+          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
+        investigationBound: {type: boolean}
     JavaRuntimeImageSelection:
       type: object
       required: [image, revision]

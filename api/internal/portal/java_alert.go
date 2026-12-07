@@ -103,19 +103,25 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 			respondJavaAlertError(w, err)
 			return
 		}
+		policy, err := managed.store.JavaRuntimePolicy(r.Context(), target.Cluster, target.Namespace)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+		approvalRequired := javaApprovalRequired() || policy.RequireApproval
 		if !confirm {
 			adminhttp.WriteJSON(w, struct {
 				Target           javaruntime.Target `json:"target"`
 				CanCreate        bool               `json:"canCreate"`
 				ApprovalRequired bool               `json:"approvalRequired"`
-			}{target, !javaApprovalRequired() && a.orchestrator.Available(target) && a.authorize(r.Context(), actor, target, catalog.JavaSessionCreate) == nil, javaApprovalRequired()})
+			}{target, !approvalRequired && a.executionReason(r.Context(), actor, target, policy) == "AVAILABLE", approvalRequired})
 			return
 		}
 		if !a.orchestrator.Available(target) {
 			respondJavaSessionError(w, javaruntime.ErrRuntimeUnavailable)
 			return
 		}
-		if javaApprovalRequired() {
+		if approvalRequired {
 			writeJavaSessionError(w, http.StatusConflict, "JAVA_APPROVAL_UNAVAILABLE")
 			return
 		}
@@ -131,7 +137,7 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 			_, err := load(ctx)
 			return err
 		}
-		session, err := a.orchestrator.Create(r.Context(), target, actor.Subject, 0, authorize)
+		session, err := a.orchestrator.Create(r.Context(), target, actor.Subject, time.Duration(policy.DefaultTTLMinutes)*time.Minute, authorize)
 		if err != nil {
 			respondJavaSessionError(w, err)
 			return

@@ -138,17 +138,34 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		respondJavaSessionError(w, err)
 		return
 	}
+	if blocker := a.orchestrator.ScopeBlocker(request.Target); blocker != "" {
+		writeJavaSessionError(w, http.StatusConflict, blocker)
+		return
+	}
 	if !a.orchestrator.Available(request.Target) {
 		respondJavaSessionError(w, javaruntime.ErrRuntimeUnavailable)
 		return
 	}
-	if (javaApprovalRequired() || request.ApprovalID != "") && !javaSessionID.MatchString(request.ApprovalID) {
+	policy, err := a.store.JavaRuntimePolicy(r.Context(), request.Target.Cluster, request.Target.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	if !policy.Enabled {
+		respondJavaSessionError(w, identitystore.ErrJavaPolicyDisabled)
+		return
+	}
+	if (javaApprovalRequired() || policy.RequireApproval || request.ApprovalID != "") && !javaSessionID.MatchString(request.ApprovalID) {
 		respondJavaSessionError(w, identitystore.ErrJavaApprovalUnavailable)
 		return
 	}
-	if request.ApprovalID != "" && ttl != 0 && ttl != javaruntime.DefaultSessionTTL {
+	defaultTTL := time.Duration(policy.DefaultTTLMinutes) * time.Minute
+	if ttl != 0 && (policy.Revision != 0 || request.ApprovalID != "") && ttl != defaultTTL {
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_SESSION_REQUEST")
 		return
+	}
+	if ttl == 0 {
+		ttl = defaultTTL
 	}
 	var image *javaruntime.ImageSelection
 	if a.orchestrator.ResolveImage != nil {
@@ -159,7 +176,7 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 			return
 		}
 	}
-	debugImage := image.ApprovalKey()
+	debugImage := image.SessionApprovalKey(policy.Revision)
 	authorize := func(ctx context.Context) error {
 		if err := a.admin.ValidateSession(ctx, p); err != nil {
 			return javaruntime.ErrSessionForbidden
@@ -380,6 +397,12 @@ func respondJavaSessionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, javaruntime.ErrSessionForbidden):
 		writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
+	case errors.Is(err, identitystore.ErrJavaPolicyChanged):
+		writeJavaSessionError(w, http.StatusConflict, "JAVA_RUNTIME_POLICY_CHANGED")
+	case errors.Is(err, identitystore.ErrJavaPolicyDisabled):
+		writeJavaSessionError(w, http.StatusConflict, "JAVA_RUNTIME_POLICY_DISABLED")
+	case errors.Is(err, identitystore.ErrJavaScopeAtCapacity):
+		writeJavaSessionError(w, http.StatusConflict, "JAVA_RUNTIME_SCOPE_CAPACITY")
 	case errors.Is(err, identitystore.ErrJavaApprovalUnavailable):
 		writeJavaSessionError(w, http.StatusConflict, "JAVA_APPROVAL_UNAVAILABLE")
 	case errors.Is(err, identitystore.ErrJavaRuntimeSessionNotFound):

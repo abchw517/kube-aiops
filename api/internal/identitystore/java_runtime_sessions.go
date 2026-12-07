@@ -41,8 +41,37 @@ func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntim
 	if err != nil {
 		return err
 	}
-	debugImage := session.DebugImage.ApprovalKey()
-	result, err := s.ExecContext(ctx, `INSERT INTO java_runtime_sessions
+	tx, err := s.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	policy, err := readJavaRuntimePolicy(ctx, tx, session.Target.Cluster, session.Target.Namespace)
+	if err != nil {
+		return err
+	}
+	if !policy.Enabled {
+		return ErrJavaPolicyDisabled
+	}
+	if policy.RequireApproval && session.ApprovalID == "" {
+		return ErrJavaApprovalUnavailable
+	}
+	if policy.Revision != 0 {
+		if session.ExpiresAt.Sub(session.CreatedAt) != time.Duration(policy.DefaultTTLMinutes)*time.Minute {
+			return ErrJavaPolicyChanged
+		}
+		var active int
+		err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM java_runtime_sessions WHERE cluster=? AND namespace=?
+			AND state NOT IN ('STOPPED','FAILED','TIMED_OUT','CANCELED','STALE')`, session.Target.Cluster, session.Target.Namespace).Scan(&active)
+		if err != nil {
+			return err
+		}
+		if active >= policy.MaxActive {
+			return ErrJavaScopeAtCapacity
+		}
+	}
+	debugImage := session.DebugImage.SessionApprovalKey(policy.Revision)
+	result, err := tx.ExecContext(ctx, `INSERT INTO java_runtime_sessions
 		(id, actor, cluster, namespace, pod_uid, container, state, telnet_port, created_at, expires_at, updated_at, document)
 		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         WHERE ? = '' OR EXISTS (SELECT 1 FROM java_runtime_approvals
@@ -59,7 +88,10 @@ func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntim
 	if err != nil {
 		return fmt.Errorf("create Java runtime session: %w", err)
 	}
-	return javaApprovalAffected(result)
+	if err := javaApprovalAffected(result); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GetJavaRuntimeSession scopes every read to the authenticated actor.

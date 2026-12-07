@@ -131,6 +131,7 @@ let javaRuleConfig = { rules: [
   { name: "应用语言标签", enabled: true, any: false, conditions: [{ field: "label", operator: "equals", key: "language_type", values: ["java"] }] },
   { name: "Java 镜像特征", enabled: true, any: false, conditions: [{ field: "image", operator: "contains", values: ["openjdk"] }] },
 ] };
+const javaPolicy = { revision: 0, enabled: true, requireApproval: false, defaultTTLMinutes: 15, maxActive: 16 };
 async function javaRuntime(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
   if (path.startsWith("discovery-rules")) {
@@ -147,12 +148,27 @@ async function javaRuntime(request, response, url) {
     javaRuleVersion += 1;
     return json(response,200,{version:javaRuleVersion});
   }
+  if (path === "runtime-policy") {
+    if (request.method === "POST") {
+      if (javaRuntimeMode === "readonly") return json(response, 403, {});
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const policy = JSON.parse(Buffer.concat(chunks).toString());
+      if (policy.revision !== javaPolicy.revision) return json(response, 409, {});
+      Object.assign(javaPolicy, policy, { revision: javaPolicy.revision + 1 });
+      return response.writeHead(204).end();
+    }
+    return json(response, 200, { policy: javaPolicy, canEdit: javaRuntimeMode !== "readonly",
+      discoveryConfigured: true, executorConfigured: true, approvalMandatory: false,
+      executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "approval" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
+  }
   if (path === "runtime-images") {
+    if (javaRuntimeMode === "old-api") return json(response, 404, {});
     const viewer = javaRuntimeMode === "reviewer" ? "local:reviewer" : "local:admin";
     const current = javaImageDrafts.findLast(({ state }) => state === "PUBLISHED");
     if (request.method === "GET") return json(response, 200, {
       effective: { image: current?.image ?? "", revision: current?.id ?? 0, source: current ? "namespace" : "deployment" },
-      version: current?.id ?? 0, canEdit: true, viewer, history: javaImageDrafts,
+      version: current?.id ?? 0, canEdit: javaRuntimeMode !== "readonly", viewer, history: javaImageDrafts,
       catalog: [{ image: javaDebugImage, arthasVersion: "4.3.4", jdk: "21", architectures: ["amd64"] }],
     });
     const chunks = [];
@@ -186,7 +202,7 @@ async function javaRuntime(request, response, url) {
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
       continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1, sessionRead: true, sessionCreate: javaRuntimeMode === "write",
       approvalRequired: javaRuntimeMode === "approval", canRequestApproval: javaRuntimeMode === "approval",
-      executionReason: javaRuntimeMode === "approval" ? "EXECUTION_NOT_CONFIGURED" : undefined });
+      executionReason: javaRuntimeMode === "approval" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });
   }
   if (path === "sessions" && request.method === "POST") {
     const chunks = [];
@@ -205,7 +221,7 @@ async function javaRuntime(request, response, url) {
   if (path === `sessions/${javaSessionID}/status`) {
     return json(response, 200, { session: mockJavaSession, candidates: [], canCommand: true, canEnd: false, canInvestigate: false });
   }
-  if (path === `sessions/${javaSessionID}/evidence`) return json(response, 200, { items: [] });
+  if (/^sessions\/[0-9a-f]{32}\/evidence$/.test(path)) return json(response, 200, { items: [] });
   if (path === `sessions/${javaSessionID}/commands` && request.method === "POST") {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -347,7 +363,7 @@ createServer(async (request, response) => {
     return json(response, input.pageId === "page-2" ? 200 : 400, {saved: 1, skipped: 0, failed: 0, missing: 0});
   }
   if (url.pathname === "/api/v1/admin/status" && adminSession) return json(response, 200, {
-    admin: catalogMode !== "readonly", superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
+    admin: catalogMode !== "readonly" && javaRuntimeMode !== "readonly", superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
     incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
     javaRuntimeViewer: javaRuntimeMode === "reviewer" ? "fixture-reviewer" : "fixture-admin",
     javaRuntimeCachedScopeRead: url.searchParams.get("javaNamespace") === "default" && !["scope-denied", "denied"].includes(javaRuntimeMode),
