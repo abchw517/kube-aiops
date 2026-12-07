@@ -30,7 +30,12 @@ func (a javaSessionRoutes) approvals(w http.ResponseWriter, r *http.Request, p i
 		writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
 		return
 	}
-	items, err := a.store.ListJavaApprovals(r.Context(), t.Cluster, t.Namespace, p.Subject, review, time.Now())
+	image, err := resolveJavaImage(r.Context(), a.store, t.Cluster, t.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	items, err := a.store.ListJavaApprovals(r.Context(), t.Cluster, t.Namespace, p.Subject, review, time.Now(), image.ApprovalKey())
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -59,8 +64,13 @@ func (a javaSessionRoutes) requestApproval(w http.ResponseWriter, r *http.Reques
 		respondJavaSessionError(w, err)
 		return
 	}
+	image, err := resolveJavaImage(r.Context(), a.store, input.Target.Cluster, input.Target.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
 	now := time.Now().UTC()
-	approval := javaruntime.Approval{ID: hex.EncodeToString(id[:]), Target: input.Target, Ticket: input.Ticket, Requester: p.Subject, Status: "PENDING", ExpiresAt: now.Add(24 * time.Hour)}
+	approval := javaruntime.Approval{DebugImage: image.ApprovalKey(), ID: hex.EncodeToString(id[:]), Target: input.Target, Ticket: input.Ticket, Requester: p.Subject, Status: "PENDING", ExpiresAt: now.Add(24 * time.Hour)}
 	if err := a.store.CreateJavaApproval(r.Context(), approval, now); err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -88,8 +98,13 @@ func (a javaSessionRoutes) reviewApproval(w http.ResponseWriter, r *http.Request
 		respondJavaSessionError(w, err)
 		return
 	}
+	image, err := resolveJavaImage(r.Context(), a.store, input.Cluster, input.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
 	id := r.PathValue("id")
-	if err := a.store.ReviewJavaApproval(r.Context(), id, input.Cluster, input.Namespace, p.Subject, input.Decision, time.Now()); err != nil {
+	if err := a.store.ReviewJavaApproval(r.Context(), id, input.Cluster, input.Namespace, p.Subject, input.Decision, time.Now(), image.ApprovalKey()); err != nil {
 		respondJavaSessionError(w, err)
 		return
 	}

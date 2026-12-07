@@ -2649,11 +2649,78 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
         '409':
           description: Approval cannot be used or changed.
+  /api/v1/diagnostics/java/runtime-images:
+    parameters:
+      - name: cluster
+        in: query
+        schema: {type: string}
+      - name: namespace
+        in: query
+        schema: {type: string}
+    get:
+      tags: [Incidents]
+      operationId: getJavaRuntimeImages
+      summary: Get effective Java debug image and image configuration history
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Effective image and revision data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeImages'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Incidents]
+      operationId: changeJavaRuntimeImage
+      summary: Validate or submit an image change or independently review a pending change
+      security:
+        - PortalSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRuntimeImageChange'
+      responses:
+        '200':
+          description: Image is approved in the deployment catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approved]
+                properties:
+                  approved: {type: boolean}
+        '204':
+          description: Image change saved or reviewed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Image revision is stale, unavailable, or cannot be self-reviewed.
+        '415':
+          description: The request body must be JSON.
+        '422':
+          description: Image is absent from the approved catalog.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/java/sessions:
     get:
       tags: [Incidents]
       operationId: listJavaRuntimeSessions
-      summary: List recent own Java runtime sessions in authorized scopes
+      summary: List recent own Java runtime sessions in authorized scopes independently of execution availability
       security:
         - PortalSession: []
       parameters:
@@ -5113,7 +5180,7 @@ components:
         canReviewApproval: {type: boolean}
         executionReason:
           type: string
-          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, SESSION_PERMISSION_REQUIRED]
+          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED]
         limit:
           type: integer
           minimum: 1
@@ -5129,11 +5196,74 @@ components:
         podUid: {type: string}
         container: {type: string}
         containerId: {type: string}
+    JavaRuntimeImageSelection:
+      type: object
+      required: [image, revision]
+      properties:
+        image: {type: string}
+        revision: {type: integer}
+        policyRevision: {type: integer}
+    JavaRuntimeImageEffective:
+      type: object
+      required: [image, revision, source]
+      properties:
+        image: {type: string}
+        revision: {type: integer}
+        policyRevision: {type: integer}
+        source: {type: string, enum: [deployment, global, cluster, namespace]}
+    JavaRuntimeImageRevision:
+      type: object
+      required: [id, image, baseVersion, author, reviewer, state, createdAt]
+      properties:
+        id: {type: integer}
+        image: {type: string}
+        baseVersion: {type: integer}
+        author: {type: string}
+        reviewer: {type: string}
+        state: {type: string, enum: [PENDING, PUBLISHED, REJECTED]}
+        createdAt: {type: integer}
+    JavaRuntimeApprovedImage:
+      type: object
+      required: [image, arthasVersion, jdk, architectures]
+      properties:
+        image: {type: string}
+        arthasVersion: {type: string}
+        jdk: {type: string}
+        architectures:
+          type: array
+          items: {type: string}
+    JavaRuntimeImages:
+      type: object
+      required: [effective, version, history, catalog, canEdit, viewer]
+      properties:
+        effective:
+          $ref: '#/components/schemas/JavaRuntimeImageEffective'
+        version: {type: integer}
+        canEdit: {type: boolean}
+        viewer: {type: string}
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaRuntimeImageRevision'
+        catalog:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaRuntimeApprovedImage'
+    JavaRuntimeImageChange:
+      type: object
+      additionalProperties: false
+      required: [action, version]
+      properties:
+        action: {type: string, enum: [validate, submit, inherit, publish, reject]}
+        version: {type: integer, minimum: 0}
+        image: {type: string, maxLength: 512}
     JavaRuntimeSession:
       type: object
       additionalProperties: false
       required: [id, target, state, createdAt, updatedAt, expiresAt]
       properties:
+        debugImage:
+          $ref: '#/components/schemas/JavaRuntimeImageSelection'
         id: {type: string}
         approvalId: {type: string}
         target:
@@ -5154,6 +5284,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JavaRuntimeSession'
+        executionMode:
+          type: string
+          enum: [UNCONFIGURED, RECOVERY_ONLY, SCOPED]
+          description: Portal worker mode. SCOPED can still restrict execution by target and permission.
     JavaRuntimeAlertSuggestion:
       type: object
       additionalProperties: false

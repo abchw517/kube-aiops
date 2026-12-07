@@ -24,8 +24,8 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 	if debug.Image == "" && namespaces == "" && token == "" {
 		return nil
 	}
-	if !debug.Valid() || !remoteHTTPS(cfg.APIURL) || !filepath.IsAbs(token) || token == cfg.TokenFile || namespaces == "" {
-		return errors.New("Java runtime requires a digest-pinned image, distinct absolute token file, HTTPS Kubernetes API and namespace allowlist")
+	if (debug.Image != "" && !debug.Valid()) || !remoteHTTPS(cfg.APIURL) || !filepath.IsAbs(token) || token == cfg.TokenFile || namespaces == "" {
+		return errors.New("Java runtime requires a distinct absolute token file, HTTPS Kubernetes API, namespace allowlist and a digest for any deployment image")
 	}
 	allowed := make(map[string]bool)
 	for _, ns := range strings.Split(namespaces, ",") {
@@ -56,6 +56,22 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 	}, func(ctx context.Context, session javaruntime.Session) {
 		javaSessionRoutes{admin: admin}.audit(ctx, session, "Java 运行时会话结束 "+string(session.State))
 	})
+	o.javaRuntime.ResolveImage = func(ctx context.Context, target javaruntime.Target) (*javaruntime.ImageSelection, error) {
+		effective, err := resolveJavaImage(ctx, o.store, target.Cluster, target.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		if !(kubernetes.JavaDebugConfig{Image: effective.Image}).Valid() {
+			return nil, javaruntime.ErrRuntimeUnavailable
+		}
+		if effective.Revision != 0 {
+			entries, err := approvedJavaImages()
+			if err != nil || !knownJavaImage(entries, effective.Image) {
+				return nil, javaruntime.ErrRuntimeUnavailable
+			}
+		}
+		return &effective.ImageSelection, nil
+	}
 	o.javaRuntime.RecoveryOnly = strings.TrimSpace(os.Getenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB")) != "true"
 	o.javaRuntimeDone = make(chan struct{})
 	go func() {

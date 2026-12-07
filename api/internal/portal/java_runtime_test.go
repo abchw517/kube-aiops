@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
@@ -105,6 +108,59 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", login, http.StatusForbidden)
 	request(http.MethodPost, "/api/v1/admin/password", fmt.Sprintf(`{"current":"admin123","password":%q}`, newPassword), login, http.StatusNoContent)
 	admin := request(http.MethodPost, "/api/v1/auth/login", fmt.Sprintf(`{"provider":"local","username":"admin","password":%q}`, newPassword), nil, http.StatusNoContent).Result().Cookies()[0]
+	t.Run("session history without execution worker", func(t *testing.T) {
+		if managed.javaRuntime != nil {
+			t.Fatal("fixture unexpectedly configured a worker")
+		}
+		request(http.MethodGet, javaSessionsPath, "", nil, http.StatusUnauthorized)
+		reply := request(http.MethodGet, javaSessionsPath, "", admin, http.StatusOK)
+		if !strings.Contains(reply.Body.String(), `"items":[]`) || !strings.Contains(reply.Body.String(), `"executionMode":"UNCONFIGURED"`) {
+			t.Fatalf("expected empty history and execution mode: %s", reply.Body.String())
+		}
+
+		manager := javaruntime.NewManager(store)
+		target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abc"}
+		own, err := manager.Create(t.Context(), target, "local:admin", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, next := range []javaruntime.State{javaruntime.StateAuthorizing, javaruntime.StateInjecting,
+			javaruntime.StateDiscoveringPID, javaruntime.StateAttaching, javaruntime.StateReady, javaruntime.StateActive} {
+			own, err = manager.Transition(t.Context(), own.ID, own.CreatedBy, own.State, next, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		now := time.Now().UTC()
+		if err := store.SaveJavaRuntimeEvidence(t.Context(), own.CreatedBy, javaruntime.Evidence{
+			ID: "history-evidence", SessionID: own.ID, CollectedAt: now, ExpiresAt: now.Add(time.Hour),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		target.Pod, target.PodUID = "orders-1", "other-pod"
+		other, err := manager.Create(t.Context(), target, "local:someone-else", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply = request(http.MethodGet, javaSessionsPath, "", admin, http.StatusOK)
+		if strings.Contains(reply.Body.String(), other.ID) || !strings.Contains(reply.Body.String(), own.ID) {
+			t.Fatalf("expected only own session: %s", reply.Body.String())
+		}
+		request(http.MethodGet, javaSessionsPath+"/"+other.ID, "", admin, http.StatusNotFound)
+		request(http.MethodGet, javaSessionsPath+"/"+own.ID, "", admin, http.StatusOK)
+		reply = request(http.MethodGet, javaSessionsPath+"/"+own.ID+"/status", "", admin, http.StatusOK)
+		for _, field := range []string{`"candidates":[]`, `"canEnd":false`, `"canSelect":false`, `"canInvestigate":false`, `"canCommand":false`} {
+			if !strings.Contains(reply.Body.String(), field) {
+				t.Fatalf("read-only status missing %s: %s", field, reply.Body.String())
+			}
+		}
+		reply = request(http.MethodGet, javaSessionsPath+"/"+own.ID+"/evidence", "", admin, http.StatusOK)
+		if !strings.Contains(reply.Body.String(), "history-evidence") {
+			t.Fatalf("expected stored evidence: %s", reply.Body.String())
+		}
+		request(http.MethodPost, javaSessionsPath, "{}", admin, http.StatusServiceUnavailable)
+	})
+
 	const rulesPath = "/api/v1/diagnostics/java/discovery-rules"
 	request(http.MethodGet, rulesPath, "", nil, http.StatusUnauthorized)
 	scope := rulesPath + "?cluster=local&namespace=orders"

@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 50cf67f8 93a1007f 8b1ab685 f79d98f1 8efe216a e386bacc 29719679 93b45aed
+// Contract source SHA-256 groups: a0a5cb87 32d8d7f4 e5d26eb9 b3ec63b7 50114136 7e63af33 dab034c3 1de57b82
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -830,7 +830,7 @@ export interface JavaRuntimeInstances {
   "approvalRequired"?: boolean;
   "canRequestApproval"?: boolean;
   "canReviewApproval"?: boolean;
-  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "SESSION_PERMISSION_REQUIRED";
+  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED";
   "limit": number;
 }
 
@@ -843,7 +843,53 @@ export interface JavaRuntimeTarget {
   "containerId": string;
 }
 
+export interface JavaRuntimeImageSelection {
+  "image": string;
+  "revision": number;
+  "policyRevision"?: number;
+}
+
+export interface JavaRuntimeImageEffective {
+  "image": string;
+  "revision": number;
+  "policyRevision"?: number;
+  "source": "deployment" | "global" | "cluster" | "namespace";
+}
+
+export interface JavaRuntimeImageRevision {
+  "id": number;
+  "image": string;
+  "baseVersion": number;
+  "author": string;
+  "reviewer": string;
+  "state": "PENDING" | "PUBLISHED" | "REJECTED";
+  "createdAt": number;
+}
+
+export interface JavaRuntimeApprovedImage {
+  "image": string;
+  "arthasVersion": string;
+  "jdk": string;
+  "architectures": Array<string>;
+}
+
+export interface JavaRuntimeImages {
+  "effective": JavaRuntimeImageEffective;
+  "version": number;
+  "canEdit": boolean;
+  "viewer": string;
+  "history": Array<JavaRuntimeImageRevision>;
+  "catalog": Array<JavaRuntimeApprovedImage>;
+}
+
+export interface JavaRuntimeImageChange {
+  "action": "validate" | "submit" | "inherit" | "publish" | "reject";
+  "version": number;
+  "image"?: string;
+}
+
 export interface JavaRuntimeSession {
+  "debugImage"?: JavaRuntimeImageSelection;
   "id": string;
   "approvalId"?: string;
   "target": JavaRuntimeTarget;
@@ -856,6 +902,7 @@ export interface JavaRuntimeSession {
 
 export interface JavaRuntimeSessions {
   "items": Array<JavaRuntimeSession>;
+  "executionMode"?: "UNCONFIGURED" | "RECOVERY_ONLY" | "SCOPED";
 }
 
 export interface JavaRuntimeAlertSuggestion {
@@ -1314,6 +1361,17 @@ export interface RequestJavaRuntimeApprovalParams {
 export interface ReviewJavaRuntimeApprovalParams {
   "id": string;
   "body": JavaRuntimeApprovalReview;
+}
+
+export interface GetJavaRuntimeImagesParams {
+  "cluster"?: string;
+  "namespace"?: string;
+}
+
+export interface ChangeJavaRuntimeImageParams {
+  "cluster"?: string;
+  "namespace"?: string;
+  "body": JavaRuntimeImageChange;
 }
 
 export interface ListJavaRuntimeSessionsParams {
@@ -1939,6 +1997,28 @@ export class KubeAIOpsApiClient {
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
     return this.request<void>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getJavaRuntimeImages(params: GetJavaRuntimeImagesParams = {}): Promise<JavaRuntimeImages> {
+    let path = `/api/v1/diagnostics/java/runtime-images`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRuntimeImages>(path);
+  }
+
+  async changeJavaRuntimeImage(params: ChangeJavaRuntimeImageParams): Promise<Record<string, unknown>> {
+    let path = `/api/v1/diagnostics/java/runtime-images`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<Record<string, unknown>>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
   async listJavaRuntimeSessions(params: ListJavaRuntimeSessionsParams = {}): Promise<JavaRuntimeSessions> {

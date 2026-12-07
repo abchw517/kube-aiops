@@ -36,6 +36,7 @@ const labPodPath = "/api/v1/namespaces/orders/pods/orders-0"
 type javaRuntimeLab struct {
 	mu          sync.Mutex
 	debug       string
+	debugImage  string
 	agent       bool
 	exited      bool
 	attachCount int
@@ -68,7 +69,7 @@ func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		debug := patch.Spec.EphemeralContainers[0]
-		lab.debug, lab.exited = debug.Name, false
+		lab.debug, lab.debugImage, lab.exited = debug.Name, debug.Image, false
 		pod["spec"].(map[string]any)["ephemeralContainers"] = []kubernetes.JavaDebugContainer{debug}
 	case labPodPath:
 		if lab.debug != "" {
@@ -254,7 +255,15 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	managed.javaRuntimeClientConfig = kubernetes.Config{APIURL: kubeAPI.URL, CAFile: ca}
 	t.Setenv("JAVA_RUNTIME_NAMESPACES", "orders")
-	t.Setenv("JAVA_RUNTIME_DEBUG_IMAGE", "registry.test/arthas@sha256:"+strings.Repeat("a", 64))
+	deploymentImage := "registry.test/arthas@sha256:" + strings.Repeat("a", 64)
+	nextImage := "registry.test/arthas@sha256:" + strings.Repeat("b", 64)
+	t.Setenv("JAVA_RUNTIME_DEBUG_IMAGE", deploymentImage)
+	approved := []javaApprovedImage{{Image: nextImage, ArthasVersion: "4.3.4", JDK: "21", Architectures: []string{"amd64"}}}
+	catalogJSON, err := json.Marshal(approved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE", writeJavaSessionFixture(t, "approved-images.json", catalogJSON))
 	t.Setenv("JAVA_RUNTIME_TOKEN_FILE", token)
 	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "true")
 	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "true")
@@ -421,6 +430,27 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	request(http.MethodPost, path+"/select", `{"pid":999}`, origin, http.StatusConflict)
 	request(http.MethodPost, path+"/select", `{"pid":123}`, origin, http.StatusNoContent)
 	waitForState(path, javaruntime.StateActive)
+	const imageAPI = "/api/v1/diagnostics/java/runtime-images?cluster=local&namespace=orders"
+	request(http.MethodPost, imageAPI, `{"action":"validate","version":0,"image":"registry.test/arthas:latest"}`, origin, http.StatusUnprocessableEntity)
+	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"validate","version":0,"image":%q}`, nextImage), origin, http.StatusOK)
+	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"submit","version":0,"image":%q}`, nextImage), origin, http.StatusNoContent)
+	var images struct {
+		History []javaImageRow `json:"history"`
+	}
+	if err := json.Unmarshal(request(http.MethodGet, imageAPI, "", origin, http.StatusOK), &images); err != nil || len(images.History) != 1 {
+		t.Fatalf("invalid submitted image change: %+v (%v)", images, err)
+	}
+	revision := images.History[0].ID
+	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"publish","version":%d}`, revision), origin, http.StatusConflict)
+	reviewResponse := httptest.NewRecorder()
+	if !reviewJavaImage(reviewResponse, httptest.NewRequest(http.MethodPost, imageAPI, nil).WithContext(ctx), store, "local", "orders",
+		"local:reviewer", revision, "publish", approved) {
+		t.Fatalf("reviewer could not publish change: %s", reviewResponse.Body)
+	}
+	if pinned := readState(path).DebugImage; pinned == nil || pinned.Image != deploymentImage {
+		t.Fatalf("running session lost its image after publication: %+v", pinned)
+	}
+
 	request(http.MethodPost, path+"/commands", `{"template":"ognl"}`, origin, http.StatusBadRequest)
 	output := request(http.MethodPost, path+"/commands", `{"template":"jvm.info"}`, origin, http.StatusOK)
 	if !bytes.Contains(output, []byte("JVM lab sample")) {
@@ -510,6 +540,16 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	path = javaSessionsPath + "/" + s.ID
 	waitForState(path, javaruntime.StateDiscoveringPID)
+	if pinned := readState(path).DebugImage; pinned == nil || pinned.Image != nextImage || pinned.Revision != revision {
+		t.Fatalf("new session did not pin the published image: %+v", pinned)
+	}
+	lab.mu.Lock()
+	injectedImage := lab.debugImage
+	lab.mu.Unlock()
+	if injectedImage != nextImage {
+		t.Fatalf("Kubernetes received %s, want published image %s", injectedImage, nextImage)
+	}
+
 	request(http.MethodPost, path+"/cancel", "", origin, http.StatusAccepted)
 	waitForState(path, javaruntime.StateCanceled)
 	history := request(http.MethodGet, javaSessionsPath, "", origin, http.StatusOK)
@@ -592,7 +632,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	request(http.MethodPost, approvals+"/"+approval.ID+"/review", `{"cluster":"local","namespace":"orders","decision":"APPROVED"}`, origin, http.StatusConflict)
 	reviewerFixture := javaruntime.Approval{ID: strings.Repeat("c", 32), Target: stale, Requester: "local:operator",
-		Ticket: "OPS-124", ExpiresAt: time.Now().Add(time.Minute)}
+		DebugImage: (&javaruntime.ImageSelection{Image: nextImage, Revision: revision, PolicyRevision: revision}).ApprovalKey(), Ticket: "OPS-124", ExpiresAt: time.Now().Add(time.Minute)}
 	if err := store.CreateJavaApproval(ctx, reviewerFixture, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -602,7 +642,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	request(http.MethodPost, javaSessionsPath, string(otherApproval), origin, http.StatusConflict)
 	approvalCreate, _ := json.Marshal(map[string]any{"target": stale, "approvalId": approval.ID})
 	request(http.MethodPost, javaSessionsPath, string(approvalCreate), origin, http.StatusConflict)
-	if err := store.ReviewJavaApproval(ctx, approval.ID, "local", "orders", "local:reviewer", "APPROVED", time.Now()); err != nil {
+	if err := store.ReviewJavaApproval(ctx, approval.ID, "local", "orders", "local:reviewer", "APPROVED", time.Now(), (&javaruntime.ImageSelection{Image: nextImage, Revision: revision, PolicyRevision: revision}).ApprovalKey()); err != nil {
 		t.Fatal(err)
 	}
 	mismatch, _ := json.Marshal(map[string]any{"target": target, "approvalId": approval.ID})

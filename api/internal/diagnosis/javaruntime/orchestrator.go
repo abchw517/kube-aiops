@@ -53,6 +53,7 @@ type sessionWorker struct {
 }
 
 type Orchestrator struct {
+	ResolveImage func(context.Context, Target) (*ImageSelection, error)
 	RecoveryOnly bool // Set before Run to permit recovery without admitting new sessions.
 	manager      *Manager
 	repository   OrchestratorRepository
@@ -81,6 +82,21 @@ func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, 
 	if !o.Available(target) {
 		return Session{}, ErrRuntimeUnavailable
 	}
+	var image *ImageSelection
+	if o.ResolveImage != nil {
+		var err error
+		image, err = o.ResolveImage(ctx, target)
+		if err != nil {
+			return Session{}, err
+		}
+	}
+	return o.CreatePinned(ctx, target, actor, ttl, image, authorize, approvalID...)
+}
+
+func (o *Orchestrator) CreatePinned(ctx context.Context, target Target, actor string, ttl time.Duration, image *ImageSelection, authorize func(context.Context) error, approvalID ...string) (Session, error) {
+	if !o.Available(target) {
+		return Session{}, ErrRuntimeUnavailable
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.ctx.Err() != nil {
@@ -89,7 +105,7 @@ func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, 
 	if len(o.workers) >= 16 {
 		return Session{}, ErrSessionBusy
 	}
-	session, err := o.manager.Create(ctx, target, actor, ttl, approvalID...)
+	session, err := o.manager.create(ctx, target, actor, ttl, image, approvalID...)
 	if err != nil {
 		return Session{}, err
 	}

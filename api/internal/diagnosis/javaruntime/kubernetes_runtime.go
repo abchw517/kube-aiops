@@ -27,7 +27,11 @@ func (r KubernetesRuntime) Verify(ctx context.Context, session Session) error {
 }
 
 func (r KubernetesRuntime) Inject(ctx context.Context, session Session) error {
-	_, err := r.Client.InjectJavaDebugContainer(ctx, runtimeTarget(session.Target), r.Debug, "arthas-"+session.ID)
+	debug := r.Debug
+	if session.DebugImage != nil {
+		debug.Image = session.DebugImage.Image
+	}
+	_, err := r.Client.InjectJavaDebugContainer(ctx, runtimeTarget(session.Target), debug, "arthas-"+session.ID)
 	return err
 }
 
