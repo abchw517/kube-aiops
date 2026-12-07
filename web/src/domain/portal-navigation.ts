@@ -50,6 +50,8 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     case "overview": return ["diagnosis.java-runtime", "diagnosis.java-runtime"];
     case "instances": return ["diagnosis.java-instances", "diagnosis.java-instances"];
     case "history": return ["diagnosis.java-tasks", "diagnosis.java-tasks"];
+    case "rules": return ["diagnosis.java-rules", "diagnosis.java-rules"];
+    case "policy": return ["diagnosis.java-policy", "diagnosis.java-policy"];
     case "workbench": return ["diagnosis.java-workbench", "diagnosis.java-tasks"];
   }
   if (/^#\/diagnostics\/(?:events|incidents)\/[^/]+/.test(path)) {
@@ -74,7 +76,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], modules: [] };
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents", "diagnosis.findings",
-    ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks"] : []),
+    ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : [])] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),
     ...(!state.demoMode ? ["knowledge.search"] : []),

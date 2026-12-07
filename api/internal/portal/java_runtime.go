@@ -82,7 +82,26 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			http.Error(w, "cluster does not expose Kubernetes Pod discovery", http.StatusConflict)
 			return
 		}
-		page, err := lister.ListJavaRuntimeCandidates(r.Context(), namespace, limit, continueToken)
+		snapshot, err := managed.javaDiscoverySnapshot(r.Context(), cluster, namespace)
+		if err != nil {
+			http.Error(w, "rules unavailable", 503)
+			return
+		}
+		if continueToken != "" {
+			rawVersion, rawToken, wrapped := strings.Cut(continueToken, ":")
+			if wrapped {
+				if rawVersion != strconv.FormatInt(snapshot.Version, 10) {
+					http.Error(w, "规则版本已变化，请刷新实例", 409)
+					return
+				}
+				continueToken = rawToken
+			} else if snapshot.Version != 0 {
+				http.Error(w, "规则版本已变化，请刷新实例", 409)
+				return
+			}
+		}
+		ctx := kubernetes.WithJavaDiscoverySettings(r.Context(), kubernetes.JavaDiscoverySettings{Rules: snapshot.Config})
+		page, err := lister.ListJavaRuntimeCandidates(ctx, namespace, limit, continueToken)
 		if err != nil {
 			var apiErr *kubernetes.APIError
 			switch {
@@ -94,6 +113,9 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 				http.Error(w, "Java runtime discovery unavailable", http.StatusServiceUnavailable)
 			}
 			return
+		}
+		if page.ContinueToken != "" && snapshot.Version != 0 {
+			page.ContinueToken = strconv.FormatInt(snapshot.Version, 10) + ":" + page.ContinueToken
 		}
 		admin.RecordOperation(r.Context(), principal.Subject, "查询 Java 运行时实例", "低", cluster+"/"+namespace)
 		sessionRoutes := javaSessionRoutes{admin: admin, orchestrator: managed.javaRuntime}
@@ -113,6 +135,7 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			executionReason = "SESSION_PERMISSION_REQUIRED"
 		}
 		adminhttp.WriteJSON(w, map[string]any{
+			"ruleVersion": snapshot.Version, "scannedPods": page.ScannedPods, "unresolved": page.Unresolved,
 			"executionReason":    executionReason,
 			"approvalRequired":   javaApprovalRequired(),
 			"canRequestApproval": sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil,

@@ -105,6 +105,14 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", login, http.StatusForbidden)
 	request(http.MethodPost, "/api/v1/admin/password", fmt.Sprintf(`{"current":"admin123","password":%q}`, newPassword), login, http.StatusNoContent)
 	admin := request(http.MethodPost, "/api/v1/auth/login", fmt.Sprintf(`{"provider":"local","username":"admin","password":%q}`, newPassword), nil, http.StatusNoContent).Result().Cookies()[0]
+	const rulesPath = "/api/v1/diagnostics/java/discovery-rules"
+	request(http.MethodGet, rulesPath, "", nil, http.StatusUnauthorized)
+	scope := rulesPath + "?cluster=local&namespace=orders"
+	request(http.MethodGet, scope, "", admin, http.StatusOK)
+	request(http.MethodPost, scope, `{"version":0,"scopeVersion":0}`, admin, http.StatusBadRequest)
+	const published = `{"version":0,"scopeVersion":0,"config":{"rules":[]}}`
+	request(http.MethodPost, rulesPath+"?cluster=local&namespace=elsewhere", published, admin, http.StatusOK)
+	request(http.MethodPost, rulesPath+"?cluster=local&namespace=elsewhere", published, admin, http.StatusConflict)
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local", "", admin, http.StatusBadRequest)
 	response := request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders&limit=25&continue=cursor", "", admin, http.StatusOK)
 

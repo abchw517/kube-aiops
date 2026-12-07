@@ -11,6 +11,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
+	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
@@ -79,6 +80,11 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 					return target, errJavaAlertTargetChanged
 				}
 			}
+			rules, err := managed.javaDiscoverySnapshot(ctx, target.Cluster, target.Namespace)
+			if err != nil {
+				return target, err
+			}
+			ctx = kubernetes.WithJavaDiscoverySettings(ctx, kubernetes.JavaDiscoverySettings{Rules: rules.Config})
 			if err := matchJavaAlertCandidate(ctx, managed.registry, target); err != nil {
 				return target, err
 			}

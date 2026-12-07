@@ -261,7 +261,16 @@ func Open(path string) (*Store, error) {
 			password_ciphertext BLOB NOT NULL,
 			PRIMARY KEY(source_id, provider, subject)
 		);
-		CREATE TABLE IF NOT EXISTS java_runtime_sessions (
+		CREATE TABLE IF NOT EXISTS java_discovery_revisions (
+            version INTEGER PRIMARY KEY AUTOINCREMENT,
+            cluster TEXT NOT NULL,
+            namespace TEXT NOT NULL,
+            document TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS java_discovery_scope_revision ON java_discovery_revisions(cluster, namespace, version DESC);
+        CREATE TABLE IF NOT EXISTS java_runtime_sessions (
 			id TEXT PRIMARY KEY NOT NULL,
 			actor TEXT NOT NULL,
 			cluster TEXT NOT NULL,

@@ -26,6 +26,7 @@ SERVER_PATHS = [
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "zabbix.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "observability.go",
     ROOT / "api" / "internal" / "portal" / "java_runtime.go",
+    ROOT / "api" / "internal" / "portal" / "java_rules.go",
     JAVA_SESSION_VIEW_PATH,
     ROOT / "api" / "internal" / "portal" / "java_alert.go",
 ]

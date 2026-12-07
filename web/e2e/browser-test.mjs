@@ -2839,6 +2839,27 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`);
   await assertText(cdp, (text) => text.includes("线程夹具 · PID 42"), "Workbench did not execute read-only thread template");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await assertPage(cdp, `${base}/${path}/rules?cluster=local&namespace=default`,
+    (text) => text.includes("Java 镜像特征") && text.includes("发布规则"), "Discovery rules did not load");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1360, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await run('document.querySelector("[data-rule-rows]").scrollIntoView({block:"center",behavior:"instant"})');
+  const geometry = (await run(`(() => {
+    const a = document.querySelector('[data-rule-index="1"] td:nth-child(2)').getBoundingClientRect();
+    const b = document.querySelector('[data-rule-index="0"]').getBoundingClientRect();
+    return {x: Math.round(a.x+20),y: Math.round(a.y+a.height/2),target: Math.round(b.y+2)};
+  })()`)).result.value;
+  await assertDOM(cdp,`document.elementFromPoint(${geometry.x},${geometry.y})?.closest("tr")?.dataset.ruleIndex === "1"`,"Source rule row is not reachable");
+  await cdp.send("Input.dispatchMouseEvent",{type:"mousePressed",button:"left",buttons:1,x:geometry.x,y:geometry.y,clickCount:1});
+  await cdp.send("Input.dispatchMouseEvent",{type:"mouseMoved",button:"left",buttons:1,x:geometry.x,y:geometry.target});
+  await assertDOM(cdp,'document.querySelector("[data-rule-rows] tr").innerText.includes("Java 镜像特征")',"Row did not move during drag");
+  await cdp.send("Input.dispatchMouseEvent",{type:"mouseReleased",button:"left",buttons:0,x:geometry.x,y:geometry.target,clickCount:1});
+  await click('[data-rule-action="preview"]');
+  await assertText(cdp,(text)=>text.includes("已比较 1 个 Pod"),"Live draft preview failed");
+  await click('[data-rule-action="publish"]');
+  await click('[data-rule-dialog] button[type="submit"]');
+  await assertText(cdp,(text)=>text.includes("规则已发布"),"Rule publication failed");
+  await click('a[href*="/instances?cluster=local&namespace=default"]');
+  await assertText(cdp,(text)=>text.includes("规则 v1"),"Instance discovery did not report the published version");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default`,
     (text) => text.includes("orders-java") && !text.includes("发起诊断"), "Read-only user received a create control");

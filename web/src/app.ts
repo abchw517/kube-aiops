@@ -400,10 +400,19 @@ export class PortalApp {
     const diagnosticPath = currentHash.split("?", 1)[0] ?? "";
     if (javaRuntimeView(currentHash)) {
       if (!this.javaRuntimeRead) { this.renderShell(authorizationDeniedState()); return; }
+      if (javaRuntimeView(currentHash) === "rules") {
+        if (!this.identityAdmin) { this.renderShell(authorizationDeniedState()); return; }
+        const { javaRulesShell, bindJavaDiscoveryRules } = await import("./views/diagnosis/java-discovery-rules.ts");
+        if (generation !== this.renderGeneration) return;
+        this.renderShell(javaRulesShell, false, true);
+        void bindJavaDiscoveryRules(this.root, currentHash);
+        return;
+      }
       this.renderShell(loadingState("正在加载 Java 运行时诊断。"));
       try {
         const page = await loadJavaRuntimePage(currentHash);
         if (generation !== this.renderGeneration) return;
+        page.canManageRules = this.identityAdmin;
         this.renderShell(renderJavaRuntimePage(page), false, true);
         bindJavaRuntimePage(this.root, page, () => { void this.route(); });
       } catch (error) {

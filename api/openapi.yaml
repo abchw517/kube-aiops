@@ -2284,6 +2284,145 @@ paths:
           required: false
           schema:
             type: string
+  /api/v1/diagnostics/java/discovery-rules:
+    get:
+      tags: [Incidents]
+      operationId: getJavaDiscoveryRules
+      summary: getJavaDiscoveryRules
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          schema: {type: string}
+        - name: namespace
+          in: query
+          schema: {type: string}
+        - name: defaults
+          in: query
+          schema: {type: boolean}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRulesSnapshot'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Scope conflict or unavailable discovery
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Incidents]
+      operationId: publishJavaDiscoveryRules
+      summary: publishJavaDiscoveryRules
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          schema: {type: string}
+        - name: namespace
+          in: query
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRulesRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRulesPublished'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Scope conflict or unavailable discovery
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/discovery-rules/preview:
+    post:
+      tags: [Incidents]
+      operationId: previewJavaDiscoveryRules
+      summary: previewJavaDiscoveryRules
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          schema: {type: string}
+        - name: namespace
+          in: query
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaRulesRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRulesPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Scope conflict or unavailable discovery
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/discovery-rules/versions:
+    get:
+      tags: [Incidents]
+      operationId: listJavaDiscoveryRuleVersions
+      summary: listJavaDiscoveryRuleVersions
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          schema: {type: string}
+        - name: namespace
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRulesVersions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Scope conflict or unavailable discovery
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
   /api/v1/diagnostics/java/instances:
     get:
       tags: [Incidents]
@@ -4801,6 +4940,104 @@ components:
           items:
             $ref: '#/components/schemas/CorrelationSignal'
 
+    JavaDiscoveryCondition:
+      type: object
+      additionalProperties: false
+      required: [field, operator]
+      properties:
+        field: {type: string, enum: [label, annotation, name, image, command, env]}
+        operator: {type: string, enum: [equals, exists, prefix, contains]}
+        key: {type: string}
+        values: {type: array, items: {type: string}}
+    JavaDiscoveryRule:
+      type: object
+      additionalProperties: false
+      required: [name, enabled, any, conditions]
+      properties:
+        name: {type: string}
+        enabled: {type: boolean}
+        any: {type: boolean}
+        conditions:
+          type: array
+          items: {$ref: '#/components/schemas/JavaDiscoveryCondition'}
+    JavaDiscoveryConfig:
+      type: object
+      additionalProperties: false
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items: {$ref: '#/components/schemas/JavaDiscoveryRule'}
+        business: {type: array, items: {type: string}}
+        excluded: {type: array, items: {type: string}}
+    JavaRulesRequest:
+      type: object
+      additionalProperties: false
+      required: [version, scopeVersion]
+      properties:
+        version: {type: integer}
+        scopeVersion: {type: integer}
+        inherit: {type: boolean}
+        globalDraft: {type: boolean}
+        config: {$ref: '#/components/schemas/JavaDiscoveryConfig'}
+    JavaRulesSnapshot:
+      type: object
+      additionalProperties: false
+      required: [version, scopeVersion, inherited, config]
+      properties:
+        version: {type: integer}
+        scopeVersion: {type: integer}
+        inherited: {type: boolean}
+        config: {$ref: '#/components/schemas/JavaDiscoveryConfig'}
+    JavaRulesPublished:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: integer}
+    JavaRulesRevision:
+      type: object
+      additionalProperties: false
+      required: [version, createdAt]
+      properties:
+        version: {type: integer}
+        createdAt: {type: integer}
+        config: {$ref: '#/components/schemas/JavaDiscoveryConfig'}
+    JavaRulesVersions:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/JavaRulesRevision'}
+    JavaDiscoveryResult:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, enum: [candidate, unresolved, excluded, unmatched]}
+        rule: {type: string}
+    JavaRulesPreviewRow:
+      type: object
+      additionalProperties: false
+      required: [pod, container, current, draft]
+      properties:
+        pod: {type: string}
+        container: {type: string}
+        current: {$ref: '#/components/schemas/JavaDiscoveryResult'}
+        draft: {$ref: '#/components/schemas/JavaDiscoveryResult'}
+    JavaRulesPreview:
+      type: object
+      additionalProperties: false
+      required: [items, scannedPods, truncated]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/JavaRulesPreviewRow'}
+        scannedPods: {type: integer}
+        truncated: {type: boolean}
+        scopeOverride: {type: boolean}
     JavaRuntimeInstance:
       type: object
       additionalProperties: false
@@ -4838,7 +5075,8 @@ components:
           type: string
         detection:
           type: string
-          enum: [image, command, environment-name, label]
+          enum: [image, command, environment-name, label, annotation, custom]
+        ruleName: {type: string}
         attachBlocker:
           type: string
           enum: [HOST_NETWORK, CONTAINER_NOT_RUNNING, RUN_AS_USER_REQUIRED, NON_ROOT_REQUIRED]
@@ -4863,6 +5101,9 @@ components:
           type: boolean
         sessionCreate:
           type: boolean
+        ruleVersion: {type: integer}
+        scannedPods: {type: integer}
+        unresolved: {type: integer}
         approvalRequired: {type: boolean}
         canRequestApproval: {type: boolean}
         canReviewApproval: {type: boolean}

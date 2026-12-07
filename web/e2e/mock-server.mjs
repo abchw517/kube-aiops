@@ -124,15 +124,34 @@ const mockJavaHistory = Array.from({ length: 11 }, (_, index) => ({
   errorCode: index === 10 ? "ARTHAS_ATTACH_FAILED" : undefined,
 }));
 
+let javaRuleVersion = 0;
+let javaRuleConfig = { rules: [
+  { name: "应用语言标签", enabled: true, any: false, conditions: [{ field: "label", operator: "equals", key: "language_type", values: ["java"] }] },
+  { name: "Java 镜像特征", enabled: true, any: false, conditions: [{ field: "image", operator: "contains", values: ["openjdk"] }] },
+] };
 async function javaRuntime(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
+  if (path.startsWith("discovery-rules")) {
+    if (request.method === "GET") return json(response, 200, { version: javaRuleVersion, scopeVersion: javaRuleVersion, inherited: false, config: javaRuleConfig });
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const input = JSON.parse(Buffer.concat(chunks).toString());
+    if (path.endsWith("/preview")) return json(response,200,{scannedPods:1,truncated:false,items:[{
+      pod: "java-pod-a", container: "orders", current: { status:"candidate", rule:javaRuleConfig.rules[0].name },
+      draft:{status:"candidate",rule:input.config.rules[0].name},
+    }]});
+    if (input.version !== javaRuleVersion) return json(response,409,{});
+    javaRuleConfig = input.config;
+    javaRuleVersion += 1;
+    return json(response,200,{version:javaRuleVersion});
+  }
   if (path === "instances") {
     const namespace = url.searchParams.get("namespace");
     if (namespace !== "default") return json(response, 503, {});
     const items = url.searchParams.has("continue") ? [] : [{ ...javaTarget, ownerName: "orders-java", phase: "Running",
       ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
-      continueToken: items.length ? "java-fixture-next" : undefined, sessionRead: true, sessionCreate: javaRuntimeMode === "write" });
+      continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1, sessionRead: true, sessionCreate: javaRuntimeMode === "write" });
   }
   if (path === "sessions" && request.method === "POST") {
     const chunks = [];
