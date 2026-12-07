@@ -15,14 +15,18 @@ const values = (value: string) => [...new Set(value.split(/[，,\r\n]/).map((ent
 const options = (map: Record<string, string>, current: string) => Object.entries(map).map(([key, name]) =>
   `<option value="${html(key)}"${key === current ? " selected" : ""}>${html(name)}</option>`).join("");
 
-export const javaRulesShell = `<div class="java-runtime-page"><header class="java-runtime-head"><div><h1>Java 识别规则</h1>
-  <p>按优先级使用首条命中规则。拖动整行可排序，键盘聚焦规则行后按 Enter 可选择位置。</p></div></header>
-  <section class="panel java-rule-panel"><form data-rule-scope class="java-rule-fields">
-    <label>适用范围<select name="scope"><option value="global">全局规则</option><option value="namespace">命名空间</option></select></label>
-    <label>集群<input name="cluster" value="local" required></label><label>Namespace<input name="namespace" placeholder="输入命名空间"></label>
+const tabs = { rules: "识别规则", containers: "业务容器", preview: "命中预览", history: "版本历史" };
+type RulesTab = keyof typeof tabs;
+
+export const javaRulesShell = `<div class="java-runtime-page java-rules-workspace">
+  <header class="java-runtime-head"><div><h1>Java 识别规则</h1><p>管理全局规则与命名空间覆盖。先验证命中差异，再发布。</p></div></header>
+  <section class="panel java-rule-panel java-rules-scope"><form data-rule-scope class="java-rule-fields">
+    <label>适用范围<select name="scope"><option value="global">全局默认</option><option value="namespace">指定集群 / Namespace</option></select></label>
+    <label>集群<input name="cluster" value="local" required list="java-rule-clusters"></label><datalist id="java-rule-clusters"></datalist>
+    <label>Namespace<input name="namespace" placeholder="选择或输入命名空间" list="java-rule-namespaces"></label><datalist id="java-rule-namespaces"></datalist>
     <button class="button secondary" type="submit">载入配置</button></form>
-    <p role="status" data-rule-status aria-live="polite"></p><div data-rule-content></div>
-  </section>
+    <p role="status" data-rule-status aria-live="polite"></p></section>
+    <div data-rule-content></div>
   <dialog class="java-runtime-dialog" data-rule-dialog aria-labelledby="java-rule-dialog-title"></dialog></div>`;
 
 function describe(condition: JavaDiscoveryCondition): string {
@@ -39,7 +43,7 @@ function previewTable(result: JavaRulesPreview): string {
 
 export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
   const panel = root.querySelector<HTMLElement>(".java-rule-panel");
-  const contentNode = panel?.querySelector<HTMLElement>("[data-rule-content]");
+  const contentNode = root.querySelector<HTMLElement>("[data-rule-content]");
   const scopeForm = panel?.querySelector<HTMLFormElement>("[data-rule-scope]");
   const status = panel?.querySelector<HTMLElement>("[data-rule-status]");
   const modalNode = root.querySelector<HTMLDialogElement>("[data-rule-dialog]");
@@ -60,6 +64,10 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
   let versions: JavaRulesRevision[] | undefined;
   let generation = 0;
   let pending = false;
+  let tab: RulesTab = "rules";
+  let copied = false;
+  const dirty = () => copied || Boolean(snapshot && draft && JSON.stringify(draft) !== JSON.stringify(snapshot.config));
+  const editable = () => !snapshot?.inherited || copied;
   const message = (text: string) => { status.textContent = text; };
   function showError(error: unknown) {
     if (error instanceof ApiError && error.status === 409) message("规则版本已变更或当前范围不支持实时发现。草稿已保留，可重新载入后核对。");
@@ -69,36 +77,53 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
   }
   function draw() {
     if (!snapshot || !draft) { content.replaceChildren(); return; }
-    content.innerHTML = `<div class="java-runtime-pagination">
-      <span>${snapshot.inherited ? "继承全局" : scope.namespace ? html(scope.cluster + " / " + scope.namespace) : "全局规则"} · ${snapshot.version ? "v" + snapshot.version : "内置规则"}</span>
-      <button type="button" class="button secondary" data-rule-action="add">新增规则</button>
-      <button type="button" class="button secondary" data-rule-action="reset">载入默认</button>
+    const canEdit = editable() ? "" : " disabled";
+    const viewLink = `${javaRuntimePaths.instances}?${html(new URLSearchParams({ cluster: scope.cluster ?? cluster.value, namespace: scope.namespace ?? namespace.value }).toString())}`;
+    content.innerHTML = `<section class="panel java-rule-panel java-rules-scope-line">
+      <div><strong>${scope.namespace ? html(`${scope.cluster} / ${scope.namespace}`) : "全局默认"}</strong>
+      <span class="status-pill muted">${snapshot.inherited ? "继承全局 · " : ""}${snapshot.version ? `v${snapshot.version}` : "内置规则"}</span>
+      ${dirty() ? '<span class="status-pill warning">未发布草稿</span>' : ""}</div>
+      <div class="java-rule-actions">
+      ${snapshot.inherited && !copied ? '<button type="button" class="button secondary" data-rule-action="copy">从全局创建副本</button>' : ""}
       ${scope.namespace && !snapshot.inherited ? '<button type="button" class="button secondary" data-rule-action="inherit">恢复全局继承</button>' : ""}
-      </div><div class="table-wrap"><table aria-label="Java 识别规则"><thead><tr><th>优先级</th><th>规则</th><th>匹配条件</th><th>状态</th><th>操作</th></tr></thead>
-      <tbody data-rule-rows>${draft.rules.map((rule, index) => `<tr data-rule-index="${index}" tabindex="0">
-        <td data-rule-rank>${index + 1}</td><td>${html(rule.name)}</td><td>${html(rule.conditions.map(describe).join(rule.any ? " 或 " : " 且 "))}</td>
-        <td>${rule.enabled ? "启用" : "停用"}</td><td><div class="java-runtime-pagination">
-        <button class="button secondary" data-rule-action="edit">编辑</button><button class="button secondary" data-rule-action="toggle">${rule.enabled ? "停用" : "启用"}</button>
-        <button class="button secondary" data-rule-action="delete">删除</button></div></td></tr>`).join("") || '<tr><td colspan="5">没有规则。发布空规则集后，该范围不会发现 Java 候选。</td></tr>'}</tbody></table></div>
-      <form data-rule-containers class="java-rule-fields"><label>业务容器名<input name="business" value="${html((draft.business ?? []).join(", "))}" placeholder="多个名称用逗号分隔"></label>
-      <label>排除容器名<input name="excluded" value="${html((draft.excluded ?? []).join(", "))}" placeholder="如 istio-proxy"></label></form>
-      <div class="java-runtime-pagination"><button class="button secondary" data-rule-action="preview">预览草稿</button>
-      <button class="button" data-rule-action="publish">发布规则</button>
-      <button class="button secondary" data-rule-action="versions">版本历史</button>
-      <a class="button secondary" href="${javaRuntimePaths.instances}?${html(new URLSearchParams({ cluster: cluster.value, namespace: namespace.value }).toString())}">查看 JVM 实例</a></div>
-      ${versions ? `<section><h3>版本历史</h3>${versions.map((item, index) => `<button class="button secondary" data-rule-action="restore" data-version-index="${index}"${item.config ? "" : " disabled"}>v${item.version} · ${html(new Date(item.createdAt * 1000).toLocaleString("zh-CN"))}${item.config ? " · 载入草稿" : " · 恢复继承"}</button>`).join(" ") || "暂无发布历史"}</section>` : ""}
-      ${preview ? `<section data-rule-preview-result>${previewTable(preview)}</section>` : ""}`;
+      ${dirty() ? '<button type="button" class="button secondary" data-rule-action="discard">放弃草稿</button>' : ""}
+      <button type="button" class="button secondary" data-rule-action="preview-open">命中预览</button>
+      <a class="button secondary" href="${viewLink}">查看 JVM 实例</a><button type="button" class="button" data-rule-action="publish"${canEdit}>发布规则</button></div></section>
+      <nav class="java-rule-tabs" aria-label="识别规则分区">${Object.entries(tabs).map(([key,label]) =>
+        `<button type="button" data-rule-tab="${key}" aria-pressed="${key === tab}">${label}</button>`).join("")}</nav>
+      <section class="panel java-rules-card" ${tab === "rules" ? "" : "hidden"}>
+      <div class="java-rules-card-head"><div><h2>匹配条件</h2><p>首条命中的启用规则作为识别依据。拖动任意规则行调整优先级，或聚焦该行后按 Enter。</p></div>
+      <div class="java-rule-actions"><button type="button" class="button secondary" data-rule-action="reset"${canEdit}>恢复出厂默认</button>
+      <button type="button" class="button" data-rule-action="add"${canEdit}>新增规则</button></div></div>
+      <div class="table-wrap java-rules-table" role="region" aria-label="Java 识别规则表格" tabindex="0"><table aria-label="Java 识别规则"><thead><tr><th>优先级</th><th>规则名称</th><th>匹配条件</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody data-rule-rows>${draft.rules.map((rule, index) => `<tr data-rule-index="${index}"${editable() ? ' data-rule-sortable tabindex="0"' : ""}>
+        <td data-rule-rank>${index + 1}</td><td><strong>${html(rule.name)}</strong></td><td>${html(rule.conditions.map(describe).join(rule.any ? " 或 " : " 且 "))}</td>
+        <td><span class="status-pill ${rule.enabled ? "success" : "muted"}">${rule.enabled ? "已启用" : "已停用"}</span></td><td><div class="java-rule-row-actions">
+        <button type="button" data-rule-action="edit"${canEdit}>编辑</button><button type="button" data-rule-action="toggle"${canEdit}>${rule.enabled ? "停用" : "启用"}</button>
+        <button type="button" data-rule-action="delete"${canEdit}>删除</button></div></td></tr>`).join("") || '<tr><td colspan="5">没有规则。发布空规则集后，该范围不会发现 Java 候选。</td></tr>'}</tbody></table></div>
+      <div class="java-rules-card-foot">${draft.rules.length} 条规则 · ${draft.rules.filter((rule) => rule.enabled).length} 条启用</div></section>
+      <section class="panel java-rule-panel" ${tab === "containers" ? "" : "hidden"}><h2>业务容器定位</h2>
+      <p>多容器 Pod 需明确业务容器。排除名单优先，初始化容器和临时容器不会进入候选。</p>
+      <form data-rule-containers class="java-rule-fields"><label>业务容器名<input name="business" value="${html((draft.business ?? []).join(", "))}" placeholder="多个名称用逗号分隔"${canEdit}></label>
+      <label>排除容器名<input name="excluded" value="${html((draft.excluded ?? []).join(", "))}" placeholder="如 istio-proxy"${canEdit}></label></form></section>
+      <section class="panel java-rule-panel" ${tab === "preview" ? "" : "hidden"}><h2>命中预览</h2><p>使用同一批 Pod 对比生效规则与草稿。只想筛选有指定标签的 Pod，可使用 JVM 实例页的标签过滤。</p>
+      <div class="java-rule-actions"><button type="button" class="button" data-rule-action="preview">预览草稿</button></div>
+      ${preview ? `<section data-rule-preview-result>${previewTable(preview)}</section>` : ""}</section>
+      <section class="panel java-rule-panel" ${tab === "history" ? "" : "hidden"}><h2>版本历史</h2>
+      ${versions ? versions.map((item, index) => `<button class="button secondary" data-rule-action="restore" data-version-index="${index}"${item.config && editable() ? "" : " disabled"}>v${item.version} · ${html(new Date(item.createdAt * 1000).toLocaleString("zh-CN"))}${item.config ? " · 载入草稿" : " · 恢复继承"}</button>`).join(" ") || "暂无发布历史" : "正在加载版本历史…"}</section>`;
   }
   function changed() { preview = undefined; draw(); message("草稿已更新。预览或发布后可核对生效范围。"); }
   async function load(next: Scope) {
     const token = ++generation;
     message("正在加载规则…");
+    content.inert = true;
     try {
       const result = await apiClient.getJavaDiscoveryRules(next);
       if (token !== generation || !root.contains(content)) return;
-      scope = next; snapshot = result; draft = structuredClone(result.config); preview = undefined; versions = undefined;
+      scope = next; snapshot = result; draft = structuredClone(result.config); copied = false; tab = "rules"; preview = undefined; versions = undefined;
       draw(); message("");
     } catch (error) { if (token === generation) showError(error); }
+    finally { if (token === generation) content.inert = false; }
   }
   function open(title: string, inner: string, confirm: string, submit: (form: HTMLFormElement) => unknown) {
     modal.innerHTML = `<form><h2 id="java-rule-dialog-title">${html(title)}</h2>${inner}<div class="java-runtime-pagination">
@@ -176,7 +201,7 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
   bindRowSorting(content, move);
   content.addEventListener("keydown", (event) => {
     const row = event.target as HTMLElement;
-    if (!row.matches("[data-rule-index]") || !["Enter"," "].includes(event.key) || !draft || draft.rules.length < 2) return;
+    if (!row.matches("[data-rule-sortable]") || !["Enter"," "].includes(event.key) || !draft || draft.rules.length < 2) return;
     event.preventDefault();
     const index = Number(row.dataset.ruleIndex);
     open("移动规则", `<label>目标优先级<select name="position">${draft.rules.map((_, position) => `<option value="${position}" ${position === index ? "selected" : ""}>第 ${position+1} 位</option>`).join("")}</select></label>`, "移动", (form) => move(index, Number(new FormData(form).get("position"))));
@@ -197,7 +222,7 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
     event.preventDefault();
     if (event.target !== scopeForm || pending) return;
     if (scopeMode.value === "namespace" && (!namespace.value.trim() || !cluster.value.trim())) { message("请选择集群和命名空间。"); return; }
-    if (draft && snapshot && JSON.stringify(draft) !== JSON.stringify(snapshot.config) && !window.confirm("放弃未发布草稿并载入范围？")) return;
+    if (dirty() && !window.confirm("放弃未发布草稿并载入范围？")) return;
     void load(scopeMode.value === "global" ? {} : { cluster: cluster.value.trim(), namespace: namespace.value.trim() });
   });
   content.addEventListener("input", (event) => {
@@ -209,11 +234,31 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
     content.querySelector("[data-rule-preview-result]")?.remove();
   });
   content.addEventListener("click", async (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-rule-action]");
-    if (!button || !draft || !snapshot || pending) return;
+    const target = event.target as HTMLElement;
+    const selectedTab = target.closest<HTMLButtonElement>("[data-rule-tab]")?.dataset.ruleTab as RulesTab | undefined;
+    if (selectedTab && !pending) {
+      tab = selectedTab; draw();
+      content.querySelector<HTMLElement>(`[data-rule-tab="${tab}"]`)?.focus();
+      if (tab !== "history" || versions) return;
+      const token = generation;
+      try { const response = await apiClient.listJavaDiscoveryRuleVersions(scope); if (token === generation) { versions = response.items; if (tab === "history") draw(); } }
+      catch (error) { showError(error); }
+      return;
+    }
+    const button = target.closest<HTMLButtonElement>("[data-rule-action]");
+    if (!button || button.disabled || !draft || !snapshot || pending) return;
     const index = Number(button.closest<HTMLElement>("[data-rule-index]")?.dataset.ruleIndex);
     const action = button.dataset.ruleAction;
     const rule = draft.rules[index];
+    if (action === "preview-open") { tab = "preview"; draw(); return; }
+    if (action === "copy") { copied = true; changed(); return; }
+    if (action === "discard") {
+      const original = snapshot.config;
+      open("放弃草稿", "<p>当前范围的未发布变更将被清除。</p>", "放弃草稿", () => {
+        copied = false; draft = structuredClone(original); preview = undefined; draw(); message("已放弃草稿。");
+      });
+      return;
+    }
     if (action === "edit") editor(index);
     if (action === "add") { if (draft.rules.length < 50) editor(-1); else message("最多保存 50 条规则。"); }
     if (action === "delete" && rule) open("删除规则", `<p>${html(rule.name)} 将从草稿删除。</p>`, "删除", () => { draft?.rules.splice(index,1); changed(); });
@@ -228,14 +273,12 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
       const explanation = inherit ? "该命名空间将跟随全局规则。" : draft.rules.some((item) => item.enabled) ? "刷新后，实例发现与告警目标核对使用发布后的规则。" : "该规则集没有启用项。发布后候选列表为空。";
       open("确认发布", `<p>${html(label)} · ${html(explanation)}</p>`, "确认发布", () => { void publish(inherit); });
     }
-    if (["reset","versions","preview"].includes(action ?? "")) {
+    if (["reset","preview"].includes(action ?? "")) {
       pending = true;
       try {
         if (action === "reset") {
           const defaults = await apiClient.getJavaDiscoveryRules({ defaults: true });
           draft = structuredClone(defaults.config); changed();
-        } else if (action === "versions") {
-          versions = (await apiClient.listJavaDiscoveryRuleVersions(scope)).items; draw();
         } else {
           const sample = scope.namespace ? scope : { cluster: cluster.value.trim(), namespace: namespace.value.trim() };
           if (!sample.namespace || !sample.cluster) { message("请填写用于预览的集群和 Namespace。"); return; }
@@ -245,6 +288,21 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
       finally { pending = false; }
     }
   });
+  const clusterOptions = root.querySelector<HTMLDataListElement>("#java-rule-clusters");
+  const namespaceOptions = root.querySelector<HTMLDataListElement>("#java-rule-namespaces");
+  void apiClient.listClusters().then(({ items }) => {
+    if (clusterOptions) clusterOptions.innerHTML = items.map(({ id, name }) => `<option value="${html(id)}">${html(name)}</option>`).join("");
+  }).catch(() => {});
+  const lookupNamespaces = async () => {
+    const id = cluster.value.trim();
+    if (!namespaceOptions || !id) return;
+    try {
+      const { items } = await apiClient.listNamespaces({ cluster: id });
+      if (cluster.value.trim() === id) namespaceOptions.innerHTML = items.map(({ name }) => `<option value="${html(name)}"></option>`).join("");
+    } catch { namespaceOptions.replaceChildren(); }
+  };
+  cluster.addEventListener("change", () => { namespace.value = ""; void lookupNamespaces(); });
+  void lookupNamespaces();
   await load(namespace.value ? { cluster: cluster.value, namespace: namespace.value } : {});
 }
 
@@ -257,7 +315,7 @@ function bindRowSorting(root: HTMLElement, move: (from: number, to: number) => v
   };
   function start(target: EventTarget | null, x: number, y: number, touch: boolean) {
     if (!(target instanceof HTMLElement) || target.closest("button,a,input,select,label")) return false;
-    const row = target.closest<HTMLElement>("[data-rule-index]");
+    const row = target.closest<HTMLElement>("[data-rule-sortable]");
     const body = row?.parentElement;
     if (!row || !body || body.children.length < 2) return false;
     const rows = [...body.querySelectorAll<Row>("[data-rule-index]")].filter((item) => item !== row);

@@ -582,3 +582,29 @@ tbody tr:hover { background: var(--surface-soft); }
 [data-rule-index] { cursor: grab; -webkit-touch-callout: none; }
 [data-rule-index]:hover > td { background: var(--surface-muted, #f1f7f0); }
 .java-rule-dragging > td { background: #deeee3; cursor: grabbing; user-select: none; }
+
+.java-rules-scope { margin-bottom: .85rem; }
+.java-rules-scope [data-rule-status]:empty { display: none; }
+.java-rules-scope-line,.java-rules-card-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; }
+.java-rule-actions,.java-rules-scope-line > div:first-child { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+.java-rule-tabs { display:flex; flex-wrap:wrap; gap:.35rem; margin:.8rem 0; }
+.java-rule-tabs button { color:inherit; background:transparent; border:0; border-radius:.65rem; padding:.55rem .8rem; cursor:pointer; }
+.java-rule-tabs button[aria-pressed=true] { background:#e1eee4; color:#24584e; font-weight:700; }
+.java-rules-card { overflow:hidden; }
+.java-rules-card-head { padding: 1rem 1.15rem .85rem; }
+.java-rules-card-head h2,.java-rule-panel h2 { margin:0; font-size:1.125rem; }
+.java-rules-card-head p { margin:.25rem 0 0; color:#526660; font-size:.88rem; }
+.java-rules-table table { width:100%; table-layout:auto; min-width:47rem; }
+.java-rules-table th:first-child,.java-rules-table td:first-child { width:5rem; }
+.java-rules-table th:nth-child(2) { min-width:9rem; }
+.java-rules-table th:nth-child(3) { min-width:15rem; }
+.java-rules-table th:nth-child(4) { min-width:6rem; }
+.java-rules-table th:last-child { width:11rem; }
+.java-rules-table th,.java-rules-table td:first-child,.java-rules-table td:nth-child(4) { white-space:nowrap; }
+.java-rules-table td { vertical-align:middle; padding:.7rem .9rem; overflow-wrap:anywhere; }
+.java-rule-row-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:.45rem; }
+.java-rule-row-actions button { border:0; background:transparent; color:#24584e; font-weight:650; padding:.3rem; cursor:pointer; white-space:nowrap; }
+.java-rule-row-actions button[data-rule-action=delete] { color:#963c37; }
+.java-rule-row-actions button:disabled { opacity:.45; cursor:default; }
+.java-rules-card-foot { padding:.7rem 1.15rem; border-top:1px solid #e3ebe3; color:#526660; font-size:.82rem; }
+[data-rule-index]:not([data-rule-sortable]) { cursor:default; }

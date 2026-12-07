@@ -2444,6 +2444,10 @@ paths:
           schema:
             type: string
             maxLength: 63
+        - name: podLabel
+          in: query
+          description: Exact Pod label in key=value format, applied before pagination
+          schema: {type: string}
         - name: limit
           in: query
           required: false

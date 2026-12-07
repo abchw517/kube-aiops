@@ -148,3 +148,25 @@ func TestListJavaRuntimeCandidatesRejectsInvalidNamespaceAndPagination(t *testin
 		t.Fatal("unconfigured client unexpectedly ready")
 	}
 }
+
+func TestJavaRuntimePodLabelSelectorPrecedesPagination(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if query.Get("labelSelector") != "language_type=java" || query.Get("limit") != "20" || query.Get("continue") != "next" {
+			t.Errorf("unexpected query: %v", query)
+		}
+		fmt.Fprint(w, `{"items":[{"metadata":{"name":"orders-0","namespace":"dev-bae","uid":"orders-uid","labels":{"language_type":"java","app.kubernetes.io/name":"orders"}},"spec":{"containers":[{"name":"orders","image":"registry/orders:1"},{"name":"proxy","image":"temurin:21"}]}}]}`)
+	}))
+	defer server.Close()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	client := NewClient(Config{ClusterID: "dev", APIURL: server.URL, Token: "test-token", CAData: ca})
+	rules := DefaultJavaRules()
+	ctx := WithJavaDiscoverySettings(t.Context(), JavaDiscoverySettings{PodLabel: "language_type=java", Rules: &rules, Preview: &rules})
+	page, err := client.ListJavaRuntimeCandidates(ctx, "dev-bae", 20, "next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].Container != "orders" || page.Items[0].Detection != "label" || len(page.Preview) != 2 {
+		t.Fatalf("unexpected results: %+v", page)
+	}
+}

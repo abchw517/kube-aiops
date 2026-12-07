@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 98f9ab10 e3b46c1c 112f1bc7 c8fecafe b10986a0 e9d6c0fa 411eb8e9 7859b753
+// Contract source SHA-256 groups: 50cf67f8 93a1007f 8b1ab685 f79d98f1 8efe216a e386bacc 29719679 93b45aed
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -1286,6 +1286,7 @@ export interface ListJavaDiscoveryRuleVersionsParams {
 export interface ListJavaRuntimeInstancesParams {
   "cluster"?: string;
   "namespace": string;
+  "podLabel"?: string;
   "limit"?: number;
   "continue"?: string;
 }
@@ -1896,6 +1897,7 @@ export class KubeAIOpsApiClient {
     const query = new URLSearchParams();
     if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
     query.set("namespace", String(params["namespace"]));
+    if (params["podLabel"] !== undefined) query.set("podLabel", String(params["podLabel"]));
     if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
     if (params["continue"] !== undefined) query.set("continue", String(params["continue"]));
     const queryString = query.toString();
