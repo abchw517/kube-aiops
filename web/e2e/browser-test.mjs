@@ -2853,6 +2853,9 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await cdp.send("Input.dispatchMouseEvent",{type:"mouseMoved",button:"left",buttons:1,x:geometry.x,y:geometry.target});
   await assertDOM(cdp,'document.querySelector("[data-rule-rows] tr").innerText.includes("Java 镜像特征")',"Row did not move during drag");
   await cdp.send("Input.dispatchMouseEvent",{type:"mouseReleased",button:"left",buttons:0,x:geometry.x,y:geometry.target,clickCount:1});
+  await click('[data-rule-tab="containers"]');
+  await assertDOM(cdp,'document.querySelector("[data-rule-containers]").getBoundingClientRect().height > 0',"Business container tab did not open");
+  await click('[data-rule-action="preview-open"]');
   await click('[data-rule-action="preview"]');
   await assertText(cdp,(text)=>text.includes("已比较 1 个 Pod"),"Live draft preview failed");
   await click('[data-rule-action="publish"]');
@@ -2860,6 +2863,13 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertText(cdp,(text)=>text.includes("规则已发布"),"Rule publication failed");
   await click('a[href*="/instances?cluster=local&namespace=default"]');
   await assertText(cdp,(text)=>text.includes("规则 v1"),"Instance discovery did not report the published version");
+  await run(`(() => {
+    const form = document.querySelector("[data-java-runtime-filter]");
+    form.elements.podLabel.value = "language_type=java";
+    form.requestSubmit();
+  })()`);
+  await assertDOM(cdp,'location.hash.includes("podLabel=language_type%3Djava")',"Label filter was not preserved in the runtime URL");
+  await assertDOM(cdp,'document.querySelector("[data-java-runtime-next]")?.href.includes("podLabel=language_type%3Djava")',"Label filter was lost on the next page");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default&limit=20`,
     (text) => text.includes("orders-java") && !text.includes("发起诊断"), "Read-only user received a create control");

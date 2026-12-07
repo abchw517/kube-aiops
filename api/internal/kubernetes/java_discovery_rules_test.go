@@ -53,3 +53,39 @@ func TestJavaDiscoveryFirstEnabledRuleWins(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestJavaDiscoveryPodLabelWithBusinessIdentity(t *testing.T) {
+	input := javaDiscoveryInput{
+		labels: map[string]string{"language_type": "java", "app.kubernetes.io/name": "orders"},
+		names:  []string{"mesh", "orders"}, name: "orders",
+	}
+	rules := DefaultJavaRules()
+	for _, evaluate := range []func(javaDiscoveryInput) JavaRuleResult{defaultJavaEvaluation, rules.evaluate} {
+		if result := evaluate(input); result.Status != "candidate" || result.Detection != "label" {
+			t.Fatalf("business: %+v", result)
+		}
+		sidecar := input
+		sidecar.name = "mesh"
+		sidecar.image = "temurin:21"
+		if result := evaluate(sidecar); result.Status != "excluded" {
+			t.Fatalf("sidecar: %+v", result)
+		}
+	}
+	delete(input.labels, "app.kubernetes.io/name")
+	if result := rules.evaluate(input); result.Status != "unresolved" || result.Rule != "应用语言标签" {
+		t.Fatalf("expected matched label with unresolved target: %+v", result)
+	}
+}
+
+func TestValidJavaPodLabel(t *testing.T) {
+	for _, label := range []string{"language_type=java", "app.kubernetes.io/name=orders", "my-label="} {
+		if !ValidJavaPodLabel(label) {
+			t.Errorf("rejected %q", label)
+		}
+	}
+	for _, label := range []string{"language_type!=java", "language_type=java,app=orders", "app in (orders)", "bad key=java"} {
+		if ValidJavaPodLabel(label) {
+			t.Errorf("allowed %q", label)
+		}
+	}
+}

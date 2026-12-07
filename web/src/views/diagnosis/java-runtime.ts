@@ -7,6 +7,7 @@ import { bindJavaRuntimeSessions, canChooseJavaRuntime, canStartJavaRuntime, isT
 export interface JavaRuntimePage {
   view?: Exclude<keyof typeof javaRuntimePaths, "rules">;
   canManageRules?: boolean;
+  podLabel?: string;
   cluster: string;
   namespace: string;
   limit: number;
@@ -26,11 +27,12 @@ export function javaRuntimeError(error: unknown): string {
   const status = (error as { status?: number } | null)?.status;
   if (status === 401) return "登录会话已过期，请重新登录。";
   if (status === 403) return "当前账号或集群访问凭据无权读取该命名空间的 Java 实例。";
+  if (status === 400) return "发现条件无效。Pod 标签请使用键=值格式，例如 language_type=java。";
   if (status === 404) return "集群或命名空间不存在，或已不可用。";
   if (status === 409) {
     const body = (error as { body?: unknown }).body;
     return typeof body === "string" && body.includes("规则版本")
-      ? "规则版本已变化，请返回第一页重新发现实例。"
+      ? "规则版本或标签过滤已变化，请返回第一页重新发现实例。"
       : "该集群暂不支持 Kubernetes Pod 实时发现，请确认集群采用可直连的拉取模式。";
   }
   if (status === 503) return "Kubernetes API 或授权服务暂不可用，请稍后重试。";
@@ -49,6 +51,7 @@ export async function loadJavaRuntimePage(hash: string): Promise<JavaRuntimePage
     namespace: query.get("namespace")?.trim() || "",
     environment: query.get("environment") ?? "",
     cursor: query.get("continue") || undefined,
+    podLabel: query.get("podLabel") || undefined,
     limit: Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50,
     session: /^[a-f0-9]{32}$/.test(id) ? id : undefined,
     template: query.get("template") ?? undefined,
@@ -72,7 +75,7 @@ export async function loadJavaRuntimePage(hash: string): Promise<JavaRuntimePage
       page.namespaces = result.items.map(({ name }) => name);
     }).catch(() => { page.namespaces = []; }),
     page.namespace ? apiClient.listJavaRuntimeInstances({
-      cluster: page.cluster, namespace: page.namespace, limit: view === "policy" ? 1 : page.limit, continue: page.cursor,
+      cluster: page.cluster, namespace: page.namespace, limit: view === "policy" ? 1 : page.limit, podLabel: view === "policy" ? undefined : page.podLabel, continue: page.cursor,
     }).then((result) => { page.result = result; }, (error: unknown) => { page.discoveryError = javaRuntimeError(error); }) : undefined,
   ]);
   return page;
@@ -90,6 +93,7 @@ function scopedLink(page: JavaRuntimePage, view: "overview" | "instances" | "pol
   const query = new URLSearchParams({ cluster: page.cluster, limit: String(page.limit) });
   if (page.environment) query.set("environment", page.environment);
   if (page.namespace) query.set("namespace", page.namespace);
+  if (page.podLabel && (view === "instances" || view === "overview")) query.set("podLabel", page.podLabel);
   if (cursor) query.set("continue", cursor);
   return `${javaRuntimePaths[view]}?${query}`;
 }
@@ -109,6 +113,7 @@ function renderFilters(page: JavaRuntimePage): string {
       <datalist id="java-clusters"></datalist>
       <label>Namespace<input name="namespace" required maxlength="63" value="${escapeHtml(page.namespace)}" list="java-namespaces" placeholder="选择或输入 Namespace"></label>
       <datalist id="java-namespaces">${options(page.namespaces ?? [])}</datalist>
+      ${page.view === "policy" ? "" : `<label>Pod 标签过滤<input name="podLabel" maxlength="382" placeholder="language_type=java" value="${escapeHtml(page.podLabel ?? "")}" pattern="[^=,]+=[^=,]*"></label>`}
       <label>Pod 分页大小<select name="limit">${options(limits, String(page.limit))}</select></label>
       <button class="button" type="submit">发现 Java 实例</button>
     </form>
@@ -348,7 +353,7 @@ export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, re
       event.preventDefault();
       const data = new FormData(form);
       const selected = { ...page, cluster: String(data.get("cluster")).trim(), namespace: String(data.get("namespace")).trim(),
-        environment: environment.value, limit: Number(data.get("limit")) };
+        environment: environment.value, podLabel: String(data.get("podLabel") ?? "").trim() || undefined, limit: Number(data.get("limit")) };
       if (!selected.cluster || !selected.namespace) return;
       const catalogCluster = page.clusters?.find(({ id }) => id === selected.cluster);
       if (catalogCluster && catalogCluster.environment !== selected.environment) selected.environment = "";

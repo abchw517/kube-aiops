@@ -2,6 +2,8 @@ package portal
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
@@ -41,6 +43,12 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			http.Error(w, "namespace is required", http.StatusBadRequest)
 			return
 		}
+		podLabel := strings.TrimSpace(r.URL.Query().Get("podLabel"))
+		if podLabel != "" && !kubernetes.ValidJavaPodLabel(podLabel) {
+			http.Error(w, "invalid Pod label; use key=value", http.StatusBadRequest)
+			return
+		}
+
 		limit := kubernetes.DefaultJavaRuntimePageSize
 		if raw := r.URL.Query().Get("limit"); raw != "" {
 			parsed, parseErr := strconv.Atoi(raw)
@@ -87,20 +95,22 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			http.Error(w, "rules unavailable", 503)
 			return
 		}
+		cursorVersion := strconv.FormatInt(snapshot.Version, 10)
+		if podLabel != "" {
+			digest := sha256.Sum256([]byte(cluster + "\x00" + namespace + "\x00" + podLabel))
+			cursorVersion += "-" + hex.EncodeToString(digest[:8])
+		}
 		if continueToken != "" {
-			rawVersion, rawToken, wrapped := strings.Cut(continueToken, ":")
-			if wrapped {
-				if rawVersion != strconv.FormatInt(snapshot.Version, 10) {
-					http.Error(w, "规则版本已变化，请刷新实例", 409)
-					return
-				}
-				continueToken = rawToken
-			} else if snapshot.Version != 0 {
-				http.Error(w, "规则版本已变化，请刷新实例", 409)
+			prefix, raw, wrapped := strings.Cut(continueToken, ":")
+			if (wrapped && prefix != cursorVersion) || (!wrapped && (snapshot.Version != 0 || podLabel != "")) {
+				http.Error(w, "规则版本或标签过滤已变化，请返回第一页", 409)
 				return
 			}
+			if wrapped {
+				continueToken = raw
+			}
 		}
-		ctx := kubernetes.WithJavaDiscoverySettings(r.Context(), kubernetes.JavaDiscoverySettings{Rules: snapshot.Config})
+		ctx := kubernetes.WithJavaDiscoverySettings(r.Context(), kubernetes.JavaDiscoverySettings{Rules: snapshot.Config, PodLabel: podLabel})
 		page, err := lister.ListJavaRuntimeCandidates(ctx, namespace, limit, continueToken)
 		if err != nil {
 			var apiErr *kubernetes.APIError
@@ -114,8 +124,8 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			}
 			return
 		}
-		if page.ContinueToken != "" && snapshot.Version != 0 {
-			page.ContinueToken = strconv.FormatInt(snapshot.Version, 10) + ":" + page.ContinueToken
+		if page.ContinueToken != "" && (snapshot.Version != 0 || podLabel != "") {
+			page.ContinueToken = cursorVersion + ":" + page.ContinueToken
 		}
 		admin.RecordOperation(r.Context(), principal.Subject, "查询 Java 运行时实例", "低", cluster+"/"+namespace)
 		sessionRoutes := javaSessionRoutes{admin: admin, orchestrator: managed.javaRuntime}

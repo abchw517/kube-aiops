@@ -128,7 +128,14 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 		return JavaRuntimePage{}, fmt.Errorf("invalid continuation token")
 	}
 
+	settings, _ := ctx.Value(javaDiscoveryKey{}).(JavaDiscoverySettings)
 	query := url.Values{}
+	if settings.PodLabel != "" {
+		if !ValidJavaPodLabel(settings.PodLabel) {
+			return JavaRuntimePage{}, fmt.Errorf("invalid Pod label")
+		}
+		query.Set("labelSelector", settings.PodLabel)
+	}
 	query.Set("limit", strconv.Itoa(limit))
 	if pod != "" {
 		query.Set("fieldSelector", "metadata.name="+pod)
@@ -190,7 +197,6 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 		return JavaRuntimePage{}, err
 	}
 
-	settings, _ := ctx.Value(javaDiscoveryKey{}).(JavaDiscoverySettings)
 	page := JavaRuntimePage{ScannedPods: len(payload.Items), Items: make([]JavaRuntimeCandidate, 0), ContinueToken: payload.Metadata.Continue, Limit: limit}
 	for _, pod := range payload.Items {
 		if pod.Metadata.Name == "" || pod.Metadata.Namespace != namespace || pod.Metadata.UID == "" {

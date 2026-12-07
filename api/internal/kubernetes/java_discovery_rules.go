@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -98,24 +99,45 @@ func (rules JavaRules) evaluate(input javaDiscoveryInput) JavaRuleResult {
 	if slices.Contains(rules.Excluded, input.name) {
 		return JavaRuleResult{Status: "excluded"}
 	}
+	result := rules.match(input)
 	names := slices.DeleteFunc(slices.Clone(input.names), func(n string) bool { return slices.Contains(rules.Excluded, n) })
-	selected := javaRuntimeLabeledContainers(input.annotations)
-	if selected == nil {
-		selected = map[string]bool{}
-		if len(names) == 1 {
-			selected[names[0]] = true
-		} else {
-			for _, name := range rules.Business {
-				selected[name] = true
-			}
-		}
+	selected := javaBusinessTargets(input, names, rules.Business)
+	if selected[input.name] {
+		return result
 	}
-	if !selected[input.name] {
-		if !slices.ContainsFunc(names, func(n string) bool { return selected[n] }) {
-			return JavaRuleResult{Status: "unresolved"}
-		}
+	if slices.ContainsFunc(names, func(n string) bool { return selected[n] }) {
 		return JavaRuleResult{Status: "excluded"}
 	}
+	return JavaRuleResult{Status: "unresolved", Rule: result.Rule}
+}
+
+func javaBusinessTargets(input javaDiscoveryInput, names, business []string) map[string]bool {
+	if explicit := javaRuntimeLabeledContainers(input.annotations); explicit != nil {
+		return explicit
+	}
+	selected := map[string]bool{}
+	if len(names) == 1 {
+		selected[names[0]] = true
+		return selected
+	}
+	if len(business) > 0 {
+		for _, name := range business {
+			selected[name] = true
+		}
+		return selected
+	}
+	// A Pod language label does not identify its business container. A workload
+	// name label can do so only when it actually names a regular container.
+	for _, key := range []string{"app.kubernetes.io/name", "app"} {
+		if name := input.labels[key]; slices.Contains(names, name) {
+			selected[name] = true
+			break
+		}
+	}
+	return selected
+}
+
+func (rules JavaRules) match(input javaDiscoveryInput) JavaRuleResult {
 	for _, rule := range rules.Rules {
 		if !rule.Enabled {
 			continue
@@ -198,9 +220,33 @@ func (c JavaCondition) matches(input javaDiscoveryInput) bool {
 	return false
 }
 
+var podLabelPart = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9_.-]{0,61}[a-zA-Z0-9])?$`)
+
+// ValidJavaPodLabel accepts one exact key=value predicate, not a selector expression.
+func ValidJavaPodLabel(raw string) bool {
+	key, value, ok := strings.Cut(raw, "=")
+	if !ok || (value != "" && !podLabelPart.MatchString(value)) {
+		return false
+	}
+	prefix, name, qualified := strings.Cut(key, "/")
+	if !qualified {
+		return podLabelPart.MatchString(key)
+	}
+	if len(prefix) > 253 || !podLabelPart.MatchString(name) {
+		return false
+	}
+	for _, segment := range strings.Split(prefix, ".") {
+		if !kubernetesDNSLabel.MatchString(segment) {
+			return false
+		}
+	}
+	return true
+}
+
 type JavaDiscoverySettings struct {
-	Rules   *JavaRules
-	Preview *JavaRules
+	PodLabel string
+	Rules    *JavaRules
+	Preview  *JavaRules
 }
 type javaDiscoveryKey struct{}
 
@@ -222,15 +268,9 @@ func defaultJavaEvaluation(input javaDiscoveryInput) JavaRuleResult {
 		return DefaultJavaRules().evaluate(input)
 	}
 	if input.labels["language_type"] == "java" {
-		selected := javaRuntimeLabeledContainers(input.annotations)
-		if !selected[input.name] && (len(input.names) != 1 || selected != nil) {
-			if !slices.ContainsFunc(input.names, func(name string) bool { return selected[name] }) {
-				return JavaRuleResult{Status: "unresolved"}
-			}
-			return JavaRuleResult{Status: "excluded"}
-		}
-		return JavaRuleResult{Status: "candidate", Rule: "应用语言标签", Detection: "label"}
+		return DefaultJavaRules().evaluate(input)
 	}
+
 	if ok, reason := isJavaRuntimeCandidate(input.image, input.command, input.args, input.env); ok {
 		return JavaRuleResult{Status: "candidate", Detection: reason}
 	}
