@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kube-AIOps · JVM 诊断权限与操作审计</title>
+<style>
+:root{color-scheme:light;--ink:#193831;--muted:#51665e;--green:#215b4d;--canvas:#f0f4ef;--paper:#fffefa;--line:#d8e3db;--mint:#e1eee6;--wash:#f4f8f3;--red:#8d362c;--yellow:#76551b}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:1px solid #b8cbbf;background:var(--paper);border-radius:999px;padding:8px 15px;font-weight:650;min-height:40px}button:hover:enabled{background:var(--mint)}button.primary{background:var(--green);border-color:var(--green);color:white}button.primary:hover:enabled{background:#18483c}button:disabled{opacity:.54;cursor:default}a{color:var(--green)}:focus-visible{outline:2px solid #286957;outline-offset:3px}input:not([type=checkbox]),select{max-width:100%;width:100%;min-width:0;padding:8px 10px;min-height:40px;border:1px solid #b7c9bd;border-radius:10px;background:#fcfefb}input[type=checkbox]{accent-color:var(--green);width:16px;height:16px}label{display:grid;gap:5px;min-width:0;font-weight:600}h1,h2,h3,p{margin:0}h1{font-size:clamp(1.9rem,4vw,2.55rem);letter-spacing:-.035em}h2{font-size:1.25rem}h3{font-size:1rem}.muted,small{color:var(--muted)}code{font: .88em ui-monospace,monospace;overflow-wrap:anywhere}
+header{background:var(--paper);border-bottom:1px solid var(--line)}.mast{max-width:1500px;margin:auto;padding:12px 24px;display:flex;align-items:center;flex-wrap:wrap;gap:16px}.brand{display:flex;align-items:center;gap:10px;margin-right:10px;white-space:nowrap;font-weight:800;font-size:17px}.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--green);color:white}.actor{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:.87rem}.actor select{width:auto}
+nav.top,nav.side{display:flex;gap:5px;flex-wrap:wrap}nav.top button,nav.side button{border:0;border-radius:10px;background:transparent;padding:7px 12px;text-align:left}nav button[aria-current=page]{background:var(--mint);color:var(--green)}.shell{max-width:1500px;margin:auto;padding:24px;display:grid;grid-template-columns:184px minmax(0,1fr);gap:22px}.sidebox{padding-top:10px}.sidebox p{margin:0 0 12px 12px}.sidebox nav{flex-direction:column}.sidebox button{width:100%}
+main{min-width:0}.heading{margin:8px 0 18px}.heading p{margin-top:5px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 16px #254f3210;margin-bottom:15px;overflow:hidden;min-width:0}.pad{padding:16px 18px}.spread,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.spread{justify-content:space-between}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;align-items:end}.fields label{font-size:.89rem}.end{justify-content:flex-end}.subline{margin-top:9px}.crumb{font-size:.84rem;color:var(--muted)}.notice{background:var(--mint);border-radius:12px;padding:10px 12px;margin:0 0 14px}.notice:empty{display:none}.notice.error,.error{color:var(--red);background:#fbefea}.inline-error:empty{display:none}.inline-error{padding:8px 10px;border-radius:9px;margin-top:9px}.empty{border:1px dashed #bdcfc2;background:var(--wash);border-radius:12px;padding:18px;margin-top:12px}.tag{display:inline-block;background:var(--mint);padding:3px 9px;border-radius:999px;font-size:.84rem;font-weight:650;color:var(--green);white-space:nowrap}.tag.gray{background:#edf1ed;color:#4e6259}.tag.denied{background:#fceee9;color:var(--red)}.tag.warn{background:#fcf3dd;color:var(--yellow)}.tablewrap{max-width:100%;overflow:auto}table{border-collapse:collapse;width:100%;min-width:580px;text-align:left}th,td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{background:#eef4ee;color:#435e51;font-size:.84rem;white-space:nowrap}tr:last-child td{border-bottom:0}td small{display:block}dt{color:var(--muted);font-size:.87rem}dd{margin:0;overflow-wrap:anywhere}dl{margin:10px 0;display:grid;grid-template-columns:minmax(65px,max-content) minmax(0,1fr);gap:8px 14px}.check{display:flex;align-items:flex-start;gap:9px;font-weight:500;padding:5px 0}.check input{flex:none;margin-top:4px}.choices{border:1px solid var(--line);border-radius:13px;padding:9px 12px;background:var(--wash);margin:10px 0;max-height:220px;overflow:auto}.stack{display:grid;gap:12px}.scope-note{margin-top:10px}.disabled-note{color:var(--muted);font-size:.86rem}.dialog{margin:0 0 0 auto;width:min(620px,100vw);height:100dvh;max-height:100dvh;max-width:100vw;border:0;padding:0;background:var(--paper);color:var(--ink)}.dialog.center{margin:auto;width:min(660px,calc(100% - 22px));height:auto;max-height:calc(100dvh - 22px);border-radius:20px}.dialog::backdrop{background:#152e2780}.dhead{border-bottom:1px solid var(--line);padding:14px 18px;background:var(--paper);position:sticky;top:0;z-index:1}.dbody{padding:16px 18px}.dialog .actions{margin-top:10px}.block{border:1px solid var(--line);background:var(--wash);border-radius:13px;padding:12px;margin-top:12px}pre{white-space:pre-wrap;word-break:break-word;background:#edf4ee;border:1px solid var(--line);padding:12px;border-radius:12px;margin-bottom:0}.hint{font-size:.85rem}
+@media(max-width:830px){.shell{display:block;padding:15px}.sidebox{display:none}.mast{padding:10px 15px}.actor{margin-left:0}.mast nav{order:3;flex-basis:100%}}@media(max-width:520px){.mast{gap:8px}.brand{font-size:.95rem}.actor{font-size:.79rem;gap:5px}.actor select{padding:5px 6px}.pad{padding:12px}.fields{grid-template-columns:1fr 1fr}.fields>.wide{grid-column:1/-1}nav.top button{padding:7px 8px;font-size:.86rem}th,td{padding:9px 10px}.dialog .dhead,.dialog .dbody{padding-inline:12px}}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="mast"><div class="brand"><span class="logo" aria-hidden="true">K</span>kube-aiops</div>
+<nav class="top" id="nav" aria-label="模块"><button data-view="jvm">诊断控制台</button><button data-view="ownership">资源管理</button><button data-view="roles">权限管理</button><button data-view="audit">操作审计</button></nav>
+<label class="actor">演示账号<select id="actor"><option value="ops">王宁 · Java 运维</option><option value="reader">李晨 · 只读</option><option value="admin">张敏 · 系统管理员</option></select></label></div></header>
+<div class="shell"><aside class="sidebox" aria-label="工作入口"><p><strong>Java Runtime</strong></p><nav class="side" id="side"><button data-view="jvm">JVM 实例</button><button data-view="ownership">命名空间归属</button><button data-view="roles">命名空间授权</button><button data-view="audit">JVM 操作记录</button></nav></aside>
+<main id="main"><p id="notice" class="notice" role="status"></p><div id="view"></div></main></div>
+<dialog class="dialog" id="dialog" aria-labelledby="dialog-title"></dialog>
+<script>
+"use strict";
+const clusters = {
+  dev:{environment:"研发", namespaces:{
+    "dev-base":{app:"arch-audit-api",node:"dev-k8s-node03",uid:"d4f0f1ec-58bc-4701-9525-9a1e8c6a1021"},
+    "dev-ops":{app:"billing-worker",node:"dev-k8s-node02",uid:"c61a7f03-b1d7-4880-b2a3-ca86e008b712"},
+    "dev-sandbox":{app:"orders-sandbox",node:"dev-k8s-node02",uid:"6a83bccb-2900-45f7-a274-20c41cab03c1"},
+    "kube-system":null
+  }},
+  test:{environment:"测试", namespaces:{
+    "dev-base":{app:"audit-api-test",node:"test-k8s-node01",uid:"5b357d5a-5d12-45e3-915f-cdc80eb45017"},
+    "test-pay":{app:"payment-test",node:"test-k8s-node01",uid:"01875d18-6b74-43f4-8fba-53283ac55c53"},
+    "kube-system":null
+  }}
+};
+const owners = {"dev/dev-base":["平台"],"dev/dev-ops":["结算"],"test/dev-base":["平台"]};
+const actions = {read:"查看 JVM 实例",start:"发起诊断 / 选择 JVM",command:"执行诊断命令",stop:"结束本人会话",audit:"查看范围操作记录"};
+const credentials = {ops:{name:"王宁",role:"Java 运维"},reader:{name:"李晨",role:"Java 只读"},admin:{name:"张敏",role:"系统管理员"}};
+const grants = {
+  ops:{"dev/dev-base/平台":["read","start","command","stop","audit"]},
+  reader:{"dev/dev-base/平台":["read"]}
+};
+const records = [], sessions = [];
+const state = {view:"jvm",actor:"ops",environment:"",cluster:"dev",namespace:"dev-base",label:"",jvmSearch:"",pageSize:"50",results:"dev/dev-base",ownershipCluster:"dev",roleCluster:"dev",roleAccount:"ops",roleTarget:"dev-base/平台",auditScope:"",auditAction:"",auditSearch:"",auditResult:"",modal:null};
+const commandPresets = {"jvm.info":{label:"JVM 基础信息",command:"jvm",output:"JDK 21.0.3\nJVM uptime 3h 18m\nProcessors 4"},
+  "thread.top":{label:"繁忙线程",command:"thread -n 5",output:"ID  NAME              CPU\n42  http-worker-1      12%\n67  kafka-consumer     1%"},
+  "thread.stack":{label:"线程堆栈",command:"thread",output:"RUNNABLE\n  at java.base/java.lang.Thread.run(Thread.java:1583)"}};
+const $ = id => document.getElementById(id);
+const h = value => String(value ?? "").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const now = () => new Intl.DateTimeFormat("zh-CN",{dateStyle:"short",timeStyle:"medium",timeZone:"Asia/Shanghai"}).format(new Date());
+const key = (cluster,ns) => cluster+"/"+ns;
+const associations = (cluster,ns) => owners[key(cluster,ns)] ?? [];
+const admin = () => state.actor === "admin";
+const actor = () => credentials[state.actor];
+function grantedLines(cluster,ns,action,who=state.actor){
+  if(!Object.hasOwn(clusters[cluster]?.namespaces ?? {},ns))return [];
+  return associations(cluster,ns).filter(line=>{
+    const permissions=grants[who]?.[key(cluster,ns)+"/"+line] ?? [];
+    return who==="admin" || (permissions.includes("read") && permissions.includes(action));
+  });
+}
+function scopeAllowed(cluster,ns,action){return grantedLines(cluster,ns,action).length>0;}
+function readableNamespaces(cluster){
+  return Object.keys(clusters[cluster]?.namespaces ?? {}).filter(ns=>scopeAllowed(cluster,ns,"read"));
+}
+function options(items,selected){
+  return items.map(item=>{
+    const entry=Array.isArray(item)?item:[item,item];
+    return '<option value="'+h(entry[0])+'"'+(entry[0]===selected?' selected':'')+'>'+h(entry[1])+'</option>';
+  }).join("");
+}
+const btn = (label,action,primary=false,disabled=false) => '<button type="button" data-action="'+action+'"'+(primary?' class="primary"':'')+(disabled?' disabled':'')+'>'+label+'</button>';
+function notice(message="",error=false){
+  $("notice").textContent=message;
+  $("notice").classList.toggle("error",error);
+}
+function header(crumb,title,description,extra=""){
+  return '<small class="crumb">'+crumb+'</small><div class="heading spread"><div><h1>'+title+'</h1><p class="muted">'+description+'</p></div>'+extra+'</div>';
+}
+function synchronize(){
+  const available=Object.keys(clusters).filter(id=>!state.environment || clusters[id].environment===state.environment);
+  if(!available.includes(state.cluster)){state.cluster=available[0];state.namespace="";state.results="";}
+  if(!readableNamespaces(state.cluster).includes(state.namespace)){state.namespace="";state.results="";}
+  if(state.results!==key(state.cluster,state.namespace))state.results="";
+}
+function render(){
+  synchronize();
+  for(const nav of [$("nav"),$("side")])for(const button of nav.querySelectorAll("[data-view]")){
+    if(button.dataset.view===state.view) button.setAttribute("aria-current","page"); else button.removeAttribute("aria-current");
+  }
+  $("view").innerHTML={jvm:jvmPage,ownership:ownershipPage,roles:rolesPage,audit:auditPage}[state.view]();
+}
+function jvmPage(){
+  const clusterList=Object.keys(clusters).filter(id=>!state.environment || clusters[id].environment===state.environment);
+  const scopes=readableNamespaces(state.cluster);
+  const instance=state.results && clusters[state.cluster]?.namespaces[state.namespace];
+  const found=instance && (!state.label || state.label==="language_type=java") &&
+    (!state.jvmSearch || instance.app.includes(state.jvmSearch.toLowerCase()));
+  const mySession=sessions.find(s=>s.actor===state.actor && s.active);
+  const scopeStatus=state.namespace? associations(state.cluster,state.namespace).join("、") : "";
+  const row=found?'<div class="tablewrap"><table><thead><tr><th>服务 / Pod</th><th>容器 / 节点</th><th>容器状态</th><th>操作</th></tr></thead><tbody><tr>'+
+    '<td><strong>'+h(instance.app)+'</strong><small>'+h(podName(instance))+'</small></td><td>'+h(instance.app)+'<small>'+h(instance.node)+'</small></td><td><span class="tag">已就绪</span></td>'+
+    '<td>'+btn(scopeAllowed(state.cluster,state.namespace,"start")?"详情 / 诊断":"查看详情","instance")+'</td></tr></tbody></table></div>':
+    '<div class="pad"><p class="empty muted">'+(!scopes.length?"当前集群没有已归属且获授权的命名空间。":!state.results?"选择命名空间并查询实例。":"当前筛选没有匹配的 JVM 实例。")+'</p></div>';
+  return header("诊断控制台 › Java Runtime","JVM 实例","按 Pod 和容器定位应用，在授权命名空间内直接发起诊断。",
+    '<div class="actions">'+(mySession?btn("返回工作台","resume"):"")+btn("刷新实例","refresh",false,!state.namespace)+'</div>')+
+    '<section class="panel pad" aria-label="查询范围"><form id="query"><div class="fields">'+
+    '<label>环境<select id="environment">'+options([["","全部环境"],"研发","测试"],state.environment)+'</select></label>'+
+    '<label>集群<select id="cluster">'+options(clusterList,state.cluster)+'</select></label>'+
+    '<label>命名空间<select id="namespace"'+(!scopes.length?" disabled":"")+'>'+options([["","请选择命名空间"],...scopes],state.namespace)+'</select></label>'+
+    '<label>Pod 标签过滤<input name="label" value="'+h(state.label)+'" placeholder="language_type=java"></label>'+
+    '<label>Pod 页大小<select name="size">'+options(["25","50","100"],state.pageSize)+'</select></label>'+
+    '<div><button type="submit" class="primary"'+(!state.namespace?" disabled":"")+'>查询实例</button></div></div></form>'+
+    '<p class="scope-note muted hint">命名空间选项来自 Kubernetes 集群管理的命名空间归属，并按当前账号的查看权限筛选。'+(scopeStatus?'　当前业务线：'+h(scopeStatus):'')+'</p></section>'+
+    '<section class="panel"><div class="pad spread"><div><h2>JVM 候选实例</h2><p class="muted">'+(state.results?'本页 '+(found?1:0)+' 个候选':'')+'</p></div>'+
+    (state.results?'<form id="search"><label>搜索服务或 Pod<input name="search" value="'+h(state.jvmSearch)+'" placeholder="输入关键字后回车"></label></form>':'')+'</div>'+row+'</section>';
+}
+function ownershipPage(){
+  const cluster=state.ownershipCluster;
+  if(!admin())return header("资源管理 › Kubernetes 集群管理","命名空间归属","将集群命名空间关联到业务线。")+'<section class="panel pad"><p class="empty">当前账号没有命名空间归属管理权限。</p></section>';
+  const rows=Object.keys(clusters[cluster].namespaces).map(ns=>'<tr><td><strong>'+h(ns)+'</strong></td><td>'+
+    (associations(cluster,ns).map(line=>'<span class="tag">'+h(line)+'</span>').join(" ")||'<span class="tag gray">未归属</span>')+'</td></tr>').join("");
+  return header("资源管理","Kubernetes 集群管理","维护业务线与命名空间的归属关系。")+
+    '<section class="panel"><div class="pad spread"><div><h2>命名空间归属</h2><label class="subline">集群<select id="ownership-cluster">'+options(Object.keys(clusters),cluster)+'</select></label></div>'+btn("编辑归属","ownership-edit",true)+'</div>'+
+    '<div class="tablewrap"><table><thead><tr><th>命名空间</th><th>业务线</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>'+
+    '<p class="muted hint">保存归属后，角色仍需具备相应的命名空间权限。解除归属会撤销对应的角色授权，重新关联后需重新授权。</p>';
+}
+function roleTargets(cluster){
+  return Object.keys(clusters[cluster].namespaces).flatMap(ns=>associations(cluster,ns).map(line=>[ns+"/"+line,ns+" · "+line]));
+}
+function rolesPage(){
+  if(!admin())return header("系统管理 › 权限管理","JVM 命名空间授权","管理角色在具体命名空间的诊断操作。")+'<section class="panel pad"><p class="empty">当前账号没有角色管理权限。</p></section>';
+  const targets=roleTargets(state.roleCluster);
+  if(!targets.some(([id])=>id===state.roleTarget))state.roleTarget=targets[0]?.[0] ?? "";
+  const saved=grants[state.roleAccount][state.roleCluster+"/"+state.roleTarget] ?? [];
+  return header("系统管理 › 权限管理","JVM 命名空间授权","在既有角色中为指定集群与命名空间配置权限。")+
+    '<section class="panel pad"><form id="role-form"><div class="fields">'+
+    '<label>角色<select id="role-account">'+options(Object.entries(credentials).filter(([id])=>id!=="admin").map(([id,c])=>[id,c.role]),state.roleAccount)+'</select></label>'+
+    '<label>集群<select id="role-cluster">'+options(Object.keys(clusters),state.roleCluster)+'</select></label>'+
+    '<label>命名空间 / 业务线<select id="role-target"'+(!targets.length?" disabled":"")+'>'+options(targets.length?targets:[["","暂无已归属命名空间"]],state.roleTarget)+'</select></label></div>'+
+    (targets.length?'<fieldset class="choices"><legend>允许操作</legend>'+Object.entries(actions).map(([id,label])=>'<label class="check"><input type="checkbox" name="permission" value="'+id+'"'+(saved.includes(id)?" checked":"")+'>'+label+'</label>').join("")+'</fieldset>'+
+    '<p class="muted hint">发起诊断、执行命令、结束会话和查看操作记录均需同时拥有该命名空间的查看权限。</p>'+
+    '<div class="actions end"><button class="primary">保存权限</button></div>':'<p class="empty">请在 Kubernetes 集群管理中设置命名空间归属。</p>')+'</form></section>';
+}
+function visibleRecords(){
+  return records.filter(row=>admin() || grantedLines(row.cluster,row.namespace,"audit").some(line=>row.businesses.includes(line)));
+}
+function auditPage(){
+  const visible=visibleRecords();
+  const scopes=[...new Set(Object.keys(owners).filter(scope=>{
+    const [cluster,ns]=scope.split("/");
+    return admin() || scopeAllowed(cluster,ns,"audit");
+  }).concat(visible.map(row=>key(row.cluster,row.namespace))))];
+  const kindOptions=[["","全部操作"],...["发起诊断","执行命令","结束会话"].map(item=>[item,item])];
+  const rows=visible.filter(row=>(!state.auditScope || state.auditScope===key(row.cluster,row.namespace)) &&
+    (!state.auditAction || row.action===state.auditAction) && (!state.auditResult || row.result===state.auditResult) &&
+    (!state.auditSearch || (row.actor+" "+row.pod+" "+row.command).toLowerCase().includes(state.auditSearch.toLowerCase())));
+  return header("系统管理 › 操作审计","JVM 操作记录","查看操作人、时间、目标 JVM、实际执行命令及结果。时间使用 UTC+8。")+
+    '<section class="panel"><div class="pad"><form id="audit-filter" class="fields"><label>范围<select name="scope">'+options([["","全部授权范围"],...scopes],state.auditScope)+'</select></label>'+
+    '<label>操作<select name="action">'+options(kindOptions,state.auditAction)+'</select></label>'+
+    '<label>结果<select name="result">'+options([["","全部结果"],"成功","失败","拒绝"],state.auditResult)+'</select></label>'+
+    '<label>操作人 / Pod / 命令<input name="q" value="'+h(state.auditSearch)+'" placeholder="例如 thread"></label><div><button class="primary">筛选</button></div></form></div>'+
+    (rows.length?'<div class="tablewrap"><table><thead><tr><th>时间 / 操作人</th><th>目标范围 / Pod</th><th>操作 / 命令</th><th>结果</th><th>操作</th></tr></thead><tbody>'+
+    rows.map(row=>'<tr><td>'+h(row.time)+'<small>'+h(row.actor)+'</small></td><td>'+h(key(row.cluster,row.namespace))+'<small>'+h(row.pod)+'</small></td><td>'+h(row.action)+'<br><code>'+h(row.command||"—")+'</code></td><td><span class="tag '+(row.result==="拒绝"?"denied":row.result==="失败"?"warn":"")+'">'+h(row.result)+'</span></td>'+
+      '<td><button type="button" data-action="audit-detail" data-id="'+row.id+'">查看记录</button></td></tr>').join("")+'</tbody></table></div>':
+      '<div class="pad"><p class="empty">'+(scopes.length?"当前筛选下暂无操作记录。":"当前账号尚无命名空间的操作审计权限。")+'</p></div>')+'</section>';
+}
+function podName(instance){return instance.app+"-f75dfc6-9rx87";}
+function dl(pairs){return '<dl>'+pairs.map(([label,value])=>'<dt>'+h(label)+'</dt><dd>'+h(value)+'</dd>').join("")+'</dl>';}
+function audit(action,session,result,command="",reason=""){
+  const permission={"发起诊断":"start","执行命令":"command","结束会话":"stop"}[action];
+  const lines=grantedLines(session.cluster,session.namespace,permission);
+  const businesses=lines.length?lines:session.businesses;
+  records.unshift({id:records.length+1,action,actor:actor().name,cluster:session.cluster,namespace:session.namespace,businesses,
+    pod:podName(session.instance),uid:session.instance.uid,container:session.instance.app,pid:session.pid,session:session.id,time:now(),result,command,reason});
+}
+function shellDialog(title,body,center=false){
+  const dialog=$("dialog");
+  dialog.classList.toggle("center",center);
+  dialog.innerHTML='<div class="dhead spread"><h2 id="dialog-title">'+title+'</h2>'+btn("关闭","close")+'</div><div class="dbody">'+body+'</div>';
+  if(!dialog.open)dialog.showModal();
+}
+function dismiss(){state.modal=null;if($("dialog").open)$("dialog").close();}
+function detail(cluster,namespace){
+  if(!scopeAllowed(cluster,namespace,"read"))return;
+  const instance=clusters[cluster].namespaces[namespace];
+  if(!instance)return;
+  state.modal={type:"detail",cluster,namespace,instance};
+  const owned=sessions.find(s=>s.actor===state.actor && s.active && s.cluster===cluster && s.namespace===namespace);
+  const controls=owned?btn("打开工作台","resume",true):
+    scopeAllowed(cluster,namespace,"start")?btn("发起诊断","start",true):'<p class="disabled-note">当前账号仅可查看实例信息。</p>';
+  shellDialog("JVM 实例详情",dl([["目标范围",key(cluster,namespace)],["业务线",associations(cluster,namespace).join("、")],
+    ["Pod",podName(instance)],["Pod UID",instance.uid],["容器",instance.app],["节点",instance.node]])+'<div class="actions">'+controls+'</div>');
+}
+function startDialog(){
+  const target=state.modal;
+  if(!target || !scopeAllowed(target.cluster,target.namespace,"start"))return;
+  state.modal={...target,type:"start"};
+  shellDialog("发起 JVM 诊断",dl([["目标范围",key(target.cluster,target.namespace)],["Pod",podName(target.instance)],["容器",target.instance.app]])+
+    '<form id="start-form"><label>选择 JVM<select name="pid" required><option value="123">PID 123 · '+h(target.instance.app)+'-bootstrap.jar</option><option value="456">PID 456 · java-agent.jar</option></select></label>'+
+    '<p class="subline muted">确认目标后立即启动，此操作将写入审计记录。</p><div class="actions end">'+btn("取消","close")+'<button class="primary">确认启动</button></div></form>',true);
+}
+function workbench(session){
+  if(!session || session.actor!==state.actor)return;
+  state.modal={type:"workbench",session};
+  if(!scopeAllowed(session.cluster,session.namespace,"read")){
+    shellDialog("诊断工作台",'<p class="empty">此命名空间已解除归属或查看权限已失效，当前会话不可访问。</p>');
+    return;
+  }
+  const execute=session.active && scopeAllowed(session.cluster,session.namespace,"command");
+  const stop=session.active && scopeAllowed(session.cluster,session.namespace,"stop");
+  const command='<form id="command-form" class="block stack"><label>诊断命令<select id="command" name="command">'+
+    options(Object.entries(commandPresets).map(([id,item])=>[id,item.label+" · "+item.command]),"jvm.info")+'</select></label>'+
+    '<label id="thread-field" hidden>线程 ID<input name="threadId" type="number" min="1" max="2147483647" step="1"></label>'+
+    '<div><button class="primary">执行命令</button></div></form>';
+  shellDialog("诊断工作台",'<span class="tag '+(session.active?"":"gray")+'">'+(session.active?"进行中":"已结束")+'</span>'+
+    dl([["会话 ID",session.id],["目标范围",key(session.cluster,session.namespace)],["Pod / 容器",podName(session.instance)+" / "+session.instance.app],["进程","PID "+session.pid]])+
+    (execute?command:(session.active?'<p class="disabled-note">当前账号无命令执行权限。</p>':""))+
+    '<div class="actions">'+(stop?btn("结束会话","stop"):"")+(scopeAllowed(session.cluster,session.namespace,"audit")?btn("查看操作记录","audit-open"):"")+'</div>'+
+    '<p class="inline-error error" role="alert" id="dialog-error"></p>'+
+    (session.output?'<div class="block"><h3>最近执行</h3><code>'+h(session.lastCommand)+'</code><pre>'+h(session.output)+'</pre></div>':""));
+}
+function ownershipDialog(line="平台"){
+  if(!admin())return;
+  const cluster=state.ownershipCluster;
+  state.modal={type:"ownership",cluster};
+  const rows=Object.keys(clusters[cluster].namespaces).map(ns=>'<label class="check"><input name="ns" type="checkbox" value="'+h(ns)+'"'+
+    (associations(cluster,ns).includes(line)?" checked":"")+'>'+h(ns)+(associations(cluster,ns).length?' · '+h(associations(cluster,ns).join("、")):"")+'</label>').join("");
+  shellDialog("命名空间归属",'<p>集群 <strong>'+h(cluster)+'</strong></p><form id="ownership-form" class="subline">'+
+    '<label>业务线<select name="line" id="ownership-line">'+options(["平台","结算"],line)+'</select></label>'+
+    '<fieldset class="choices"><legend>关联命名空间</legend>'+rows+'</fieldset><div class="actions end">'+btn("取消","close")+
+    '<button class="primary">保存归属</button></div></form>',true);
+}
+function auditDetail(id){
+  const row=visibleRecords().find(item=>item.id===id);
+  if(!row)return;
+  state.modal={type:"audit"};
+  shellDialog("JVM 操作记录",dl([["操作人",row.actor],["操作时间",row.time+" (UTC+8)"],["操作对象",key(row.cluster,row.namespace)],
+    ["当时业务线",row.businesses.join("、")],["Pod",row.pod],["Pod UID",row.uid],["容器",row.container],["JVM 进程","PID "+row.pid],
+    ["会话 ID",row.session],["操作",row.action],["执行命令",row.command||"—"],["结果",row.result],["说明",row.reason||"—"]]));
+}
+document.addEventListener("click",event=>{
+  const control=event.target.closest("button");
+  if(!control)return;
+  if(control.dataset.view){dismiss();state.view=control.dataset.view;notice();render();return;}
+  switch(control.dataset.action){
+    case "close":dismiss();break;
+    case "refresh":$("query")?.requestSubmit();break;
+    case "instance":detail(state.cluster,state.namespace);break;
+    case "start":startDialog();break;
+    case "resume":workbench(sessions.find(s=>s.actor===state.actor && s.active &&
+      (!state.modal?.instance || key(s.cluster,s.namespace)===key(state.modal.cluster,state.modal.namespace))));break;
+    case "stop":{
+      const s=state.modal?.session;
+      if(!s?.active || s.actor!==state.actor)return;
+      if(!scopeAllowed(s.cluster,s.namespace,"stop")){audit("结束会话",s,"拒绝","","权限已失效");workbench(s);return;}
+      shellDialog("结束诊断会话",'<p>结束 '+h(s.id)+' 后释放该 JVM 的诊断会话。</p><div class="actions end">'+btn("返回","back-workbench")+
+        btn("确认结束","confirm-stop",true)+'</div>',true);
+      break;
+    }
+    case "back-workbench":workbench(state.modal?.session);break;
+    case "confirm-stop":{
+      const s=state.modal?.session;
+      if(!s?.active || s.actor!==state.actor)return;
+      if(!scopeAllowed(s.cluster,s.namespace,"stop")){audit("结束会话",s,"拒绝","","权限已失效");workbench(s);return;}
+      s.active=false;audit("结束会话",s,"成功");render();workbench(s);break;
+    }
+    case "audit-open":{
+      const s=state.modal?.session;
+      dismiss();state.view="audit";state.auditScope=s?key(s.cluster,s.namespace):"";state.auditAction="";state.auditSearch="";state.auditResult="";notice();render();break;
+    }
+    case "audit-detail":auditDetail(Number(control.dataset.id));break;
+    case "ownership-edit":ownershipDialog();break;
+  }
+});
+document.addEventListener("change",event=>{
+  const t=event.target;
+  switch(t.id){
+    case "actor":dismiss();state.actor=t.value;state.auditScope="";notice();render();break;
+    case "environment":state.environment=t.value;state.namespace="";state.results="";notice();render();break;
+    case "cluster":state.cluster=t.value;state.namespace="";state.results="";notice();render();break;
+    case "namespace":state.namespace=t.value;state.results="";notice();render();break;
+    case "ownership-cluster":state.ownershipCluster=t.value;notice();render();break;
+    case "ownership-line":ownershipDialog(t.value);break;
+    case "role-account":state.roleAccount=t.value;notice();render();break;
+    case "role-cluster":state.roleCluster=t.value;state.roleTarget="";notice();render();break;
+    case "role-target":state.roleTarget=t.value;notice();render();break;
+    case "command":{
+      const required=t.value==="thread.stack";
+      $("thread-field").hidden=!required;
+      $("thread-field").querySelector("input").required=required;
+      break;
+    }
+  }
+});
+document.addEventListener("submit",event=>{
+  const form=event.target;
+  event.preventDefault();
+  const data=new FormData(form);
+  switch(form.id){
+    case "query":
+      if(!scopeAllowed(state.cluster,state.namespace,"read")){notice("当前命名空间不可查询。",true);return;}
+      state.label=String(data.get("label")).trim();state.pageSize=String(data.get("size"));
+      state.jvmSearch="";state.results=key(state.cluster,state.namespace);notice();render();break;
+    case "search":state.jvmSearch=String(data.get("search")).trim();render();break;
+    case "start-form":{
+      const target=state.modal;
+      if(!target || target.type!=="start")return;
+      const pid=Number(data.get("pid"));
+      if(![123,456].includes(pid))return;
+      const s={...target,actor:state.actor,businesses:grantedLines(target.cluster,target.namespace,"start"),pid,
+        id:"JVM-"+String(sessions.length+1).padStart(4,"0"),active:true,output:""};
+      if(!scopeAllowed(s.cluster,s.namespace,"start")){audit("发起诊断",s,"拒绝","","权限或归属已失效");dismiss();notice("当前范围不可启动诊断。",true);render();return;}
+      if(sessions.some(other=>other.active && other.instance.uid===s.instance.uid && other.pid===s.pid)){
+        audit("发起诊断",s,"失败","","同一目标已有活动会话");dismiss();notice("此 JVM 已有活动诊断会话。",true);return;
+      }
+      sessions.unshift(s);audit("发起诊断",s,"成功");render();workbench(s);break;
+    }
+    case "command-form":{
+      const s=state.modal?.session, template=commandPresets[data.get("command")];
+      if(!s?.active || s.actor!==state.actor || !template)return;
+      const threadID=Number(data.get("threadId"));
+      const stack=data.get("command")==="thread.stack";
+      if(stack && (!Number.isSafeInteger(threadID) || threadID<1 || threadID>2147483647))return;
+      const attempted=stack?template.command+" "+threadID:template.command;
+      if(!scopeAllowed(s.cluster,s.namespace,"command")){
+        audit("执行命令",s,"拒绝",attempted,"权限或归属已失效，命令未执行");workbench(s);return;
+      }
+      const failed=stack && ![42,67].includes(threadID);
+      audit("执行命令",s,failed?"失败":"成功",attempted,failed?"线程不存在":"");
+      s.lastCommand=attempted;s.output=failed?"线程不存在。示例线程 ID 为 42 或 67。":template.output;
+      workbench(s);break;
+    }
+    case "ownership-form":{
+      if(!admin() || state.modal?.type!=="ownership")return;
+      const cluster=state.modal.cluster, line=String(data.get("line")), checked=data.getAll("ns");
+      if(!["平台","结算"].includes(line))return;
+      for(const ns of Object.keys(clusters[cluster].namespaces)){
+        const scope=key(cluster,ns);
+        const previous=associations(cluster,ns);
+        const prior=previous.filter(value=>value!==line);
+        owners[scope]=checked.includes(ns)?[...prior,line]:prior;
+        if(previous.includes(line) && !checked.includes(ns)){
+          for(const role of Object.values(grants))delete role[scope+"/"+line];
+        }
+      }
+      dismiss();notice("已保存命名空间归属。");render();break;
+    }
+    case "role-form":{
+      if(!admin() || !roleTargets(state.roleCluster).some(([id])=>id===state.roleTarget))return;
+      const permissions=data.getAll("permission");
+      if(permissions.length && !permissions.includes("read")){notice("请同时勾选该命名空间的查看权限。",true);return;}
+      grants[state.roleAccount][state.roleCluster+"/"+state.roleTarget]=permissions;
+      notice("已保存角色权限。");render();break;
+    }
+    case "audit-filter":
+      state.auditScope=String(data.get("scope"));state.auditAction=String(data.get("action"));
+      state.auditResult=String(data.get("result"));state.auditSearch=String(data.get("q")).trim();render();break;
+  }
+});
+$("dialog").addEventListener("cancel",()=>{state.modal=null;});
+render();
+</script>
+</body>
+</html>

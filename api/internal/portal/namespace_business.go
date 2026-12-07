@@ -9,6 +9,7 @@ import (
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
+	"github.com/abchw517/kube-aiops/api/internal/permissions"
 )
 
 func (o *onboarding) scopedCluster(id string) (httpapi.ClusterTarget, bool) {
@@ -272,7 +273,7 @@ func (o *onboarding) namespaceAssignments(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := permissions.PruneJavaRuntimeGrants(ctx, tx, cluster); err != nil || tx.Commit() != nil {
 		http.Error(w, "保存失败", 503)
 		return
 	}

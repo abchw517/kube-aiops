@@ -1,6 +1,6 @@
 import type { JavaRuntimePolicy, JavaRuntimePolicyStatus } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
-import { javaApprovalExecutionReason } from "./java-runtime-approvals.ts";
+import { javaExecutionReason } from "./java-runtime-capabilities.ts";
 
 type Scope = { cluster: string; namespace: string };
 
@@ -34,19 +34,17 @@ function capabilityFields(data: JavaRuntimePolicyStatus): string {
   const fields = [
     ["Pod 只读发现", data.discoveryConfigured ? "已配置" : "未配置", !data.discoveryConfigured],
     ["诊断执行器", data.executorConfigured ? "已配置" : "未配置", !data.executorConfigured],
-    ["会话执行", data.executionReason === "AVAILABLE" ? "可发起" : javaApprovalExecutionReason(data), data.executionReason !== "AVAILABLE"],
+    ["会话执行", data.executionReason === "AVAILABLE" ? "可发起" : javaExecutionReason(data), data.executionReason !== "AVAILABLE"],
     ["证据调查绑定", data.investigationBound ? "已绑定" : "待配置", !data.investigationBound],
   ] as const;
   return `<dl class="java-runtime-details">${fields.map(([label, value, warn]) => `<dt>${label}</dt><dd><span class="status-pill ${warn ? "warning" : "success"}">${h(value)}</span></dd>`).join("")}</dl>`;
 }
 
 function settingsFields(data: JavaRuntimePolicyStatus): string {
-  const { policy, canEdit, approvalMandatory } = data;
+  const { policy, canEdit } = data;
   return `<form data-java-policy-form>
     <fieldset ${canEdit ? "" : "disabled"}>
       <label class="java-policy-check"><input name="enabled" type="checkbox" ${policy.enabled ? "checked" : ""}>允许发起诊断会话</label>
-      <label class="java-policy-check"><input name="requireApproval" type="checkbox" ${policy.requireApproval || approvalMandatory ? "checked" : ""} ${approvalMandatory ? "disabled" : ""}>新会话需要提供审批记录</label>
-      ${approvalMandatory ? '<p class="muted">平台要求审批，此范围必须遵循该要求。</p>' : ""}
       <div class="java-policy-fields">
         <label>默认有效期（分钟）<input required type="number" name="defaultTTLMinutes" min="1" max="30" value="${policy.defaultTTLMinutes}"></label>
         <label>活动会话上限<input required type="number" name="maxActive" min="1" max="16" value="${policy.maxActive}"></label>
@@ -93,14 +91,12 @@ export async function bindJavaRuntimePolicy(root: HTMLElement, scope: Scope): Pr
     draft = {
       revision: current.policy.revision,
       enabled: data.has("enabled"),
-      requireApproval: current.approvalMandatory ? current.policy.requireApproval : data.has("requireApproval"),
       defaultTTLMinutes: Number(data.get("defaultTTLMinutes")),
       maxActive: Number(data.get("maxActive")),
     };
     diff.innerHTML = `<dl class="java-runtime-details"><dt>范围</dt><dd>${h(scope.cluster)} / ${h(scope.namespace)}</dd>
       <dt>会话执行</dt><dd>${draft.enabled ? "允许（受运行能力限制）" : "关闭"}</dd>
-      <dt>审批要求</dt><dd>${draft.requireApproval || current.approvalMandatory ? "需要审批" : "按平台要求"}</dd>
-      <dt>有效期</dt><dd>${draft.defaultTTLMinutes} 分钟</dd><dt>活动会话上限</dt><dd>${draft.maxActive}</dd></dl><p>保存后，当前范围未使用的审批需重新申请。运行中的会话继续执行。</p>`;
+      <dt>有效期</dt><dd>${draft.defaultTTLMinutes} 分钟</dd><dt>活动会话上限</dt><dd>${draft.maxActive}</dd></dl><p>保存后，新的诊断会话使用此策略。</p>`;
     confirm.returnValue = "";
     confirm.showModal();
   });

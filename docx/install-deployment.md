@@ -1051,7 +1051,9 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 Java 运行时实例发现使用原有只读连接。会话执行使用当前集群 API、专用 ServiceAccount 和明确允许的命名空间。以下示例以 `java-runtime-lab` 为目标命名空间。
 
-新会话执行默认关闭，已配置的运行时继续做存量清理。仅隔离实验室可显式设置 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB=true`。诊断审批默认开启，隔离夹具可同时配置 `JAVA_RUNTIME_LAB_SKIP_APPROVAL=true` 复现旧流程。为独立审批人员分配 `diagnosis.java-runtime.approval.review` 与 JVM 读取权限，并限定集群、命名空间。生产继续等待回环鉴权与独立到期清理。
+新会话执行默认关闭，已配置的运行时继续处理存量清理。仅隔离实验室可显式设置 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB=true`。JVM 诊断直接按权限放行，原有审批环境变量可移除。生产继续等待回环鉴权与独立到期清理。
+
+先在「资源管理 → Kubernetes 集群管理 → 命名空间归属」为目标命名空间配置业务线。再进入「系统管理 → 权限管理」在 JVM 命名空间范围绑定角色。操作员需要查看 JVM、读取本人会话和发起诊断权限。按职责授予执行命令、结束本人会话和查看 JVM 操作记录等权限。原先缺少命名空间或业务线的 JVM 权限需重新授权。
 
 ```bash
 kubectl create namespace java-runtime-lab
@@ -1090,24 +1092,15 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 | `JAVA_RUNTIME_TOKEN_FILE` | `/var/run/kube-aiops/java-runtime/dev-token`，挂载该集群的专用诊断 ServiceAccount 凭据文件。 |
 | `JAVA_RUNTIME_NAMESPACES` | `dev-base`，多个命名空间用逗号分隔。 |
 
-切换绑定前先结束旧集群的活动诊断并确认完成清理。新会话同时校验直连接入、独立执行凭据、命名空间和现有执行安全门禁。目录地址变化或停用时停止接收新会话。运行策略的「范围能力」以及诊断审批的「查看启动条件」会给出具体原因。
+切换绑定前先结束旧集群的活动诊断并确认完成清理。新会话同时校验直连接入、独立执行凭据、命名空间和现有执行安全门禁。目录地址变化或停用时停止接收新会话。运行策略的「范围能力」会给出具体原因。
 
-### 维护平台的 Arthas 镜像批准清单
+### 配置 Arthas 调试镜像
 
-在 CI 或隔离测试环境核实镜像签名、包版本与校验和、脚本、支持的架构和 Attach 冒烟结果。将通过验证的完整镜像 digest 和元数据写入 API Pod 的只读配置文件，再将绝对路径设置为 `JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE`。记录格式示例：
+在 CI 或隔离测试环境核实制品的签名、包版本与校验和、脚本、支持架构和 Attach 结果。取得完整的 `registry/repository@sha256:<digest>` 后，在「Java Runtime → 运行策略 → Arthas 调试镜像 → 镜像清单」登记，填写 Arthas、JDK 版本和架构。进入「发布配置」选定范围和镜像，填写说明即可发布。通过「版本历史」可回滚到同范围历史版本。
 
-```json
-[
-  {
-    "image": "mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "arthasVersion": "4.3.4",
-    "jdk": "21",
-    "architectures": ["amd64"]
-  }
-]
-```
+在系统管理中分配镜像登记权限，以及所需范围的镜像发布和回滚权限。版本生效顺序为命名空间、集群、全局及 `JAVA_RUNTIME_DEBUG_IMAGE`。诊断会话执行仍按现有执行连接、授权和安全门禁。
 
-示例 digest 需替换为实际产物。运行时读取此清单进行发布和新会话准入。在「Java Runtime → 运行策略 → Arthas 调试镜像」选择配置范围，输入清单中的镜像，校验后提交，由另一个系统管理员发布。范围继承顺序为命名空间、集群、全局和 `JAVA_RUNTIME_DEBUG_IMAGE`。生产工作负载的执行限制仍由运行时执行连接、授权和安全门禁决定。升级时使用同一发布版本的 Web 和 API。运行策略卡片显示镜像配置接口未启用时，核对 API 镜像以及 Web 静态资源的发布状态。
+升级时使用同一版本的 Web 和 API，并沿用原 SQLite 数据文件。旧版 `JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE` 可在升级时保留一次。启动会将有效的旧清单导入 SQLite，保留已有登记。确认清单和生效版本后可移除旧环境变量及挂载。新部署直接在运行策略中登记镜像。
 
 ### Java 会话证据调查
 

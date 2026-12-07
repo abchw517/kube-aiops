@@ -14,7 +14,6 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
-	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
@@ -27,6 +26,9 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 	if managed == nil || managed.registry == nil {
 		return
 	}
+	a := javaSessionRoutes{admin: admin, sessions: sessions, store: managed.store, orchestrator: managed.javaRuntime}
+	mux.HandleFunc("GET /api/v1/diagnostics/java/clusters", a.clusters(managed))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/namespaces", a.namespaces(managed))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/instances", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		principal, err := sessions.Authenticate(r.Context(), r)
@@ -64,12 +66,12 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			return
 		}
 
-		allowed, authErr := admin.AuthorizeOperation(r.Context(), principal, catalog.JavaRuntimeRead, authorization.CapabilityResourcesRead, authorization.NamespaceScope(cluster, namespace), false)
+		lines, authErr := admin.JavaRuntimeBusinesses(r.Context(), principal, cluster, namespace, catalog.JavaRuntimeRead)
 		if authErr != nil {
 			http.Error(w, "authorization unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if !allowed {
+		if len(lines) == 0 {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -130,23 +132,19 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			page.ContinueToken = cursorVersion + ":" + page.ContinueToken
 		}
 		admin.RecordOperation(r.Context(), principal.Subject, "查询 Java 运行时实例", "低", cluster+"/"+namespace)
-		sessionRoutes := javaSessionRoutes{admin: admin, orchestrator: managed.javaRuntime}
 		sessionTarget := javaruntime.Target{Cluster: cluster, Namespace: namespace}
 		policy, err := managed.store.JavaRuntimePolicy(ctx, cluster, namespace)
 		if err != nil {
 			respondJavaSessionError(w, err)
 			return
 		}
-		sessionRead := sessionRoutes.authorize(ctx, principal, sessionTarget, catalog.JavaSessionRead) == nil
-		executionReason := sessionRoutes.executionReason(ctx, principal, sessionTarget, policy)
+		sessionRead := a.authorize(ctx, principal, sessionTarget, catalog.JavaSessionRead) == nil
+		executionReason := a.executionReason(ctx, principal, sessionTarget, policy)
 		adminhttp.WriteJSON(w, map[string]any{
 			"ruleVersion": snapshot.Version, "scannedPods": page.ScannedPods, "unresolved": page.Unresolved,
-			"executionReason":    executionReason,
-			"approvalRequired":   javaApprovalRequired() || policy.RequireApproval,
-			"defaultTTLMinutes":  policy.DefaultTTLMinutes,
-			"canRequestApproval": sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionCreate) == nil,
-			"canReviewApproval":  sessionRoutes.authorize(r.Context(), principal, sessionTarget, catalog.JavaSessionReview) == nil,
-			"sessionRead":        sessionRead, "sessionCreate": executionReason == "AVAILABLE",
+			"executionReason":   executionReason,
+			"defaultTTLMinutes": policy.DefaultTTLMinutes,
+			"sessionRead":       sessionRead, "sessionCreate": executionReason == "AVAILABLE",
 			"cluster": cluster, "namespace": namespace,
 			"items": page.Items, "continueToken": page.ContinueToken, "limit": page.Limit,
 		})

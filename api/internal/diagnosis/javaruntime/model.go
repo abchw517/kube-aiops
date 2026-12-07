@@ -76,21 +76,22 @@ func (s *ImageSelection) SessionApprovalKey(settingsRevision int64) string {
 }
 
 type Session struct {
-	DebugImage   *ImageSelection `json:"debugImage,omitempty"`
-	ApprovalID   string          `json:"approvalId,omitempty"`
-	ID           string          `json:"id"`
-	Target       Target          `json:"target"`
-	State        State           `json:"state"`
-	CreatedBy    string          `json:"createdBy"`
-	CreatedAt    time.Time       `json:"createdAt"`
-	ExpiresAt    time.Time       `json:"expiresAt"`
-	UpdatedAt    time.Time       `json:"updatedAt"`
-	TelnetPort   int             `json:"telnetPort,omitempty"`
-	SelectedJVM  *JVMCandidate   `json:"selectedJVM,omitempty"`
-	AgentCleaned bool            `json:"agentCleaned,omitempty"`
-	CleanupFrom  State           `json:"cleanupFrom,omitempty"`
-	ErrorCode    string          `json:"errorCode,omitempty"`
-	ErrorMessage string          `json:"errorMessage,omitempty"`
+	BusinessScope []string        `json:"businessScope,omitempty"`
+	DebugImage    *ImageSelection `json:"debugImage,omitempty"`
+	ApprovalID    string          `json:"approvalId,omitempty"`
+	ID            string          `json:"id"`
+	Target        Target          `json:"target"`
+	State         State           `json:"state"`
+	CreatedBy     string          `json:"createdBy"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	ExpiresAt     time.Time       `json:"expiresAt"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+	TelnetPort    int             `json:"telnetPort,omitempty"`
+	SelectedJVM   *JVMCandidate   `json:"selectedJVM,omitempty"`
+	AgentCleaned  bool            `json:"agentCleaned,omitempty"`
+	CleanupFrom   State           `json:"cleanupFrom,omitempty"`
+	ErrorCode     string          `json:"errorCode,omitempty"`
+	ErrorMessage  string          `json:"errorMessage,omitempty"`
 }
 
 type CommandRequest struct {

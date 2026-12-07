@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,6 +58,9 @@ func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}}},
 	}
 	switch r.URL.Path {
+	case "/api/v1/namespaces":
+		adminhttp.WriteJSON(w, map[string]any{"items": []any{map[string]any{"metadata": map[string]string{"name": "orders"}}, map[string]any{"metadata": map[string]string{"name": "kube-system"}}}})
+		return
 	case labPodPath + "/ephemeralcontainers":
 		var patch struct {
 			Spec struct {
@@ -258,15 +262,10 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	deploymentImage := "registry.test/arthas@sha256:" + strings.Repeat("a", 64)
 	nextImage := "registry.test/arthas@sha256:" + strings.Repeat("b", 64)
 	t.Setenv("JAVA_RUNTIME_DEBUG_IMAGE", deploymentImage)
-	approved := []javaApprovedImage{{Image: nextImage, ArthasVersion: "4.3.4", JDK: "21", Architectures: []string{"amd64"}}}
-	catalogJSON, err := json.Marshal(approved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE", writeJavaSessionFixture(t, "approved-images.json", catalogJSON))
+	t.Setenv("JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE", "")
 	t.Setenv("JAVA_RUNTIME_TOKEN_FILE", token)
 	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "true")
-	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "true")
+	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "")
 	t.Setenv("AUTH_BOOTSTRAP_ADMIN", "true")
 	t.Setenv("DIAGNOSTIC_ALERTMANAGER_ENDPOINTS", "https://alerts.example.test")
 	const metricsToken = "java-runtime-test-metrics-token-only"
@@ -343,12 +342,12 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","model":"evidence-test"}`, origin, http.StatusBadRequest)
 	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"billing","model":"evidence-test"}`, origin, http.StatusOK)
 
+	target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abcd1234abcd"}
+	seedJavaAlertLab(t, store, target)
 	discovered := request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", origin, http.StatusOK)
 	if !bytes.Contains(discovered, []byte(`"sessionCreate":true`)) {
 		t.Fatalf("discovery did not enable authorized session creation: %s", discovered)
 	}
-	target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abcd1234abcd"}
-	seedJavaAlertLab(t, store, target)
 	const suggestionPath = "/api/v1/diagnostics/java/alerts/lab-alertmanager/jvm-alert/suggestion"
 	confirm := func(target javaruntime.Target, confirmed bool) string {
 		encoded, _ := json.Marshal(map[string]any{"target": target, "confirmed": confirmed})
@@ -430,23 +429,22 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	request(http.MethodPost, path+"/select", `{"pid":999}`, origin, http.StatusConflict)
 	request(http.MethodPost, path+"/select", `{"pid":123}`, origin, http.StatusNoContent)
 	waitForState(path, javaruntime.StateActive)
-	const imageAPI = "/api/v1/diagnostics/java/runtime-images?cluster=local&namespace=orders"
-	request(http.MethodPost, imageAPI, `{"action":"validate","version":0,"image":"registry.test/arthas:latest"}`, origin, http.StatusUnprocessableEntity)
-	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"validate","version":0,"image":%q}`, nextImage), origin, http.StatusOK)
-	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"submit","version":0,"image":%q}`, nextImage), origin, http.StatusNoContent)
+	const imageCatalog = "/api/v1/diagnostics/java/runtime-images"
+	const imageAPI = imageCatalog + "?cluster=local&namespace=orders"
+	request(http.MethodPost, imageAPI, `{"action":"publish","version":0,"image":"registry.test/arthas:latest","note":"升级"}`, origin, http.StatusUnprocessableEntity)
+	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"升级"}`, nextImage), origin, http.StatusUnprocessableEntity)
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","architectures":["amd64"]}`, nextImage), origin, http.StatusNoContent)
+	publish := fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"升级"}`, nextImage)
+	request(http.MethodPost, imageAPI, publish, origin, http.StatusNoContent)
+	request(http.MethodPost, imageAPI, publish, origin, http.StatusConflict)
 	var images struct {
 		History []javaImageRow `json:"history"`
 	}
-	if err := json.Unmarshal(request(http.MethodGet, imageAPI, "", origin, http.StatusOK), &images); err != nil || len(images.History) != 1 {
-		t.Fatalf("invalid submitted image change: %+v (%v)", images, err)
+	if err := json.Unmarshal(request(http.MethodGet, imageAPI, "", origin, http.StatusOK), &images); err != nil || len(images.History) != 1 ||
+		images.History[0].Note != "升级" || images.History[0].Author != "local:admin" {
+		t.Fatalf("invalid published image change: %+v (%v)", images, err)
 	}
 	revision := images.History[0].ID
-	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"publish","version":%d}`, revision), origin, http.StatusConflict)
-	reviewResponse := httptest.NewRecorder()
-	if !reviewJavaImage(reviewResponse, httptest.NewRequest(http.MethodPost, imageAPI, nil).WithContext(ctx), store, "local", "orders",
-		"local:reviewer", revision, "publish", approved) {
-		t.Fatalf("reviewer could not publish change: %s", reviewResponse.Body)
-	}
 	if pinned := readState(path).DebugImage; pinned == nil || pinned.Image != deploymentImage {
 		t.Fatalf("running session lost its image after publication: %+v", pinned)
 	}
@@ -616,46 +614,18 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		}
 		t.Logf("%s", output)
 	}
-	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "")
-	const approvals = "/api/v1/diagnostics/java/approvals"
-	request(http.MethodPost, suggestionPath, confirm(target, true), origin, http.StatusConflict)
-	request(http.MethodPost, javaSessionsPath, string(createJSON), origin, http.StatusConflict)
-	approvalBody, _ := json.Marshal(map[string]any{"target": stale, "ticket": "OPS-123"})
-	pending := request(http.MethodPost, approvals, string(approvalBody), origin, http.StatusCreated)
-	var approval javaruntime.Approval
-	if err := json.Unmarshal(pending, &approval); err != nil || approval.Status != "PENDING" {
-		t.Fatalf("invalid approval response: %s, %v", pending, err)
+	const operations = "/api/v1/diagnostics/java/operations?cluster=local&namespace=orders"
+	var operationHistory struct {
+		Items []javaOperation `json:"items"`
 	}
-	approvalQuery := approvals + "?cluster=local&namespace=orders"
-	if listed := request(http.MethodGet, approvalQuery, "", origin, http.StatusOK); !bytes.Contains(listed, []byte("OPS-123")) {
-		t.Fatalf("approval missing from scope: %s", listed)
+	response := request(http.MethodGet, operations+"&action="+url.QueryEscape("执行命令"), "", origin, http.StatusOK)
+	if err := json.Unmarshal(response, &operationHistory); err != nil || !slices.ContainsFunc(operationHistory.Items, func(item javaOperation) bool {
+		return item.Actor == "local:admin" && item.PodUID == target.PodUID && item.Container == target.Container &&
+			item.PID == 123 && item.Command == "jvm" && item.Result == "成功" && item.SessionID != ""
+	}) {
+		t.Fatalf("missing structured JVM command audit: %s (%v)", response, err)
 	}
-	request(http.MethodPost, approvals+"/"+approval.ID+"/review", `{"cluster":"local","namespace":"orders","decision":"APPROVED"}`, origin, http.StatusConflict)
-	reviewerFixture := javaruntime.Approval{ID: strings.Repeat("c", 32), Target: stale, Requester: "local:operator",
-		DebugImage: (&javaruntime.ImageSelection{Image: nextImage, Revision: revision, PolicyRevision: revision}).ApprovalKey(), Ticket: "OPS-124", ExpiresAt: time.Now().Add(time.Minute)}
-	if err := store.CreateJavaApproval(ctx, reviewerFixture, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	request(http.MethodPost, approvals+"/"+reviewerFixture.ID+"/review", `{"cluster":"local","namespace":"unrelated","decision":"APPROVED"}`, origin, http.StatusConflict)
-	request(http.MethodPost, approvals+"/"+reviewerFixture.ID+"/review", `{"cluster":"local","namespace":"orders","decision":"APPROVED"}`, origin, http.StatusNoContent)
-	otherApproval, _ := json.Marshal(map[string]any{"target": stale, "approvalId": reviewerFixture.ID})
-	request(http.MethodPost, javaSessionsPath, string(otherApproval), origin, http.StatusConflict)
-	approvalCreate, _ := json.Marshal(map[string]any{"target": stale, "approvalId": approval.ID})
-	request(http.MethodPost, javaSessionsPath, string(approvalCreate), origin, http.StatusConflict)
-	if err := store.ReviewJavaApproval(ctx, approval.ID, "local", "orders", "local:reviewer", "APPROVED", time.Now(), (&javaruntime.ImageSelection{Image: nextImage, Revision: revision, PolicyRevision: revision}).ApprovalKey()); err != nil {
-		t.Fatal(err)
-	}
-	mismatch, _ := json.Marshal(map[string]any{"target": target, "approvalId": approval.ID})
-	request(http.MethodPost, javaSessionsPath, string(mismatch), origin, http.StatusConflict)
-	created = request(http.MethodPost, javaSessionsPath, string(approvalCreate), origin, http.StatusAccepted)
-	if err := json.Unmarshal(created, &s); err != nil || s.ApprovalID != approval.ID {
-		t.Fatalf("session did not return its approval: %s, %v", created, err)
-	}
-	waitForState(javaSessionsPath+"/"+s.ID, javaruntime.StateFailed)
-	request(http.MethodPost, javaSessionsPath, string(approvalCreate), origin, http.StatusConflict)
-	if listed := request(http.MethodGet, approvalQuery, "", origin, http.StatusOK); !bytes.Contains(listed, []byte(`"status":"USED"`)) {
-		t.Fatalf("approval consumption not visible: %s", listed)
-	}
+	request(http.MethodPost, "/api/v1/diagnostics/java/approvals", "{}", origin, http.StatusNotFound)
 
 }
 

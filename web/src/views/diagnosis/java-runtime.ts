@@ -1,7 +1,8 @@
 import type { Cluster, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimeSession, JavaRuntimeSessions } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePaths, javaRuntimeView, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
-import { bindJavaRuntimeApprovals, javaApprovalExecutionReason, renderJavaRuntimeApprovals } from "./java-runtime-approvals.ts";
+import { javaExecutionReason } from "./java-runtime-capabilities.ts";
+import { bindJavaRuntimeOperations, renderJavaRuntimeOperations } from "./java-runtime-operations.ts";
 import { bindJavaRuntimeImages, renderJavaRuntimeImages } from "./java-runtime-images.ts";
 import { bindJavaRuntimePolicy, renderJavaRuntimePolicy } from "./java-runtime-policy.ts";
 import { bindJavaRuntimeSessions, javaEvidenceMarkup, canChooseJavaRuntime, canStartJavaRuntime, isTerminalSession, javaSessionDate, javaSessionDuration, javaSessionError, javaSessionLabels, renderJavaRuntimeSessions } from "./java-runtime-sessions.ts";
@@ -9,6 +10,8 @@ import { bindJavaRuntimeSessions, javaEvidenceMarkup, canChooseJavaRuntime, canS
 export interface JavaRuntimePage {
   view?: Exclude<keyof typeof javaRuntimePaths, "rules">;
   canManageRules?: boolean;
+  canReadOperations?: boolean;
+  namespacesError?: string;
   podLabel?: string;
   cluster: string;
   namespace: string;
@@ -86,7 +89,7 @@ export function previewJavaRuntimeQuery(hash: string, viewer: string): JavaRunti
 }
 
 function readOnlySnapshot(result: JavaRuntimeInstances): JavaRuntimeInstances {
-  return { ...result, sessionCreate: false, canRequestApproval: false, canReviewApproval: false };
+  return { ...result, sessionCreate: false };
 }
 
 export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember = () => true, cacheAuthorized = false): Promise<JavaRuntimePage> {
@@ -118,11 +121,22 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
   if (view === "workbench") return page;
 
   const { apiClient } = await import("../../api/client.ts");
-  const loadClusters = () => apiClient.listClusters().then((result) => { page.clusters = result.items; }).catch(() => { page.clusters = []; });
-  const loadNamespaces = () => apiClient.listNamespaces({ cluster: page.cluster }).then((result) => {
+  const loadClusters = () => (view === "policy" ? apiClient.listClusters() : apiClient.listJavaRuntimeClusters())
+    .then((result) => { page.clusters = result.items; }).catch(() => { page.clusters = []; });
+  const loadNamespaces = () => apiClient.listJavaRuntimeNamespaces({ cluster: page.cluster, purpose: view === "operations" ? "audit" : undefined }).then((result) => {
     page.namespaces = result.items.map(({ name }) => name);
-  }).catch(() => { page.namespaces = []; });
-  if (view === "policy") {
+    if (page.namespace && !page.namespaces.includes(page.namespace)) {
+      page.discoveryError = "当前账号无权读取该命名空间，或该命名空间尚未配置归属。";
+      page.namespace = "";
+      page.cursor = undefined;
+      if (canRemember() && (view === "overview" || view === "instances")) clearJavaRuntimeQuery();
+    }
+  }, () => {
+    page.namespaces = [];
+    page.namespacesError = "暂时无法读取命名空间归属，请刷新重试。";
+    page.namespace = "";
+  });
+  if (view === "policy" || view === "operations") {
     await Promise.all([loadClusters(), loadNamespaces()]);
     return page;
   }
@@ -138,10 +152,11 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
     return page;
   }
 
+  const clusters = loadClusters();
+  await loadNamespaces();
   await Promise.all([
     tasks,
-    loadClusters(),
-    loadNamespaces(),
+    clusters,
     page.namespace ? apiClient.listJavaRuntimeInstances({
       cluster: page.cluster, namespace: page.namespace, limit: page.limit, podLabel: page.podLabel, continue: page.cursor,
     }).catch((error: unknown) => {
@@ -179,13 +194,14 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
 
 const copy = {
   overview: ["", "运行时总览", "查看最近一次实例发现结果和诊断活动。"],
-  instances: ["", "JVM 实例", "按 Pod 和容器定位应用，发起诊断或处理审批。浏览列表时只执行只读查询。"],
+  instances: ["", "JVM 实例", "按 Pod 和容器定位应用，在授权命名空间内发起诊断。浏览列表时只执行只读查询。"],
   history: ["", "诊断任务", "查看既有诊断任务、失败原因和已保存的证据。"],
   policy: ["", "运行策略", "查看当前范围的发现、执行和调查能力。策略设置影响新会话。"],
+  operations: ["", "JVM 操作记录", "按范围查看操作人、目标 JVM、执行命令和结果。"],
   workbench: ["ARTHAS SESSION", "诊断工作台", "跟踪会话状态，执行诊断模板并查看证据。"],
 };
 
-function scopedLink(page: JavaRuntimePage, view: "overview" | "instances" | "policy" | "rules", cursor?: string): string {
+function scopedLink(page: JavaRuntimePage, view: "overview" | "instances" | "policy" | "rules" | "operations", cursor?: string): string {
   const query = new URLSearchParams({ cluster: page.cluster, limit: String(page.limit) });
   if (page.environment) query.set("environment", page.environment);
   if (page.namespace) query.set("namespace", page.namespace);
@@ -207,12 +223,12 @@ function renderFilters(page: JavaRuntimePage): string {
       <label>环境<select name="environment"${environments.length ? "" : " disabled"}>${options(environments, page.environment, "全部环境")}</select></label>
       <label>集群<input name="cluster" required maxlength="128" value="${escapeHtml(page.cluster)}" list="java-clusters"></label>
       <datalist id="java-clusters"></datalist>
-      <label>命名空间<input name="namespace" required maxlength="63" value="${escapeHtml(page.namespace)}" list="java-namespaces" placeholder="选择或输入 Namespace"></label>
-      <datalist id="java-namespaces">${options(page.namespaces ?? [])}</datalist>
+      <label>命名空间<select name="namespace" id="java-namespaces" required${page.namespaces?.length ? "" : " disabled"}>${options(page.namespaces ?? [], page.namespace, "请选择命名空间")}</select></label>
       ${page.view === "policy" ? "" : `<label>Pod 标签过滤<input name="podLabel" maxlength="382" placeholder="language_type=java" value="${escapeHtml(page.podLabel ?? "")}" pattern="[^=,]+=[^=,]*"></label>`}
       ${page.view === "policy" ? "" : `<label>Pod 页大小<select name="limit">${options(limits, String(page.limit))}</select></label>`}
-      <button class="button" type="submit">${page.view === "policy" ? "核对运行能力" : "查询实例"}</button>
+      <button class="button" type="submit" ${page.namespaces?.length ? "" : "disabled"}>${page.view === "policy" ? "核对运行能力" : "查询实例"}</button>
     </form>
+    <p class="muted" role="status" data-java-scope-notice>${page.namespacesError ?? (page.namespaces?.length === 0 ? "该集群暂无已归属且获授权的命名空间。" : "仅显示已归属且获授权的命名空间。")}</p>
   </div>`;
 }
 
@@ -250,7 +266,6 @@ function renderRows(result: JavaRuntimeInstances): string {
 }
 
 function executionMessage(result: JavaRuntimeInstances, item: JavaRuntimeInstance): string {
-  if (result.approvalRequired && canChooseJavaRuntime(result, item)) return result.sessionCreate ? "发起诊断前需填写工单并取得审批。" : "可申请审批，实际启动仍受运行时开通和安全门禁约束。";
   if (canStartJavaRuntime(result, item)) return "当前范围允许发起诊断，实际 Attach 条件由服务端在执行时验证。";
   const targetReasons = {
     HOST_NETWORK: "此 Pod 使用主机网络，无法发起诊断。",
@@ -259,7 +274,7 @@ function executionMessage(result: JavaRuntimeInstances, item: JavaRuntimeInstanc
     NON_ROOT_REQUIRED: "常规诊断需要非 root 的 JVM 运行身份。",
   };
   if (item.attachBlocker) return targetReasons[item.attachBlocker];
-  if (result.executionReason && result.executionReason !== "AVAILABLE") return javaApprovalExecutionReason(result);
+  if (result.executionReason && result.executionReason !== "AVAILABLE") return javaExecutionReason(result);
   return "当前目标不可发起诊断，请核对容器运行状态和会话权限。";
 }
 
@@ -280,7 +295,7 @@ function instanceDetails(page: JavaRuntimePage, result: JavaRuntimeInstances): s
       <h3>实例身份</h3><dl class="java-runtime-details">${fields.map(([key, value]) => `<dt>${key}</dt><dd>${escapeHtml(value ?? "—")}</dd>`).join("")}</dl>
       <h3>诊断能力</h3><p>${escapeHtml(executionMessage(result, item))}</p>
       <div class="java-session-actions">
-        ${canChooseJavaRuntime(result, item) ? `<button class="button" type="button" data-java-session-create="${index}">${result.approvalRequired ? "申请诊断审批" : "发起 JVM 诊断"}</button>` : ""}
+        ${canChooseJavaRuntime(result, item) ? `<button class="button" type="button" data-java-session-create="${index}">发起 JVM 诊断</button>` : ""}
         ${task ? `<a class="button secondary" href="${escapeHtml(javaWorkbenchLink(task.id))}">查看关联任务</a>` : ""}
       </div>
     </dialog>`;
@@ -324,10 +339,10 @@ function renderOverview(page: JavaRuntimePage): string {
     ["Java 候选实例", page.result?.items.length, "所选命名空间 · 当前 Pod 页"],
     ["当前页已就绪", page.result?.items.filter(({ ready }) => ready).length, "按容器就绪状态统计"],
     ["活动诊断会话", page.tasks?.filter(({ state }) => state === "ACTIVE").length, "本人近期可见记录"],
-    ["待审批", undefined, "当前账号可见记录"],
+    ["可选命名空间", page.namespaces?.length, "当前集群 · 已归属且获授权"],
   ] as const;
   return `<section class="summary-grid java-runtime-metrics" aria-label="Java 运行时统计">${cards.map(([label, value, description]) =>
-    `<article class="metric-card"><span>${label}</span><strong ${label === "待审批" ? 'data-approval-count="metric"' : ""}>${value ?? "—"}</strong><small>${description}</small></article>`).join("")}</section>`;
+    `<article class="metric-card"><span>${label}</span><strong>${value ?? "—"}</strong><small>${description}</small></article>`).join("")}</section>`;
 }
 
 export function renderJavaRuntimePage(page: JavaRuntimePage): string {
@@ -335,15 +350,15 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
   const [eyebrow, title, description] = copy[view];
   const canChoose = page.result?.items.some((item) => page.result && canChooseJavaRuntime(page.result, item));
   const start = canChoose
-    ? `<button class="button" type="button" data-java-start>${page.result?.approvalRequired ? "申请诊断审批" : "发起诊断"}</button>`
+    ? `<button class="button" type="button" data-java-start>发起诊断</button>`
     : `<a class="button" href="${escapeHtml(scopedLink(page, "instances"))}">选择诊断目标</a>`;
-  const approvalPanel = page.result ? renderJavaRuntimeApprovals(page.result) : "";
-  const approvalsLink = approvalPanel
-    ? '<button class="button secondary" type="button" data-open-java-approvals>诊断审批</button>' : "";
+  const operations = page.canReadOperations
+    ? `<a class="button secondary" href="${escapeHtml(scopedLink(page, "operations"))}">JVM 操作记录</a>` : "";
   const actions = {
-    overview: `<a class="button secondary" href="${javaRuntimePaths.history}">诊断历史</a>${approvalsLink}${start}`,
-    instances: `${page.canManageRules ? `<a class="button secondary" href="${escapeHtml(scopedLink(page,"rules"))}">识别规则</a>` : ""}<button class="button secondary" type="button" data-java-refresh>刷新实例</button>${approvalsLink}${canChoose ? start : ""}`,
-    history: start,
+    overview: `<a class="button secondary" href="${javaRuntimePaths.history}">诊断历史</a>${operations}${start}`,
+    instances: `${page.canManageRules ? `<a class="button secondary" href="${escapeHtml(scopedLink(page,"rules"))}">识别规则</a>` : ""}<button class="button secondary" type="button" data-java-refresh>刷新实例</button>${operations}${canChoose ? start : ""}`,
+    history: start + operations,
+    operations: `<a class="button secondary" href="${javaRuntimePaths.instances}">返回 JVM 实例</a>`,
     policy: `<a class="button secondary" href="${escapeHtml(scopedLink(page, "instances"))}">返回 JVM 实例</a>`,
     workbench: `<a class="button secondary" href="${javaRuntimePaths.history}">返回诊断任务</a>`,
   };
@@ -352,17 +367,17 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
       <div class="java-session-actions">${actions[view]}</div></header>
     ${view === "workbench" ? (page.session ? renderJavaRuntimeSessions("workbench") : '<div class="state-card">会话链接格式无效，请从诊断任务打开。</div>')
       : view === "policy" ? `<section class="panel java-runtime-query">${renderFilters(page)}</section>
-        ${renderJavaRuntimePolicy(page)}${renderJavaRuntimeImages(page, page.canManageRules === true)}
+        ${renderJavaRuntimePolicy(page)}${renderJavaRuntimeImages(page)}
         <section class="panel java-policy-card"><h2>操作边界</h2><p class="muted">运行能力、范围策略和用户权限共同决定诊断行为。保存策略仅影响新会话。</p></section>`
       : view === "history" ? renderTasks(page, false)
+      : view === "operations" ? renderJavaRuntimeOperations(page)
       : `<section class="panel java-runtime-query">${renderFilters(page)}
           ${page.queriedAt && page.result ? `<p class="muted java-runtime-message" role="status">${page.cachedResult ? "上次成功查询" : "查询时间"} · ${escapeHtml(page.result.cluster)} / ${escapeHtml(page.result.namespace)} · ${escapeHtml(javaSessionDate(new Date(page.queriedAt).toISOString()))}${page.cachedResult && !page.discoveryError ? " · 正在后台刷新" : ""}</p>` : ""}
           ${page.discoveryError ? `<p role="status" class="java-runtime-message">${escapeHtml(page.discoveryError)}${page.cachedResult ? " 正在显示上次成功结果。" : ""} <button type="button" class="button secondary" data-java-refresh>重试查询</button></p>` : ""}
         </section>
         ${view === "overview" ? renderOverview(page) : ""}
         <section class="panel java-runtime-workspace" aria-label="JVM 工作区">
-        ${approvalPanel ? '<div class="java-runtime-tabs" role="tablist" aria-label="JVM 工作区"><button type="button" id="java-inventory-tab" role="tab" aria-controls="java-inventory-panel" aria-selected="true">JVM 候选实例</button><button type="button" id="java-approval-tab" role="tab" aria-controls="java-approval-panel" aria-selected="false" tabindex="-1">诊断审批 <span class="status-pill warning" data-approval-count="tab" hidden></span></button></div>' : ""}
-        <section class="table-panel java-runtime-table" id="java-inventory-panel"${approvalPanel ? ' role="tabpanel" aria-labelledby="java-inventory-tab"' : ""}><div class="panel-heading java-inventory-heading"><div><h2>${view === "overview" ? "最近 JVM 实例" : "JVM 候选实例"}</h2>${page.result ? `<p class="muted" data-java-inventory-count>本页 ${page.result.items.length} 个候选</p>` : ""}</div>
+        <section class="table-panel java-runtime-table" id="java-inventory-panel"><div class="panel-heading java-inventory-heading"><div><h2>${view === "overview" ? "最近 JVM 实例" : "JVM 候选实例"}</h2>${page.result ? `<p class="muted" data-java-inventory-count>本页 ${page.result.items.length} 个候选</p>` : ""}</div>
           ${page.result?.items.length ? renderInventorySearch() : ""}</div>
           ${page.result ? renderRows(page.result) : page.discoveryError ? "" :
             '<p class="muted java-runtime-message">选择诊断范围后查询当前命名空间中的 Java 候选容器。</p>'}
@@ -374,7 +389,7 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
             ${view === "overview" ? `<a class="button secondary" href="${escapeHtml(scopedLink(page, "instances"))}">查看全部实例</a>` : ""}
           </div>
         </section>
-        ${approvalPanel}</section>
+        </section>
         ${page.result ? instanceDetails(page, page.result) : ""}
         ${canChoose ? renderJavaRuntimeSessions("create", page.result?.defaultTTLMinutes) : ""}
         ${view === "overview" ? renderTasks(page, true) : ""}`}
@@ -445,35 +460,13 @@ function bindHistory(root: HTMLElement): void {
 
 export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, refresh: () => void): void {
   void bindJavaRuntimeSessions(root, page.result, page.session, page.template);
-  if (page.result) void bindJavaRuntimeApprovals(root, page.result);
+  if (page.view === "operations") { void bindJavaRuntimeOperations(root, page); return; }
   if (page.view === "policy") {
     const scope = { cluster: page.cluster, namespace: page.namespace };
     void bindJavaRuntimeImages(root, scope);
     void bindJavaRuntimePolicy(root, scope);
   }
   bindTaskDetails(root, page.tasks ?? []);
-  const tabs = [...root.querySelectorAll<HTMLButtonElement>(".java-runtime-tabs [role=tab]")];
-  const selectTab = (selected: HTMLButtonElement) => {
-    for (const tab of tabs) {
-      tab.setAttribute("aria-selected", String(tab === selected));
-      tab.tabIndex = tab === selected ? 0 : -1;
-      const panel = root.querySelector<HTMLElement>(`#${tab.getAttribute("aria-controls")}`);
-      if (panel) panel.hidden = tab !== selected;
-    }
-  };
-  for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener("click", () => selectTab(tab));
-    tab.addEventListener("keydown", (event) => {
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      const next = tabs[event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + 1) % tabs.length];
-      if (next) { selectTab(next); next.focus(); }
-    });
-  }
-  root.querySelector("[data-open-java-approvals]")?.addEventListener("click", () => {
-    const tab = tabs[1];
-    if (tab) { selectTab(tab); tab.focus(); }
-  });
   for (const button of root.querySelectorAll("[data-java-refresh]")) button.addEventListener("click", (event) => {
     event.preventDefault();
     refresh();
@@ -482,36 +475,58 @@ export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, re
 
   const form = root.querySelector<HTMLFormElement>("[data-java-runtime-filter]");
   const cluster = form?.querySelector<HTMLInputElement>('[name="cluster"]');
-  const namespace = form?.querySelector<HTMLInputElement>('[name="namespace"]');
+  const namespace = form?.querySelector<HTMLSelectElement>('[name="namespace"]');
   const environment = form?.querySelector<HTMLSelectElement>('[name="environment"]');
   const clusterOptions = root.querySelector<HTMLDataListElement>("#java-clusters");
-  const namespaceOptions = root.querySelector<HTMLDataListElement>("#java-namespaces");
-  if (form && cluster && namespace && environment && clusterOptions && namespaceOptions) {
+  const scopeNotice = root.querySelector<HTMLElement>("[data-java-scope-notice]");
+  const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (form && cluster && namespace && environment && clusterOptions && scopeNotice && submit) {
     const updateClusters = () => {
       const compatible = (page.clusters ?? []).filter((item) => !environment.value || item.environment === environment.value);
       clusterOptions.innerHTML = compatible.map(({ id, name }) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join("");
       return compatible;
     };
+    let version = 0;
+    const inventory = root.querySelector<HTMLElement>(".java-runtime-workspace");
+    const start = root.querySelector<HTMLElement>("[data-java-start]");
+    const syncInventory = () => {
+      const stale = page.result !== undefined && (cluster.value !== page.result.cluster || namespace.value !== page.result.namespace);
+      if (inventory) inventory.hidden = stale;
+      if (start) start.hidden = stale;
+    };
+    namespace.addEventListener("change", syncInventory);
+    const setNamespaces = (names: string[], message: string) => {
+      namespace.innerHTML = options(names, "", "请选择命名空间");
+      namespace.disabled = submit.disabled = names.length === 0;
+      scopeNotice.textContent = message;
+      syncInventory();
+    };
     updateClusters();
     environment.addEventListener("change", () => {
       if (!updateClusters().some(({ id }) => id === cluster.value)) {
         cluster.value = "";
-        namespace.value = "";
-        namespaceOptions.replaceChildren();
+        version++;
+        setNamespaces([], "请选择集群后查看授权命名空间。");
       }
     });
     cluster.addEventListener("input", () => {
-      namespace.value = "";
-      namespaceOptions.replaceChildren();
+      version++;
+      setNamespaces([], "请选择集群后查看授权命名空间。");
     });
     cluster.addEventListener("change", async () => {
       const id = cluster.value.trim();
+      const request = ++version;
       if (!id) return;
+      setNamespaces([], "正在读取命名空间归属…");
       try {
         const { apiClient } = await import("../../api/client.ts");
-        const result = await apiClient.listNamespaces({ cluster: id });
-        if (form.isConnected && cluster.value.trim() === id) namespaceOptions.innerHTML = options(result.items.map(({ name }) => name));
-      } catch { /* Manual namespace entry remains available for scoped accounts. */ }
+        const result = await apiClient.listJavaRuntimeNamespaces({ cluster: id });
+        if (!form.isConnected || version !== request) return;
+        const names = result.items.map(({ name }) => name);
+        setNamespaces(names, names.length ? "仅显示已归属且获授权的命名空间。" : "该集群暂无已归属且获授权的命名空间。");
+      } catch {
+        if (form.isConnected && version === request) setNamespaces([], "暂时无法读取命名空间归属，请刷新重试。");
+      }
     });
     form.addEventListener("submit", (event) => {
       event.preventDefault();

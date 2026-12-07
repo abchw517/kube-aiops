@@ -614,7 +614,7 @@ tbody tr:hover { background: var(--surface-soft); }
 
 .java-runtime-tabs { display: flex; gap: 14px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .java-runtime-tabs button { border: 0; border-bottom: 3px solid transparent; background: transparent; padding: 10px 2px; font: inherit; color: var(--muted); cursor: pointer; }
-.java-runtime-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+.java-runtime-tabs button:is([aria-selected="true"], [aria-pressed="true"]) { border-color: var(--accent); color: var(--accent); font-weight: 650; }
 .java-approval-panel td, .java-approval-reviewer span, .java-image-policy td, .java-session-image { overflow-wrap: anywhere; }
 .java-approval-reviewer { font-size: var(--text-label); margin-top: 4px; min-width: 10ch; }
 .java-approval-panel [data-approval-notice]:empty, .java-image-policy [data-image-feedback]:empty { display: none; }
@@ -622,7 +622,13 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-image-policy label { display: grid; gap: 5px; margin-block: 8px; }
 .java-image-policy [data-image-scope] { width: min(100%, 26rem); }
 .java-image-policy [name="image"] { width: 100%; }
-.java-image-policy [data-image-history] { margin-top: 16px; }
+.java-image-policy [data-image-content] { margin-top: 16px; }
+.java-image-policy [data-image-content] form { max-width: 40rem; margin-bottom: 12px; }
+.java-image-policy [data-image-content] select { min-width: 0; width: 100%; }
+.java-image-policy [data-image-tabs] { flex-wrap: wrap; padding-inline: 0; }
+.java-image-policy .table-wrap { max-width: 100%; overflow-x: auto; }
+.java-image-policy code { overflow-wrap: anywhere; }
+.java-image-policy [data-image-form-error]:empty { display: none; }
 .java-image-policy button + button { margin-inline-start: 4px; }
 
 .java-policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

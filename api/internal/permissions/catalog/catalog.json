@@ -1488,11 +1488,121 @@
       ]
     },
     {
+      "key": "java-runtime-image-catalog",
+      "module": "diagnosis",
+      "toolkit": "诊断中心",
+      "name": "Arthas 镜像清单",
+      "scope": "平台全局",
+      "desc": "维护运行策略的共享镜像清单",
+      "points": [
+        {
+          "action": "C",
+          "code": "diagnosis.java-runtime.image.register",
+          "label": "登记 Arthas 镜像",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "登记固定 digest 和构建信息",
+          "status": "现有路由"
+        }
+      ]
+    },
+    {
+      "key": "java-runtime-image-global",
+      "module": "diagnosis",
+      "toolkit": "诊断中心",
+      "name": "Arthas 镜像 · 全局默认",
+      "scope": "平台全局",
+      "desc": "维护全局默认的 Arthas 镜像版本",
+      "points": [
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.image.global.publish",
+          "label": "发布 Arthas 镜像（全局默认）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "控制全局默认配置的发布权限",
+          "status": "现有路由"
+        },
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.image.global.rollback",
+          "label": "回滚 Arthas 镜像（全局默认）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "控制全局默认配置的回滚权限",
+          "status": "现有路由"
+        }
+      ]
+    },
+    {
+      "key": "java-runtime-image-cluster",
+      "module": "diagnosis",
+      "toolkit": "诊断中心",
+      "name": "Arthas 镜像 · 集群默认",
+      "scope": "集群实例",
+      "desc": "维护集群默认的 Arthas 镜像版本",
+      "points": [
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.image.cluster.publish",
+          "label": "发布 Arthas 镜像（集群默认）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "控制集群默认配置的发布权限",
+          "status": "现有路由"
+        },
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.image.cluster.rollback",
+          "label": "回滚 Arthas 镜像（集群默认）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "控制集群默认配置的回滚权限",
+          "status": "现有路由"
+        }
+      ]
+    },
+    {
+      "key": "java-runtime-image-namespace",
+      "module": "diagnosis",
+      "toolkit": "诊断中心",
+      "name": "Arthas 镜像 · 命名空间",
+      "scope": "资源范围",
+      "desc": "维护指定命名空间的 Arthas 镜像版本",
+      "points": [
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.image.publish",
+          "label": "发布 Arthas 镜像（命名空间）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "授权命名空间可直接发布或恢复继承",
+          "status": "现有路由"
+        },
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.image.rollback",
+          "label": "回滚 Arthas 镜像（命名空间）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "授权命名空间可回滚至同范围历史版本",
+          "status": "现有路由"
+        }
+      ]
+    },
+    {
       "key": "java-runtime",
       "module": "diagnosis",
       "toolkit": "诊断中心",
       "name": "Java 运行时诊断",
-      "scope": "资源范围",
+      "scope": "JVM 命名空间",
       "desc": "在授权集群和命名空间内发现 Java 容器实例",
       "points": [
         {
@@ -1526,13 +1636,13 @@
           "status": "新增路由"
         },
         {
-          "action": "U",
-          "code": "diagnosis.java-runtime.approval.review",
-          "label": "审批 Java 诊断申请",
-          "method": "POST",
-          "path": "/api/v1/diagnostics/java/approvals/{id}/review",
+          "action": "R",
+          "code": "diagnosis.java-runtime.operation.read",
+          "label": "查看 JVM 操作记录",
+          "method": "GET",
+          "path": "/api/v1/diagnostics/java/operations",
           "risk": "敏感",
-          "rule": "仅审批授权范围内其他用户的申请",
+          "rule": "仅查看授权命名空间和业务线的 JVM 操作记录",
           "status": "新增路由"
         },
         {

@@ -261,6 +261,11 @@ func (a *Admin) handlePlatform(w http.ResponseWriter, r *http.Request, resource 
 				return identity.ErrUnauthenticated
 			}
 		}
+		if resource == "access" && input.Action == "role-save" && input.Grants != nil {
+			if err := verifyJavaGrantBindings(ctx, tx, *input.Grants); err != nil {
+				return err
+			}
+		}
 		if resource == "accounts" && input.Action == "create" {
 			var legacy bool
 			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM local_accounts WHERE lower(username)=lower(?))", input.Name).Scan(&legacy)
@@ -342,6 +347,10 @@ func (a *Admin) handlePlatform(w http.ResponseWriter, r *http.Request, resource 
 		}
 		return nil
 	})
+	if errors.Is(err, errJavaGrantBindingChanged) {
+		http.Error(w, err.Error(), 409)
+		return
+	}
 	if errors.Is(err, identity.ErrUnauthenticated) {
 		http.Error(w, "会话失效", 401)
 		return

@@ -2550,93 +2550,43 @@ paths:
           description: Java alert confirmation rate limit reached.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-  /api/v1/diagnostics/java/approvals:
+  /api/v1/diagnostics/java/clusters:
     get:
       tags: [Incidents]
-      operationId: listJavaRuntimeApprovals
-      summary: List authorized Java diagnosis approvals
+      operationId: listJavaRuntimeClusters
+      summary: List clusters with an assigned and authorized JVM scope
       security:
         - PortalSession: []
-      parameters:
-        - name: cluster
-          in: query
-          required: true
-          schema: {type: string}
-        - name: namespace
-          in: query
-          required: true
-          schema: {type: string}
       responses:
         '200':
-          description: Approval operation completed.
+          description: Clusters available to the JVM workspace.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JavaRuntimeApprovals'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+                $ref: '#/components/schemas/ClusterList'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-        '409':
-          description: Approval cannot be used or changed.
-    post:
+  /api/v1/diagnostics/java/namespaces:
+    get:
       tags: [Incidents]
-      operationId: requestJavaRuntimeApproval
-      summary: Request approval for a Java diagnosis
-      security:
-        - PortalSession: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JavaRuntimeApprovalRequest'
-      responses:
-        '201':
-          description: Approval operation completed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JavaRuntimeApproval'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-        '409':
-          description: Approval cannot be used or changed.
-  /api/v1/diagnostics/java/approvals/{id}/review:
-    post:
-      tags: [Incidents]
-      operationId: reviewJavaRuntimeApproval
-      summary: Review another user Java diagnosis request
+      operationId: listJavaRuntimeNamespaces
+      summary: List assigned and authorized JVM namespaces in a cluster
       security:
         - PortalSession: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: {type: string}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JavaRuntimeApprovalReview'
+        - {name: cluster, in: query, required: true, schema: {type: string}}
+        - {name: purpose, in: query, schema: {type: string, enum: [audit]}}
       responses:
-        '204':
-          description: Approval operation completed.
+        '200':
+          description: Namespace names in the current user's JVM scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeNamespaces'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2647,8 +2597,35 @@ paths:
           $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-        '409':
-          description: Approval cannot be used or changed.
+  /api/v1/diagnostics/java/operations:
+    get:
+      tags: [Incidents]
+      operationId: listJavaRuntimeOperations
+      summary: List JVM audit records for the authorized scope
+      security:
+        - PortalSession: []
+      parameters:
+        - {name: cluster, in: query, schema: {type: string}}
+        - {name: namespace, in: query, schema: {type: string}}
+        - {name: before, in: query, schema: {type: integer}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: action, in: query, schema: {type: string}}
+        - {name: result, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Audited operations and a cursor for older results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaRuntimeOperations'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/java/runtime-policy:
     parameters:
       - name: cluster
@@ -2739,7 +2716,7 @@ paths:
     post:
       tags: [Incidents]
       operationId: changeJavaRuntimeImage
-      summary: Validate or submit an image change or independently review a pending change
+      summary: Register an Arthas image, publish a scoped version, restore inheritance, or roll back
       security:
         - PortalSession: []
       requestBody:
@@ -2749,17 +2726,8 @@ paths:
             schema:
               $ref: '#/components/schemas/JavaRuntimeImageChange'
       responses:
-        '200':
-          description: Image is approved in the deployment catalog
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [approved]
-                properties:
-                  approved: {type: boolean}
         '204':
-          description: Image change saved or reviewed.
+          description: Image registered or a new effective revision written.
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2767,11 +2735,11 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: Image revision is stale, unavailable, or cannot be self-reviewed.
+          description: Image already registered, or image revision stale or unavailable.
         '415':
           description: The request body must be JSON.
         '422':
-          description: Image is absent from the approved catalog.
+          description: Image lacks a valid SHA-256 digest or is absent from the catalog.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/java/sessions:
@@ -5234,9 +5202,6 @@ components:
         scannedPods: {type: integer}
         unresolved: {type: integer}
         defaultTTLMinutes: {type: integer}
-        approvalRequired: {type: boolean}
-        canRequestApproval: {type: boolean}
-        canReviewApproval: {type: boolean}
         executionReason:
           type: string
           enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
@@ -5258,23 +5223,21 @@ components:
     JavaRuntimePolicy:
       type: object
       additionalProperties: false
-      required: [revision, enabled, requireApproval, defaultTTLMinutes, maxActive]
+      required: [revision, enabled, defaultTTLMinutes, maxActive]
       properties:
         revision: {type: integer, minimum: 0}
         enabled: {type: boolean}
-        requireApproval: {type: boolean}
         defaultTTLMinutes: {type: integer, minimum: 1, maximum: 30}
         maxActive: {type: integer, minimum: 1, maximum: 16}
     JavaRuntimePolicyStatus:
       type: object
-      required: [policy, canEdit, discoveryConfigured, executorConfigured, approvalMandatory, executionReason, investigationBound]
+      required: [policy, canEdit, discoveryConfigured, executorConfigured, executionReason, investigationBound]
       properties:
         policy:
           $ref: '#/components/schemas/JavaRuntimePolicy'
         canEdit: {type: boolean}
         discoveryConfigured: {type: boolean}
         executorConfigured: {type: boolean}
-        approvalMandatory: {type: boolean}
         executionReason:
           type: string
           enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
@@ -5296,18 +5259,18 @@ components:
         source: {type: string, enum: [deployment, global, cluster, namespace]}
     JavaRuntimeImageRevision:
       type: object
-      required: [id, image, baseVersion, author, reviewer, state, createdAt]
+      required: [id, image, baseVersion, author, createdAt, note, rollbackFrom]
       properties:
         id: {type: integer}
         image: {type: string}
         baseVersion: {type: integer}
         author: {type: string}
-        reviewer: {type: string}
-        state: {type: string, enum: [PENDING, PUBLISHED, REJECTED]}
         createdAt: {type: integer}
-    JavaRuntimeApprovedImage:
+        note: {type: string}
+        rollbackFrom: {type: integer, description: Target revision of a rollback. Zero for other changes.}
+    JavaRuntimeCatalogImage:
       type: object
-      required: [image, arthasVersion, jdk, architectures]
+      required: [image, arthasVersion, jdk, architectures, note, author, createdAt]
       properties:
         image: {type: string}
         arthasVersion: {type: string}
@@ -5315,15 +5278,19 @@ components:
         architectures:
           type: array
           items: {type: string}
+        note: {type: string}
+        author: {type: string}
+        createdAt: {type: integer}
     JavaRuntimeImages:
       type: object
-      required: [effective, version, history, catalog, canEdit, viewer]
+      required: [version, history, catalog, canRegister, canPublish, canRollback]
       properties:
         effective:
           $ref: '#/components/schemas/JavaRuntimeImageEffective'
         version: {type: integer}
-        canEdit: {type: boolean}
-        viewer: {type: string}
+        canRegister: {type: boolean}
+        canPublish: {type: boolean}
+        canRollback: {type: boolean}
         history:
           type: array
           items:
@@ -5331,15 +5298,26 @@ components:
         catalog:
           type: array
           items:
-            $ref: '#/components/schemas/JavaRuntimeApprovedImage'
+            $ref: '#/components/schemas/JavaRuntimeCatalogImage'
     JavaRuntimeImageChange:
       type: object
       additionalProperties: false
-      required: [action, version]
+      required: [action]
       properties:
-        action: {type: string, enum: [validate, submit, inherit, publish, reject]}
-        version: {type: integer, minimum: 0}
-        image: {type: string, maxLength: 512}
+        action: {type: string, enum: [register, publish, inherit, rollback]}
+        version: {type: integer, minimum: 0, description: Required current local version for scope changes.}
+        target: {type: integer, minimum: 1, description: Required target version for rollbacks.}
+        image: {type: string, maxLength: 512, description: Required digest-pinned reference for registration and publication.}
+        note: {type: string, maxLength: 240, description: Required for scope changes.}
+        arthasVersion: {type: string, maxLength: 40, description: Required for registration.}
+        jdk: {type: string, maxLength: 40, description: Required for registration.}
+        architectures:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 2
+          description: Required for registration.
+          items: {type: string, enum: [amd64, arm64]}
     JavaRuntimeSession:
       type: object
       additionalProperties: false
@@ -5379,7 +5357,6 @@ components:
         target:
           $ref: '#/components/schemas/JavaRuntimeTarget'
         canCreate: {type: boolean}
-        approvalRequired: {type: boolean}
     JavaRuntimeAlertConfirmation:
       type: object
       additionalProperties: false
@@ -5410,46 +5387,45 @@ components:
         canEnd: {type: boolean}
         canCommand: {type: boolean}
         canInvestigate: {type: boolean}
-    JavaRuntimeApproval:
+    JavaRuntimeNamespace:
       type: object
-      additionalProperties: false
-      required: [id, requester, target, ticket, status, expiresAt]
+      required: [name]
       properties:
-        id: {type: string}
-        requester: {type: string}
-        reviewer: {type: string}
-        target:
-          $ref: '#/components/schemas/JavaRuntimeTarget'
-        ticket: {type: string}
-        status: {type: string, enum: [PENDING, APPROVED, REJECTED, EXPIRED, USED]}
-        expiresAt: {type: string, format: date-time}
-    JavaRuntimeApprovals:
+        name: {type: string}
+    JavaRuntimeNamespaces:
       type: object
-      additionalProperties: false
-      required: [items, viewer, canReview]
+      required: [items]
       properties:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/JavaRuntimeApproval'
-        viewer: {type: string}
-        canReview: {type: boolean}
-    JavaRuntimeApprovalRequest:
+            $ref: '#/components/schemas/JavaRuntimeNamespace'
+    JavaRuntimeOperations:
       type: object
-      additionalProperties: false
-      required: [target, ticket]
+      required: [items, next]
       properties:
-        target:
-          $ref: '#/components/schemas/JavaRuntimeTarget'
-        ticket: {type: string, maxLength: 80}
-    JavaRuntimeApprovalReview:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaRuntimeOperation'
+        next: {type: integer}
+    JavaRuntimeOperation:
       type: object
-      additionalProperties: false
-      required: [cluster, namespace, decision]
+      required: [id, at, actor, action, cluster, namespace, pod, podUid, container, pid, sessionId, command, result]
       properties:
+        id: {type: integer}
+        at: {type: integer, description: Unix time in milliseconds.}
+        actor: {type: string}
+        action: {type: string}
         cluster: {type: string}
         namespace: {type: string}
-        decision: {type: string, enum: [APPROVED, REJECTED]}
+        pod: {type: string}
+        podUid: {type: string}
+        container: {type: string}
+        pid: {type: integer}
+        sessionId: {type: string}
+        command: {type: string}
+        result: {type: string}
     JavaRuntimeSessionCreate:
       type: object
       additionalProperties: false
@@ -5457,7 +5433,6 @@ components:
       properties:
         target:
           $ref: '#/components/schemas/JavaRuntimeTarget'
-        approvalId: {type: string}
         ttlSeconds: {type: integer, minimum: 60, maximum: 1800, default: 900}
     JavaRuntimeJVMSelection:
       type: object

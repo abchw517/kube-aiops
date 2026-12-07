@@ -110,8 +110,8 @@ const catalogs = {
 
 let javaRuntimeMode = "";
 let javaSessionPosts = 0;
-const javaDebugImage = "registry.example/arthas@sha256:" + "b".repeat(64);
-const javaImageDrafts = [];
+const javaImageCatalog = [];
+const javaImageHistory = [];
 const javaTarget = { cluster: "local", namespace: "default", pod: "orders-java-0", podUid: "java-pod-a",
   container: "app", containerId: "containerd://ordersfixture" };
 const javaSessionID = "a".repeat(32);
@@ -131,7 +131,7 @@ let javaRuleConfig = { rules: [
   { name: "应用语言标签", enabled: true, any: false, conditions: [{ field: "label", operator: "equals", key: "language_type", values: ["java"] }] },
   { name: "Java 镜像特征", enabled: true, any: false, conditions: [{ field: "image", operator: "contains", values: ["openjdk"] }] },
 ] };
-const javaPolicy = { revision: 0, enabled: true, requireApproval: false, defaultTTLMinutes: 15, maxActive: 16 };
+const javaPolicy = { revision: 0, enabled: true, defaultTTLMinutes: 15, maxActive: 16 };
 async function javaRuntime(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
   if (path.startsWith("discovery-rules")) {
@@ -159,40 +159,63 @@ async function javaRuntime(request, response, url) {
       return response.writeHead(204).end();
     }
     return json(response, 200, { policy: javaPolicy, canEdit: javaRuntimeMode !== "readonly",
-      discoveryConfigured: true, executorConfigured: true, approvalMandatory: false,
-      executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "approval" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
+      discoveryConfigured: true, executorConfigured: true,
+      executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
   }
   if (path === "runtime-images") {
-    if (javaRuntimeMode === "old-api") return json(response, 404, {});
-    const viewer = javaRuntimeMode === "reviewer" ? "local:reviewer" : "local:admin";
-    const current = javaImageDrafts.findLast(({ state }) => state === "PUBLISHED");
-    if (request.method === "GET") return json(response, 200, {
-      effective: { image: current?.image ?? "", revision: current?.id ?? 0, source: current ? "namespace" : "deployment" },
-      version: current?.id ?? 0, canEdit: javaRuntimeMode !== "readonly", viewer, history: javaImageDrafts,
-      catalog: [{ image: javaDebugImage, arthasVersion: "4.3.4", jdk: "21", architectures: ["amd64"] }],
-    });
+    const reject = (status, code) => json(response, status, { error: { code } });
+    if (javaRuntimeMode === "old-api") return reject(404, "NOT_FOUND");
+    const scope = [url.searchParams.get("cluster") ?? "", url.searchParams.get("namespace") ?? ""].join("/");
+    const readOnly = javaRuntimeMode === "readonly";
+    const publisher = javaRuntimeMode === "image-publisher";
+    const registrar = javaRuntimeMode === "image-registrar";
+    const canRegister = !readOnly && !publisher;
+    const canPublish = !readOnly && !registrar && (!publisher || scope === "local/default");
+    const history = javaImageHistory.filter((row) => row.scope === scope);
+    const current = history[0];
+    if (request.method === "GET") {
+      if ((readOnly || publisher || registrar) && scope !== "local/default" && !(registrar && scope === "/")) return reject(403, "FORBIDDEN");
+      return json(response, 200, {
+        effective: registrar && scope === "/" ? undefined : {
+          image: current?.image ?? "", revision: current?.id ?? 0, source: current ? "namespace" : "deployment",
+        },
+        version: current?.id ?? 0, canRegister, canPublish, canRollback: canPublish, history, catalog: javaImageCatalog,
+      });
+    }
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
-    const { action, image, version } = JSON.parse(Buffer.concat(chunks).toString());
-    if ((action === "validate" || action === "submit") && image !== javaDebugImage) return json(response, 422, {});
-    if (action === "validate") return json(response, 200, { approved: true });
-    if (action === "submit") javaImageDrafts.push({
-      id: javaImageDrafts.length + 1, image, baseVersion: version, state: "PENDING", author: viewer, reviewer: "", createdAt: Date.now(),
-    });
-    if (action === "publish") {
-      const row = javaImageDrafts.find(({ id }) => id === version);
-      if (!row || row.author === viewer) return json(response, 409, {});
-      row.state = "PUBLISHED";
-      row.reviewer = viewer;
+    const { action, image, version, target, note, arthasVersion, jdk, architectures } = JSON.parse(Buffer.concat(chunks).toString());
+    if (action === "register") {
+      if (!canRegister || scope !== "/") return reject(403, "FORBIDDEN");
+      if (!/@sha256:[0-9a-f]{64}$/.test(image)) return reject(422, "INVALID_IMAGE_DIGEST");
+      if (javaImageCatalog.some((entry) => entry.image === image)) return reject(409, "IMAGE_ALREADY_REGISTERED");
+      javaImageCatalog.unshift({ image, arthasVersion, jdk, architectures, note, author: "local:fixture", createdAt: Date.now() });
+    } else {
+      if (!canPublish) return reject(403, "FORBIDDEN");
+      if (version !== (current?.id ?? 0)) return reject(409, "IMAGE_CHANGE_UNAVAILABLE");
+      if (action === "publish" && !javaImageCatalog.some((entry) => entry.image === image)) return reject(422, "IMAGE_NOT_REGISTERED");
+      const previous = history.find((entry) => entry.id === target);
+      if (action === "rollback" && !previous) return reject(409, "IMAGE_CHANGE_UNAVAILABLE");
+      javaImageHistory.unshift({ id: javaImageHistory.length + 1, scope, image: previous?.image ?? image ?? "", baseVersion: version,
+        note, rollbackFrom: previous?.id ?? 0, author: "local:fixture", createdAt: Date.now() });
     }
     return response.writeHead(204).end();
   }
-  if (path === "approvals") return json(response, 200, {
-    viewer: "local:admin", canReview: false, items: [{
-      id: "b".repeat(32), requester: "local:admin", reviewer: "ldap:cn=值班员,ou=研发组,dc=example", target: javaTarget,
-      ticket: "OPS-12", status: "APPROVED", expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
-    }],
-  });
+  if (path === "clusters") return json(response, 200, { items: [
+    { id: "local", name: "研发集群", environment: "研发", status: "ready" },
+    { id: "test-k8s", name: "测试实例", environment: "测试", status: "ready" },
+  ] });
+  if (path === "namespaces") {
+    const cluster = url.searchParams.get("cluster");
+    const names = javaRuntimeMode === "scope-denied" ? [] : cluster === "local" ? ["default", "offline"] : [];
+    return json(response, 200, { items: names.map(name => ({ name })) });
+  }
+  if (path === "operations") {
+    if (javaRuntimeMode === "readonly") return json(response, 403, {});
+    return json(response, 200, { items: [{ id: 1, actor: "local:admin", action: "执行命令", at: Date.now(),
+      cluster: "local", namespace: "default", pod: javaTarget.pod, podUid: javaTarget.podUid, container: javaTarget.container,
+      pid: 123, sessionId: javaSessionID, command: "thread 42", result: "成功" }], next: 0 });
+  }
   if (path === "instances") {
     if (javaRuntimeMode === "scope-denied") return json(response, 403, {});
     const namespace = url.searchParams.get("namespace");
@@ -201,8 +224,7 @@ async function javaRuntime(request, response, url) {
       ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
       continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1, sessionRead: true, sessionCreate: javaRuntimeMode === "write",
-      approvalRequired: javaRuntimeMode === "approval", canRequestApproval: javaRuntimeMode === "approval",
-      executionReason: javaRuntimeMode === "approval" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });
+      executionReason: javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });
   }
   if (path === "sessions" && request.method === "POST") {
     const chunks = [];
@@ -363,8 +385,9 @@ createServer(async (request, response) => {
     return json(response, input.pageId === "page-2" ? 200 : 400, {saved: 1, skipped: 0, failed: 0, missing: 0});
   }
   if (url.pathname === "/api/v1/admin/status" && adminSession) return json(response, 200, {
-    admin: catalogMode !== "readonly" && javaRuntimeMode !== "readonly", superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
+    admin: catalogMode !== "readonly" && !["readonly", "image-publisher", "image-registrar"].includes(javaRuntimeMode), superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
     incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
+    javaRuntimeAudit: Boolean(javaRuntimeMode) && javaRuntimeMode !== "readonly",
     javaRuntimeViewer: javaRuntimeMode === "reviewer" ? "fixture-reviewer" : "fixture-admin",
     javaRuntimeCachedScopeRead: url.searchParams.get("javaNamespace") === "default" && !["scope-denied", "denied"].includes(javaRuntimeMode),
     diagnosticDatasources: incidentMode, diagnosticDatasourceWrite: incidentMode, diagnosticDatasourceDelete: incidentMode, diagnosticDatasourceTest: incidentMode,

@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -14,7 +15,6 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
-	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
@@ -59,9 +59,7 @@ func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			serve(w, r, actor)
 		})
 	}
-	mux.HandleFunc("GET /api/v1/diagnostics/java/approvals", api.withSession(api.approvals))
-	mux.HandleFunc("POST /api/v1/diagnostics/java/approvals", api.withSession(api.requestApproval))
-	mux.HandleFunc("POST /api/v1/diagnostics/java/approvals/{id}/review", api.withSession(api.reviewApproval))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/operations", api.withSession(api.operations))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions", withRuntime(api.create))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions", api.withSession(api.list))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}", api.withSession(api.detail))
@@ -96,28 +94,28 @@ func (a javaSessionRoutes) withSession(serve func(http.ResponseWriter, *http.Req
 }
 
 func (a javaSessionRoutes) authorize(ctx context.Context, p identity.Principal, t javaruntime.Target, operation string) error {
-	scope := authorization.NamespaceScope(t.Cluster, t.Namespace)
-	for _, code := range []string{catalog.JavaRuntimeRead, operation} {
-		legacy := authorization.Capability("")
-		if code == catalog.JavaRuntimeRead {
-			legacy = authorization.CapabilityResourcesRead
-		}
-		ok, err := a.admin.AuthorizeOperation(ctx, p, code, legacy, scope, false)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return javaruntime.ErrSessionForbidden
-		}
+	_, err := a.businesses(ctx, p, t, operation)
+	return err
+}
+
+func (a javaSessionRoutes) sessionBusinesses(ctx context.Context, p identity.Principal, s javaruntime.Session, code string) ([]string, error) {
+	lines, err := a.businesses(ctx, p, s.Target, code)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	if len(s.BusinessScope) != 0 {
+		lines = slices.DeleteFunc(lines, func(id string) bool { return !slices.Contains(s.BusinessScope, id) })
+	}
+	if len(lines) == 0 {
+		return nil, javaruntime.ErrSessionForbidden
+	}
+	return lines, nil
 }
 
 func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var request struct {
 		Target     javaruntime.Target `json:"target"`
 		TTLSeconds *int               `json:"ttlSeconds"`
-		ApprovalID string             `json:"approvalId"`
 	}
 	if !decodeJavaSession(w, r, &request) {
 		return
@@ -134,10 +132,19 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_SESSION_REQUEST")
 		return
 	}
-	if err := a.authorize(r.Context(), p, request.Target, catalog.JavaSessionCreate); err != nil {
+	bindings, err := a.creationBusinesses(r.Context(), p, request.Target)
+	session := javaruntime.Session{CreatedBy: p.Subject, Target: request.Target, BusinessScope: bindings}
+	if err != nil {
+		a.recordDenied(r, session, "发起诊断", "", 0, err)
 		respondJavaSessionError(w, err)
 		return
 	}
+	entry, ok := a.startOperation(w, r, session, "发起诊断", "", 0)
+	if !ok {
+		return
+	}
+	result := "失败"
+	defer func() { a.finishOperation(r.Context(), entry, session.ID, result) }()
 	if blocker := a.orchestrator.ScopeBlocker(request.Target); blocker != "" {
 		writeJavaSessionError(w, http.StatusConflict, blocker)
 		return
@@ -155,12 +162,8 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		respondJavaSessionError(w, identitystore.ErrJavaPolicyDisabled)
 		return
 	}
-	if (javaApprovalRequired() || policy.RequireApproval || request.ApprovalID != "") && !javaSessionID.MatchString(request.ApprovalID) {
-		respondJavaSessionError(w, identitystore.ErrJavaApprovalUnavailable)
-		return
-	}
 	defaultTTL := time.Duration(policy.DefaultTTLMinutes) * time.Minute
-	if ttl != 0 && (policy.Revision != 0 || request.ApprovalID != "") && ttl != defaultTTL {
+	if ttl != 0 && policy.Revision != 0 && ttl != defaultTTL {
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_SESSION_REQUEST")
 		return
 	}
@@ -176,16 +179,16 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 			return
 		}
 	}
-	debugImage := image.SessionApprovalKey(policy.Revision)
 	authorize := func(ctx context.Context) error {
 		if err := a.admin.ValidateSession(ctx, p); err != nil {
 			return javaruntime.ErrSessionForbidden
 		}
-		if err := a.authorize(ctx, p, request.Target, catalog.JavaSessionCreate); err != nil {
+		lines, err := a.creationBusinesses(ctx, p, request.Target)
+		if err != nil {
 			return err
 		}
-		if request.ApprovalID != "" {
-			return a.store.CheckJavaApproval(ctx, request.ApprovalID, p.Subject, request.Target, time.Now(), debugImage)
+		if !slices.ContainsFunc(lines, func(id string) bool { return slices.Contains(bindings, id) }) {
+			return javaruntime.ErrSessionForbidden
 		}
 		return nil
 	}
@@ -193,11 +196,13 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		respondJavaSessionError(w, err)
 		return
 	}
-	s, err := a.orchestrator.CreatePinned(r.Context(), request.Target, p.Subject, ttl, image, authorize, request.ApprovalID)
+	s, err := a.orchestrator.CreatePinned(javaruntime.WithSessionBusinessScope(r.Context(), bindings), request.Target, p.Subject, ttl, image, authorize)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
 	}
+	session = s
+	result = "已受理"
 	a.audit(r.Context(), s, "创建 Java 运行时会话")
 	writeCreatedJavaSession(w, s)
 }
@@ -231,7 +236,7 @@ func (a javaSessionRoutes) list(w http.ResponseWriter, r *http.Request, p identi
 	}
 	items := make([]javaSessionView, 0, limit)
 	for _, s := range sessions {
-		err := a.authorize(r.Context(), p, s.Target, catalog.JavaSessionRead)
+		_, err := a.sessionBusinesses(r.Context(), p, s, catalog.JavaSessionRead)
 		if errors.Is(err, javaruntime.ErrSessionForbidden) {
 			continue
 		}
@@ -257,7 +262,7 @@ func (a javaSessionRoutes) list(w http.ResponseWriter, r *http.Request, p identi
 func (a javaSessionRoutes) load(w http.ResponseWriter, r *http.Request, p identity.Principal, code string) (javaruntime.Session, bool) {
 	s, err := a.manager.Get(r.Context(), r.PathValue("id"), p.Subject)
 	if err == nil {
-		err = a.authorize(r.Context(), p, s.Target, code)
+		_, err = a.sessionBusinesses(r.Context(), p, s, code)
 	}
 	if err != nil {
 		respondJavaSessionError(w, err)
@@ -269,6 +274,11 @@ func (a javaSessionRoutes) detail(w http.ResponseWriter, r *http.Request, p iden
 	if s, ok := a.load(w, r, p, catalog.JavaSessionRead); ok {
 		adminhttp.WriteJSON(w, projectJavaSession(s))
 	}
+}
+
+func (a javaSessionRoutes) canUseSession(ctx context.Context, p identity.Principal, s javaruntime.Session, code string) bool {
+	_, err := a.sessionBusinesses(ctx, p, s, code)
+	return err == nil
 }
 
 func (a javaSessionRoutes) status(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -291,10 +301,10 @@ func (a javaSessionRoutes) status(w http.ResponseWriter, r *http.Request, p iden
 	}
 	adminhttp.WriteJSON(w, map[string]any{
 		"session": projectJavaSession(status.Session), "candidates": status.Candidates,
-		"canSelect":      configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionCreate) == nil,
-		"canEnd":         configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionStop) == nil,
-		"canInvestigate": configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionInvestigate) == nil,
-		"canCommand":     configured && a.authorize(r.Context(), p, s.Target, catalog.JavaSessionCommand) == nil,
+		"canSelect":      configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionCreate),
+		"canEnd":         configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionStop),
+		"canInvestigate": configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionInvestigate),
+		"canCommand":     configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionCommand),
 	})
 }
 
@@ -311,11 +321,41 @@ func (a javaSessionRoutes) evidence(w http.ResponseWriter, r *http.Request, p id
 	adminhttp.WriteJSON(w, map[string]any{"items": items})
 }
 
-func (a javaSessionRoutes) selectJVM(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	s, ok := a.load(w, r, p, catalog.JavaSessionCreate)
-	if !ok {
-		return
+func (a javaSessionRoutes) withOperation(w http.ResponseWriter, r *http.Request, p identity.Principal, code, action, command string, pid int,
+	run func(javaruntime.Session) (string, error),
+) bool {
+	s, err := a.manager.Get(r.Context(), r.PathValue("id"), p.Subject)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return false
 	}
+	lines, err := a.sessionBusinesses(r.Context(), p, s, code)
+	if err != nil {
+		a.recordDenied(r, s, action, command, pid, err)
+		respondJavaSessionError(w, err)
+		return false
+	}
+	s.BusinessScope = lines
+	entry, ok := a.startOperation(w, r, s, action, command, pid)
+	if !ok {
+		return false
+	}
+	if _, err := a.sessionBusinesses(r.Context(), p, s, code); err != nil {
+		a.finishOperation(r.Context(), entry, s.ID, "拒绝")
+		respondJavaSessionError(w, err)
+		return false
+	}
+	result, err := run(s)
+	a.finishOperation(r.Context(), entry, s.ID, result)
+	if err != nil {
+		respondJavaSessionError(w, err)
+	} else {
+		a.audit(r.Context(), s, "JVM "+action)
+	}
+	return err == nil
+}
+
+func (a javaSessionRoutes) selectJVM(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var body struct {
 		PID int `json:"pid"`
 	}
@@ -326,52 +366,55 @@ func (a javaSessionRoutes) selectJVM(w http.ResponseWriter, r *http.Request, p i
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_PID")
 		return
 	}
-	if err := a.orchestrator.Select(r.Context(), s.ID, p.Subject, body.PID); err != nil {
-		respondJavaSessionError(w, err)
-		return
+	if a.withOperation(w, r, p, catalog.JavaSessionCreate, "选择 JVM", "", body.PID, func(s javaruntime.Session) (string, error) {
+		err := a.orchestrator.Select(r.Context(), s.ID, p.Subject, body.PID)
+		if err != nil {
+			return "失败", err
+		}
+		return "成功", nil
+	}) {
+		w.WriteHeader(http.StatusNoContent)
 	}
-	a.audit(r.Context(), s, "选择 Java 诊断进程")
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a javaSessionRoutes) command(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	s, ok := a.load(w, r, p, catalog.JavaSessionCommand)
-	if !ok {
-		return
-	}
 	var request javaruntime.CommandRequest
 	if !decodeJavaSession(w, r, &request) {
 		return
 	}
-	if request.DurationSeconds != 0 || request.ThresholdMS != 0 || javaruntime.ValidateCommand(request, false) != nil {
+	command, err := javaruntime.BuildArthasCommand(request, false)
+	if request.DurationSeconds != 0 || request.ThresholdMS != 0 || err != nil {
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_COMMAND")
 		return
 	}
-	a.audit(r.Context(), s, "请求 Java 诊断模板 "+request.Template)
-	result, err := a.orchestrator.Execute(r.Context(), s.ID, p.Subject, request)
-	if err != nil {
-		respondJavaSessionError(w, err)
-		return
+	var result javaruntime.CommandResult
+	if a.withOperation(w, r, p, catalog.JavaSessionCommand, "执行命令", command, 0, func(s javaruntime.Session) (string, error) {
+		var err error
+		result, err = a.orchestrator.Execute(r.Context(), s.ID, p.Subject, request)
+		if err != nil {
+			return "失败", err
+		}
+		return "成功", nil
+	}) {
+		adminhttp.WriteJSON(w, result)
 	}
-	adminhttp.WriteJSON(w, result)
 }
 
 func (a javaSessionRoutes) end(stop bool) func(http.ResponseWriter, *http.Request, identity.Principal) {
+	action := "取消会话"
+	if stop {
+		action = "结束会话"
+	}
 	return func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-		s, ok := a.load(w, r, p, catalog.JavaSessionStop)
-		if !ok {
-			return
+		if a.withOperation(w, r, p, catalog.JavaSessionStop, action, "", 0, func(s javaruntime.Session) (string, error) {
+			_, err := a.orchestrator.End(r.Context(), s.ID, p.Subject, stop)
+			if err != nil {
+				return "失败", err
+			}
+			return "已受理", nil
+		}) {
+			w.WriteHeader(http.StatusAccepted)
 		}
-		if _, err := a.orchestrator.End(r.Context(), s.ID, p.Subject, stop); err != nil {
-			respondJavaSessionError(w, err)
-			return
-		}
-		action := "取消 Java 运行时会话"
-		if stop {
-			action = "停止 Java 运行时会话"
-		}
-		a.audit(r.Context(), s, action)
-		w.WriteHeader(http.StatusAccepted)
 	}
 }
 

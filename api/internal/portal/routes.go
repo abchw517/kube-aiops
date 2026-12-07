@@ -84,12 +84,14 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			status["findingChat"], _ = a.AuthorizeOperation(r.Context(), p, catalog.ReviewChat, "", authorization.GlobalScope(), true)
 			status["wikiAsk"] = a.HasScopedOperation(r.Context(), p, catalog.WikiAsk)
 			status["javaRuntimeRead"] = a.HasScopedOperation(r.Context(), p, catalog.JavaRuntimeRead)
+			status["javaRuntimeAudit"] = permissions.IsAdministrator(p) || permissions.UsesInterfaceRoles(p) && a.HasScopedOperation(r.Context(), p, catalog.JavaOperationRead)
 			if status["javaRuntimeRead"] == true {
 				viewer := sha256.Sum256([]byte(p.Provider + "\x00" + p.Subject))
 				status["javaRuntimeViewer"] = hex.EncodeToString(viewer[:])
 				cluster, namespace := r.URL.Query().Get("javaCluster"), r.URL.Query().Get("javaNamespace")
 				if javaImageCluster.MatchString(cluster) && javaRuleNamespace.MatchString(namespace) {
-					status["javaRuntimeCachedScopeRead"] = javaScopeAllowed(r.Context(), a, p, cluster, namespace)
+					lines, err := a.JavaRuntimeBusinesses(r.Context(), p, cluster, namespace, catalog.JavaRuntimeRead)
+					status["javaRuntimeCachedScopeRead"] = err == nil && len(lines) > 0
 				}
 			}
 			if managed != nil {

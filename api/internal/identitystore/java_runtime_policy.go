@@ -17,7 +17,7 @@ var (
 type JavaRuntimePolicy struct {
 	Revision          int64 `json:"revision"`
 	Enabled           bool  `json:"enabled"`
-	RequireApproval   bool  `json:"requireApproval"`
+	RequireApproval   bool  `json:"-"`
 	DefaultTTLMinutes int   `json:"defaultTTLMinutes"`
 	MaxActive         int   `json:"maxActive"`
 }
