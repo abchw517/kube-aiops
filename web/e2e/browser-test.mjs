@@ -2861,6 +2861,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click('a[href*="/instances?cluster=local&namespace=default"]');
   await assertText(cdp,(text)=>text.includes("规则 v1"),"Instance discovery did not report the published version");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
+  await cdp.send("Page.reload");
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default`,
     (text) => text.includes("orders-java") && !text.includes("发起诊断"), "Read-only user received a create control");
   await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
