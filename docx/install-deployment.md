@@ -1061,11 +1061,16 @@ kubectl auth can-i get pods --subresource=exec -n java-runtime-lab --as=system:s
 kubectl auth can-i create pods --subresource=exec -n java-runtime-lab --as=system:serviceaccount:kube-aiops-system:kube-aiops-java-runtime
 ```
 
-用审核后的 JDK 21 镜像 digest 构建调试镜像，将产物的仓库地址和 digest 填入 `api-runtime.patch`。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。
+在项目根目录使用内网 Harbor 的 Rocky Linux 9.8 / JDK 21.0.3 基础镜像构建。构建节点需要访问 Harbor 和 GitHub Release，Arthas 4.3.4 在构建阶段下载并解包。
 
 ```bash
-nerdctl build --build-arg DEBUG_BASE_IMAGE=registry.example.com/base/jdk21@sha256:APPROVED_BASE_DIGEST -t registry.example.com/kube-aiops/arthas-debug:4.3.4-session deploy/arthas-debug
-nerdctl push registry.example.com/kube-aiops/arthas-debug:4.3.4-session
+nerdctl build --build-arg DEBUG_BASE_IMAGE=mharbor-cs.cloud.kemai.cn/public/rockylinux:9.8-jdk21.0.3 -t mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-session deploy/arthas-debug
+nerdctl push mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-session
+```
+
+从 Harbor 获取已推送产物的实际 digest，将 `mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:<digest>` 填入 `deploy/examples/java-runtime/api-runtime.patch` 的 `JAVA_RUNTIME_DEBUG_IMAGE`。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。
+
+```bash
 kubectl -n kube-aiops-system create token kube-aiops-java-runtime --duration=1h | kubectl -n kube-aiops-system create secret generic kube-aiops-java-runtime-token --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n kube-aiops-system patch deployment kube-aiops-api --type=strategic --patch-file deploy/examples/java-runtime/api-runtime.patch
 kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
@@ -1094,7 +1099,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 ```json
 [
   {
-    "image": "registry.example.com/kube-aiops/arthas-debug@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "image": "mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "arthasVersion": "4.3.4",
     "jdk": "21",
     "architectures": ["amd64"]
