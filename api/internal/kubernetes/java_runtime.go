@@ -38,10 +38,14 @@ type JavaRuntimeCandidate struct {
 	OwnerKind     string     `json:"ownerKind,omitempty"`
 	OwnerName     string     `json:"ownerName,omitempty"`
 	Detection     string     `json:"detection"`
+	RuleName      string     `json:"ruleName,omitempty"`
 	AttachBlocker string     `json:"attachBlocker,omitempty"`
 }
 
 type JavaRuntimePage struct {
+	ScannedPods   int
+	Unresolved    int
+	Preview       []JavaPreviewRow
 	Items         []JavaRuntimeCandidate `json:"items"`
 	ContinueToken string                 `json:"continueToken,omitempty"`
 	Limit         int                    `json:"limit"`
@@ -73,7 +77,7 @@ func isJavaRuntimeCandidate(image string, command, args, envNames []string) (boo
 
 // javaRuntimeLabeledContainers selects named application containers in a Java Pod.
 func javaRuntimeLabeledContainers(annotations map[string]string) map[string]bool {
-	if names, explicit := annotations[javaRuntimeContainersAnnotation]; explicit {
+	if names, explicit := annotations[javaRuntimeContainersAnnotation]; explicit && names != "true" {
 		selected := make(map[string]bool)
 		for _, name := range strings.Split(names, ",") {
 			if name = strings.TrimSpace(name); name != "" {
@@ -186,7 +190,8 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 		return JavaRuntimePage{}, err
 	}
 
-	page := JavaRuntimePage{Items: make([]JavaRuntimeCandidate, 0), ContinueToken: payload.Metadata.Continue, Limit: limit}
+	settings, _ := ctx.Value(javaDiscoveryKey{}).(JavaDiscoverySettings)
+	page := JavaRuntimePage{ScannedPods: len(payload.Items), Items: make([]JavaRuntimeCandidate, 0), ContinueToken: payload.Metadata.Continue, Limit: limit}
 	for _, pod := range payload.Items {
 		if pod.Metadata.Name == "" || pod.Metadata.Namespace != namespace || pod.Metadata.UID == "" {
 			continue
@@ -213,31 +218,32 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 			}
 			statusByName[status.Name] = item
 		}
-		labeledJava := pod.Metadata.Labels["language_type"] == "java"
-		var selected map[string]bool
-		if labeledJava {
-			selected = javaRuntimeLabeledContainers(pod.Metadata.Annotations)
-		}
-		// An explicit selection takes precedence even when it matches no ordinary container.
-		onlyContainer := len(pod.Spec.Containers) == 1 && selected == nil
+		names := make([]string, 0, len(pod.Spec.Containers))
 		for _, container := range pod.Spec.Containers {
-			var reason string
-			if labeledJava {
-				if !onlyContainer && !selected[container.Name] {
-					continue
-				}
-				reason = "label"
-			} else {
-				envNames := make([]string, 0, len(container.Env))
-				for _, env := range container.Env {
-					envNames = append(envNames, env.Name)
-				}
-				candidate, detectedBy := isJavaRuntimeCandidate(container.Image, container.Command, container.Args, envNames)
-				if !candidate {
-					continue
-				}
-				reason = detectedBy
+			names = append(names, container.Name)
+		}
+		for _, container := range pod.Spec.Containers {
+			env := make([]string, 0, len(container.Env))
+			for _, variable := range container.Env {
+				env = append(env, variable.Name)
 			}
+			input := javaDiscoveryInput{pod.Metadata.Labels, pod.Metadata.Annotations, names, container.Name, container.Image, container.Command, container.Args, env}
+			var result JavaRuleResult
+			if settings.Rules == nil {
+				result = defaultJavaEvaluation(input)
+			} else {
+				result = settings.Rules.evaluate(input)
+			}
+			if settings.Preview != nil {
+				page.Preview = append(page.Preview, JavaPreviewRow{Pod: pod.Metadata.Name, Container: container.Name, Current: result, Draft: settings.Preview.evaluate(input)})
+			}
+			if result.Status == "unresolved" {
+				page.Unresolved++
+			}
+			if result.Status != "candidate" {
+				continue
+			}
+
 			status := statusByName[container.Name]
 			var startedAt *time.Time
 			if !status.started.IsZero() {
@@ -262,7 +268,7 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 				Cluster: c.config.ClusterID, Namespace: namespace, Pod: pod.Metadata.Name, PodUID: pod.Metadata.UID,
 				Container: container.Name, ContainerID: status.id, Image: container.Image, Node: pod.Spec.NodeName,
 				Phase: pod.Status.Phase, Ready: status.ready, RestartCount: status.restarts, StartedAt: startedAt,
-				OwnerKind: ownerKind, OwnerName: ownerName, Detection: reason, AttachBlocker: blocker,
+				OwnerKind: ownerKind, OwnerName: ownerName, Detection: result.Detection, RuleName: result.Rule, AttachBlocker: blocker,
 			})
 		}
 	}

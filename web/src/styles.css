@@ -573,3 +573,12 @@ tbody tr:hover { background: var(--surface-soft); }
   .java-runtime-filter form { grid-template-columns: 1fr; }
   .java-runtime-search > label { flex: 1 1 100%; }
 }
+
+.java-rule-panel { padding: 1rem; }
+.java-rule-fields { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; padding-block: .6rem; }
+.java-rule-fields label { display: grid; gap: .25rem; min-width: 0; }
+.java-rule-fields label[hidden] { display: none; }
+[data-rule-content] .table-wrap { overflow: auto; }
+[data-rule-index] { cursor: grab; -webkit-touch-callout: none; }
+[data-rule-index]:hover > td { background: var(--surface-muted, #f1f7f0); }
+.java-rule-dragging > td { background: #deeee3; cursor: grabbing; user-select: none; }

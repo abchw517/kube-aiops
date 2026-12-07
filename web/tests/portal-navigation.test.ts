@@ -48,13 +48,15 @@ test("datasource access alone enables the resource landing page and keeps diagno
   assert.ok(diagnostics.groups.flatMap(({ links }) => links).every(({ label }) => label !== "数据源管理"));
 });
 
-test("Java Runtime groups three visible destinations and highlights task detail", () => {
+test("Java Runtime groups scoped destinations and highlights task detail", () => {
   const workbench = { ...state, hash: "#/diagnostics/java-runtime/workbench?session=123" };
   const allowed = resolvePortalNavigation({ ...workbench, javaRuntimeRead: true });
   const group = allowed.groups.find(({ label }) => label === "Java Runtime");
   assert.deepEqual(group?.links.map(({ label, active }) => [label, active]), [
-    ["运行时总览", false], ["JVM 实例", false], ["诊断任务", true],
+    ["运行时总览", false], ["JVM 实例", false], ["诊断任务", true], ["运行策略", false],
   ]);
   assert.equal(allowed.title, "诊断工作台");
+  const admin = resolvePortalNavigation({ ...workbench, identityAdmin: true, javaRuntimeRead: true });
+  assert.ok(admin.groups.flatMap(({ links }) => links).some(({ label }) => label === "识别规则"));
   assert.ok(resolvePortalNavigation(workbench).groups.every(({ label }) => label !== "Java Runtime"));
 });

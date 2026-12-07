@@ -51,6 +51,8 @@ export const portalPages: PageRegistry = {
   "diagnosis.java-runtime": {"id": "diagnosis.java-runtime", "label": "运行时总览", "order": 1, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.overview},
   "diagnosis.java-instances": {"id": "diagnosis.java-instances", "label": "JVM 实例", "order": 2, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.instances},
   "diagnosis.java-tasks": {"id": "diagnosis.java-tasks", "label": "诊断任务", "order": 3, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.history},
+  "diagnosis.java-rules": {"id": "diagnosis.java-rules", "label": "识别规则", "order": 4, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.rules},
+  "diagnosis.java-policy": {"id": "diagnosis.java-policy", "label": "运行策略", "order": 5, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.policy},
   "diagnosis.java-workbench": {"id": "diagnosis.java-workbench", "label": "诊断工作台", "order": 1, "parentId": "diagnosis.java-tasks", "route": null},
   "diagnosis.incident-detail": {"id": "diagnosis.incident-detail", "label": "故障详情", "order": 4, "parentId": "diagnosis.incidents", "route": null},
   "diagnosis.finding-detail": {"id": "diagnosis.finding-detail", "label": "诊断详情", "order": 1, "parentId": "diagnosis.findings", "route": null},

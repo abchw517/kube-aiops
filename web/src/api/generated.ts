@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 4b32eab2 c04bcdbc ed408268 1de77ed5 e0ab8488 5c6830ae bc7bebe5 ebcfe4ec
+// Contract source SHA-256 groups: 98f9ab10 e3b46c1c 112f1bc7 c8fecafe b10986a0 e9d6c0fa 411eb8e9 7859b753
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -729,6 +729,74 @@ export interface CorrelationBundle {
   "signals": Array<CorrelationSignal>;
 }
 
+export interface JavaDiscoveryCondition {
+  "field": "label" | "annotation" | "name" | "image" | "command" | "env";
+  "operator": "equals" | "exists" | "prefix" | "contains";
+  "key"?: string;
+  "values"?: Array<string>;
+}
+
+export interface JavaDiscoveryRule {
+  "name": string;
+  "enabled": boolean;
+  "any": boolean;
+  "conditions": Array<JavaDiscoveryCondition>;
+}
+
+export interface JavaDiscoveryConfig {
+  "rules": Array<JavaDiscoveryRule>;
+  "business"?: Array<string>;
+  "excluded"?: Array<string>;
+}
+
+export interface JavaRulesRequest {
+  "version": number;
+  "scopeVersion": number;
+  "inherit"?: boolean;
+  "globalDraft"?: boolean;
+  "config"?: JavaDiscoveryConfig;
+}
+
+export interface JavaRulesSnapshot {
+  "version": number;
+  "scopeVersion": number;
+  "inherited": boolean;
+  "config": JavaDiscoveryConfig;
+}
+
+export interface JavaRulesPublished {
+  "version": number;
+}
+
+export interface JavaRulesRevision {
+  "version": number;
+  "createdAt": number;
+  "config"?: JavaDiscoveryConfig;
+}
+
+export interface JavaRulesVersions {
+  "items": Array<JavaRulesRevision>;
+}
+
+export interface JavaDiscoveryResult {
+  "status": "candidate" | "unresolved" | "excluded" | "unmatched";
+  "rule"?: string;
+}
+
+export interface JavaRulesPreviewRow {
+  "pod": string;
+  "container": string;
+  "current": JavaDiscoveryResult;
+  "draft": JavaDiscoveryResult;
+}
+
+export interface JavaRulesPreview {
+  "items": Array<JavaRulesPreviewRow>;
+  "scannedPods": number;
+  "truncated": boolean;
+  "scopeOverride"?: boolean;
+}
+
 export interface JavaRuntimeInstance {
   "cluster": string;
   "namespace": string;
@@ -744,7 +812,8 @@ export interface JavaRuntimeInstance {
   "startedAt"?: string;
   "ownerKind"?: string;
   "ownerName"?: string;
-  "detection": "image" | "command" | "environment-name" | "label";
+  "detection": "image" | "command" | "environment-name" | "label" | "annotation" | "custom";
+  "ruleName"?: string;
   "attachBlocker"?: "HOST_NETWORK" | "CONTAINER_NOT_RUNNING" | "RUN_AS_USER_REQUIRED" | "NON_ROOT_REQUIRED";
 }
 
@@ -755,6 +824,9 @@ export interface JavaRuntimeInstances {
   "continueToken"?: string;
   "sessionRead"?: boolean;
   "sessionCreate"?: boolean;
+  "ruleVersion"?: number;
+  "scannedPods"?: number;
+  "unresolved"?: number;
   "approvalRequired"?: boolean;
   "canRequestApproval"?: boolean;
   "canReviewApproval"?: boolean;
@@ -1186,6 +1258,29 @@ export interface ListObservabilityDashboardsParams {
   "namespace": string;
   "businessId"?: string;
   "anchor"?: string;
+}
+
+export interface GetJavaDiscoveryRulesParams {
+  "cluster"?: string;
+  "namespace"?: string;
+  "defaults"?: boolean;
+}
+
+export interface PublishJavaDiscoveryRulesParams {
+  "cluster"?: string;
+  "namespace"?: string;
+  "body": JavaRulesRequest;
+}
+
+export interface PreviewJavaDiscoveryRulesParams {
+  "cluster"?: string;
+  "namespace"?: string;
+  "body": JavaRulesRequest;
+}
+
+export interface ListJavaDiscoveryRuleVersionsParams {
+  "cluster"?: string;
+  "namespace"?: string;
 }
 
 export interface ListJavaRuntimeInstancesParams {
@@ -1749,6 +1844,51 @@ export class KubeAIOpsApiClient {
     const queryString = query.toString();
     if (queryString) path += `?${queryString}`;
     return this.request<ObservabilityDashboards>(path);
+  }
+
+  async getJavaDiscoveryRules(params: GetJavaDiscoveryRulesParams = {}): Promise<JavaRulesSnapshot> {
+    let path = `/api/v1/diagnostics/java/discovery-rules`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
+    if (params["defaults"] !== undefined) query.set("defaults", String(params["defaults"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRulesSnapshot>(path);
+  }
+
+  async publishJavaDiscoveryRules(params: PublishJavaDiscoveryRulesParams): Promise<JavaRulesPublished> {
+    let path = `/api/v1/diagnostics/java/discovery-rules`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaRulesPublished>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async previewJavaDiscoveryRules(params: PreviewJavaDiscoveryRulesParams): Promise<JavaRulesPreview> {
+    let path = `/api/v1/diagnostics/java/discovery-rules/preview`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaRulesPreview>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async listJavaDiscoveryRuleVersions(params: ListJavaDiscoveryRuleVersionsParams = {}): Promise<JavaRulesVersions> {
+    let path = `/api/v1/diagnostics/java/discovery-rules/versions`;
+    const query = new URLSearchParams();
+    if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
+    if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaRulesVersions>(path);
   }
 
   async listJavaRuntimeInstances(params: ListJavaRuntimeInstancesParams): Promise<JavaRuntimeInstances> {

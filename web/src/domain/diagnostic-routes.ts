@@ -4,6 +4,8 @@ export const javaRuntimePaths = {
   overview: `${javaRuntimePath}/overview`,
   instances: `${javaRuntimePath}/instances`,
   history: `${javaRuntimePath}/tasks`,
+  rules: `${javaRuntimePath}/rules`,
+  policy: `${javaRuntimePath}/policy`,
   workbench: `${javaRuntimePath}/workbench`,
 } as const;
 
