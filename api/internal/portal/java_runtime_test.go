@@ -33,6 +33,10 @@ func (b javaRuntimePortalBackend) ListJavaRuntimeCandidates(_ context.Context, n
 	return b.page, b.err
 }
 
+func (b javaRuntimePortalBackend) ListNamespaces(context.Context) ([]kubernetes.Namespace, error) {
+	return []kubernetes.Namespace{{Name: "orders"}, {Name: "unassigned"}, {Name: "history"}}, nil
+}
+
 func TestDirectoryBackendForwardsJavaRuntimeDiscovery(t *testing.T) {
 	want := kubernetes.JavaRuntimePage{Limit: 25, Items: []kubernetes.JavaRuntimeCandidate{{Cluster: "remote", Namespace: "orders", Pod: "orders-0", Container: "app", Detection: "image"}}}
 	backend := javaRuntimePortalBackend{page: want}
@@ -63,6 +67,11 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 		t.Fatal(err)
 	}
 	defer store.Close()
+	if _, err := store.ExecContext(t.Context(), `INSERT INTO resource_catalog_ids(kind,alias,id,stable_key)
+	    VALUES('business-lines','orders','orders','fixture-orders');
+	    INSERT INTO namespace_business VALUES('local','orders','fixture-orders'),('local','history','fixture-orders'),('local','removed','fixture-orders');`); err != nil {
+		t.Fatal(err)
+	}
 
 	managed, err := newOnboarding(store, &httpapi.ClusterBackends{Backend: testBackend{}})
 	if err != nil {
@@ -108,6 +117,15 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", login, http.StatusForbidden)
 	request(http.MethodPost, "/api/v1/admin/password", fmt.Sprintf(`{"current":"admin123","password":%q}`, newPassword), login, http.StatusNoContent)
 	admin := request(http.MethodPost, "/api/v1/auth/login", fmt.Sprintf(`{"provider":"local","username":"admin","password":%q}`, newPassword), nil, http.StatusNoContent).Result().Cookies()[0]
+	jvmClusters := request(http.MethodGet, "/api/v1/diagnostics/java/clusters", "", admin, http.StatusOK)
+	if !strings.Contains(jvmClusters.Body.String(), `"id":"local"`) {
+		t.Fatalf("assigned JVM cluster missing: %s", jvmClusters.Body)
+	}
+	visible := request(http.MethodGet, "/api/v1/diagnostics/java/namespaces?cluster=local", "", admin, http.StatusOK)
+	if !strings.Contains(visible.Body.String(), `"orders"`) || strings.Contains(visible.Body.String(), `"unassigned"`) || strings.Contains(visible.Body.String(), `"removed"`) {
+		t.Fatalf("scope list exposed unassigned or missing namespaces: %s", visible.Body)
+	}
+	request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=unassigned", "", admin, http.StatusForbidden)
 	t.Run("policy and image configuration independent of Pod discovery", func(t *testing.T) {
 		const route = "/api/v1/diagnostics/java/runtime-policy?cluster=local&namespace=orders"
 		request(http.MethodGet, route, "", nil, http.StatusUnauthorized)
@@ -116,7 +134,7 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 		if !strings.Contains(baseline.Body.String(), `"discoveryConfigured":true`) {
 			t.Fatalf("configured discovery adapter missing: %s", baseline.Body)
 		}
-		const input = `{"revision":0,"enabled":false,"requireApproval":true,"defaultTTLMinutes":10,"maxActive":2}`
+		const input = `{"revision":0,"enabled":false,"defaultTTLMinutes":10,"maxActive":2}`
 		request(http.MethodPost, route, input, admin, http.StatusNoContent)
 		request(http.MethodPost, route, input, admin, http.StatusConflict)
 		saved := request(http.MethodGet, route, "", admin, http.StatusOK)

@@ -361,10 +361,11 @@ DC-JR-T09 实现专用 Holmes 范围绑定、调查权限点、Session 调查 AP
 DC-JR-T10 使用授权 Alertmanager 快照、单 Pod 只读匹配、人工确认和现有会话编排。增加确认限流、审计及内部指标与规则样例。DC-JR-T11 同步告警详情交互、会话深链接、OpenAPI、生成客户端及浏览器闭环。具体环境验证记录见[验收用例](05-unit-test-cases.md#dc-jr-t10--dc-jr-t11-告警联动与指标)。
 
 
-### Java 运行时 P1 审批
+### JVM 命名空间权限与操作审计
 
-P1 接入审批申请、授权审核、单次启动校验、告警入口与工作台。P0 的回环鉴权和独立到期清理仍待完成。生产执行保持关闭。
-
+- 在 `api/internal/permissions/java_runtime_scopes.go` 验证归属与精确角色授权。归属更新和集群下架的事务同步撤销相关授权。
+- Portal JVM 范围接口、实例查询、会话和告警入口统一校验权限。保留旧记录与运行时安全门禁。操作审计落点为 `api/internal/portal/java_operations.go`。
+- Web 复用系统角色编辑器及命名空间归属选择，实例改用服务端授权列表，接入独立 JVM 操作记录页，并移除审批操作入口。
 
 ### Java Runtime 工作区迭代
 

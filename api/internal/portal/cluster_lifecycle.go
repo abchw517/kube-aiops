@@ -12,6 +12,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
+	"github.com/abchw517/kube-aiops/api/internal/permissions"
 )
 
 func (o *onboarding) initLocal(ctx context.Context, client *kubernetes.Client) error {
@@ -154,6 +155,9 @@ func (o *onboarding) maintain(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && !reconnecting {
 		_, err = tx.ExecContext(ctx, "DELETE FROM namespace_business WHERE cluster=?", id)
+		if err == nil {
+			err = permissions.PruneJavaRuntimeGrants(ctx, tx, id)
+		}
 	}
 	if err != nil || tx.Commit() != nil {
 		http.Error(w, "集群操作失败", 503)

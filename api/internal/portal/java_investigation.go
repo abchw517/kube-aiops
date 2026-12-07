@@ -63,7 +63,7 @@ func (a javaSessionRoutes) investigate(w http.ResponseWriter, r *http.Request, a
 			return nil, javaruntime.ErrSessionForbidden
 		}
 		for _, permission := range []string{catalog.JavaSessionInvestigate, catalog.JavaSessionRead} {
-			if err := a.authorize(ctx, current, session.Target, permission); err != nil {
+			if _, err := a.sessionBusinesses(ctx, current, session, permission); err != nil {
 				return nil, err
 			}
 		}
@@ -95,6 +95,19 @@ func (a javaSessionRoutes) investigate(w http.ResponseWriter, r *http.Request, a
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 	scope := holmes.Scope{Source: holmes.JavaRuntimeSource, SourceID: session.Target.Cluster, Cluster: session.Target.Cluster, Namespace: session.Target.Namespace}
+	lines, err := a.sessionBusinesses(r.Context(), actor, session, catalog.JavaSessionInvestigate)
+	if err != nil {
+		respondJavaInvestigationError(w, err)
+		return
+	}
+	auditSession := session
+	auditSession.BusinessScope = lines
+	entry, ok := a.startOperation(w, r, auditSession, "证据调查", "", 0)
+	if !ok {
+		return
+	}
+	outcome := "失败"
+	defer func() { a.finishOperation(r.Context(), entry, session.ID, outcome) }()
 	a.audit(r.Context(), session, "发起 JVM 证据调查")
 	analysis, err := holmes.InvestigateJava(ctx, scope, func(ctx context.Context) (string, error) {
 		return readJavaEvidenceMCP(ctx, read)
@@ -112,6 +125,7 @@ func (a javaSessionRoutes) investigate(w http.ResponseWriter, r *http.Request, a
 		writeJavaSessionError(w, http.StatusBadGateway, "HOLMES_EVIDENCE_RESPONSE_INVALID")
 		return
 	}
+	outcome = "成功"
 	adminhttp.WriteJSON(w, result)
 }
 

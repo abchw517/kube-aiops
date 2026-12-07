@@ -1051,7 +1051,9 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 Java 运行时实例发现使用原有只读连接。会话执行使用当前集群 API、专用 ServiceAccount 和明确允许的命名空间。以下示例以 `java-runtime-lab` 为目标命名空间。
 
-新会话执行默认关闭，已配置的运行时继续做存量清理。仅隔离实验室可显式设置 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB=true`。诊断审批默认开启，隔离夹具可同时配置 `JAVA_RUNTIME_LAB_SKIP_APPROVAL=true` 复现旧流程。为独立审批人员分配 `diagnosis.java-runtime.approval.review` 与 JVM 读取权限，并限定集群、命名空间。生产继续等待回环鉴权与独立到期清理。
+新会话执行默认关闭，已配置的运行时继续处理存量清理。仅隔离实验室可显式设置 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB=true`。JVM 诊断直接按权限放行，原有审批环境变量可移除。生产继续等待回环鉴权与独立到期清理。
+
+先在「资源管理 → Kubernetes 集群管理 → 命名空间归属」为目标命名空间配置业务线。再进入「系统管理 → 权限管理」在 JVM 命名空间范围绑定角色。操作员需要查看 JVM、读取本人会话和发起诊断权限。按职责授予执行命令、结束本人会话和查看 JVM 操作记录等权限。原先缺少命名空间或业务线的 JVM 权限需重新授权。
 
 ```bash
 kubectl create namespace java-runtime-lab
@@ -1090,7 +1092,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 | `JAVA_RUNTIME_TOKEN_FILE` | `/var/run/kube-aiops/java-runtime/dev-token`，挂载该集群的专用诊断 ServiceAccount 凭据文件。 |
 | `JAVA_RUNTIME_NAMESPACES` | `dev-base`，多个命名空间用逗号分隔。 |
 
-切换绑定前先结束旧集群的活动诊断并确认完成清理。新会话同时校验直连接入、独立执行凭据、命名空间和现有执行安全门禁。目录地址变化或停用时停止接收新会话。运行策略的「范围能力」以及诊断审批的「查看启动条件」会给出具体原因。
+切换绑定前先结束旧集群的活动诊断并确认完成清理。新会话同时校验直连接入、独立执行凭据、命名空间和现有执行安全门禁。目录地址变化或停用时停止接收新会话。运行策略的「范围能力」会给出具体原因。
 
 ### 配置 Arthas 调试镜像
 

@@ -917,6 +917,12 @@ function updateRoleScopeKinds(form: HTMLFormElement): void {
   field.hidden = select.disabled = kinds.length < 2;
   select.innerHTML = `<option value="">请选择</option>${options(kinds.map(id => ({ id, name: id })), previous)}`;
   add.disabled = !points.length;
+  const scope = form.querySelector<HTMLElement>("[data-scope]");
+  const javaScoped = (kinds.length === 1 ? kinds[0] : select.value) === "JVM 命名空间";
+  if (scope && (scope.dataset.javaScoped === "true") !== javaScoped) {
+    scope.dataset.javaScoped = String(javaScoped);
+    void refreshScope(scope);
+  }
 }
 
 function hostDatasourcePoint(code: string): boolean {
@@ -966,9 +972,9 @@ function addInterfaceGrants(form: HTMLFormElement, hostScope = false): void {
       status.textContent = "请先完成命名空间加载。";
       return;
     }
-    if ((restrictedScope(environment) && (!cluster || !business || !namespaces.length)) ||
+    if (((restrictedScope(environment) || kind === "JVM 命名空间") && (!cluster || !business || !namespaces.length)) ||
         (cluster && !namespaces.length && !data.has("entireCluster"))) {
-      status.textContent = "请明确选择授权范围。预发布与生产需要集群、业务线和命名空间。";
+      status.textContent = kind === "JVM 命名空间" ? "请选择集群、业务线和已归属的命名空间。" : "请明确选择授权范围。预发布与生产需要集群、业务线和命名空间。";
       return;
     }
     scopes = (namespaces.length ? namespaces : [""]).map(namespace => ({ environment, cluster, business, namespace }));
@@ -1091,6 +1097,10 @@ export async function updateScopeOptions(event: Event): Promise<void> {
     for (const box of target.closest("[data-scope]")?.querySelectorAll<HTMLInputElement>(`input[name="${alternative}"]`) ?? []) box.checked = false;
   }
   if (!(target instanceof HTMLSelectElement)) return;
+  if (target.matches("[data-role-scope-kind] select") && target.form) {
+    updateRoleScopeKinds(target.form);
+    return;
+  }
   if (target.matches("[data-assignment-kind], [data-assignment-mode]") && target.form) {
     updateAssignmentOptions(target.form);
   }
@@ -1118,7 +1128,7 @@ async function refreshScope(field: HTMLElement): Promise<void> {
   scopeRequests.get(field)?.abort();
   const controller = new AbortController();
   scopeRequests.set(field, controller);
-  const restricted = restrictedScope(env.value);
+  const restricted = restrictedScope(env.value) || field.dataset.javaScoped === "true";
   if (cluster.options[0]) cluster.options[0].text = restricted ? "请选择集群" : "整个环境";
   for (const option of cluster.options) {
     option.hidden = Boolean(option.dataset.scopeEnv && option.dataset.scopeEnv !== env.value);

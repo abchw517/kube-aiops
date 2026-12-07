@@ -27,7 +27,7 @@ func (a javaSessionRoutes) executionReason(ctx context.Context, actor identity.P
 	if !a.orchestrator.Available(target) {
 		return "EXECUTION_SAFETY_GATE"
 	}
-	if a.authorize(ctx, actor, target, catalog.JavaSessionRead) != nil || a.authorize(ctx, actor, target, catalog.JavaSessionCreate) != nil {
+	if _, err := a.creationBusinesses(ctx, actor, target); err != nil {
 		return "SESSION_PERMISSION_REQUIRED"
 	}
 	if a.orchestrator.ResolveImage != nil {
@@ -47,7 +47,7 @@ func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admi
 			writeJavaSessionError(w, http.StatusBadRequest, "INVALID_RUNTIME_POLICY_SCOPE")
 			return
 		}
-		if !javaScopeAllowed(ctx, admin, actor, cluster, namespace) {
+		if a.authorize(ctx, actor, javaruntime.Target{Cluster: cluster, Namespace: namespace}, catalog.JavaRuntimeRead) != nil {
 			writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
 			return
 		}
@@ -60,21 +60,20 @@ func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admi
 			var input struct {
 				Revision          int64 `json:"revision"`
 				Enabled           *bool `json:"enabled"`
-				RequireApproval   *bool `json:"requireApproval"`
 				DefaultTTLMinutes int   `json:"defaultTTLMinutes"`
 				MaxActive         int   `json:"maxActive"`
 			}
 			if !decodeJavaSession(w, r, &input) {
 				return
 			}
-			if input.Enabled == nil || input.RequireApproval == nil || input.Revision < 0 ||
+			if input.Enabled == nil || input.Revision < 0 ||
 				input.DefaultTTLMinutes < 1 || input.DefaultTTLMinutes > int(javaruntime.MaxSessionTTL.Minutes()) ||
 				input.MaxActive < 1 || input.MaxActive > javaruntime.MaxActiveSessions {
 				writeJavaSessionError(w, http.StatusBadRequest, "INVALID_RUNTIME_POLICY")
 				return
 			}
 			if err := a.store.SaveJavaRuntimePolicy(ctx, cluster, namespace, identitystore.JavaRuntimePolicy{
-				Revision: input.Revision, Enabled: *input.Enabled, RequireApproval: *input.RequireApproval,
+				Revision: input.Revision, Enabled: *input.Enabled,
 				DefaultTTLMinutes: input.DefaultTTLMinutes, MaxActive: input.MaxActive,
 			}); err != nil {
 				respondJavaSessionError(w, err)
@@ -102,7 +101,7 @@ func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admi
 		target := javaruntime.Target{Cluster: cluster, Namespace: namespace}
 		adminhttp.WriteJSON(w, map[string]any{
 			"policy": policy, "canEdit": adminRole, "discoveryConfigured": connected && discovery,
-			"executorConfigured": a.orchestrator.Configured(target) && a.orchestrator.ScopeBlocker(target) == "", "approvalMandatory": javaApprovalRequired(),
+			"executorConfigured": a.orchestrator.Configured(target) && a.orchestrator.ScopeBlocker(target) == "",
 			"executionReason":    a.executionReason(ctx, actor, target, policy),
 			"investigationBound": holmes.JavaBindingConfigured(ctx, cluster, namespace),
 		})

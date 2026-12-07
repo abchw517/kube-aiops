@@ -260,10 +260,10 @@ const devTargets={
  "payment-api-5897/payment-api":{name:"支付 API",node:"worker-prod-06",pids:[8],restarts:0},
 };
 const capPolicy={
- "dev-bae":{discover:true,execute:true,healthy:true,ai:true,ttl:15,max:2,dynamic:false,approval:false},
- "dev-tools":{discover:true,execute:false,healthy:true,ai:false,ttl:15,max:1,dynamic:false,approval:false},
- "prod-payment":{discover:true,execute:true,healthy:true,ai:false,ttl:10,max:1,dynamic:false,approval:true},
- "prod-ops":{discover:false,execute:false,healthy:false,ai:false,ttl:10,max:1,dynamic:false,approval:true},
+ "dev-bae":{discover:true,execute:true,healthy:true,ai:true,ttl:15,max:2,dynamic:false},
+ "dev-tools":{discover:true,execute:false,healthy:true,ai:false,ttl:15,max:1,dynamic:false},
+ "prod-payment":{discover:true,execute:true,healthy:true,ai:false,ttl:10,max:1,dynamic:false},
+ "prod-ops":{discover:false,execute:false,healthy:false,ai:false,ttl:10,max:1,dynamic:false},
 };
 const stateLabels={SELECT:"待选择 JVM",ATTACHING:"连接中",ACTIVE:"诊断中",STOPPING:"清理中",STOPPED:"已停止",FAILED:"失败",STALE:"目标已变化",CANCELED:"已取消",TIMED_OUT:"已超时"};
 const stateTone={SELECT:"warn",ATTACHING:"warn",ACTIVE:"",STOPPING:"warn",STOPPED:"neutral",FAILED:"bad",STALE:"bad",CANCELED:"neutral",TIMED_OUT:"bad"};
@@ -509,7 +509,6 @@ function startDialog(item,fromAlert=false){
   dl([["Pod UID",item.podUid],["Container ID",item.containerId],["识别依据",item.text],["默认有效期",settings.ttl+" 分钟"]])+
   '<form id="start-form" data-id="'+esc(item.id)+'" data-alert="'+String(fromAlert)+'" class="workspace">'+
   '<label class="field">首个诊断模板<select id="preset">'+Object.entries(templates).map(([id,t])=>option(id,t.title,"jvm")).join("")+'</select></label>'+
-  (settings.approval?'<label class="field">审批记录<input id="approval" type="text" required placeholder="填写已批准的演示工单号"></label>':"")+
   '<div class="notice warn">确认后会启动受控临时调试容器。请选择目标 JVM 后再连接。模板由你手动执行，会话结束后会核对清理结果。</div>'+
   '<label class="check"><input required type="checkbox" id="accept-impact">我已核对目标并确认诊断影响。</label></form>',
   button("取消","close-modal")+'<button type="submit" class="button primary" form="start-form">创建会话</button>');
@@ -526,7 +525,7 @@ function createSession(form){
  const ttl=state.policy[item.scope].ttl;
  const status=state.scenario==="stale"?"STALE":"SELECT";
  const s={id:"JR-"+(++sequence),scope:item.scope,target:item,status,ttl,created:now,expires:now+ttl*60000,pid:null,evidence:[],results:{},events:[],reason:status==="STALE"?"TARGET_IDENTITY_CHANGED":"",preset:$("preset").value,scenario:state.scenario,
- source:form.dataset.alert==="true"?"Alertmanager · 订单服务 JVM 线程数异常":"JVM 实例",approval:$("approval")?.value.trim()??""};
+ source:form.dataset.alert==="true"?"Alertmanager · 订单服务 JVM 线程数异常":"JVM 实例"};
  addEvent(s,"任务创建","核对当前权限、范围与目标");
  if(status==="STALE") addEvent(s,"目标身份变化","Pod UID 与确认时不同，请重新发现目标");
  else addEvent(s,"已发现候选 JVM","等待手动选择本次发现的 PID");
@@ -612,7 +611,7 @@ function workbench(s){
   s.status==="STOPPING"&&s.reason==="CLEANUP_UNCONFIRMED"?button("重试核对清理","retry-cleanup",{disabled:!canTouch}):
   s.status==="STALE"?button("重新查找目标","instances-for-session",{primary:true}):"";
  return pageHead("诊断工作台",s.id+" · "+s.target.name+" · "+scopeLabel(s.scope),button("返回任务","tasks-for-session")+action)+
-  '<section class="panel padall workspace">'+stageRail(s)+sessionBanner(s)+'<div class="row">'+chip(s.target.pod,"neutral")+chip(s.target.container,"neutral")+(s.source?chip(s.source,"neutral"):"")+(s.approval?chip("审批 "+s.approval,"neutral"):"")+'</div></section>'+
+  '<section class="panel padall workspace">'+stageRail(s)+sessionBanner(s)+'<div class="row">'+chip(s.target.pod,"neutral")+chip(s.target.container,"neutral")+(s.source?chip(s.source,"neutral"):"")+'</div></section>'+
   sessionBlock(s)+'<nav class="tabs" aria-label="工作台功能">'+Object.entries(tabs).map(([i,n])=>'<button type="button" class="tab" data-action="tab" data-id="'+i+'" aria-pressed="'+String(state.tab===i)+'">'+n+(i==="evidence"&&s.evidence.length?" "+s.evidence.length:"")+'</button>').join("")+'</nav>'+
   (state.tab==="evidence"?evidence(s):state.tab==="timeline"?timeline(s):commandContent(s));
 }
@@ -681,19 +680,21 @@ function beginCleanup(s,terminal,force=false){
 function imageSettings(){
  return panel("Arthas 调试镜像","配置新建会话使用的镜像。",'<div class="pad"><a class="button secondary" href="arthas-image-policy.html">打开镜像清单、发布配置与版本历史</a></div>');
 }
+function namespacePermissionLink(){
+ return '<a class="button secondary" href="jvm-namespace-permissions.html">命名空间权限与审计</a>';
+}
 function policy(){
  const p=state.policy[state.scope],editable=state.role==="admin";
- return pageHead("运行策略","查看当前范围的发现、执行和调查能力。策略设置影响新会话。",button("回到实例","nav-instances"))+
+ return pageHead("运行策略","查看当前范围的发现、执行和调查能力。策略设置影响新会话。",button("回到实例","nav-instances")+namespacePermissionLink())+
  '<div class="sections">'+panel("范围能力","服务端能力会直接反映到实例和工作台的操作入口。",'<div class="pad"><ul class="cleanlist">'+
   [["Pod 只读发现",p.discover?"可用":"不可用"],["诊断执行器",p.healthy&&state.scenario!=="executor"?"健康":"不可用"],["会话执行",p.execute?"已启用":"未启用"],["证据调查绑定",p.ai?"已绑定":"待配置"]].map(([k,v])=>'<li>'+esc(k)+chip(v,["不可用","待配置","未启用"].includes(v)?"warn":"")+'</li>').join("")+
   '</ul><div class="row" style="margin-top:10px">'+button("重新核对能力","capability-check",{small:true})+'</div></div>')+
  panel("诊断会话策略","示例设置以当前集群 / Namespace 为范围。",'<div class="pad"><form id="policy-form" class="workspace">'+
   '<label class="check"><input type="checkbox" name="execute" '+(p.execute?"checked ":"")+(!editable?"disabled":"")+'>允许发起诊断会话</label>'+
-  '<label class="check"><input type="checkbox" name="approval" '+(p.approval?"checked ":"")+(!editable?"disabled":"")+'>新会话需要提供审批记录</label>'+
   '<div class="sections"><label class="field">默认有效期（分钟）<input type="number" name="ttl" min="1" max="30" value="'+p.ttl+'" required '+(!editable?"disabled":"")+'></label>'+
   '<label class="field">活动会话上限<input type="number" name="max" min="1" max="8" value="'+p.max+'" required '+(!editable?"disabled":"")+'></label></div>'+
   '<div><button class="button primary" type="submit" '+(!editable?"disabled":"")+'>核对并保存</button></div></form></div>')+'</div>'+
- imageSettings()+panel("操作边界","策略和角色共同决定实例发现、会话操作与证据读取。",'<div class="pad"><div class="notice">当前模板为预定义的基础诊断模板。方法动态增强、审批系统连接和数据源凭据由服务端策略独立管理。</div></div>');
+ imageSettings()+panel("操作边界","策略和角色共同决定实例发现、会话操作与证据读取。",'<div class="pad"><div class="notice">当前模板为预定义的基础诊断模板。方法动态增强和数据源凭据由服务端策略独立管理。</div></div>');
 }
 function alertDialog(){
  const item=candidateById("orders-api-7d8c/orders-api");
@@ -736,7 +737,7 @@ const designSections={
 function design(key="product"){
  const d=designSections[key];
  showModal("设计对照",'<div class="tabs" aria-label="设计视角">'+Object.entries(designSections).map(([id,item])=>'<button type="button" class="tab" data-action="design-tab" data-id="'+id+'" aria-pressed="'+(id===key)+'">'+esc(item.title)+'</button>').join("")+'</div>'+
-  '<div class="notice">当前 HTML 为交互原型。数据、角色、审批、发布和运行时操作全部为本地演示。</div>'+
+  '<div class="notice">当前 HTML 为交互原型。数据、角色、发布和运行时操作全部为本地演示。</div>'+
   '<ul class="cleanlist">'+d.body.map(([label,content])=>'<li><div><strong>'+esc(label)+'</strong><div class="muted">'+esc(content)+'</div></div></li>').join("")+'</ul>'+
   '<p class="muted smalltext">设计基线 <a href="https://github.com/abchw517/kube-aiops/blob/ded0915e7ab5465ac8c63a791cd50baae3b9e87c/docx/diagnosis-console/design.md" target="_blank" rel="noreferrer noopener">Java 运行时模块</a> · <a href="https://chatgpt.com/library?file_id=libfile_09b7441fa344819192082bdcce4d9f90&account_id=personal" target="_blank" rel="noreferrer noopener">识别规则设计</a></p>',
   button("返回原型","close-modal",{primary:true}),true);
@@ -900,9 +901,9 @@ document.addEventListener("submit",(event)=>{
    if(state.role!=="admin")return;
    {
     const current=state.policy[state.scope];
-    const next={...current,execute:data.has("execute"),approval:data.has("approval"),ttl:Number(data.get("ttl")),max:Number(data.get("max"))};
+    const next={...current,execute:data.has("execute"),ttl:Number(data.get("ttl")),max:Number(data.get("max"))};
     state.policyDraft=next;
-    showModal("确认范围策略",dl([["工作范围",scopeLabel()],["执行",next.execute?"允许":"关闭"],["有效期",next.ttl+" 分钟"],["最大并发",next.max],["审批记录",next.approval?"需要":"按角色授权"]])+
+    showModal("确认范围策略",dl([["工作范围",scopeLabel()],["执行",next.execute?"允许":"关闭"],["有效期",next.ttl+" 分钟"],["最大并发",next.max]])+
      '<div class="notice">保存后，新任务使用所选范围的策略。</div>',button("取消","close-modal")+'<button type="button" class="button primary" data-action="save-policy" data-scope="'+esc(state.scope)+'">确认保存</button>');
    }
    break;

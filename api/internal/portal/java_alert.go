@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -43,7 +44,7 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 	if incidents == nil || managed.registry == nil {
 		return
 	}
-	a := javaSessionRoutes{admin: admin, sessions: sessions, orchestrator: managed.javaRuntime}
+	a := javaSessionRoutes{admin: admin, sessions: sessions, orchestrator: managed.javaRuntime, store: managed.store}
 	lookups := make(chan struct{}, 4)
 	var budget javaAlertBudget
 	handler := a.withSession(func(w http.ResponseWriter, r *http.Request, actor identity.Principal) {
@@ -108,21 +109,12 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 			respondJavaSessionError(w, err)
 			return
 		}
-		approvalRequired := javaApprovalRequired() || policy.RequireApproval
 		if !confirm {
-			adminhttp.WriteJSON(w, struct {
-				Target           javaruntime.Target `json:"target"`
-				CanCreate        bool               `json:"canCreate"`
-				ApprovalRequired bool               `json:"approvalRequired"`
-			}{target, !approvalRequired && a.executionReason(r.Context(), actor, target, policy) == "AVAILABLE", approvalRequired})
+			adminhttp.WriteJSON(w, map[string]any{"target": target, "canCreate": a.executionReason(r.Context(), actor, target, policy) == "AVAILABLE"})
 			return
 		}
 		if !a.orchestrator.Available(target) {
 			respondJavaSessionError(w, javaruntime.ErrRuntimeUnavailable)
-			return
-		}
-		if approvalRequired {
-			writeJavaSessionError(w, http.StatusConflict, "JAVA_APPROVAL_UNAVAILABLE")
 			return
 		}
 		if !budget.allowConfirmation(time.Now()) {
@@ -130,18 +122,40 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 			writeJavaSessionError(w, http.StatusTooManyRequests, "JAVA_ALERT_RATE_LIMITED")
 			return
 		}
-		authorize := func(ctx context.Context) error {
-			if _, err := a.sessions.Authenticate(ctx, r); err != nil {
-				return javaruntime.ErrSessionForbidden
-			}
-			_, err := load(ctx)
-			return err
-		}
-		session, err := a.orchestrator.Create(r.Context(), target, actor.Subject, time.Duration(policy.DefaultTTLMinutes)*time.Minute, authorize)
+		bindings, err := a.creationBusinesses(r.Context(), actor, target)
 		if err != nil {
 			respondJavaSessionError(w, err)
 			return
 		}
+		snapshot := javaruntime.Session{Target: target, CreatedBy: actor.Subject, BusinessScope: bindings}
+		entry, ok := a.startOperation(w, r, snapshot, "发起诊断", "", 0)
+		if !ok {
+			return
+		}
+		authorize := func(ctx context.Context) error {
+			if _, err := a.sessions.Authenticate(ctx, r); err != nil {
+				return javaruntime.ErrSessionForbidden
+			}
+			if _, err := load(ctx); err != nil {
+				return err
+			}
+			lines, err := a.creationBusinesses(ctx, actor, target)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(lines, func(line string) bool { return slices.Contains(bindings, line) }) {
+				return javaruntime.ErrSessionForbidden
+			}
+			return nil
+		}
+		ctx := javaruntime.WithSessionBusinessScope(r.Context(), bindings)
+		session, err := a.orchestrator.Create(ctx, target, actor.Subject, time.Duration(policy.DefaultTTLMinutes)*time.Minute, authorize)
+		if err != nil {
+			a.finishOperation(r.Context(), entry, "", "失败")
+			respondJavaSessionError(w, err)
+			return
+		}
+		a.finishOperation(r.Context(), entry, session.ID, "已受理")
 		a.admin.RecordOperation(r.Context(), actor.Subject, "从 Alertmanager 确认创建 Java 运行时会话", "高",
 			"Alertmanager "+sourceID+"/"+alertID+" · "+session.ID)
 		writeCreatedJavaSession(w, session)

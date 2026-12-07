@@ -147,6 +147,20 @@ try {
   })()`);
   await until(`document.querySelector('[data-image-effective]')?.textContent.includes(${JSON.stringify(earlier)}) &&
     document.querySelector('[data-image-content]')?.textContent.includes('OPS-BROWSER-3')`);
+  await send("Page.navigate", { url: `${process.argv[2]}/#/diagnostics/java-runtime/operations?cluster=local&namespace=orders` });
+  await until("document.querySelector('[data-operation-table]')?.textContent.includes('执行命令')");
+  await evaluate(`(() => {
+    const form = document.querySelector('[data-operation-filter]');
+    form.elements.action.value = '执行命令';
+    form.elements.q.value = 'jvm';
+    form.requestSubmit();
+  })()`);
+  await until("Boolean(document.querySelector('[data-operation-id]')) && !document.querySelector('[data-operation-table]').textContent.includes('选择 JVM')");
+  await evaluate("document.querySelector('[data-operation-id]').click()");
+  await until(`document.querySelector('[data-operation-fields]')?.textContent.includes('PID 123') &&
+    document.querySelector('[data-operation-fields]').textContent.includes('pod-uid')`);
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+  console.log("PASS Browser → Portal API → SQLite JVM command audit and scoped filters");
   console.log("PASS Browser → Portal API → SQLite Arthas image registration, direct publication and rollback");
   console.log("PASS Browser → Alertmanager suggestion and confirmation → Portal session lifecycle → evidence investigation after stop");
 } finally {

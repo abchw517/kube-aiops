@@ -1602,7 +1602,7 @@
       "module": "diagnosis",
       "toolkit": "诊断中心",
       "name": "Java 运行时诊断",
-      "scope": "资源范围",
+      "scope": "JVM 命名空间",
       "desc": "在授权集群和命名空间内发现 Java 容器实例",
       "points": [
         {
@@ -1636,13 +1636,13 @@
           "status": "新增路由"
         },
         {
-          "action": "U",
-          "code": "diagnosis.java-runtime.approval.review",
-          "label": "审批 Java 诊断申请",
-          "method": "POST",
-          "path": "/api/v1/diagnostics/java/approvals/{id}/review",
+          "action": "R",
+          "code": "diagnosis.java-runtime.operation.read",
+          "label": "查看 JVM 操作记录",
+          "method": "GET",
+          "path": "/api/v1/diagnostics/java/operations",
           "risk": "敏感",
-          "rule": "仅审批授权范围内其他用户的申请",
+          "rule": "仅查看授权命名空间和业务线的 JVM 操作记录",
           "status": "新增路由"
         },
         {

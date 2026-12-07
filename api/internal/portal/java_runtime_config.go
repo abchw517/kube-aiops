@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,7 +76,16 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		}
 		return nil
 	}, func(ctx context.Context, session javaruntime.Session) {
-		javaSessionRoutes{admin: admin}.audit(ctx, session, "Java 运行时会话结束 "+string(session.State))
+		a := javaSessionRoutes{admin: admin, store: o.store}
+		a.audit(ctx, session, "Java 运行时会话结束 "+string(session.State))
+		result := "成功"
+		if session.ErrorCode != "" {
+			result = "失败"
+		}
+		session.CreatedBy = "system"
+		if _, err := a.recordOperation(ctx, session, "会话结束", "", 0, result); err != nil {
+			slog.Error("could not record Java diagnostic cleanup", "error", err)
+		}
 	})
 	o.javaRuntime.AdmissionBlocker = func(target javaruntime.Target) string {
 		if target.Cluster != clusterID {

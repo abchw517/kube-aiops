@@ -15,6 +15,7 @@ export interface PortalNavigationState {
   signedOut: boolean;
   diagnosticPolicies?: boolean;
   javaRuntimeRead?: boolean;
+  javaRuntimeAudit?: boolean;
 }
 
 const modules = { diagnosis: "diagnostics", resources: "resources", knowledge: "wiki", ai: "ai", system: "admin" } as const;
@@ -52,6 +53,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     case "history": return ["diagnosis.java-tasks", "diagnosis.java-tasks"];
     case "rules": return ["diagnosis.java-rules", "diagnosis.java-rules"];
     case "policy": return ["diagnosis.java-policy", "diagnosis.java-policy"];
+    case "operations": return ["diagnosis.java-operations", "diagnosis.java-operations"];
     case "workbench": return ["diagnosis.java-workbench", "diagnosis.java-tasks"];
   }
   if (/^#\/diagnostics\/(?:events|incidents)\/[^/]+/.test(path)) {
@@ -76,7 +78,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], modules: [] };
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents", "diagnosis.findings",
-    ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : [])] : []),
+    ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : []), ...(state.javaRuntimeAudit ? ["diagnosis.java-operations"] : [])] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),
     ...(!state.demoMode ? ["knowledge.search"] : []),

@@ -2773,7 +2773,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
   await fetch(`${base}/test/java-runtime`);
   await assertPage(cdp, `${base}/${path}/overview`, (text) => text.includes("运行时总览") &&
-    text.includes("JVM 实例") && text.includes("诊断任务") && text.includes("当前页已就绪") && text.includes("待审批"), "Java Runtime overview unavailable");
+    text.includes("JVM 实例") && text.includes("诊断任务") && text.includes("当前页已就绪") && text.includes("可选命名空间"), "Java Runtime overview unavailable");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 958, height: 960, deviceScaleFactor: 1, mobile: false });
   await assertDOM(cdp, `(() => {
     const grid = document.querySelector(".java-runtime-metrics");
@@ -2906,21 +2906,21 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertDOM(cdp, 'document.querySelector("[name=podLabel]")?.value === "language_type=java" && document.querySelector("[data-java-instance]") !== null', "Reload lost the last successful query");
   await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
     text => text.includes("正在显示上次成功结果") && text.includes("orders-java"), "Failed discovery discarded the earlier result");
-  await fetch(`${base}/test/java-runtime?mode=approval`);
+  await fetch(`${base}/test/java-runtime?mode=blocked`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default`,
-    text => text.includes("诊断审批"), "Approval entry not visible");
-  await click("[data-open-java-approvals]");
-  await assertDOM(cdp, 'document.querySelector("#java-approval-tab")?.getAttribute("aria-selected") === "true" && !document.querySelector("#java-approval-panel")?.hidden', "Approval workspace did not open from header");
-  await assertText(cdp, text => text.includes("值班员") && text.includes("查看启动条件") && !text.includes("ou=研发组"), "Approval reviewer identity overflowed or block was hidden");
+    text => text.includes("orders-java") && !text.includes("诊断审批"), "JVM instance still exposes approval");
   await assertDOM(cdp, `(() => {
-    const height = (selector) => document.querySelector(selector)?.getBoundingClientRect().height;
-    return height("[data-approval-filter]") === 38 && height("[data-approval-refresh]") === 38 && height('[data-approval-action="conditions"]') === 38;
-  })()`, "Approval filter and action buttons are not aligned");
-  await click('[data-approval-action="conditions"]');
-  await assertText(cdp, text => text.includes("所选集群未绑定 Java 运行时执行器") && text.includes("查看当前范围的运行策略"), "Approved but blocked record had no scoped reason or policy link");
-
+    const names = [...document.querySelector("#java-namespaces").options].map(option => option.value);
+    return names.includes("default") && !names.includes("kube-system");
+  })()`, "Unassigned namespace appeared in the JVM list");
+  await assertDOM(cdp, 'document.querySelector("[data-java-start]") === null', "Runtime safety gate did not block create");
+  await assertPage(cdp, `${base}/${path}/operations?cluster=local&namespace=default`,
+    text => text.includes("JVM 操作记录") && text.includes("thread 42"), "Command audit not visible");
+  await click("[data-operation-id]");
+  await assertText(cdp, text => text.includes("PID 123") && text.includes("Pod UID"), "Audit detail omitted process identity");
+  await run('document.querySelector("[data-operation-detail]").close()');
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
-  await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "Approval workspace overflows on mobile");
+  await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "JVM audit overflows on mobile");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   const policyURL = `${base}/${path}/policy?cluster=local&namespace=default`;
   await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("登记镜像"), "Image config card unavailable");

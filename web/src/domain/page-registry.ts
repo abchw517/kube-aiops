@@ -52,6 +52,7 @@ export const portalPages: PageRegistry = {
   "diagnosis.java-instances": {"id": "diagnosis.java-instances", "label": "JVM 实例", "order": 2, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.instances},
   "diagnosis.java-tasks": {"id": "diagnosis.java-tasks", "label": "诊断任务", "order": 3, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.history},
   "diagnosis.java-rules": {"id": "diagnosis.java-rules", "label": "识别规则", "order": 4, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.rules},
+  "diagnosis.java-operations": {"id": "diagnosis.java-operations", "label": "JVM 操作记录", "order": 6, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.operations},
   "diagnosis.java-policy": {"id": "diagnosis.java-policy", "label": "运行策略", "order": 5, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.policy},
   "diagnosis.java-workbench": {"id": "diagnosis.java-workbench", "label": "诊断工作台", "order": 1, "parentId": "diagnosis.java-tasks", "route": null},
   "diagnosis.incident-detail": {"id": "diagnosis.incident-detail", "label": "故障详情", "order": 4, "parentId": "diagnosis.incidents", "route": null},

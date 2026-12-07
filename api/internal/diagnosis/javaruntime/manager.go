@@ -39,6 +39,13 @@ func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl t
 	return m.create(ctx, target, actor, ttl, nil, approvalID...)
 }
 
+type sessionBusinessScopeKey struct{}
+
+// WithSessionBusinessScope pins the authorized business bindings used by Portal.
+func WithSessionBusinessScope(ctx context.Context, bindings []string) context.Context {
+	return context.WithValue(ctx, sessionBusinessScopeKey{}, bindings)
+}
+
 func (m *Manager) create(ctx context.Context, target Target, actor string, ttl time.Duration, debugImage *ImageSelection, approvalID ...string) (Session, error) {
 	if m == nil || m.repository == nil {
 		return Session{}, errors.New("Java runtime session repository is not configured")
@@ -68,6 +75,7 @@ func (m *Manager) create(ctx context.Context, target Target, actor string, ttl t
 		ID: hex.EncodeToString(idBytes[:]), Target: target, State: StateRequested, DebugImage: debugImage,
 		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ttl), TelnetPort: telnetPort,
 	}
+	session.BusinessScope, _ = ctx.Value(sessionBusinessScopeKey{}).([]string)
 	if len(approvalID) > 0 {
 		session.ApprovalID = approvalID[0]
 	}

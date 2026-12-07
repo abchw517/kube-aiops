@@ -270,6 +270,23 @@ func Open(path string) (*Store, error) {
             created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS java_discovery_scope_revision ON java_discovery_revisions(cluster, namespace, version DESC);
+        CREATE TABLE IF NOT EXISTS java_runtime_operations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at INTEGER NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            cluster TEXT NOT NULL,
+            namespace TEXT NOT NULL,
+            businesses TEXT NOT NULL,
+            pod TEXT NOT NULL,
+            pod_uid TEXT NOT NULL,
+            container TEXT NOT NULL,
+            pid INTEGER NOT NULL,
+            session_id TEXT NOT NULL,
+            command TEXT NOT NULL,
+            result TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS java_runtime_operations_scope ON java_runtime_operations(cluster,namespace,id DESC);
         CREATE TABLE IF NOT EXISTS java_runtime_image_catalog (
             image TEXT PRIMARY KEY NOT NULL,
             arthas_version TEXT NOT NULL,

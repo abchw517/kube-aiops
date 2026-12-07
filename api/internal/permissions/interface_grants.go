@@ -85,6 +85,12 @@ func (a *Admin) validateInterfaceGrants(ctx context.Context, grants []interfaceG
 			continue
 		}
 		switch point.Scope {
+		case javaNamespaceScope:
+			if scope.Cluster == "" || scope.Namespace == "" || scope.Business == "" || scope.Cluster == "*" ||
+				scope.Namespace == "*" || scope.Business == "*" ||
+				!slices.Contains([]string{"development", "testing", "staging", "production"}, scope.Environment) {
+				return errors.New("JVM 权限必须绑定环境、集群、业务线与已归属命名空间")
+			}
 		case "平台全局", "仅本人":
 			if scope != (accessScope{}) {
 				return errors.New("全局和本人权限不能配置资源范围")

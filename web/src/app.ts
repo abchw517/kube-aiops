@@ -25,7 +25,7 @@ import { invalidateLDAPDraft, renderIdentityAdmin } from "./views/permissions/id
 import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-data.ts";
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
 import { apiClient } from "./api/client.ts";
-import { diagnosticListPaths, diagnosticListView, javaRuntimeView } from "./domain/diagnostic-routes.ts";
+import { diagnosticListPaths, diagnosticListView, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
 import { bindJavaRuntimePage, clearJavaRuntimeQuery, javaRuntimeCachedScopeQuery, javaRuntimeError, loadJavaRuntimePage, previewJavaRuntimeQuery, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { renderPortalShell } from "./components/portal-shell.ts";
 import {
@@ -87,6 +87,7 @@ export class PortalApp {
   private reviewAccess = false;
   private incidentsAvailable = false;
   private javaRuntimeRead = false;
+  private javaRuntimeAudit = false;
   private javaRuntimeViewer = "";
   private incidentCreate = false;
   private overviewRequest?: AbortController;
@@ -168,6 +169,7 @@ export class PortalApp {
     this.incidentsAvailable = false;
     this.incidentCreate = false;
     this.javaRuntimeRead = false;
+    this.javaRuntimeAudit = false;
     this.javaRuntimeViewer = "";
     this.diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
     let javaCacheAuthorized = false;
@@ -216,6 +218,7 @@ export class PortalApp {
         this.incidentsAvailable = status.incidents === true;
         this.incidentCreate = status.incidentCreate === true;
         this.javaRuntimeRead = status.javaRuntimeRead === true;
+        this.javaRuntimeAudit = status.javaRuntimeAudit === true;
         this.javaRuntimeViewer = typeof status.javaRuntimeViewer === "string" ? status.javaRuntimeViewer : "";
         javaCacheAuthorized = status.javaRuntimeCachedScopeRead === true;
         if (javaCacheScope && !javaCacheAuthorized) clearJavaRuntimeQuery();
@@ -407,7 +410,7 @@ export class PortalApp {
     const currentHash = window.location.hash;
     const diagnosticPath = currentHash.split("?", 1)[0] ?? "";
     if (javaRuntimeView(currentHash)) {
-      if (!this.javaRuntimeRead) { this.renderShell(authorizationDeniedState()); return; }
+      if (!this.javaRuntimeRead || (javaRuntimeView(currentHash) === "operations" && !this.javaRuntimeAudit)) { this.renderShell(authorizationDeniedState()); return; }
       if (javaRuntimeView(currentHash) === "rules") {
         if (!this.identityAdmin) { this.renderShell(authorizationDeniedState()); return; }
         const { javaRulesShell, bindJavaDiscoveryRules } = await import("./views/diagnosis/java-discovery-rules.ts");
@@ -422,6 +425,7 @@ export class PortalApp {
         const page = await loadJavaRuntimePage(currentHash, this.javaRuntimeViewer, () => generation === this.renderGeneration, javaCacheAuthorized);
         if (generation !== this.renderGeneration) return;
         page.canManageRules = this.identityAdmin;
+        page.canReadOperations = this.javaRuntimeAudit;
         this.renderShell(renderJavaRuntimePage(page), false, true);
         bindJavaRuntimePage(this.root, page, () => { void this.route(); });
       } catch (error) {
@@ -484,7 +488,8 @@ export class PortalApp {
     });
     try {
       const audit = await loadAudit(filters, this.superAdministrator);
-      const body = await render(audit.content);
+      const jvm = this.javaRuntimeAudit ? `<p><a class="button secondary" href="${javaRuntimePaths.operations}">JVM 操作记录</a></p>` : "";
+      const body = await render(jvm + audit.content);
       if (generation !== this.renderGeneration) return;
       this.renderShell(body);
       bindAudit(this.root, audit, (status) => this.renderAuditAccessError(status));
@@ -728,6 +733,7 @@ export class PortalApp {
       contentOwnsHeading,
       diagnosticPolicies: this.diagnosticSettings.policies,
       javaRuntimeRead: this.javaRuntimeRead,
+      javaRuntimeAudit: this.javaRuntimeAudit,
     });
     if ((this.canUseAssistant || assistantFinding) && !signedOut && !this.mustChangePassword) {
       const assistant = document.createElement("div");

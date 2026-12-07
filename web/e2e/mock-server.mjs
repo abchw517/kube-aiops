@@ -131,7 +131,7 @@ let javaRuleConfig = { rules: [
   { name: "应用语言标签", enabled: true, any: false, conditions: [{ field: "label", operator: "equals", key: "language_type", values: ["java"] }] },
   { name: "Java 镜像特征", enabled: true, any: false, conditions: [{ field: "image", operator: "contains", values: ["openjdk"] }] },
 ] };
-const javaPolicy = { revision: 0, enabled: true, requireApproval: false, defaultTTLMinutes: 15, maxActive: 16 };
+const javaPolicy = { revision: 0, enabled: true, defaultTTLMinutes: 15, maxActive: 16 };
 async function javaRuntime(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
   if (path.startsWith("discovery-rules")) {
@@ -159,8 +159,8 @@ async function javaRuntime(request, response, url) {
       return response.writeHead(204).end();
     }
     return json(response, 200, { policy: javaPolicy, canEdit: javaRuntimeMode !== "readonly",
-      discoveryConfigured: true, executorConfigured: true, approvalMandatory: false,
-      executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "approval" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
+      discoveryConfigured: true, executorConfigured: true,
+      executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
   }
   if (path === "runtime-images") {
     const reject = (status, code) => json(response, status, { error: { code } });
@@ -201,12 +201,21 @@ async function javaRuntime(request, response, url) {
     }
     return response.writeHead(204).end();
   }
-  if (path === "approvals") return json(response, 200, {
-    viewer: "local:admin", canReview: false, items: [{
-      id: "b".repeat(32), requester: "local:admin", reviewer: "ldap:cn=值班员,ou=研发组,dc=example", target: javaTarget,
-      ticket: "OPS-12", status: "APPROVED", expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
-    }],
-  });
+  if (path === "clusters") return json(response, 200, { items: [
+    { id: "local", name: "研发集群", environment: "研发", status: "ready" },
+    { id: "test-k8s", name: "测试实例", environment: "测试", status: "ready" },
+  ] });
+  if (path === "namespaces") {
+    const cluster = url.searchParams.get("cluster");
+    const names = javaRuntimeMode === "scope-denied" ? [] : cluster === "local" ? ["default", "offline"] : [];
+    return json(response, 200, { items: names.map(name => ({ name })) });
+  }
+  if (path === "operations") {
+    if (javaRuntimeMode === "readonly") return json(response, 403, {});
+    return json(response, 200, { items: [{ id: 1, actor: "local:admin", action: "执行命令", at: Date.now(),
+      cluster: "local", namespace: "default", pod: javaTarget.pod, podUid: javaTarget.podUid, container: javaTarget.container,
+      pid: 123, sessionId: javaSessionID, command: "thread 42", result: "成功" }], next: 0 });
+  }
   if (path === "instances") {
     if (javaRuntimeMode === "scope-denied") return json(response, 403, {});
     const namespace = url.searchParams.get("namespace");
@@ -215,8 +224,7 @@ async function javaRuntime(request, response, url) {
       ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
       continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1, sessionRead: true, sessionCreate: javaRuntimeMode === "write",
-      approvalRequired: javaRuntimeMode === "approval", canRequestApproval: javaRuntimeMode === "approval",
-      executionReason: javaRuntimeMode === "approval" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });
+      executionReason: javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });
   }
   if (path === "sessions" && request.method === "POST") {
     const chunks = [];
@@ -379,6 +387,7 @@ createServer(async (request, response) => {
   if (url.pathname === "/api/v1/admin/status" && adminSession) return json(response, 200, {
     admin: catalogMode !== "readonly" && !["readonly", "image-publisher", "image-registrar"].includes(javaRuntimeMode), superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
     incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
+    javaRuntimeAudit: Boolean(javaRuntimeMode) && javaRuntimeMode !== "readonly",
     javaRuntimeViewer: javaRuntimeMode === "reviewer" ? "fixture-reviewer" : "fixture-admin",
     javaRuntimeCachedScopeRead: url.searchParams.get("javaNamespace") === "default" && !["scope-denied", "denied"].includes(javaRuntimeMode),
     diagnosticDatasources: incidentMode, diagnosticDatasourceWrite: incidentMode, diagnosticDatasourceDelete: incidentMode, diagnosticDatasourceTest: incidentMode,
