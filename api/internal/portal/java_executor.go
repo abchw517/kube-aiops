@@ -274,16 +274,7 @@ func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Conte
 	}
 	associated := javaExecutorCredentialContext(cluster, namespace, fingerprint)
 	if token == "" && entry.credential != "" && entry.fingerprint == fingerprint {
-		aead, err := o.storedClusterCipher(ctx, false)
-		if err == nil {
-			encrypted, err := base64.StdEncoding.DecodeString(entry.credential)
-			if err == nil {
-				raw, err := aead.Open(nil, nil, encrypted, associated)
-				if err == nil {
-					token = string(raw)
-				}
-			}
-		}
+		token, _ = o.javaExecutorToken(ctx, cluster, namespace, *entry)
 	}
 	if token == "" || len(token) > 7000 || strings.ContainsAny(token, "\r\n") {
 		writeJavaExecutorError(w, http.StatusBadRequest, "EXECUTOR_TOKEN_INVALID", "请录入独立的诊断 ServiceAccount Token")
@@ -318,6 +309,19 @@ func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Conte
 	entry.credential = base64.StdEncoding.EncodeToString(aead.Seal(nil, nil, []byte(token), associated))
 	entry.fingerprint, entry.VerifiedAt = fingerprint, time.Now().Unix()
 	return true
+}
+
+func (o *onboarding) javaExecutorToken(ctx context.Context, cluster, namespace string, entry javaExecutorConfig) (string, error) {
+	aead, err := o.storedClusterCipher(ctx, false)
+	if err != nil {
+		return "", err
+	}
+	encrypted, err := base64.StdEncoding.DecodeString(entry.credential)
+	if err != nil {
+		return "", err
+	}
+	raw, err := aead.Open(nil, nil, encrypted, javaExecutorCredentialContext(cluster, namespace, entry.fingerprint))
+	return string(raw), err
 }
 
 func writeJavaExecutorProbeError(w http.ResponseWriter, err error, message string) {

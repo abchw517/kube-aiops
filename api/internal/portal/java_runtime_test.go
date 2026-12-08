@@ -85,7 +85,15 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 	}})
 
 	bundle := defaultProductionBundle(testLogger())
-	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil, managed)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer func() {
+		cancel()
+		if managed.javaRuntimeDone != nil {
+			<-managed.javaRuntimeDone
+		}
+	}()
+	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "")
+	wrap, err := configureIdentityHandler(ctx, &bundle, store, nil, managed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,13 +154,13 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 		request(http.MethodGet, "/api/v1/diagnostics/java/runtime-images", "", admin, http.StatusOK)
 	})
 
-	t.Run("session history without execution worker", func(t *testing.T) {
-		if managed.javaRuntime != nil {
-			t.Fatal("fixture unexpectedly configured a worker")
+	t.Run("session history without a scoped executor", func(t *testing.T) {
+		if managed.javaRuntime.Configured(javaruntime.Target{Cluster: "local", Namespace: "orders"}) {
+			t.Fatal("fixture unexpectedly configured a scoped executor")
 		}
 		request(http.MethodGet, javaSessionsPath, "", nil, http.StatusUnauthorized)
 		reply := request(http.MethodGet, javaSessionsPath, "", admin, http.StatusOK)
-		if !strings.Contains(reply.Body.String(), `"items":[]`) || !strings.Contains(reply.Body.String(), `"executionMode":"UNCONFIGURED"`) {
+		if !strings.Contains(reply.Body.String(), `"items":[]`) || !strings.Contains(reply.Body.String(), `"executionMode":"RECOVERY_ONLY"`) {
 			t.Fatalf("expected empty history and execution mode: %s", reply.Body.String())
 		}
 
@@ -196,7 +204,7 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 		if !strings.Contains(reply.Body.String(), "history-evidence") {
 			t.Fatalf("expected stored evidence: %s", reply.Body.String())
 		}
-		request(http.MethodPost, javaSessionsPath, "{}", admin, http.StatusServiceUnavailable)
+		request(http.MethodPost, javaSessionsPath, "{}", admin, http.StatusBadRequest)
 	})
 
 	const rulesPath = "/api/v1/diagnostics/java/discovery-rules"

@@ -95,7 +95,7 @@ func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				EphemeralContainers []kubernetes.JavaDebugContainer `json:"ephemeralContainers"`
 			} `json:"spec"`
 		}
-		if r.Method != http.MethodPatch || r.Header.Get("Authorization") != "Bearer lab-runtime" ||
+		if r.Method != http.MethodPatch || r.Header.Get("Authorization") != "Bearer lab-managed-runtime" ||
 			json.NewDecoder(r.Body).Decode(&patch) != nil || len(patch.Spec.EphemeralContainers) != 1 {
 			http.Error(w, "injection refused", http.StatusBadRequest)
 			return
@@ -116,7 +116,7 @@ func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		adminhttp.WriteJSON(w, map[string]any{"items": []any{pod}})
 		return
 	case labPodPath + "/exec":
-		if r.URL.Query().Get("container") != lab.debug || r.Header.Get("Authorization") != "Bearer lab-runtime" || lab.exited {
+		if r.URL.Query().Get("container") != lab.debug || r.Header.Get("Authorization") != "Bearer lab-managed-runtime" || lab.exited {
 			http.Error(w, "exec denied", http.StatusForbidden)
 			return
 		}
@@ -268,7 +268,6 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	kubeAPI := httptest.NewTLSServer(lab)
 	t.Cleanup(kubeAPI.Close)
 	ca := writeJavaSessionFixture(t, "kube-ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: kubeAPI.Certificate().Raw}))
-	token := writeJavaSessionFixture(t, "runtime-token", []byte("lab-runtime"))
 
 	store, err := identitystore.Open(filepath.Join(t.TempDir(), "identity.db"))
 	if err != nil {
@@ -285,13 +284,13 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	managed.javaRuntimeClientConfig = kubernetes.Config{APIURL: kubeAPI.URL, CAFile: ca}
-	t.Setenv("JAVA_RUNTIME_NAMESPACES", "orders")
+	for _, key := range []string{"JAVA_RUNTIME_CLUSTER_ID", "JAVA_RUNTIME_NAMESPACES", "JAVA_RUNTIME_API_URL",
+		"JAVA_RUNTIME_CA_FILE", "JAVA_RUNTIME_TOKEN_FILE", "JAVA_RUNTIME_DEBUG_IMAGE"} {
+		t.Setenv(key, "")
+	}
 	deploymentImage := "registry.test/arthas@sha256:" + strings.Repeat("a", 64)
 	nextImage := "registry.test/arthas@sha256:" + strings.Repeat("b", 64)
-	t.Setenv("JAVA_RUNTIME_DEBUG_IMAGE", deploymentImage)
 	t.Setenv("JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE", "")
-	t.Setenv("JAVA_RUNTIME_TOKEN_FILE", token)
 	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "true")
 	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "")
 	t.Setenv("AUTH_BOOTSTRAP_ADMIN", "true")
@@ -372,6 +371,11 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 
 	const executor = "/api/v1/diagnostics/java/executor?cluster=local&namespace=orders"
+	const policyPath = "/api/v1/diagnostics/java/runtime-policy?cluster=local&namespace=orders"
+	unconfigured := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
+	if !bytes.Contains(unconfigured, []byte(`"executionReason":"EXECUTION_NOT_CONFIGURED"`)) {
+		t.Fatalf("unconfigured scope reported an incorrect blocker: %s", unconfigured)
+	}
 	request(http.MethodGet, "/api/v1/diagnostics/java/executor?cluster=local&namespace=unassigned", "", origin, http.StatusForbidden)
 	// An inherited identity has no stored custom token, even on first save.
 	request(http.MethodPost, executor, `{"revision":0,"action":"test","mode":"inherit"}`, origin, http.StatusOK)
@@ -414,6 +418,15 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	policyState := request(http.MethodGet, "/api/v1/diagnostics/java/runtime-policy?cluster=local&namespace=orders", "", origin, http.StatusOK)
 	if !bytes.Contains(policyState, []byte(`"action":"executor:enable"`)) || !bytes.Contains(policyState, []byte(`"mode":"inherit"`)) {
 		t.Fatalf("policy summary omitted current identity or scoped change: %s", policyState)
+	}
+
+	request(http.MethodPost, executor, `{"revision":4,"action":"enable","mode":"custom","token":"lab-managed-runtime"}`, origin, http.StatusOK)
+	const imageCatalog = "/api/v1/diagnostics/java/runtime-images"
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","architectures":["amd64"]}`, deploymentImage), origin, http.StatusNoContent)
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"初始镜像"}`, deploymentImage), origin, http.StatusNoContent)
+	ready := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
+	if !bytes.Contains(ready, []byte(`"executionReason":"AVAILABLE"`)) {
+		t.Fatalf("saved console configuration did not enable execution: %s", ready)
 	}
 
 	const bindingPath = "/api/v1/admin/ai-services?action="
@@ -524,7 +537,6 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	request(http.MethodPost, path+"/select", `{"pid":999}`, origin, http.StatusConflict)
 	request(http.MethodPost, path+"/select", `{"pid":123}`, origin, http.StatusNoContent)
 	waitForState(path, javaruntime.StateActive)
-	const imageCatalog = "/api/v1/diagnostics/java/runtime-images"
 	const imageAPI = imageCatalog + "?cluster=local&namespace=orders"
 	request(http.MethodPost, imageAPI, `{"action":"publish","version":0,"image":"registry.test/arthas:latest","note":"升级"}`, origin, http.StatusUnprocessableEntity)
 	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"升级"}`, nextImage), origin, http.StatusUnprocessableEntity)
@@ -554,8 +566,31 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		t.Fatalf("expected persisted evidence: %s", output)
 	}
 	request(http.MethodPost, path+"/commands", `{"template":"jvm.info"}`, origin, http.StatusOK)
+	persisted, err := store.GetJavaRuntimeSession(ctx, s.ID, "local:admin")
+	if err != nil || persisted.Executor == nil || persisted.Executor.Revision != 5 || persisted.Executor.Subject != "system:serviceaccount:diagnostics:runtime" {
+		t.Fatalf("expected pinned console executor: %v, %v", persisted.Executor, err)
+	}
+	request(http.MethodPost, executor, `{"revision":5,"action":"disable"}`, origin, http.StatusOK)
+	if managed.javaRuntime.ResolveRecovery(ctx, persisted) == nil {
+		t.Fatal("disabled executor must still allow recovery on the original connection")
+	}
+	wrongEndpoint := *persisted.Executor
+	wrongEndpoint.Endpoint = "different-endpoint-fingerprint"
+	persisted.Executor = &wrongEndpoint
+	if managed.javaRuntime.ResolveRecovery(ctx, persisted) != nil {
+		t.Fatal("recovery unexpectedly accepted a different endpoint")
+	}
+	blockedScope := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
+	if !bytes.Contains(blockedScope, []byte(`"executionReason":"EXECUTION_NOT_CONFIGURED"`)) {
+		t.Fatalf("disabled executor must block new sessions: %s", blockedScope)
+	}
+	status := request(http.MethodGet, path+"/status", "", origin, http.StatusOK)
+	if !bytes.Contains(status, []byte(`"canEnd":true`)) || bytes.Contains(status, []byte(`"executorBinding"`)) {
+		t.Fatalf("active session must remain stoppable without exposing its binding: %s", status)
+	}
 	request(http.MethodPost, path+"/stop", "", origin, http.StatusAccepted)
 	waitForState(path, javaruntime.StateStopped)
+	request(http.MethodPost, executor, `{"revision":6,"action":"enable","mode":"custom"}`, origin, http.StatusOK)
 	evidence := request(http.MethodGet, path+"/evidence", "", origin, http.StatusOK)
 	var evidenceList struct {
 		Items []javaruntime.Evidence `json:"items"`

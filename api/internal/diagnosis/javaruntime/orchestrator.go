@@ -43,6 +43,7 @@ type SessionStatus struct {
 }
 
 type sessionWorker struct {
+	runtime    Runtime
 	ctx        context.Context
 	cancel     context.CancelCauseFunc
 	selectPID  chan JVMCandidate
@@ -53,6 +54,8 @@ type sessionWorker struct {
 }
 
 type Orchestrator struct {
+	ResolveAdmission func(context.Context, Target) (Runtime, *ExecutorBinding)
+	ResolveRecovery  func(context.Context, Session) Runtime
 	ResolveImage     func(context.Context, Target) (*ImageSelection, error)
 	AdmissionBlocker func(Target) string
 	RecoveryOnly     bool // Set before Run to permit recovery without admitting new sessions.
@@ -74,11 +77,30 @@ func NewOrchestrator(ctx context.Context, repository OrchestratorRepository, res
 }
 
 func (o *Orchestrator) Configured(target Target) bool {
-	return o != nil && o.ctx.Err() == nil && o.resolve(target) != nil
+	if o == nil || o.ctx.Err() != nil {
+		return false
+	}
+	runtime, _ := o.admissionRuntime(o.ctx, target)
+	return runtime != nil
 }
 
 func (o *Orchestrator) Available(target Target) bool {
 	return o.Configured(target) && !o.RecoveryOnly && o.ScopeBlocker(target) == ""
+}
+
+func (o *Orchestrator) admissionRuntime(ctx context.Context, target Target) (Runtime, *ExecutorBinding) {
+	if o.ResolveAdmission != nil {
+		return o.ResolveAdmission(ctx, target)
+	}
+	return o.resolve(target), nil
+}
+
+func (o *Orchestrator) executorCurrent(ctx context.Context, session Session) bool {
+	if session.Executor == nil {
+		return true
+	}
+	runtime, binding := o.admissionRuntime(ctx, session.Target)
+	return runtime != nil && binding != nil && *binding == *session.Executor
 }
 
 func (o *Orchestrator) ScopeBlocker(target Target) string {
@@ -104,7 +126,11 @@ func (o *Orchestrator) Create(ctx context.Context, target Target, actor string, 
 }
 
 func (o *Orchestrator) CreatePinned(ctx context.Context, target Target, actor string, ttl time.Duration, image *ImageSelection, authorize func(context.Context) error, approvalID ...string) (Session, error) {
-	if !o.Available(target) {
+	if o == nil || o.RecoveryOnly || o.ScopeBlocker(target) != "" {
+		return Session{}, ErrRuntimeUnavailable
+	}
+	runtime, binding := o.admissionRuntime(ctx, target)
+	if runtime == nil {
 		return Session{}, ErrRuntimeUnavailable
 	}
 	o.mu.Lock()
@@ -115,12 +141,12 @@ func (o *Orchestrator) CreatePinned(ctx context.Context, target Target, actor st
 	if len(o.workers) >= MaxActiveSessions {
 		return Session{}, ErrSessionBusy
 	}
-	session, err := o.manager.create(ctx, target, actor, ttl, image, approvalID...)
+	session, err := o.manager.create(ctx, target, actor, ttl, image, binding, approvalID...)
 	if err != nil {
 		return Session{}, err
 	}
 	workerCtx, cancel := context.WithCancelCause(o.ctx)
-	worker := &sessionWorker{ctx: workerCtx, cancel: cancel, selectPID: make(chan JVMCandidate, 1)}
+	worker := &sessionWorker{runtime: runtime, ctx: workerCtx, cancel: cancel, selectPID: make(chan JVMCandidate, 1)}
 	o.workers[session.ID] = worker
 	o.workerGroup.Add(1)
 	go o.run(session, worker, authorize)
@@ -133,6 +159,11 @@ func (o *Orchestrator) Get(ctx context.Context, id, actor string) (Session, erro
 
 func (o *Orchestrator) List(ctx context.Context, actor string, limit int) ([]Session, error) {
 	return o.manager.List(ctx, actor, limit)
+}
+
+// HasSessionWorker reports whether this process can cancel or stop the session.
+func (o *Orchestrator) HasSessionWorker(id string) bool {
+	return o != nil && o.worker(id) != nil
 }
 
 func (o *Orchestrator) worker(id string) *sessionWorker {
@@ -229,8 +260,11 @@ func (o *Orchestrator) Execute(ctx context.Context, id, actor string, request Co
 		return CommandResult{}, err
 	}
 	worker := o.worker(id)
-	runtime := o.resolve(session.Target)
-	if session.State != StateActive || !session.ExpiresAt.After(time.Now()) || worker == nil || runtime == nil {
+	if session.State != StateActive || !session.ExpiresAt.After(time.Now()) || worker == nil || worker.runtime == nil {
+		return CommandResult{}, ErrInvalidTransition
+	}
+	if !o.executorCurrent(ctx, session) {
+		worker.cancel(errStopped)
 		return CommandResult{}, ErrInvalidTransition
 	}
 	if !worker.command.TryLock() {
@@ -247,7 +281,7 @@ func (o *Orchestrator) Execute(ctx context.Context, id, actor string, request Co
 	worker.mu.Lock()
 	selected := worker.selected
 	worker.mu.Unlock()
-	output, err := runtime.Execute(ctx, session, selected, request)
+	output, err := worker.runtime.Execute(ctx, session, selected, request)
 	if err != nil {
 		return CommandResult{}, err
 	}
@@ -275,7 +309,7 @@ func (o *Orchestrator) run(session Session, worker *sessionWorker, authorize fun
 	defer worker.cancel(nil)
 	ctx, cancel := context.WithDeadline(worker.ctx, session.ExpiresAt)
 	defer cancel()
-	runtime := o.resolve(session.Target)
+	runtime := worker.runtime
 	code, err := o.start(ctx, &session, worker, runtime, authorize)
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("Java runtime session startup failed", "session", session.ID, "stage", code, "error", sanitizeSessionError(err.Error()))
@@ -316,6 +350,9 @@ func (o *Orchestrator) start(ctx context.Context, session *Session, worker *sess
 	if err := authorize(ctx); err != nil {
 		return "SESSION_AUTHORIZATION_FAILED", err
 	}
+	if !o.executorCurrent(ctx, *session) {
+		return "RUNTIME_UNAVAILABLE", ErrRuntimeUnavailable
+	}
 	if err := runtime.Verify(ctx, *session); err != nil {
 		return "TARGET_VERIFICATION_FAILED", err
 	}
@@ -346,6 +383,9 @@ func (o *Orchestrator) start(ctx context.Context, session *Session, worker *sess
 	}
 	if err := authorize(ctx); err != nil {
 		return "SESSION_AUTHORIZATION_FAILED", err
+	}
+	if !o.executorCurrent(ctx, *session) {
+		return "RUNTIME_UNAVAILABLE", ErrRuntimeUnavailable
 	}
 	if err := step(StateAttaching); err != nil {
 		return "SESSION_TRANSITION_FAILED", err
@@ -473,7 +513,13 @@ func (o *Orchestrator) reconcile() {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(o.ctx, sessionCleanupTimeout)
-		err := o.finish(ctx, session, o.resolve(session.Target), "SESSION_INTERRUPTED", context.Canceled)
+		var runtime Runtime
+		if session.Executor == nil {
+			runtime = o.resolve(session.Target)
+		} else if o.ResolveRecovery != nil {
+			runtime = o.ResolveRecovery(ctx, session)
+		}
+		err := o.finish(ctx, session, runtime, "SESSION_INTERRUPTED", context.Canceled)
 		cancel()
 		if err != nil {
 			slog.Warn("Java runtime session recovery pending", "session", session.ID, "error", err)
