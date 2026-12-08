@@ -777,6 +777,7 @@ customServiceAccountName: holmes-model-only
 enableTelemetry: false
 mcp_servers: {}
 toolsets:
+  core_investigation: {enabled: false}
   kubernetes/core: {enabled: false}
   kubernetes/logs: {enabled: false}
   robusta: {enabled: false}
@@ -1132,6 +1133,35 @@ kubectl -n holmes-pilot exec deployment/holmes-pilot-holmes -- \
 ```
 
 核对 `toolsets_summary.enabled`、`toolsets`、`mcp_servers` 和 `runbooks_count`。绑定失败会在可用时显示启用的工具集名称。可在管理机上将上述输出交给 `jq -r '.toolsets[] | select(.enabled == true or ((.status // "") | ascii_downcase) == "enabled") | .name'` 核对名称。如果与 Portal 看到的结果不同，核对其配置的服务地址、路由与副本配置。变更 Holmes 全局工具配置前，先核对告警调查和已连接数据源的依赖。
+
+#### 共享 Holmes 报告 core_investigation 和 skills 已启用
+
+当启用工具集为 `core_investigation`、`skills`，且 MCP 和 Runbook 均为 0 时，先核对其他调查是否依赖这两个工具集。它们用于调查任务规划和技能读取。确认此 Pilot 可以作为无工具服务使用后，把以下两项合并到当前发布使用的 `holmes-values.yaml` 的现有 `toolsets` 节点。若使用 Helmfile 或 GitOps 管理发布，在对应配置源中应用同一变更。
+
+```yaml
+toolsets:
+  core_investigation:
+    enabled: false
+  skills:
+    enabled: false
+```
+
+对于直接用 Helm 管理的现有 `holmes-pilot` 0.48.0 发布，也可保留原发布值并只覆盖这两项。
+
+```bash
+helm upgrade holmes-pilot robusta/holmes --version 0.48.0 \
+  -n holmes-pilot --reuse-values \
+  --set toolsets.core_investigation.enabled=false \
+  --set toolsets.skills.enabled=false --atomic --timeout 5m
+
+kubectl -n holmes-pilot rollout status deployment/holmes-pilot-holmes --timeout=180s
+
+kubectl -n holmes-pilot exec deployment/holmes-pilot-holmes -- \
+  curl -fsS --max-time 5 'http://127.0.0.1:5050/api/info?detail=full' \
+  | jq '{enabled: .toolsets_summary.enabled, listed_enabled: [.toolsets[] | select(.enabled == true or ((.status // "") | ascii_downcase) == "enabled") | .name], mcp_servers, runbooks_count}'
+```
+
+确认返回 `enabled: 0`、`listed_enabled: []`、`mcp_servers: []` 和 `runbooks_count: 0` 后，重新保存 Java 范围绑定。若仍显示启用，检查实际被 API 调用的 Holmes Service 及其 Pod 加载的工具集配置。若其他调查必须继续使用这两个工具集，当前共享 Pilot 配置仍会被 Java 隔离检查拦截。
 
 为调查账号授予目标命名空间的实例、会话和调查权限。已存在的 Java 会话可以勾选快照发起调查，并核对分析引用。调查最长 45 秒。Portal 前方有代理时，为该 POST 请求配置至少 60 秒的上游响应时间。
 
