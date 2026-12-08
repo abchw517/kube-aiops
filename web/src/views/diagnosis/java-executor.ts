@@ -1,4 +1,4 @@
-import type { JavaExecutorRequest, JavaExecutorStatus, JavaRuntimePolicyStatus } from "../../api/generated.ts";
+import type { JavaExecutorRequest, JavaExecutorStatus } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 
 type Scope = { cluster: string; namespace: string };
@@ -11,23 +11,13 @@ export const executorStates = {
 };
 
 export function renderJavaExecutor(): string {
-  return `<dialog class="java-runtime-dialog" data-java-executor-dialog aria-labelledby="java-executor-title">
+  return `<dialog class="java-runtime-dialog java-policy-drawer" data-java-executor-dialog aria-labelledby="java-executor-title">
     <h2 id="java-executor-title">诊断执行器</h2>
     <p class="muted" data-java-executor-scope></p>
     <div data-java-executor-content></div>
     <p role="status" data-java-executor-message></p>
     <form method="dialog"><button class="button secondary">关闭</button></form>
   </dialog>`;
-}
-
-export function renderJavaConfigLinks(status: JavaRuntimePolicyStatus, scope: Scope): string {
-  if (!status.canConfigureExecutor) return "";
-  const params = new URLSearchParams({ bindSource: "java-runtime", sourceId: scope.cluster, namespace: scope.namespace });
-  return `<div class="java-session-actions">
-    <button type="button" class="button secondary" data-java-executor-open="configure">诊断执行器</button>
-    <a class="button secondary" href="#/ai?${h(params.toString())}">Java 证据调查</a>
-    <button type="button" class="button secondary" data-java-executor-open="history">配置记录</button>
-  </div>`;
 }
 
 export async function bindJavaExecutor(panel: HTMLElement, scope: Scope, refresh: () => void): Promise<void> {
@@ -73,8 +63,9 @@ export async function bindJavaExecutor(panel: HTMLElement, scope: Scope, refresh
     if (!(event.target instanceof HTMLFormElement) || !(event.submitter instanceof HTMLButtonElement) || !current || busy) return;
     const form = event.target;
     const token = String(new FormData(form).get("token") ?? "").trim();
+    const mode = new FormData(form).get("mode") === "custom" ? "custom" : "inherit";
     const action = event.submitter.value as JavaExecutorRequest["action"];
-    const body = { revision: current.config.revision, action, ...(action === "disable" || !token ? {} : { token }) };
+    const body: JavaExecutorRequest = { revision: current.config.revision, action, ...(action === "disable" ? {} : { mode, ...(mode === "custom" && token ? { token } : {}) }) };
     const buttons = form.querySelectorAll<HTMLButtonElement>("button");
     busy = true;
     for (const button of buttons) button.disabled = true;
@@ -88,13 +79,19 @@ export async function bindJavaExecutor(panel: HTMLElement, scope: Scope, refresh
       refresh();
       if (dialog.open) await load(false, action === "enable" ? "已核验并保存执行器配置。" : "已停用执行器配置。");
     } catch (error) {
-      const status = (error as { status?: number } | null)?.status;
-      message.textContent = status === 409 ? "操作未通过。请核对直连状态、ServiceAccount 权限及配置版本。" :
-        status === 400 ? "请输入独立的诊断 ServiceAccount Token。" : "操作失败，请核对权限或重试。";
+      const { status, body } = (error ?? {}) as { status?: number; body?: { message?: string } };
+      message.textContent = body?.message ?? (status === 409 ? "操作未通过。请核对直连状态、ServiceAccount 权限及配置版本。" :
+        status === 400 ? "请输入独立的诊断 ServiceAccount Token。" : "操作失败，请核对权限或重试。");
     } finally {
       busy = false;
       for (const button of buttons) button.disabled = false;
     }
+  });
+  content.addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLInputElement) || event.target.name !== "mode") return;
+    const custom = content.querySelector<HTMLElement>("[data-java-custom-identity]");
+    if (custom) custom.hidden = event.target.value !== "custom";
+    message.textContent = "";
   });
   dialog.addEventListener("close", () => {
     ++generation;
@@ -107,11 +104,17 @@ function renderForm({ state, config }: JavaExecutorStatus): string {
   return `<dl class="java-runtime-details"><dt>配置状态</dt><dd>${h(executorStates[state])}</dd>
     <dt>诊断身份</dt><dd>${h(config.subject ?? "待核验")}</dd>${verified ? `<dt>上次核验</dt><dd>${h(verified)}</dd>` : ""}</dl>
     <form data-java-executor-form>
-      <label>独立诊断 ServiceAccount Token<input type="password" name="token" maxlength="7000" autocomplete="new-password"
-        placeholder="${config.enabled ? "留空沿用已保存凭据" : "输入用于此范围的诊断凭据"}"></label>
-      <p class="muted">核验使用已登记的 Kubernetes 连接。保存后仍由会话安全门禁决定能否启动诊断。</p>
-      <div class="java-session-actions"><button class="button secondary" value="test">测试连接</button>
-        <button class="button" value="enable">核验并启用</button>
+      <fieldset class="java-identity-options"><legend>执行身份</legend>
+        <label><input type="radio" name="mode" value="inherit" ${config.mode !== "custom" ? "checked" : ""}> 继承集群连接身份</label>
+        <label><input type="radio" name="mode" value="custom" ${config.mode === "custom" ? "checked" : ""}> 使用自定义 ServiceAccount</label>
+      </fieldset>
+      <div data-java-custom-identity ${config.mode === "custom" ? "" : "hidden"}>
+        <label>诊断 ServiceAccount Token<input type="password" name="token" maxlength="7000" autocomplete="new-password"
+          placeholder="${config.mode === "custom" && config.subject ? "留空沿用已保存凭据" : "输入用于此范围的诊断凭据"}"></label>
+      </div>
+      <p class="muted">继承当前集群的现有权限。保存时核验目标命名空间权限，会话仍按服务端准入规则执行。</p>
+      <div class="java-session-actions"><button class="button secondary" value="test">仅核验</button>
+        <button class="button" value="enable">保存并启用</button>
         ${config.enabled ? '<button class="button secondary" value="disable">停用配置</button>' : ""}</div>
     </form>`;
 }

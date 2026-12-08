@@ -407,7 +407,29 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := migrateJavaExecutorIdentityMode(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &Store{DB: db, path: absolute}, nil
+}
+
+func migrateJavaExecutorIdentityMode(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('java_executor_config') WHERE name='identity_mode')").Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := tx.Exec("ALTER TABLE java_executor_config ADD COLUMN identity_mode TEXT NOT NULL DEFAULT 'custom'"); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // migrateAuditReference provides stable audit links even when SQLite reuses deleted row IDs.

@@ -550,7 +550,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
       return;
     }
     if (kind === "java-runtime") {
-      fields.innerHTML = `<p class="muted">使用现有 Holmes Agent。发现模型前核验 Java 证据隔离。</p>
+      fields.innerHTML = `<p class="muted">使用现有 Holmes Agent。可以先发现模型，保存绑定时核验 Java 证据隔离。</p>
         <label>集群<select name="clusterId" required><option value="">正在读取集群…</option></select></label>
         <label>命名空间<select name="namespace" required><option value="">请选择集群</option></select></label>`;
       const clusters = fields.querySelector<HTMLSelectElement>("[name=clusterId]");

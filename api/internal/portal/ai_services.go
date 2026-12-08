@@ -15,7 +15,7 @@ import (
 
 type alertScopeValidator func(context.Context, holmes.Scope) error
 
-func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alertScopeValidator) {
+func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alertScopeValidator, recordBinding ...func(holmes.Scope, string)) {
 	ctx := r.Context()
 	workspace := holmes.WorkspaceFrom(ctx)
 	switch r.Method {
@@ -108,6 +108,9 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				writeDiscoveryError(w, err)
 				return
 			}
+			if input.Source == holmes.JavaRuntimeSource && len(recordBinding) > 0 {
+				recordBinding[0](input.Scope, "保存 Java 证据调查绑定")
+			}
 			adminhttp.WriteJSON(w, map[string]bool{"bound": true})
 		case "delete-binding":
 			if !validBindingScope(input.Scope) || input.Version <= 0 || input.ConnectionVersion < 0 {
@@ -121,6 +124,9 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				}
 				writeAIError(w, err)
 				return
+			}
+			if input.Source == holmes.JavaRuntimeSource && len(recordBinding) > 0 {
+				recordBinding[0](input.Scope, "删除 Java 证据调查绑定")
 			}
 			adminhttp.WriteJSON(w, map[string]bool{"deleted": true})
 		case "", "recheck":
@@ -265,7 +271,13 @@ func validAIProvider(value string) bool {
 
 func writeDiscoveryError(w http.ResponseWriter, err error) {
 	if errors.Is(err, holmes.ErrJavaToolsEnabled) {
-		http.Error(w, "共享 Holmes 尚未通过 Java 证据隔离检查", http.StatusConflict)
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+
+	var upstream *holmes.ChatError
+	if errors.As(err, &upstream) {
+		http.Error(w, upstream.Message, http.StatusServiceUnavailable)
 		return
 	}
 

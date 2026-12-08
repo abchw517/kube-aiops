@@ -2923,28 +2923,36 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "JVM audit overflows on mobile");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   const policyURL = `${base}/${path}/policy?cluster=local&namespace=default`;
-  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("登记镜像"), "Image config card unavailable");
-  await assertText(cdp, text => text.includes("范围能力") && text.includes("诊断会话策略") && text.includes("活动会话上限"), "Policy cards do not match the prototype");
+  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("诊断会话策略"), "Policy overview unavailable");
+  await assertText(cdp, text => text.includes("当前诊断能力") && text.includes("活动会话上限"), "Policy cards do not match the prototype");
+  await click('[data-policy-edit]');
   await run(`(() => {
     const form = document.querySelector("[data-java-policy-form]");
     form.elements.enabled.checked = false;
     form.elements.defaultTTLMinutes.value = 10;
     form.elements.maxActive.value = 2;
-    form.requestSubmit();
   })()`);
   await click('[data-java-policy-confirm] button[value="save"]');
   await assertText(cdp, text => text.includes("范围策略已保存") && text.includes("会话策略已关闭新诊断"), "Saved session policy was not reflected in the capability card");
-  await click('[data-java-executor-open="configure"]');
-  await assertText(cdp, text => text.includes("独立诊断 ServiceAccount Token"), "Executor form did not open");
-  await run('document.querySelector("[data-java-executor-form] [name=token]").value = "fixture-executor"');
+  await click('[data-policy-view="overview"] [data-java-executor-open="configure"]');
+  await assertText(cdp, text => text.includes("继承集群连接身份"), "Executor form did not open");
+  await assertDOM(cdp, 'document.querySelector("[data-java-custom-identity]").hidden', "Inherited executor displayed a credential field");
   await click('[data-java-executor-form] button[value="test"]');
   await assertText(cdp, text => text.includes("核验通过") && text.includes("serviceaccount:diagnostics"), "Executor verification did not report scoped identity");
   await click('[data-java-executor-form] button[value="enable"]');
-  await assertText(cdp, text => text.includes("已核验并保存执行器配置"), "Verified executor configuration was not saved");
+  await assertText(cdp, text => text.includes("已核验并保存执行器配置"), "Verified inherited executor configuration was not saved");
   await run('document.querySelector("[data-java-executor-dialog]").close()');
-  await click('[data-java-executor-open="history"]');
+  await click('[data-policy-tab="changes"]');
   await assertText(cdp, text => text.includes("核验并启用") && text.includes("local:admin"), "Executor change history omitted revision details");
-  await run('document.querySelector("[data-java-executor-dialog]").close()');
+  const openImages = async () => {
+    await assertDOM(cdp, 'Boolean(document.querySelector("[data-policy-tab=images]"))', "Image tab was not rendered");
+    await click('[data-policy-tab="images"]');
+  };
+  const reloadPolicy = async () => {
+    await run("window.previousPolicyDocument = true");
+    await cdp.send("Page.reload");
+    await assertDOM(cdp, '!window.previousPolicyDocument && Boolean(document.querySelector("[data-java-policy]"))', "Policy did not reload");
+  };
   const registerImage = async (image, version) => {
     await click('[data-image-action="register"]');
     await run(`(() => {
@@ -2956,7 +2964,8 @@ async function assertJavaRuntimeWorkspace(cdp) {
     })()`);
   };
   await fetch(`${base}/test/java-runtime?mode=image-registrar`);
-  await cdp.send("Page.reload");
+  await reloadPolicy();
+  await openImages();
   await assertText(cdp, text => text.includes("登记镜像"), "Registrar has no registration control");
   await click('[data-image-tab="publish"]');
   await assertDOM(cdp, 'document.querySelector("[data-image-form]") === null', "Registrar received publishing controls");
@@ -2971,7 +2980,8 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await registerImage(imageB, "4.3.5");
   await assertText(cdp, text => text.includes("镜像已登记") && text.includes(imageB), "Second digest not shown");
   await fetch(`${base}/test/java-runtime?mode=image-publisher`);
-  await cdp.send("Page.reload");
+  await reloadPolicy();
+  await openImages();
   await assertText(cdp, text => text.includes(imageB) && !text.includes("登记镜像"), "Publisher cannot read the catalog without registration controls");
   const publishImage = async (image, note) => {
     await click('[data-image-tab="publish"]');
@@ -2995,12 +3005,17 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertText(cdp, text => text.includes("回滚已生效") && text.includes("回滚到 v1") && text.includes("OPS-3 回滚验证"), "Rollback did not append an effective history row");
   await assertDOM(cdp, `document.querySelector("[data-image-effective]").textContent.includes(${JSON.stringify(imageA)})`, "Rollback did not restore effective image");
   await fetch(`${base}/test/java-runtime?mode=old-api`);
-  await cdp.send("Page.reload");
+  await reloadPolicy();
+  await openImages();
   await assertText(cdp, text => text.includes("Arthas 调试镜像") && text.includes("镜像配置接口未启用"), "Mixed deployment silently hid image settings");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await run('sessionStorage.removeItem("kube-aiops.java-runtime.last-success")');
-  await assertPage(cdp, `${base}/${path}/policy`, text => text.includes("Arthas 调试镜像") && text.includes("选择授权的命名空间后查看生效镜像"), "Read-only unscoped policy hid the image feature");
-  await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("当前账号可查看策略") && !text.includes("登记镜像"), "Read-only scoped policy exposed publishing controls");
+  await assertPage(cdp, `${base}/${path}/policy`, text => text.includes("选择授权的命名空间后查看诊断能力") && text.includes("Arthas 镜像"), "Read-only unscoped policy hid the image tab");
+  await openImages();
+  await assertText(cdp, text => text.includes("选择授权的命名空间后查看生效镜像"), "Unscoped image state lacked guidance");
+  await assertPage(cdp, policyURL, text => text.includes("诊断会话策略") && text.includes("当前诊断能力 · local / default"), "Read-only scoped policy overview was unavailable");
+  await openImages();
+  await assertText(cdp, text => text.includes(imageA) && !text.includes("登记镜像"), "Read-only scoped policy exposed registration controls");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default&limit=20`,
     (text) => text.includes("orders-java"), "Read-only user could not see authorized instances");

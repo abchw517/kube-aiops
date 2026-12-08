@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -146,7 +147,11 @@ func checkJavaService(ctx context.Context, client *http.Client, selected binding
 		return chatNetworkError(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusMethodNotAllowed:
+		return fmt.Errorf("%w。服务未提供 /api/info，请核对 Holmes 版本及网关路由", ErrJavaToolsEnabled)
+	default:
 		return chatHTTPError(resp.StatusCode)
 	}
 	var info struct {
@@ -162,14 +167,18 @@ func checkJavaService(ctx context.Context, client *http.Client, selected binding
 	}
 	dec := json.NewDecoder(io.LimitReader(resp.Body, 256<<10))
 	if dec.Decode(&info) != nil || dec.Decode(new(any)) != io.EOF || info.Summary.Enabled == nil ||
-		*info.Summary.Enabled != 0 || info.Toolsets == nil || info.MCP == nil || len(info.MCP) != 0 ||
-		info.Runbooks == nil || *info.Runbooks != 0 {
-		return ErrJavaToolsEnabled
+		info.Toolsets == nil || info.MCP == nil || info.Runbooks == nil {
+		return fmt.Errorf("%w。/api/info?detail=full 缺少有效的工具集、MCP 或 Runbook 状态，请核对 Holmes 版本及响应", ErrJavaToolsEnabled)
 	}
+	enabled := 0
 	for _, toolset := range info.Toolsets {
 		if toolset.Enabled || strings.EqualFold(toolset.Status, "enabled") {
-			return ErrJavaToolsEnabled
+			enabled++
 		}
+	}
+	if enabled > 0 || *info.Summary.Enabled != 0 || len(info.MCP) != 0 || *info.Runbooks != 0 {
+		return fmt.Errorf("%w。工具集启用数 %d，MCP 连接数 %d，Runbook 数 %d，三项均须为 0",
+			ErrJavaToolsEnabled, max(enabled, *info.Summary.Enabled), len(info.MCP), *info.Runbooks)
 	}
 	return nil
 }

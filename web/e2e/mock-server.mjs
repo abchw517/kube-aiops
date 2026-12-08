@@ -132,7 +132,7 @@ let javaRuleConfig = { rules: [
   { name: "Java 镜像特征", enabled: true, any: false, conditions: [{ field: "image", operator: "contains", values: ["openjdk"] }] },
 ] };
 const javaPolicy = { revision: 0, enabled: true, defaultTTLMinutes: 15, maxActive: 16 };
-const executorConfig = { revision: 0, enabled: false };
+const executorConfig = { revision: 0, enabled: false, mode: "inherit" };
 const executorChanges = [];
 async function javaRuntime(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
@@ -156,12 +156,12 @@ async function javaRuntime(request, response, url) {
       state: executorConfig.enabled ? "verified" : executorConfig.revision ? "disabled" : "unconfigured" });
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
-    const { revision, action, token } = JSON.parse(Buffer.concat(chunks).toString());
-    if (revision !== executorConfig.revision || (action !== "disable" && token !== "fixture-executor")) return json(response, 409, {});
+    const { revision, action, token, mode } = JSON.parse(Buffer.concat(chunks).toString());
+    if (revision !== executorConfig.revision || (action !== "disable" && mode !== "inherit" && token !== "fixture-executor")) return json(response, 409, {});
     const subject = "system:serviceaccount:diagnostics:runtime";
     if (action !== "test") {
       const at = Math.floor(Date.now() / 1000);
-      Object.assign(executorConfig, { revision: revision + 1, enabled: action === "enable", verifiedAt: at, subject });
+      Object.assign(executorConfig, { revision: revision + 1, enabled: action === "enable", verifiedAt: at, subject, mode: mode ?? executorConfig.mode });
       executorChanges.unshift({ revision: revision + 1, action, at, actor: "local:admin" });
     }
     return json(response, 200, { subject });
@@ -178,7 +178,8 @@ async function javaRuntime(request, response, url) {
     }
     return json(response, 200, { policy: javaPolicy, canEdit: javaRuntimeMode !== "readonly",
       discoveryConfigured: true, executorConfigured: true, canConfigureExecutor: javaRuntimeMode !== "readonly",
-      executorState: executorConfig.enabled ? "verified" : "unconfigured",
+      executorState: executorConfig.enabled ? "verified" : "unconfigured", executor: executorConfig,
+      changes: executorChanges.map(change => ({ ...change, action: "executor:" + change.action, scope: "local/default" })),
       executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
   }
   if (path === "runtime-images") {

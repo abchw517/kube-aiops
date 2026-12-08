@@ -62,7 +62,7 @@ func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		identity := r.Header.Get("Authorization")
 		isIdentityReview := strings.Contains(r.URL.Path, "authentication")
 		if r.Method != http.MethodPost || (identity != "Bearer lab-managed-runtime" &&
-			!(isIdentityReview && (identity == "Bearer lab-readonly" || identity == "Bearer lab-readonly-secondary"))) {
+			identity != "Bearer lab-readonly" && !(isIdentityReview && identity == "Bearer lab-readonly-secondary")) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -385,14 +385,40 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	request(http.MethodPost, executor, `{"revision":1,"action":"disable"}`, origin, http.StatusOK)
 	request(http.MethodPost, executor, `{"revision":2,"action":"test"}`, origin, http.StatusOK)
+	request(http.MethodPost, "/api/v1/diagnostics/java/executor?cluster=local&namespace=billing", `{"revision":0,"action":"enable","mode":"inherit"}`, origin, http.StatusConflict)
+	request(http.MethodPost, executor, `{"revision":2,"action":"test","mode":"inherit","token":"lab-readonly"}`, origin, http.StatusBadRequest)
+	request(http.MethodPost, executor, `{"revision":2,"action":"enable","mode":"inherit"}`, origin, http.StatusOK)
+	entry, err := managed.javaExecutorConfig(ctx, "local", "orders")
+	if err != nil || entry.Mode != "inherit" || entry.Subject != "system:serviceaccount:diagnostics:discovery" || entry.credential != "" {
+		t.Fatalf("inherited executor did not store a credential-free connection reference: mode=%s subject=%s err=%v", entry.Mode, entry.Subject, err)
+	}
+	policyState := request(http.MethodGet, "/api/v1/diagnostics/java/runtime-policy?cluster=local&namespace=orders", "", origin, http.StatusOK)
+	if !bytes.Contains(policyState, []byte(`"action":"executor:enable"`)) || !bytes.Contains(policyState, []byte(`"mode":"inherit"`)) {
+		t.Fatalf("policy summary omitted current identity or scoped change: %s", policyState)
+	}
 
 	const bindingPath = "/api/v1/admin/ai-services?action="
 	holmesMode.Store(1)
-	request(http.MethodPost, bindingPath+"discover-binding", `{"source":"java-runtime"}`, origin, http.StatusConflict)
+	models := request(http.MethodPost, bindingPath+"discover-binding", `{"source":"java-runtime"}`, origin, http.StatusOK)
+	if !bytes.Contains(models, []byte(`"evidence-test"`)) {
+		t.Fatalf("model discovery blocked by unrelated tools: %s", models)
+	}
+	const billingBinding = `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"billing","model":"evidence-test"}`
+	blockedBinding := request(http.MethodPost, bindingPath+"bind", billingBinding, origin, http.StatusConflict)
+	if !bytes.Contains(blockedBinding, []byte("工具集启用数 1")) {
+		t.Fatalf("binding failure omitted isolation details: %s", blockedBinding)
+	}
 	holmesMode.Store(0)
-	request(http.MethodPost, bindingPath+"discover-binding", `{"source":"java-runtime"}`, origin, http.StatusOK)
 	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","model":"evidence-test"}`, origin, http.StatusBadRequest)
-	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"billing","model":"evidence-test"}`, origin, http.StatusOK)
+	request(http.MethodPost, bindingPath+"bind", billingBinding, origin, http.StatusOK)
+	billingPolicy := request(http.MethodGet, "/api/v1/diagnostics/java/runtime-policy?cluster=local&namespace=billing", "", origin, http.StatusOK)
+	if !bytes.Contains(billingPolicy, []byte(`"action":"保存 Java 证据调查绑定"`)) ||
+		bytes.Contains(billingPolicy, []byte(`"action":"executor:enable"`)) {
+		t.Fatalf("policy changes crossed namespace boundaries: %s", billingPolicy)
+	}
+	holmesMode.Store(1)
+	request(http.MethodPost, bindingPath+"update-binding", `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"billing","model":"evidence-test","version":1}`, origin, http.StatusConflict)
+	holmesMode.Store(0)
 
 	discovered := request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", origin, http.StatusOK)
 	if !bytes.Contains(discovered, []byte(`"sessionCreate":true`)) {

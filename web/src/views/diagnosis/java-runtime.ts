@@ -3,7 +3,6 @@ import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePaths, javaRuntimeView, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { javaExecutionReason } from "./java-runtime-capabilities.ts";
 import { bindJavaRuntimeOperations, renderJavaRuntimeOperations } from "./java-runtime-operations.ts";
-import { bindJavaRuntimeImages, renderJavaRuntimeImages } from "./java-runtime-images.ts";
 import { bindJavaRuntimePolicy, renderJavaRuntimePolicy } from "./java-runtime-policy.ts";
 import { bindJavaRuntimeSessions, javaEvidenceMarkup, canChooseJavaRuntime, canStartJavaRuntime, isTerminalSession, javaSessionDate, javaSessionDuration, javaSessionError, javaSessionLabels, renderJavaRuntimeSessions } from "./java-runtime-sessions.ts";
 
@@ -226,7 +225,7 @@ function renderFilters(page: JavaRuntimePage): string {
       <label>命名空间<select name="namespace" id="java-namespaces" required${page.namespaces?.length ? "" : " disabled"}>${options(page.namespaces ?? [], page.namespace, "请选择命名空间")}</select></label>
       ${page.view === "policy" ? "" : `<label>Pod 标签过滤<input name="podLabel" maxlength="382" placeholder="language_type=java" value="${escapeHtml(page.podLabel ?? "")}" pattern="[^=,]+=[^=,]*"></label>`}
       ${page.view === "policy" ? "" : `<label>Pod 页大小<select name="limit">${options(limits, String(page.limit))}</select></label>`}
-      <button class="button" type="submit" ${page.namespaces?.length ? "" : "disabled"}>${page.view === "policy" ? "核对运行能力" : "查询实例"}</button>
+      <button class="button" type="submit" ${page.namespaces?.length ? "" : "disabled"}>${page.view === "policy" ? "重新核对能力" : "查询实例"}</button>
     </form>
     <p class="muted" role="status" data-java-scope-notice>${page.namespacesError ?? (page.namespaces?.length === 0 ? "该集群暂无已归属且获授权的命名空间。" : "仅显示已归属且获授权的命名空间。")}</p>
   </div>`;
@@ -367,8 +366,7 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
       <div class="java-session-actions">${actions[view]}</div></header>
     ${view === "workbench" ? (page.session ? renderJavaRuntimeSessions("workbench") : '<div class="state-card">会话链接格式无效，请从诊断任务打开。</div>')
       : view === "policy" ? `<section class="panel java-runtime-query">${renderFilters(page)}</section>
-        ${renderJavaRuntimePolicy(page)}${renderJavaRuntimeImages(page)}
-        <section class="panel java-policy-card"><h2>操作边界</h2><p class="muted">运行能力、范围策略和用户权限共同决定诊断行为。保存策略仅影响新会话。</p></section>`
+        ${renderJavaRuntimePolicy(page)}`
       : view === "history" ? renderTasks(page, false)
       : view === "operations" ? renderJavaRuntimeOperations(page)
       : `<section class="panel java-runtime-query">${renderFilters(page)}
@@ -463,7 +461,6 @@ export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, re
   if (page.view === "operations") { void bindJavaRuntimeOperations(root, page); return; }
   if (page.view === "policy") {
     const scope = { cluster: page.cluster, namespace: page.namespace };
-    void bindJavaRuntimeImages(root, scope);
     void bindJavaRuntimePolicy(root, scope);
   }
   bindTaskDetails(root, page.tasks ?? []);

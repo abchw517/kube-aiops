@@ -700,12 +700,12 @@ function saveDemoExecutor(enabled){
 }
 function demoHolmesDialog(checked=false){
  showModal("Java 证据调查",dl([["当前范围",scopeLabel()],["Agent","现有 Holmes Agent"],["模型","准确档"],["工具","本次会话的 JVM 证据"]])+
-  (checked?'<p class="notice">演示隔离核验通过。</p>':""),
-  button("关闭","close-modal")+(checked?button("保存绑定","holmes-save",{primary:true}):button("验证工具隔离","holmes-test")));
+  (checked?'<p class="notice">已发现演示模型。保存绑定时校验证据隔离。</p>':""),
+  button("关闭","close-modal")+(checked?button("保存绑定","holmes-save",{primary:true}):button("发现模型","holmes-test")));
 }
 function policy(){
  const p=state.policy[state.scope],editable=state.role==="admin";
- return pageHead("运行策略","查看当前范围的发现、执行和调查能力。策略设置影响新会话。",button("回到实例","nav-instances")+namespacePermissionLink())+
+ return pageHead("运行策略","查看当前范围的发现、执行和调查能力。策略设置影响新会话。",button("回到实例","nav-instances")+namespacePermissionLink()+'<a class="button secondary" href="java-runtime-policy.html">新版运行策略原型</a>')+
  '<div class="sections">'+panel("范围能力","服务端能力会直接反映到实例和工作台的操作入口。",'<div class="pad"><ul class="cleanlist">'+
   [["Pod 只读发现",p.discover?"可用":"不可用"],["诊断执行器",demoExecutor[state.scope]?"已核验":p.healthy&&state.scenario!=="executor"?"健康":"不可用"],["会话执行",p.execute?"已启用":"未启用"],["证据调查绑定",p.ai?"已绑定 · 共享 Holmes":"待绑定 · 共享 Holmes"]].map(([k,v])=>'<li>'+esc(k)+chip(v,["不可用","待配置","未启用"].includes(v)?"warn":"")+'</li>').join("")+
   '</ul><div class="row" style="margin-top:10px">'+button("重新核对能力","capability-check",{small:true})+(editable?
