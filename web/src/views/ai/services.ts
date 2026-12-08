@@ -17,9 +17,16 @@ type Connection = { scope: Scope; desired: Settings; effective: Settings; effect
 export type Entry<T> = { id: string; version: number; data: T };
 type ServiceStatus = { status: "configured" | "unconfigured" | "invalid"; models: Model[]; connections?: Entry<Connection>[];
   registry?: ModelRegistry;
+  wikiMode?: string;
   pilot?: { address?: string; status: "ready" | "unreachable" | "invalid" } };
 export type BindingFeedback = { message: string; query: string; focusScope?: Scope; action: "edit" | "more" };
 type ReloadServices = (feedback?: BindingFeedback) => void;
+
+function wikiRoute(mode?: string) {
+  if (mode === "pilot") return "共享 Holmes（holmes-pilot）";
+  if (!mode || mode === "dedicated") return "独立 Wiki Holmes";
+  return "知识问答路由未正确配置";
+}
 
 const alertSources = ["zabbix", "alertmanager", "webhook"];
 
@@ -206,7 +213,7 @@ function bindingContext(model: Model, name: string) {
   ])}</div>`;
 }
 
-function openBindingChange(dialog: HTMLDialogElement, model: Model, name: string, entry: Entry<Connection> | undefined,
+function openBindingChange(dialog: HTMLDialogElement, model: Model, name: string, wikiMode: string | undefined, entry: Entry<Connection> | undefined,
   remove: boolean, done: () => void) {
   const live = entry?.data.effectiveVersion ? entry.data.effective : undefined;
   const note = live?.disabled ? "此范围已暂停 Holmes 调用。保存默认模型后，暂停状态仍然生效。"
@@ -219,7 +226,7 @@ function openBindingChange(dialog: HTMLDialogElement, model: Model, name: string
       <li>数据源和已有诊断记录会保留。</li></ul></div>`
     : `<label>默认模型<select name="model" required disabled>
       <option value="${h(model.model)}">${h(model.model || "Holmes 默认模型")}</option></select></label>
-      <p class="binding-note">${note}${model.source === "wiki" ? " 此范围的模型由独立 Wiki Holmes 服务提供。" : ""}</p>`;
+      <p class="binding-note">${note}${model.source === "wiki" ? ` 此范围使用${h(wikiRoute(wikiMode))}。` : ""}</p>`;
   aiDialog(dialog, remove ? "删除范围绑定？" : "修改范围绑定", `<form class="ai-form">
     <div class="dialog-body">${bindingContext(model,name)}${content}
       <p class="feedback" role="status"></p>
@@ -325,13 +332,13 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
   root.querySelector("[data-ai-refresh]")?.addEventListener("click", () => reload());
   root.querySelector("[data-ai-architecture]")?.addEventListener("click", () => aiDialog(dialog,
     "HolmesGPT 部署与调用路径", "<p>Web Portal → Go API → 范围绑定的 HolmesGPT 服务 → 已部署的模型提供商。</p><p>发布后，新请求按绑定使用对应档位。第三方模型连接可在 Portal 测试，Holmes 模型定义和凭据由目标实例的部署流程应用。</p>"));
-  root.querySelector("[data-ai-bind]")?.addEventListener("click", () => void openBinding(dialog, reload));
+  root.querySelector("[data-ai-bind]")?.addEventListener("click", () => void openBinding(dialog, reload, data.wikiMode));
   const params = new URLSearchParams(hash.split("?")[1]);
   const source = params.get("bindSource");
   const sourceId = params.get("sourceId");
   if (source && alertSources.includes(source) && sourceId) {
     history.replaceState(null, "", "#/ai");
-    void openBinding(dialog, reload, source, sourceId);
+    void openBinding(dialog, reload, data.wikiMode, source, sourceId);
   }
   const javaNamespace = params.get("namespace");
   if (source === "java-runtime" && sourceId && javaNamespace) {
@@ -341,7 +348,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
     if (current >= 0) {
       queueMicrotask(() => root.querySelector<HTMLButtonElement>(`[data-ai-edit-binding="${current}"]`)?.click());
     } else {
-      void openBinding(dialog, reload, source, sourceId, javaNamespace);
+      void openBinding(dialog, reload, data.wikiMode, source, sourceId, javaNamespace);
     }
   }
   root.querySelector("[data-ai-service-details]")?.addEventListener("click", () => aiDialog(dialog, "HolmesGPT 服务详情",
@@ -400,7 +407,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
       if (!model?.bindingVersion) return;
       const name = rows[index]?.querySelector("h3")?.textContent || scopeSummary(model);
       const next = rows.slice(index + 1).find(row => !row.hidden) ?? rows.slice(0, index).reverse().find(row => !row.hidden);
-      openBindingChange(dialog, model, name, connectionFor(data, model), remove, () => reload({
+      openBindingChange(dialog, model, name, data.wikiMode, connectionFor(data, model), remove, () => reload({
         message: remove ? `已删除「${name}」的范围绑定` : `已更新「${name}」的默认模型`,
         query: search?.value ?? "", action: remove ? "more" : "edit",
         focusScope: remove ? data.models[Number(next?.dataset.aiBindingIndex)] : model,
@@ -459,7 +466,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
 
 type SourceChoice = { scope: Scope; name: string };
 
-async function openBinding(dialog: HTMLDialogElement, reload: () => void, initialSource = "zabbix", initialID = "", initialNamespace = "") {
+async function openBinding(dialog: HTMLDialogElement, reload: () => void, wikiMode: string | undefined, initialSource = "zabbix", initialID = "", initialNamespace = "") {
   aiDialog(dialog, "新增范围绑定", `<form class="ai-form ai-binding-form">
     <div class="dialog-body"><fieldset class="group">
       <legend>数据范围</legend>
@@ -587,7 +594,7 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
       }
       return;
     }
-    fields.innerHTML = kind === "wiki" ? "<p>知识问答使用部署侧配置的独立 Holmes 服务。</p>" :
+    fields.innerHTML = kind === "wiki" ? `<p>知识问答使用${h(wikiRoute(wikiMode))}，请发现并选择模型别名。</p>` :
       `<label>集群 ID<input name="clusterId" required maxlength="128"></label>
        <label>命名空间<input name="namespace" maxlength="128" placeholder="记录没有命名空间时留空"></label>
        ${kind === "incident" ? '<label>环境 ID<input name="environmentId" maxlength="128"></label><label>业务 ID<input name="businessId" maxlength="128"></label>' : ""}`;

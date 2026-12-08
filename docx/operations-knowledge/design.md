@@ -234,6 +234,6 @@ Portal「运维知识库」可手工录入，或选择一份 Markdown/TXT 文件
 
 [需求](00-prd.md#ai-知识文档与问答) · [页面](01-pages.md#ai-知识文档与问答) · [验收](05-unit-test-cases.md#ai-知识文档与问答)
 
-### Wiki 独立 Holmes 与技能转化
+### Wiki 共享 Holmes 与技能转化
 
-Wiki 问答使用 `wiki / published-excerpts` 固定范围。通过 Portal 页面选择知识问答绑定时，诊断试点地址不可作为 Wiki 端点使用。页面发现模型所需的服务由 `HOLMES_WIKI_ENDPOINT` 提供；独立实例仅接收当前用户授权的已发布摘录。Holmes 不可用或返回无效结果时回退既有 Wiki 模型，继续使用同一批授权摘录和版本化引用。回退模型也失败时按既有错误状态反馈。部署 Wiki 专用实例时关闭外部工具、诊断 MCP 和执行工具。详见[独立 Wiki Holmes 部署](../install-deployment.md#配置独立的-wiki-holmes-服务)及[技能治理](../system-management/design.md#ai-服务管理)。
+Wiki 问答使用固定范围 `wiki / published-excerpts`。共享模式在现有 `holmes-pilot` 镜像上增加仅文本入口，经当前 pilot 模型目录按别名精确选择。Wiki 仅接收 Portal 授权的已发布摘录，并在返回前复核版本与权限。该入口不进入用于诊断的工具、MCP、Runbook 和技能执行链。共享模式继续使用既有问答回退；独立实例可在变更窗口兼容和回滚。详见[共享 Holmes 部署](../install-deployment.md#知识问答复用-holmes-pilot)及[技能治理](../system-management/design.md#ai-服务管理)。

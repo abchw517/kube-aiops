@@ -582,7 +582,7 @@ function showBinding() {
         updateSave();
       };
     } else if (kind === "wiki") {
-      target.innerHTML = '<p class="muted">知识问答使用独立的 Wiki Holmes 服务，服务地址由部署配置提供。</p>';
+      target.innerHTML = '<p class="muted">知识问答使用共享 Holmes（holmes-pilot）。发现并选择模型别名。</p>';
     } else {
       target.innerHTML = `<div class="grid-2"><label>集群 ID<input name="cluster" required maxlength="128"></label><label>命名空间<input name="ns" maxlength="128"></label></div>
       ${kind === "incident" ? `<div class="grid-2"><label>环境 ID<input name="env" maxlength="128"></label><label>业务 ID<input name="business" maxlength="128"></label></div>` : ""}`;
@@ -603,7 +603,7 @@ function showBinding() {
     trigger.disabled = false;
     if (kind !== type.value) return;
     if (kind === "wiki" && state.wikiEndpoint !== "ready") {
-      feedback("请先配置独立的 Wiki Holmes 服务。","bad"); return;
+      feedback("共享 Holmes 的 Wiki 专用入口不可用。请核对 holmes-pilot 镜像版本、服务鉴权和 Wiki 能力状态。","bad"); return;
     }
     if (state.service !== "ready" || state.discovery !== "ok") {
       const message = {
@@ -643,7 +643,7 @@ function showBindingEdit(row) {
     <label>默认模型<select name="model" required>${scopeAliases(row).map(name => opt(name,name,row.model)).join("")}</select></label>
     <p class="binding-note">${row.live?.paused ? "此范围已暂停 Holmes 调用。保存默认模型后，暂停状态仍然生效。"
       : row.live ? `已发布的 v${row.liveVersion} 继续使用各档位指定的模型。要调整当前生效模型，请使用「编辑档位」。`
-      : "保存后，此范围的后续默认调用将使用所选模型。"}${row.kind === "wiki" ? " 此范围的模型由独立 Wiki Holmes 服务提供。" : ""}</p>
+      : "保存后，此范围的后续默认调用将使用所选模型。"}${row.kind === "wiki" ? " 此范围使用共享 Holmes（holmes-pilot）。" : ""}</p>
   `, "保存修改", values => {
     const model = values.get("model");
     if (model === row.model || !scopeAliases(row).includes(model)) return;
@@ -822,7 +822,7 @@ const simpleActions = {
   "filter-review":() => { state.skillStatus = "review"; state.skillQuery = ""; state.skillScope = ""; render(); },
   scenarios:() => openDialog("切换演示状态", `<label>服务状态<select name="service">${opt("ready","服务已就绪",state.service)}${opt("offline","服务不可达",state.service)}</select></label>
     <label>模型发现<select name="discovery">${[["ok","成功"],["once","首次超时，重试成功"],["auth","鉴权失败"],["empty","无可用模型"]].map(([id,name]) => opt(id,name,state.discovery)).join("")}</select></label>
-    <label>Wiki Holmes<select name="wikiEndpoint">${[["ready","独立服务已配置"],["missing","未配置或与诊断试点共用地址"]].map(([id,name])=>opt(id,name,state.wikiEndpoint)).join("")}</select></label>
+    <label>Wiki Holmes<select name="wikiEndpoint">${[["ready","共享 Wiki 入口就绪"],["missing","缺少共享 Wiki 入口"]].map(([id,name])=>opt(id,name,state.wikiEndpoint)).join("")}</select></label>
     <label>第三方模型连接列表<select name="registry">${opt("ready","可读取",state.registryAvailable?"ready":"error")}${opt("error","读取失败",state.registryAvailable?"ready":"error")}</select></label>`,
     "应用演示状态", values => { state.service = values.get("service"); state.discovery = values.get("discovery");
       state.wikiEndpoint=values.get("wikiEndpoint");state.registryAvailable=values.get("registry")==="ready"; modal.close(); render(); notify("演示状态已切换"); }),

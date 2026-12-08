@@ -67,6 +67,10 @@ func ConfiguredModels(ctx context.Context) ([]ConfiguredModel, error) {
 	}
 	out := make([]ConfiguredModel, 0, len(bindings))
 	for _, entry := range bindings {
+		if entry.Scope == wikiScope && WikiMode() == "pilot" {
+			pilot := pilotService()
+			entry.Endpoint, entry.APIKey = pilot.Endpoint, pilot.APIKey
+		}
 		view := ConfiguredModel{Scope: entry.Scope, Model: entry.Model, Credential: "集群内连接", Managed: entry.BindingVersion > 0, BindingVersion: entry.BindingVersion}
 		if endpoint, err := endpointFor(entry, ""); err == nil {
 			view.Service = (&url.URL{Scheme: endpoint.Scheme, Host: endpoint.Host}).String()
@@ -99,6 +103,9 @@ func readBindings() ([]binding, error) {
 }
 
 func configuredBinding(ctx context.Context, scope Scope) (binding, error) {
+	if scope == wikiScope && WikiMode() != "dedicated" && WikiMode() != "pilot" {
+		return binding{}, ErrWikiModeInvalid
+	}
 	if w := WorkspaceFrom(ctx); w != nil {
 		entry, err := GetEntry[scopeBinding](ctx, w, "binding", ScopeID(scope))
 		if err != nil {
@@ -128,6 +135,10 @@ func legacyBinding(scope Scope) (binding, error) {
 	if selected == nil {
 		return binding{}, ErrUnconfigured
 	}
+	if scope == wikiScope && WikiMode() == "pilot" {
+		pilot := pilotService()
+		selected.Endpoint, selected.APIKey = pilot.Endpoint, pilot.APIKey
+	}
 	return *selected, nil
 }
 
@@ -146,6 +157,9 @@ func CheckService(ctx context.Context, scope Scope) error {
 	selected, err := configuredBinding(ctx, scope)
 	if err != nil {
 		return err
+	}
+	if scope == wikiScope && WikiMode() == "pilot" {
+		return checkWikiCapability(ctx, selected)
 	}
 	return checkService(ctx, selected)
 }
@@ -181,6 +195,9 @@ func checkService(ctx context.Context, selected binding) error {
 }
 
 func Chat(ctx context.Context, scope Scope, prompt string, evidence any, format any) (string, error) {
+	if scope.Source == "wiki" && WikiMode() != "dedicated" {
+		return "", ErrUnavailable
+	}
 	selected, err := configuredBinding(ctx, scope)
 	if err != nil {
 		return "", err

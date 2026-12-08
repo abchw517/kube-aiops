@@ -40,7 +40,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 			}
 		}
 		pilot := holmes.PilotStatus(ctx)
-		adminhttp.WriteJSON(w, map[string]any{"status": status, "models": models, "connections": connections, "pilot": pilot})
+		adminhttp.WriteJSON(w, map[string]any{"status": status, "models": models, "connections": connections, "pilot": pilot, "wikiMode": holmes.WikiMode()})
 	case http.MethodPost:
 		var input struct {
 			holmes.Scope
@@ -131,6 +131,10 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 			adminhttp.WriteJSON(w, map[string]bool{"deleted": true})
 		case "", "recheck":
 			if err := holmes.CheckService(ctx, input.Scope); err != nil {
+				if input.Scope.Source == "wiki" && holmes.WikiMode() != "dedicated" {
+					writeDiscoveryError(w, err)
+					return
+				}
 				http.Error(w, "Holmes 就绪检查失败", 503)
 				return
 			}
@@ -270,6 +274,10 @@ func validAIProvider(value string) bool {
 }
 
 func writeDiscoveryError(w http.ResponseWriter, err error) {
+	if errors.Is(err, holmes.ErrWikiModeInvalid) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if errors.Is(err, holmes.ErrJavaToolsEnabled) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return

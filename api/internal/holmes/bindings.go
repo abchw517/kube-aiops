@@ -12,6 +12,7 @@ import (
 const pilotEndpoint = "http://holmes-pilot-holmes.holmes-pilot.svc"
 
 var (
+	ErrWikiModeInvalid   = errors.New("知识问答路由无效，请核对 HOLMES_WIKI_MODE")
 	ErrModelNotFound     = errors.New("Holmes 未返回所选模型别名")
 	ErrAlreadyBound      = errors.New("该数据范围已绑定，请在列表中编辑")
 	ErrDeploymentBinding = errors.New("同一范围存在部署绑定，请先在部署侧处理")
@@ -23,6 +24,12 @@ func portalService(source string) binding {
 		return javaService()
 	}
 	if source == "wiki" {
+		if WikiMode() == "pilot" {
+			return pilotService()
+		}
+		if WikiMode() != "dedicated" {
+			return binding{}
+		}
 		endpoint := strings.TrimRight(strings.TrimSpace(os.Getenv("HOLMES_WIKI_ENDPOINT")), "/")
 		if endpoint == strings.TrimRight(pilotService().Endpoint, "/") {
 			return binding{}
@@ -70,11 +77,14 @@ func PilotStatus(ctx context.Context) PortalService {
 }
 
 func DiscoverPortalModels(ctx context.Context, source string) ([]string, error) {
+	if source == "wiki" && WikiMode() != "dedicated" && WikiMode() != "pilot" {
+		return nil, ErrWikiModeInvalid
+	}
 	service := portalService(source)
 	if service.Endpoint == "" {
 		return nil, ErrUnconfigured
 	}
-	return discoverModels(ctx, service)
+	return discoverBindingModels(ctx, service, source)
 }
 
 // Model discovery reads metadata only. Persisting a Java binding also requires

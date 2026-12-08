@@ -155,7 +155,7 @@ A 的迁移上线切换依赖 B、C 写入和读取兼容完成，编码期间�
 
 ### Holmes 知识问答接入
 
-知识问答先按现有 ACL、发布版本和章节检索，模型只接收已授权的片段。日常配置通过 AI 服务页面完成，下例用于部署侧维护绑定。这个服务专用于知识片段推理，运维部署时应禁用全部数据查询工具、集群凭据和远端知识抓取。API 用 12 秒调用 Holmes，未配置、调用失败或结果并非 JSON 时沿用已有模型。答复继续经过会话、可见版本和章节引用校验。
+知识问答先按现有 ACL、发布版本和章节检索，模型只接收已授权的片段。日常配置通过 AI 服务页面完成，下例为兼容模式的旧文件绑定。共享模式复用 pilot 的仅文本入口和服务凭据。API 用 12 秒调用 Holmes，未配置、调用失败或结果并非 JSON 时沿用已有模型。答复继续经过会话、可见版本和章节引用校验。
 
 ```json
 {"source":"wiki","sourceId":"published-excerpts","endpoint":"https://holmes-wiki.internal"}
@@ -163,7 +163,7 @@ A 的迁移上线切换依赖 B、C 写入和读取兼容完成，编码期间�
 
 ## AI 知识文档与问答
 
-Portal 页面配置固定的 Wiki 绑定，`HOLMES_WIKI_ENDPOINT` 由 API Deployment 提供。下方 JSON 仅为部署侧维护的兼容形式；分别验收未设置、同地址和独立实例。真实服务验收包括已发布版本重检与引用过滤。
+Portal 页面配置固定的 Wiki 绑定。共享模式由 API Deployment 设置 `HOLMES_WIKI_MODE=pilot`，兼容模式由 `HOLMES_WIKI_ENDPOINT` 提供独立地址。真实服务验收包括已发布版本重检与引用过滤。
 
 **OK-T90**
 
@@ -171,4 +171,4 @@ Portal 页面配置固定的 Wiki 绑定，`HOLMES_WIKI_ENDPOINT` 由 API Deploy
 
 [测试用例](05-unit-test-cases.md#ai-知识文档与问答)
 
-- OK-T90 补充。联调 `api/internal/portal/routes.go` 的固定 Wiki 绑定、`api/internal/holmes/bindings.go` 的独立实例解析和技能版本校验。检查 Helm、API Secret 引用及回退路径。
+- OK-T90 补充。联调 Portal 固定 Wiki 绑定与 `api/internal/holmes/wiki.go`。在现有 pilot 镜像加入仅文本入口，验证范围绑定、能力、模型别名、引用和回退。部署前核对 Helm 镜像、Secret、调用方鉴权和诊断并发。
