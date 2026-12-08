@@ -132,6 +132,8 @@ let javaRuleConfig = { rules: [
   { name: "Java 镜像特征", enabled: true, any: false, conditions: [{ field: "image", operator: "contains", values: ["openjdk"] }] },
 ] };
 const javaPolicy = { revision: 0, enabled: true, defaultTTLMinutes: 15, maxActive: 16 };
+const executorConfig = { revision: 0, enabled: false };
+const executorChanges = [];
 async function javaRuntime(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
   if (path.startsWith("discovery-rules")) {
@@ -148,6 +150,22 @@ async function javaRuntime(request, response, url) {
     javaRuleVersion += 1;
     return json(response,200,{version:javaRuleVersion});
   }
+  if (path === "executor") {
+    if (javaRuntimeMode === "readonly") return json(response, 403, {});
+    if (request.method === "GET") return json(response, 200, { config: executorConfig, history: executorChanges,
+      state: executorConfig.enabled ? "verified" : executorConfig.revision ? "disabled" : "unconfigured" });
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { revision, action, token } = JSON.parse(Buffer.concat(chunks).toString());
+    if (revision !== executorConfig.revision || (action !== "disable" && token !== "fixture-executor")) return json(response, 409, {});
+    const subject = "system:serviceaccount:diagnostics:runtime";
+    if (action !== "test") {
+      const at = Math.floor(Date.now() / 1000);
+      Object.assign(executorConfig, { revision: revision + 1, enabled: action === "enable", verifiedAt: at, subject });
+      executorChanges.unshift({ revision: revision + 1, action, at, actor: "local:admin" });
+    }
+    return json(response, 200, { subject });
+  }
   if (path === "runtime-policy") {
     if (request.method === "POST") {
       if (javaRuntimeMode === "readonly") return json(response, 403, {});
@@ -159,7 +177,8 @@ async function javaRuntime(request, response, url) {
       return response.writeHead(204).end();
     }
     return json(response, 200, { policy: javaPolicy, canEdit: javaRuntimeMode !== "readonly",
-      discoveryConfigured: true, executorConfigured: true,
+      discoveryConfigured: true, executorConfigured: true, canConfigureExecutor: javaRuntimeMode !== "readonly",
+      executorState: executorConfig.enabled ? "verified" : "unconfigured",
       executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
   }
   if (path === "runtime-images") {

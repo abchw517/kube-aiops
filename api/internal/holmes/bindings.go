@@ -74,6 +74,12 @@ func DiscoverPortalModels(ctx context.Context, source string) ([]string, error) 
 	if service.Endpoint == "" {
 		return nil, ErrUnconfigured
 	}
+	if source == JavaRuntimeSource {
+		client := javaHTTPClient()
+		if err := checkJavaService(ctx, &client, service); err != nil {
+			return nil, err
+		}
+	}
 	return discoverModels(ctx, service)
 }
 

@@ -30,7 +30,7 @@ function imageError(error: unknown): string {
   const { status, body } = (error ?? {}) as { status?: number; body?: { error?: { code?: string } } };
   const code = body?.error?.code;
   if (code === "IMAGE_ALREADY_REGISTERED") return "该镜像已登记，可在镜像清单中查看。";
-  if (code === "INVALID_IMAGE_DIGEST") return "镜像须使用仓库地址和 64 位小写 SHA-256 digest。";
+  if (code === "INVALID_IMAGE_DIGEST") return "请粘贴 Harbor 制品中的完整摘要引用，格式为 repository@sha256: 后接 64 位十六进制字符。";
   if (code === "IMAGE_NOT_REGISTERED") return "该镜像尚未登记，请先在镜像清单中登记。";
   if (code === "INVALID_IMAGE_METADATA") return "请检查 Arthas 版本、JDK、架构和备注。";
   if (code === "INVALID_IMAGE_CHANGE") return "请检查版本和操作说明。";
@@ -91,6 +91,7 @@ function imageHistory(data: JavaRuntimeImages, label: string): string {
 }
 
 const registrationFields = `<label>镜像地址与 digest<input name="image" required maxlength="512" placeholder="registry/repository@sha256:…"></label>
+  <small class="muted">在 Harbor 制品详情复制 Digest 引用。可直接粘贴带有 digest 的 docker pull 命令。</small>
   <label>Arthas 版本<input name="arthasVersion" required maxlength="40"></label>
   <label>JDK 版本<input name="jdk" required maxlength="40"></label>
   <label>镜像架构<select name="architectures" required><option value="amd64">amd64</option><option value="arm64">arm64</option><option value="amd64,arm64">amd64 / arm64</option></select></label>
@@ -217,7 +218,7 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope): Pr
     const value = (name: string) => String(fields.get(name) ?? "").trim();
     const action = form.dataset.imageAction;
     if (action === "register" && data.canRegister) {
-      void mutate({ action, image: value("image"), arthasVersion: value("arthasVersion"), jdk: value("jdk"), architectures: value("architectures").split(",").filter((arch) => arch === "amd64" || arch === "arm64"), note: value("note") }, form, "镜像已登记，可在发布配置中选用。");
+      void mutate({ action, image: value("image").replace(/^docker\s+pull\s+/i, ""), arthasVersion: value("arthasVersion"), jdk: value("jdk"), architectures: value("architectures").split(",").filter((arch) => arch === "amd64" || arch === "arm64"), note: value("note") }, form, "镜像已登记，可在发布配置中选用。");
     } else if (action === "rollback" && data.canRollback) {
       void mutate({ action, version: data.version, target: Number(form.dataset.imageId), note: value("note") }, form, "回滚已生效，已生成新版本。");
     } else if (action === "inherit" && data.canPublish) {

@@ -40,6 +40,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		registerJavaSessionRoutes(mux, a, s, managed.javaRuntime, managed.store)
 		registerJavaImageRoutes(mux, a, s, managed.store)
 		registerJavaRuntimePolicyRoutes(mux, a, s, managed)
+		registerJavaExecutorRoutes(mux, a, s, managed)
 		registerJavaAlertRoutes(mux, a, s, managed, incidents)
 		registerJavaMetrics(mux, managed.store)
 	}
@@ -151,6 +152,12 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 						return
 					}
 					serveAIServices(w, r, func(ctx context.Context, scope holmes.Scope) error {
+						if scope.Source == holmes.JavaRuntimeSource {
+							if managed == nil || !managed.assignedJavaNamespace(ctx, scope.Cluster, scope.Namespace) {
+								return incident.ErrNotFound
+							}
+							return nil
+						}
 						if incidents == nil {
 							return incident.ErrNotFound
 						}

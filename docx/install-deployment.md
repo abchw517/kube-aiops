@@ -1102,45 +1102,17 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 升级时使用同一版本的 Web 和 API，并沿用原 SQLite 数据文件。旧版 `JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE` 可在升级时保留一次。启动会将有效的旧清单导入 SQLite，保留已有登记。确认清单和生效版本后可移除旧环境变量及挂载。新部署直接在运行策略中登记镜像。
 
+### 在页面配置诊断执行器
+
+在「资源管理 → Kubernetes 集群管理」配置集群直连和命名空间归属。在「诊断控制台 → Java Runtime → 运行策略」选定该范围，打开「诊断执行器」并录入独立的 ServiceAccount Token。选择「测试连接」核验 Kubernetes 身份与作用域权限，然后「核验并启用」。重新启用或轮换凭据会再次核验。备份身份 SQLite 数据与同目录的集群凭据密钥。
+
+页面配置和核验可在线完成。生产会话继续受已部署执行通道的安全门禁约束。原有启动挂载配置只用于兼容已配置的运行时和实验室通道。
+
 ### Java 会话证据调查
 
-在独立的 `holmes-java` 命名空间中应用前文的 `holmes-prerequisites.yaml`，使用其中不挂载凭据的 `holmes-model-only` ServiceAccount 和仅允许 Portal API 访问的入站策略。配置出站策略，仅允许 Holmes 访问模型服务和所需 DNS。保留前文 Wiki 示例中的 `modelList` 和模型凭据引用，其余隔离配置使用以下已在 0.48.0 核对的值。
+从「运行策略 → Java 证据调查」进入现有 AI 服务的范围绑定，按已归属的集群和命名空间选择共享 Holmes 返回的模型。Java 使用现有 Holmes Pilot 的连接与凭据。服务端需要报告零启用工具集、空 MCP 列表和零 Runbook。Portal 在发现模型、保存绑定和发起调查时核验共享服务，未通过时保留该服务已有的其他用途并阻断 Java 调查。
 
-```yaml
-createServiceAccount: false
-customServiceAccountName: holmes-model-only
-k8sRBAC: false
-mcp_servers: {}
-toolsets:
-  kubernetes/core: {enabled: false}
-  kubernetes/logs: {enabled: false}
-  helm/core: {enabled: false}
-  robusta: {enabled: false}
-  internet: {enabled: false}
-  prometheus/metrics: {enabled: false}
-  skills: {enabled: false}
-  connectivity_check: {enabled: false}
-  core_investigation: {enabled: false}
-  bash: {enabled: false}
-  runbook: {enabled: false}
-```
-
-禁用 MCP 插件并且不给该实例挂载其他工具或 Runbook。安装后从专用实例的 `GET /api/info?detail=full` 核对 `toolsets_summary.enabled` 为 `0`、`mcp_servers` 为空、`runbooks_count` 为 `0`。Portal 发起调查前也会检查这些字段。
-
-示例中的端点按实际 Service 修改。HTTP 鉴权启用时，从 Secret 向 Portal API 注入 `HOLMES_JAVA_RUNTIME_API_KEY`，并向 Holmes 注入对应的 `HOLMES_API_KEY`。模型供应商凭据只配在专用 Holmes 实例。
-
-```bash
-kubectl create namespace holmes-java --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n holmes-java apply -f holmes-prerequisites.yaml
-helm upgrade --install holmes-java robusta/holmes --version 0.48.0 \
-  -n holmes-java -f holmes-java-values.yaml --atomic --timeout 5m
-kubectl -n holmes-java rollout status deployment/holmes-java-holmes --timeout=180s
-kubectl -n kube-aiops-system set env deployment/kube-aiops-api \
-  HOLMES_JAVA_RUNTIME_ENDPOINT=http://holmes-java-holmes.holmes-java.svc:80
-kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
-```
-
-在「AI 服务 → AI 服务配置 → 新增范围绑定 → Java 证据调查」输入准确的集群 ID 和命名空间，发现并选择专用实例的模型。为测试账号授予对应实例、会话、调查权限和目标命名空间的数据范围。进入真实 Java Pod 的运行时会话，执行 JVM 基础信息，停止会话后重新打开历史会话，勾选快照发起调查，然后核对引用与未选快照隔离。调查最长 45 秒。若 Portal 前面还有代理，为 Java 会话 POST 请求允许至少 60 秒的上游响应时间。
+为调查账号授予目标命名空间的实例、会话和调查权限。已存在的 Java 会话可以勾选快照发起调查，并核对分析引用。调查最长 45 秒。Portal 前方有代理时，为该 POST 请求配置至少 60 秒的上游响应时间。
 
 ### 从 Alertmanager 告警进入 Java 运行时诊断
 

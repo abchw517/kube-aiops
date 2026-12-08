@@ -45,6 +45,17 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS java_executor_config (
+			cluster TEXT NOT NULL, namespace TEXT NOT NULL, revision INTEGER NOT NULL,
+			enabled INTEGER NOT NULL, fingerprint TEXT NOT NULL, subject TEXT NOT NULL,
+			credential TEXT NOT NULL, verified_at INTEGER NOT NULL,
+			PRIMARY KEY (cluster, namespace)
+		);
+		CREATE TABLE IF NOT EXISTS java_executor_history (
+			cluster TEXT NOT NULL, namespace TEXT NOT NULL, revision INTEGER NOT NULL,
+			action TEXT NOT NULL, actor TEXT NOT NULL, changed_at INTEGER NOT NULL,
+			PRIMARY KEY (cluster, namespace, revision)
+		);
         CREATE TABLE IF NOT EXISTS managed_admin (id INTEGER PRIMARY KEY CHECK (id = 1), password_hash TEXT NOT NULL, initial INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS ldap_settings (id INTEGER PRIMARY KEY CHECK (id = 1), document TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS login_session_policy (

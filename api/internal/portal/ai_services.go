@@ -65,7 +65,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 			if errors.Is(err, holmes.ErrUnconfigured) {
 				message := "请先配置独立的 Wiki Holmes 服务"
 				if input.Source == holmes.JavaRuntimeSource {
-					message = "请先配置独立的 Java 诊断 Holmes 服务"
+					message = "共享 Holmes 服务不可用，请核对现有 Holmes 服务状态"
 				}
 				http.Error(w, message, 409)
 				return
@@ -80,9 +80,9 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				http.Error(w, "请选择数据源，填写准确的范围并选择模型别名", 400)
 				return
 			}
-			if input.Source == "zabbix" || input.Source == "alertmanager" || input.Source == "webhook" {
+			if input.Source == "zabbix" || input.Source == "alertmanager" || input.Source == "webhook" || input.Source == holmes.JavaRuntimeSource {
 				if validateAlert == nil || validateAlert(ctx, input.Scope) != nil {
-					http.Error(w, "数据源不可用或所属范围已变更，请重新选择", 409)
+					http.Error(w, "数据源或命名空间归属不可用，请重新选择", 409)
 					return
 				}
 			}
@@ -96,7 +96,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				if errors.Is(err, holmes.ErrUnconfigured) {
 					message := "请先配置独立的 Wiki Holmes 服务"
 					if input.Source == holmes.JavaRuntimeSource {
-						message = "请先配置独立的 Java 诊断 Holmes 服务"
+						message = "共享 Holmes 服务不可用，请核对现有 Holmes 服务状态"
 					}
 					http.Error(w, message, 409)
 					return
@@ -264,6 +264,11 @@ func validAIProvider(value string) bool {
 }
 
 func writeDiscoveryError(w http.ResponseWriter, err error) {
+	if errors.Is(err, holmes.ErrJavaToolsEnabled) {
+		http.Error(w, "共享 Holmes 尚未通过 Java 证据隔离检查", http.StatusConflict)
+		return
+	}
+
 	var failure *holmes.DiscoveryError
 	if errors.As(err, &failure) {
 		http.Error(w, failure.Error(), http.StatusServiceUnavailable)

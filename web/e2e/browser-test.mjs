@@ -2934,6 +2934,17 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`);
   await click('[data-java-policy-confirm] button[value="save"]');
   await assertText(cdp, text => text.includes("范围策略已保存") && text.includes("会话策略已关闭新诊断"), "Saved session policy was not reflected in the capability card");
+  await click('[data-java-executor-open="configure"]');
+  await assertText(cdp, text => text.includes("独立诊断 ServiceAccount Token"), "Executor form did not open");
+  await run('document.querySelector("[data-java-executor-form] [name=token]").value = "fixture-executor"');
+  await click('[data-java-executor-form] button[value="test"]');
+  await assertText(cdp, text => text.includes("核验通过") && text.includes("serviceaccount:diagnostics"), "Executor verification did not report scoped identity");
+  await click('[data-java-executor-form] button[value="enable"]');
+  await assertText(cdp, text => text.includes("已核验并保存执行器配置"), "Verified executor configuration was not saved");
+  await run('document.querySelector("[data-java-executor-dialog]").close()');
+  await click('[data-java-executor-open="history"]');
+  await assertText(cdp, text => text.includes("核验并启用") && text.includes("local:admin"), "Executor change history omitted revision details");
+  await run('document.querySelector("[data-java-executor-dialog]").close()');
   const registerImage = async (image, version) => {
     await click('[data-image-action="register"]');
     await run(`(() => {
@@ -2951,11 +2962,11 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertDOM(cdp, 'document.querySelector("[data-image-form]") === null', "Registrar received publishing controls");
   await click('[data-image-tab="catalog"]');
   await registerImage("registry.example/arthas:latest", "4.3.4");
-  await assertText(cdp, text => text.includes("镜像须使用仓库地址和 64 位小写 SHA-256 digest"), "Tag-only image was not rejected");
+  await assertText(cdp, text => text.includes("请粘贴 Harbor 制品中的完整摘要引用"), "Tag-only image was not rejected");
   await click('[data-image-cancel]');
   const imageA = `registry.example/arthas@sha256:${"b".repeat(64)}`;
   const imageB = `registry.example/arthas@sha256:${"c".repeat(64)}`;
-  await registerImage(imageA, "4.3.4");
+  await registerImage(`docker pull ${imageA}`, "4.3.4");
   await assertText(cdp, text => text.includes("镜像已登记") && text.includes(imageA), "Registered digest not shown");
   await registerImage(imageB, "4.3.5");
   await assertText(cdp, text => text.includes("镜像已登记") && text.includes(imageB), "Second digest not shown");

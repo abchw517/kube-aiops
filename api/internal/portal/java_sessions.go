@@ -24,6 +24,7 @@ const javaSessionsPath = "/api/v1/diagnostics/java/sessions"
 var javaSessionID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 type javaSessionRoutes struct {
+	managed      *onboarding
 	admin        *permissions.Admin
 	orchestrator *javaruntime.Orchestrator
 	manager      *javaruntime.Manager

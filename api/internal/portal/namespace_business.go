@@ -273,6 +273,10 @@ func (o *onboarding) namespaceAssignments(w http.ResponseWriter, r *http.Request
 			}
 		}
 	}
+	if err := invalidateUnassignedJavaExecutors(ctx, tx, cluster); err != nil {
+		http.Error(w, "保存失败", 503)
+		return
+	}
 	if err := permissions.PruneJavaRuntimeGrants(ctx, tx, cluster); err != nil || tx.Commit() != nil {
 		http.Error(w, "保存失败", 503)
 		return

@@ -2,17 +2,21 @@ import type { JavaRuntimePolicy, JavaRuntimePolicyStatus } from "../../api/gener
 import { escapeHtml as h } from "../../components/html.ts";
 import { javaExecutionReason } from "./java-runtime-capabilities.ts";
 
+import { bindJavaExecutor, executorStates, renderJavaConfigLinks, renderJavaExecutor } from "./java-executor.ts";
+
 type Scope = { cluster: string; namespace: string };
 
 export function renderJavaRuntimePolicy(scope: Scope): string {
   return `<div class="java-policy-grid" data-java-policy>
-    <section class="panel java-policy-card"><h2>范围能力</h2><p class="muted">服务端能力决定实例和工作台可用的操作。</p>
+    <section class="panel java-policy-card"><h2>范围能力</h2><p class="muted">按集群和命名空间核对诊断能力。</p>
       <div data-java-capabilities></div>
+      <div data-java-config-links></div>
       <button type="button" class="button secondary" data-java-policy-reload ${scope.namespace ? "" : "disabled"}>重新核对能力</button>
     </section>
     <section class="panel java-policy-card"><h2>诊断会话策略</h2><p class="muted">策略适用于当前集群和命名空间的新会话。</p>
       <div data-java-policy-settings></div><p role="status" data-java-policy-notice>${scope.namespace ? "正在读取范围策略…" : "选择授权的命名空间后查看或配置策略。"}</p>
     </section>
+    ${renderJavaExecutor()}
     <dialog class="java-runtime-dialog" data-java-policy-confirm aria-labelledby="java-policy-confirm-title">
       <h2 id="java-policy-confirm-title">确认范围策略</h2><div data-java-policy-diff></div>
       <form method="dialog" class="java-session-actions"><button class="button secondary" value="cancel">取消</button><button class="button" value="save">确认保存</button></form>
@@ -33,9 +37,9 @@ function policyError(error: unknown): string {
 function capabilityFields(data: JavaRuntimePolicyStatus): string {
   const fields = [
     ["Pod 只读发现", data.discoveryConfigured ? "已配置" : "未配置", !data.discoveryConfigured],
-    ["诊断执行器", data.executorConfigured ? "已配置" : "未配置", !data.executorConfigured],
+    ["诊断执行器", data.executorState ? executorStates[data.executorState] : data.executorConfigured ? "已配置" : "未配置", !data.executorConfigured],
     ["会话执行", data.executionReason === "AVAILABLE" ? "可发起" : javaExecutionReason(data), data.executionReason !== "AVAILABLE"],
-    ["证据调查绑定", data.investigationBound ? "已绑定" : "待配置", !data.investigationBound],
+    ["证据调查绑定", data.investigationBound ? "已绑定 · 共享 Holmes" : "待绑定 · 共享 Holmes", !data.investigationBound],
   ] as const;
   return `<dl class="java-runtime-details">${fields.map(([label, value, warn]) => `<dt>${label}</dt><dd><span class="status-pill ${warn ? "warning" : "success"}">${h(value)}</span></dd>`).join("")}</dl>`;
 }
@@ -57,12 +61,13 @@ function settingsFields(data: JavaRuntimePolicyStatus): string {
 export async function bindJavaRuntimePolicy(root: HTMLElement, scope: Scope): Promise<void> {
   const panel = root.querySelector<HTMLElement>("[data-java-policy]");
   const capabilities = panel?.querySelector<HTMLElement>("[data-java-capabilities]");
+  const links = panel?.querySelector<HTMLElement>("[data-java-config-links]");
   const settings = panel?.querySelector<HTMLElement>("[data-java-policy-settings]");
   const notice = panel?.querySelector<HTMLElement>("[data-java-policy-notice]");
   const confirm = panel?.querySelector<HTMLDialogElement>("[data-java-policy-confirm]");
   const diff = confirm?.querySelector<HTMLElement>("[data-java-policy-diff]");
   const reload = panel?.querySelector<HTMLButtonElement>("[data-java-policy-reload]");
-  if (!panel || !capabilities || !settings || !notice || !confirm || !diff || !reload || !scope.namespace) return;
+  if (!panel || !capabilities || !links || !settings || !notice || !confirm || !diff || !reload || !scope.namespace) return;
   const { apiClient } = await import("../../api/client.ts");
   let current: JavaRuntimePolicyStatus | undefined;
   let draft: JavaRuntimePolicy | undefined;
@@ -77,12 +82,15 @@ export async function bindJavaRuntimePolicy(root: HTMLElement, scope: Scope): Pr
       current = await apiClient.getJavaRuntimePolicy(scope);
       capabilities.innerHTML = capabilityFields(current);
       settings.innerHTML = settingsFields(current);
+      links.innerHTML = renderJavaConfigLinks(current, scope);
       notice.textContent = message;
     } catch (error) {
       capabilities.replaceChildren();
+      links.replaceChildren();
       notice.textContent = policyError(error);
     } finally { busy = reload.disabled = false; }
   };
+  void bindJavaExecutor(panel, scope, () => { void load(); });
   reload.addEventListener("click", () => { void load(); });
   settings.addEventListener("submit", (event) => {
     event.preventDefault();
