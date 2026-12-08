@@ -74,13 +74,24 @@ func DiscoverPortalModels(ctx context.Context, source string) ([]string, error) 
 	if service.Endpoint == "" {
 		return nil, ErrUnconfigured
 	}
+	return discoverModels(ctx, service)
+}
+
+// Model discovery reads metadata only. Persisting a Java binding also requires
+// an isolated service because the binding enables evidence investigation.
+func validatePortalBindingModel(ctx context.Context, source, model string) error {
+	aliases, err := DiscoverPortalModels(ctx, source)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(aliases, model) {
+		return ErrModelNotFound
+	}
 	if source == JavaRuntimeSource {
 		client := javaHTTPClient()
-		if err := checkJavaService(ctx, &client, service); err != nil {
-			return nil, err
-		}
+		return checkJavaService(ctx, &client, javaService())
 	}
-	return discoverModels(ctx, service)
+	return nil
 }
 
 func BindPortalScope(ctx context.Context, scope Scope, model string) error {
@@ -93,12 +104,8 @@ func BindPortalScope(ctx context.Context, scope Scope, model string) error {
 	if err == nil && slices.ContainsFunc(bindings, func(b binding) bool { return b.Scope == scope }) {
 		return ErrAlreadyBound
 	}
-	aliases, err := DiscoverPortalModels(ctx, scope.Source)
-	if err != nil {
+	if err := validatePortalBindingModel(ctx, scope.Source, model); err != nil {
 		return err
-	}
-	if !slices.Contains(aliases, model) {
-		return ErrModelNotFound
 	}
 	doc, err := json.Marshal(scopeBinding{Scope: scope, Model: model})
 	if err != nil {
@@ -133,12 +140,8 @@ func UpdatePortalScope(ctx context.Context, scope Scope, version int, model stri
 	if err != nil {
 		return err
 	}
-	aliases, err := DiscoverPortalModels(ctx, scope.Source)
-	if err != nil {
+	if err := validatePortalBindingModel(ctx, scope.Source, model); err != nil {
 		return err
-	}
-	if !slices.Contains(aliases, model) {
-		return ErrModelNotFound
 	}
 	entry.Data.Model = model
 	return SaveEntry(ctx, w, "binding", entry)

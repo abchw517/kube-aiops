@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 87630573 0c2f9215 d267413a 6b471202 a1607bf1 c61a58ad 465d2ccb 5840c9c6
+// Contract source SHA-256 groups: 82c1c2af 533732ba 0982385e 16fc1402 405464e4 329783f4 9842d3be 1d9fcbf6
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -856,7 +856,16 @@ export interface JavaRuntimePolicyStatus {
   "executorState"?: "unconfigured" | "verified" | "disabled" | "stale" | "legacy";
   "canConfigureExecutor"?: boolean;
   "executionReason": "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
+  "executor"?: JavaExecutorConfig;
+  "changes"?: Array<JavaRuntimePolicyChange>;
   "investigationBound": boolean;
+}
+
+export interface JavaRuntimePolicyChange {
+  "action": string;
+  "actor": string;
+  "at": number;
+  "scope": string;
 }
 
 export interface JavaExecutorStatus {
@@ -868,6 +877,7 @@ export interface JavaExecutorStatus {
 export interface JavaExecutorConfig {
   "revision": number;
   "enabled": boolean;
+  "mode"?: "inherit" | "custom";
   "subject"?: string;
   "verifiedAt"?: number;
 }
@@ -886,6 +896,7 @@ export interface JavaExecutorIdentity {
 export interface JavaExecutorRequest {
   "revision": number;
   "action": "test" | "enable" | "disable";
+  "mode"?: "inherit" | "custom";
   "token"?: string;
 }
 

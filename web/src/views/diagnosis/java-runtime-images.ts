@@ -2,7 +2,7 @@ import type { JavaRuntimeImageChange, JavaRuntimeImages } from "../../api/genera
 import { escapeHtml as h } from "../../components/html.ts";
 import { javaSessionDate } from "./java-runtime-sessions.ts";
 
-const sources = { deployment: "部署环境变量", global: "全局默认", cluster: "集群默认", namespace: "命名空间覆盖" };
+export const imageSources = { deployment: "部署环境变量", global: "全局默认", cluster: "集群默认", namespace: "命名空间覆盖" };
 const tabs = { catalog: "镜像清单", publish: "发布配置", history: "版本历史" };
 type Tab = keyof typeof tabs;
 type Scope = { cluster?: string; namespace?: string };
@@ -11,6 +11,7 @@ export function renderJavaRuntimeImages(scope: Scope): string {
   return `<section class="panel java-image-policy" data-java-images>
     <div class="java-session-heading"><div><h2>Arthas 调试镜像</h2><p class="muted">发布或回滚后，新建会话使用生效镜像。运行中的会话继续使用启动时的镜像。</p></div>
       <button type="button" class="button secondary" data-image-refresh>刷新配置</button></div>
+    <p class="muted">优先级：命名空间覆盖 › 集群默认 › 全局默认 › 部署配置</p>
     <label>发布范围<select data-image-scope>
       ${scope.cluster && scope.namespace ? `<option value="namespace">${h(scope.cluster)} / ${h(scope.namespace)}</option>` : ""}
       ${scope.cluster ? `<option value="cluster">${h(scope.cluster)} · 集群默认</option>` : ""}
@@ -47,7 +48,7 @@ function imageOverview(data: JavaRuntimeImages): string {
   const entry = data.catalog.find(({ image }) => image === active.image);
   const fields = [
     ["生效镜像", active.image || "未配置"],
-    ["配置来源", active.image ? sources[active.source] : "—"],
+    ["配置来源", active.image ? imageSources[active.source] : "—"],
     ["生效版本", active.revision ? `v${active.revision}` : active.image ? "部署默认" : "—"],
     ...(entry ? [["Arthas / JDK", `${entry.arthasVersion} / ${entry.jdk}`], ["架构", entry.architectures.join("、")]] : []),
     ...(active.revision && !entry ? [["镜像清单", "待登记 · 新会话暂不可用"]] : []),
@@ -97,7 +98,7 @@ const registrationFields = `<label>镜像地址与 digest<input name="image" req
   <label>镜像架构<select name="architectures" required><option value="amd64">amd64</option><option value="arm64">arm64</option><option value="amd64,arm64">amd64 / arm64</option></select></label>
   <label>备注或验证记录（选填）<textarea name="note" maxlength="240"></textarea></label>`;
 
-export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope): Promise<void> {
+export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onChange?: () => void): Promise<void> {
   const panel = root.querySelector<HTMLElement>("[data-java-images]");
   const scope = panel?.querySelector<HTMLSelectElement>("[data-image-scope]");
   const content = panel?.querySelector<HTMLElement>("[data-image-content]");
@@ -168,6 +169,7 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope): Pr
     if (dialog.open) dialog.close();
     if (body.action !== "register") tab = "history";
     await load(success);
+    onChange?.();
   };
 
   const showDialog = (title: string, fields: string, action: string, submitLabel: string, id = 0): void => {

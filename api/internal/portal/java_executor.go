@@ -21,6 +21,7 @@ import (
 var errJavaExecutorConflict = errors.New("Java executor revision conflict")
 
 type javaExecutorConfig struct {
+	Mode        string `json:"mode"`
 	Revision    int64  `json:"revision"`
 	Enabled     bool   `json:"enabled"`
 	Subject     string `json:"subject,omitempty"`
@@ -64,10 +65,11 @@ func (o *onboarding) javaExecutorSource(cluster string) *kubernetes.Client {
 
 func (o *onboarding) javaExecutorConfig(ctx context.Context, cluster, namespace string) (javaExecutorConfig, error) {
 	var entry javaExecutorConfig
-	err := o.store.QueryRowContext(ctx, `SELECT revision,enabled,fingerprint,subject,credential,verified_at
+	err := o.store.QueryRowContext(ctx, `SELECT revision,enabled,fingerprint,subject,credential,verified_at,identity_mode
 		FROM java_executor_config WHERE cluster=? AND namespace=?`, cluster, namespace).
-		Scan(&entry.Revision, &entry.Enabled, &entry.fingerprint, &entry.Subject, &entry.credential, &entry.VerifiedAt)
+		Scan(&entry.Revision, &entry.Enabled, &entry.fingerprint, &entry.Subject, &entry.credential, &entry.VerifiedAt, &entry.Mode)
 	if errors.Is(err, sql.ErrNoRows) {
+		entry.Mode = "inherit"
 		err = nil
 	}
 	return entry, err
@@ -81,12 +83,20 @@ func (o *onboarding) javaExecutorState(cluster string, entry javaExecutorConfig)
 		return "disabled"
 	}
 	if source := o.javaExecutorSource(cluster); source != nil {
-		_, fingerprint, err := source.JavaExecutor("")
+		fingerprint, err := javaExecutorFingerprint(source, entry.Mode)
 		if err == nil && fingerprint == entry.fingerprint {
 			return "verified"
 		}
 	}
 	return "stale"
+}
+
+func javaExecutorFingerprint(source *kubernetes.Client, mode string) (string, error) {
+	if mode == "inherit" {
+		return source.JavaConnectionFingerprint()
+	}
+	_, fingerprint, err := source.JavaExecutor("")
+	return fingerprint, err
 }
 
 func javaExecutorCredentialContext(cluster, namespace, fingerprint string) []byte {
@@ -100,12 +110,16 @@ func (o *onboarding) saveJavaExecutor(ctx context.Context, cluster, namespace, a
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `INSERT INTO java_executor_config VALUES (?,?,?+1,?,?,?,?,?)
+	if entry.Mode == "" {
+		entry.Mode = "custom"
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO java_executor_config
+		(cluster,namespace,revision,enabled,fingerprint,subject,credential,verified_at,identity_mode) VALUES (?,?,?+1,?,?,?,?,?,?)
 		ON CONFLICT(cluster,namespace) DO UPDATE SET
-			(revision, enabled, fingerprint, subject, credential, verified_at) =
-			(excluded.revision, excluded.enabled, excluded.fingerprint, excluded.subject, excluded.credential, excluded.verified_at)
+			(revision, enabled, fingerprint, subject, credential, verified_at, identity_mode) =
+			(excluded.revision, excluded.enabled, excluded.fingerprint, excluded.subject, excluded.credential, excluded.verified_at, excluded.identity_mode)
 		WHERE java_executor_config.revision=excluded.revision-1`,
-		cluster, namespace, entry.Revision, entry.Enabled, entry.fingerprint, entry.Subject, entry.credential, entry.VerifiedAt)
+		cluster, namespace, entry.Revision, entry.Enabled, entry.fingerprint, entry.Subject, entry.credential, entry.VerifiedAt, entry.Mode)
 	if err != nil {
 		return err
 	}
@@ -120,7 +134,7 @@ func (o *onboarding) saveJavaExecutor(ctx context.Context, cluster, namespace, a
 }
 
 func invalidateUnassignedJavaExecutors(ctx context.Context, tx *sql.Tx, cluster string) error {
-	const unassigned = `cluster=? AND credential<>'' AND NOT EXISTS (
+	const unassigned = `cluster=? AND (fingerprint<>'' OR credential<>'') AND NOT EXISTS (
 		SELECT 1 FROM namespace_business WHERE cluster=java_executor_config.cluster AND namespace=java_executor_config.namespace)`
 	if _, err := tx.ExecContext(ctx, `INSERT INTO java_executor_history
 		SELECT cluster,namespace,revision+1,'unassign','system',? FROM java_executor_config WHERE `+unassigned,
@@ -128,7 +142,7 @@ func invalidateUnassignedJavaExecutors(ctx context.Context, tx *sql.Tx, cluster 
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE java_executor_config SET revision=revision+1,enabled=0,
-		credential='',fingerprint='',subject='',verified_at=0 WHERE `+unassigned, cluster)
+		credential='',fingerprint='',subject='',verified_at=0,identity_mode='inherit' WHERE `+unassigned, cluster)
 	return err
 }
 
@@ -161,6 +175,7 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 		var input struct {
 			Revision int64  `json:"revision"`
 			Action   string `json:"action"`
+			Mode     string `json:"mode"`
 			Token    string `json:"token"`
 		}
 		if !decodeJavaSession(w, r, &input) {
@@ -172,7 +187,19 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 		}
 		switch input.Action {
 		case "test", "enable":
-			if !o.verifyJavaExecutor(w, ctx, cluster, namespace, strings.TrimSpace(input.Token), &entry, input.Action == "enable") {
+			token := strings.TrimSpace(input.Token)
+			mode := input.Mode
+			if mode == "" {
+				mode = entry.Mode
+				if token != "" {
+					mode = "custom"
+				}
+			}
+			if (mode != "custom" && mode != "inherit") || (mode == "inherit" && token != "") {
+				http.Error(w, "执行身份与凭据不匹配", http.StatusBadRequest)
+				return
+			}
+			if !o.verifyJavaExecutor(w, ctx, cluster, namespace, mode, token, &entry, input.Action == "enable") {
 				return
 			}
 			if input.Action == "test" {
@@ -213,16 +240,30 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 	mux.HandleFunc("POST /api/v1/diagnostics/java/executor", handler)
 }
 
-func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Context, cluster, namespace, token string, entry *javaExecutorConfig, save bool) bool {
+func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Context, cluster, namespace, mode, token string, entry *javaExecutorConfig, save bool) bool {
 	source := o.javaExecutorSource(cluster)
 	if source == nil {
 		http.Error(w, "请先在 Kubernetes 集群管理启用直连采集", http.StatusConflict)
 		return false
 	}
-	_, fingerprint, err := source.JavaExecutor("")
+	fingerprint, err := javaExecutorFingerprint(source, mode)
 	if err != nil {
 		http.Error(w, "无法读取当前集群的 CA", http.StatusConflict)
 		return false
+	}
+	if mode == "inherit" {
+		probe, cancel := context.WithTimeout(ctx, 12*time.Second)
+		defer cancel()
+		subject, err := source.CheckJavaExecutor(probe, namespace, "")
+		if err != nil {
+			writeJavaExecutorProbeError(w, err, "集群连接身份未通过诊断权限核验。请选择已授权的自定义身份，或检查目标命名空间的 RoleBinding。")
+			return false
+		}
+		entry.Subject, entry.Mode = subject, mode
+		if save {
+			entry.fingerprint, entry.VerifiedAt, entry.credential = fingerprint, time.Now().Unix(), ""
+		}
+		return true
 	}
 	associated := javaExecutorCredentialContext(cluster, namespace, fingerprint)
 	if token == "" && entry.credential != "" && entry.fingerprint == fingerprint {
@@ -255,10 +296,10 @@ func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Conte
 	}
 	subject, err := client.CheckJavaExecutor(probe, namespace, discoveryIdentity)
 	if err != nil {
-		http.Error(w, "诊断凭据或命名空间权限校验未通过，请核对 ServiceAccount 与 RoleBinding", http.StatusConflict)
+		writeJavaExecutorProbeError(w, err, "诊断凭据未通过核验，请核对 ServiceAccount 与 RoleBinding。")
 		return false
 	}
-	entry.Subject = subject
+	entry.Subject, entry.Mode = subject, mode
 	if !save {
 		return true
 	}
@@ -270,6 +311,16 @@ func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Conte
 	entry.credential = base64.StdEncoding.EncodeToString(aead.Seal(nil, nil, []byte(token), associated))
 	entry.fingerprint, entry.VerifiedAt = fingerprint, time.Now().Unix()
 	return true
+}
+
+func writeJavaExecutorProbeError(w http.ResponseWriter, err error, message string) {
+	var denied *kubernetes.JavaExecutorPermissionError
+	if errors.As(err, &denied) {
+		message = denied.Error() + "。 " + message
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	adminhttp.WriteJSON(w, map[string]string{"message": message})
 }
 
 func (o *onboarding) javaExecutorHistory(ctx context.Context, cluster, namespace string) ([]javaExecutorChange, error) {

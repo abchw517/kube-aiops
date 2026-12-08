@@ -44,6 +44,23 @@ func (c *Client) JavaExecutor(token string) (*Client, string, error) {
 	return NewClient(cfg), fmt.Sprintf("%x", fingerprint), nil
 }
 
+// JavaConnectionFingerprint identifies the configured connection without exposing its credentials.
+func (c *Client) JavaConnectionFingerprint() (string, error) {
+	_, endpoint, err := c.JavaExecutor("")
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.New()
+	identity, _ := json.Marshal([]string{endpoint, c.config.TokenFile, c.config.Token})
+	_, _ = hash.Write(identity)
+	if certificate := c.config.ClientCertificate; certificate != nil {
+		for _, der := range certificate.Certificate {
+			_, _ = hash.Write(der)
+		}
+	}
+	return fmt.Sprintf("%x", hash.Sum(nil)), nil
+}
+
 func (c *Client) KubernetesIdentity(ctx context.Context) (string, error) {
 	var subject struct {
 		Status struct {
@@ -59,15 +76,27 @@ func (c *Client) KubernetesIdentity(ctx context.Context) (string, error) {
 	return subject.Status.UserInfo.Username, nil
 }
 
+type JavaExecutorPermissionError struct {
+	Verb     string
+	Resource string
+}
+
+func (e *JavaExecutorPermissionError) Error() string {
+	return fmt.Sprintf("诊断凭据缺少可验证的权限：%s %s", e.Verb, e.Resource)
+}
+
 func (c *Client) CheckJavaExecutor(ctx context.Context, namespace, discoveryIdentity string) (string, error) {
 	username, err := c.KubernetesIdentity(ctx)
 	if err != nil {
 		return "", err
 	}
+	if username == "system:anonymous" {
+		return "", errors.New("诊断连接须使用已认证的 Kubernetes 身份")
+	}
 	if username == discoveryIdentity {
 		return "", errors.New("诊断身份必须独立于 Pod 发现身份")
 	}
-	if !strings.HasPrefix(username, "system:serviceaccount:") {
+	if discoveryIdentity != "" && !strings.HasPrefix(username, "system:serviceaccount:") {
 		return "", errors.New("诊断凭据须属于 Kubernetes ServiceAccount")
 	}
 	for _, permission := range [][3]string{{"get", "pods", ""}, {"patch", "pods", "ephemeralcontainers"}, {"get", "pods", "exec"}, {"create", "pods", "exec"}} {
@@ -88,7 +117,7 @@ func (c *Client) CheckJavaExecutor(ctx context.Context, namespace, discoveryIden
 			if subresource != "" {
 				resource += "/" + subresource
 			}
-			return "", fmt.Errorf("诊断凭据缺少可验证的权限：%s %s", verb, resource)
+			return "", &JavaExecutorPermissionError{Verb: verb, Resource: resource}
 		}
 	}
 	return username, nil

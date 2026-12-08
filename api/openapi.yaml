@@ -5295,7 +5295,21 @@ components:
         executionReason:
           type: string
           enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
+        executor:
+          $ref: '#/components/schemas/JavaExecutorConfig'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaRuntimePolicyChange'
         investigationBound: {type: boolean}
+    JavaRuntimePolicyChange:
+      type: object
+      required: [action, actor, at, scope]
+      properties:
+        action: {type: string}
+        actor: {type: string}
+        at: {type: integer}
+        scope: {type: string}
     JavaExecutorStatus:
       type: object
       required: [state, config, history]
@@ -5313,6 +5327,7 @@ components:
       properties:
         revision: {type: integer, minimum: 0}
         enabled: {type: boolean}
+        mode: {type: string, enum: [inherit, custom]}
         subject: {type: string}
         verifiedAt: {type: integer}
     JavaExecutorChange:
@@ -5334,6 +5349,7 @@ components:
       properties:
         revision: {type: integer, minimum: 0}
         action: {type: string, enum: [test, enable, disable]}
+        mode: {type: string, enum: [inherit, custom]}
         token: {type: string, writeOnly: true, maxLength: 7000}
     JavaRuntimeImageSelection:
       type: object

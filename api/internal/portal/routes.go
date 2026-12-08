@@ -162,6 +162,8 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 							return incident.ErrNotFound
 						}
 						return incidents.ValidateHolmesAlertScope(ctx, p, scope)
+					}, func(scope holmes.Scope, action string) {
+						a.RecordOperation(r.Context(), p.Subject, action, "高", scope.Cluster+"/"+scope.Namespace)
 					})
 				})
 			}

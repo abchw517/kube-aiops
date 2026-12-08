@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>运行策略 · kube-aiops</title>
+<style>
+:root{--bg:#f3f5ef;--paper:#fffefa;--line:#dce4d9;--ink:#203b31;--muted:#516b5f;--primary:#245743;--soft:#e7f0e7;--warn:#7c491a;--warm:#f9efdb;--shadow:0 10px 26px #2841320b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,"Microsoft YaHei","PingFang SC",sans-serif}h1,h2,h3,p,dl,dd{margin:0}h1{font-size:clamp(30px,4vw,45px);letter-spacing:-.045em;line-height:1.15}h2{font-size:19px;line-height:1.35}h3{font-size:15px}small,.muted,.crumb{color:var(--muted)}small{font-size:12px}code{font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;padding:8px 14px;border:1px solid #cddacf;background:var(--paper);border-radius:10px;min-height:40px;font-weight:650}button:hover{background:var(--soft)}button.primary{color:#fff;background:var(--primary);border-color:var(--primary)}button.primary:hover{background:#1c4736}button.text{border-color:transparent;background:transparent;color:var(--primary)}button.text:hover{background:var(--soft)}button:disabled{cursor:not-allowed;opacity:.5}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #3c8166;outline-offset:2px}input[type=radio],input[type=checkbox]{accent-color:var(--primary)}select,input:not([type=radio]):not([type=checkbox]),textarea{display:block;width:100%;min-height:42px;border:1px solid #cfdbd0;border-radius:9px;background:var(--paper);padding:8px 10px}textarea{resize:vertical}label.field{display:grid;gap:5px;font-weight:650}
+.top{height:61px;display:flex;align-items:center;gap:28px;padding:0 max(22px,calc((100vw - 1400px)/2 + 22px));background:var(--paper);border-bottom:1px solid var(--line)}.brand{font-size:18px;font-weight:800;letter-spacing:-.03em;display:flex;align-items:center;gap:8px;white-space:nowrap}.brand b{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--primary);color:white;font-size:14px}.topnav{display:flex;gap:23px;color:var(--muted);white-space:nowrap}.topnav strong{color:var(--primary)}.demo{margin-left:auto;white-space:nowrap}
+.shell{display:grid;grid-template-columns:174px minmax(0,1fr);gap:32px;max-width:1400px;padding:26px 22px 48px;margin:auto}.sidebar{border-right:1px solid var(--line);padding-right:14px}.sidebar strong,.sidebar small{display:block;margin:8px 6px 12px}.sidebar p{padding:8px 10px;color:var(--muted)}.sidebar [aria-current]{background:var(--soft);color:var(--primary);border-radius:9px;font-weight:700}
+.crumb{font-size:12px}.heading{margin:8px 0 19px}.heading p{margin-top:6px}.card,.scope,.hero{border-radius:16px;border:1px solid var(--line);background:var(--paper);box-shadow:var(--shadow)}.scope{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;padding:13px 16px}.scope-note{margin:7px 2px 14px}.hero{background:#e7f0e3;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:17px 19px;margin:0 0 13px}.hero[data-tone=warn]{background:#f6efdd;border-color:#e9dcc1}.hero .label{font-size:12px;color:var(--muted);font-weight:700}.hero h2{font-size:23px;margin:3px 0}.hero p{color:var(--muted)}.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 13px;padding:0 0 8px}.tabs button{background:transparent;border-color:transparent}.tabs button[aria-pressed=true]{background:var(--soft);color:var(--primary);border-color:#cdddcf}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{padding:15px 16px;min-width:0}.card-head,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.card-head{justify-content:space-between}.card p{margin-top:6px}.card .tools{margin-top:12px}.badge{display:inline-block;border-radius:20px;padding:2px 8px;background:#edf0e9;color:var(--muted);font-size:12px;font-weight:650;white-space:nowrap}.badge.ok{color:var(--primary);background:var(--soft)}.badge.warn{color:var(--warn);background:var(--warm)}.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin-top:10px}.facts div{min-width:0}.facts dt{font-size:12px;color:var(--muted)}.facts dd{font-weight:650;overflow-wrap:anywhere}.notice{padding:10px 12px;border-radius:10px;background:var(--soft);margin:10px 0;font-size:13px}.notice.warn{background:var(--warm);color:var(--warn)}
+summary{cursor:pointer;color:var(--primary);font-weight:700}.stack{display:grid;gap:12px}.section-head{margin:0 0 13px}.section-head p{margin-top:4px}.steps{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:9px 0}.record{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:10px 0;border-bottom:1px solid var(--line)}.record:last-child{border-bottom:0}.record p{margin:3px 0 0;overflow-wrap:anywhere}.record .tools{margin:0}.storage-row{margin:12px 0}.storage-row select{max-width:350px}.suffix{font-size:12px;color:var(--muted)}
+dialog{margin:0 0 0 auto;border:0;border-left:1px solid var(--line);height:100dvh;max-height:100dvh;width:min(560px,100vw);max-width:100vw;padding:0;background:var(--paper);color:var(--ink);box-shadow:-12px 0 34px #18382b27}dialog::backdrop{background:#203b3167}.drawer{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%}.drawer-head,.drawer-content,.drawer-footer{padding:18px 21px}.drawer-head{border-bottom:1px solid var(--line)}.drawer-content{overflow:auto;overscroll-behavior:contain}.drawer-footer{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid var(--line)}fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:700;margin:0 0 6px}.option{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);padding:10px;border-radius:10px;margin:6px 0;cursor:pointer}.option:has(:checked){background:var(--soft);border-color:#88a48e}.option small{display:block;margin-top:2px}.check{display:flex;gap:8px;align-items:center}.drawer-content .field{margin:10px 0}.drawer-content details{margin-top:13px}.toast{position:fixed;z-index:3;bottom:20px;left:50%;transform:translateX(-50%);background:var(--primary);color:#fff;padding:9px 14px;border-radius:10px;max-width:calc(100vw - 25px)}[hidden]{display:none!important}
+@media(max-width:950px){.shell{grid-template-columns:128px minmax(0,1fr);gap:16px}}@media(max-width:680px){.sidebar,.topnav{display:none}.shell{display:block;padding:17px 12px 30px}.top{height:52px;padding:0 13px}.scope{grid-template-columns:1fr 1fr;padding:11px;gap:8px}.scope button{grid-column:1/-1}.hero,.grid{grid-template-columns:1fr}.hero{padding:13px}.hero button{justify-self:start}.drawer-head,.drawer-content,.drawer-footer{padding:13px}.drawer-footer button.primary{flex:1}}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand"><b>K</b>kube-aiops</div><div class="topnav" aria-hidden="true"><strong>诊断控制台</strong><span>资源管理</span><span>AI 服务</span></div><small class="demo">交互原型 · 模拟数据</small></header>
+<div class="shell">
+<aside class="sidebar" aria-label="所在位置"><strong>诊断控制台</strong><small>Java 运行时</small><p>运行时总览</p><p>JVM 实例</p><p>诊断任务</p><p aria-current="page">运行策略</p><p>JVM 操作记录</p></aside>
+<main>
+<div class="crumb">诊断控制台 / Java 运行时 / 运行策略</div>
+<div class="heading"><h1>运行策略</h1><p class="muted">查看当前范围能否启动诊断，管理执行器、会话和证据调查。</p></div>
+<section class="scope" aria-label="诊断范围"><label class="field">集群<select id="cluster"></select></label><label class="field">命名空间<select id="namespace"></select></label><button id="refresh">重新核对能力</button></section>
+<p class="scope-note"><small id="scope-note">范围关联 Kubernetes 集群管理的命名空间归属。</small></p>
+<section class="hero" id="hero" aria-live="polite"></section>
+<nav class="tabs" aria-label="运行策略视图"><button data-tab="overview" aria-pressed="true">能力与策略</button><button data-tab="images" aria-pressed="false">Arthas 镜像</button><button data-tab="audit" aria-pressed="false">变更记录</button></nav>
+<div id="content"></div>
+</main></div>
+<dialog id="drawer" aria-labelledby="drawer-title"><form id="editor" class="drawer"><header class="drawer-head"><div class="card-head"><h2 id="drawer-title"></h2><button type="button" class="text" id="close">关闭</button></div><small id="drawer-scope"></small></header><div class="drawer-content" id="drawer-content"></div><footer class="drawer-footer" id="drawer-footer"></footer></form></dialog>
+<div id="toast" role="status" class="toast" hidden></div>
+<script>
+const fixtures = {
+ dev:{name:"研发集群 · dev",identity:"kube-aiops-system/kube-aiops",namespaces:{"dev-base":{inherit:true,gate:true},"dev-payments":{inherit:false,gate:true}}},
+ prod:{name:"生产集群 · prod",identity:"kube-aiops-system/kube-aiops-reader",namespaces:{"prod-orders":{inherit:false,gate:false,readonly:true}}}
+};
+const data=new Map(), imageVersions=new Map(), audit=[];
+const catalog=[
+ {id:"stable",label:"Arthas 4.3.4",ref:"registry.example/diagnostics/arthas@sha256:"+"a".repeat(64),runtime:"JDK 21 · amd64"},
+ {id:"canary",label:"Arthas 4.3.5",ref:"registry.example/diagnostics/arthas@sha256:"+"b".repeat(64),runtime:"JDK 21 · amd64"}
+];
+imageVersions.set("global",[{version:1,id:"stable",action:"发布",note:"初始化全局镜像"}]);
+const $=id=>document.getElementById(id);
+const cluster=$("cluster"),ns=$("namespace"),nav=document.querySelector(".tabs"),drawer=$("drawer"),form=$("editor"),body=$("drawer-content"),footer=$("drawer-footer");
+let tab="overview",target="namespace",active="",verified=null,toastTimer,revision=1,lastCheck="";
+const escapeHTML=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const key=()=>cluster.value+"/"+ns.value;
+const scenario=()=>fixtures[cluster.value].namespaces[ns.value];
+const stamp=()=>new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(new Date());
+const state=()=>{if(!data.has(key()))data.set(key(),{executor:null,session:{enabled:true,ttl:15,max:2},binding:""});return data.get(key());};
+const badge=(label,tone="")=>'<span class="badge '+tone+'">'+escapeHTML(label)+'</span>';
+const button=(label,action,style="",attrs="")=>'<button type="button" class="'+style+'" data-action="'+action+'" '+attrs+'>'+escapeHTML(label)+'</button>';
+const fact=(label,value)=>'<div><dt>'+escapeHTML(label)+'</dt><dd>'+escapeHTML(value)+'</dd></div>';
+const blocked=(message)=>feedback(message,true);
+function feedback(message,warning=false){const node=$("feedback");if(node){node.textContent=message;node.className="notice"+(warning?" warn":"");node.hidden=false;}}
+function notify(text){clearTimeout(toastTimer);$("toast").textContent=text;$("toast").hidden=false;toastTimer=setTimeout(()=>$("toast").hidden=true,2800);}
+function record(action,details,scope=key()){audit.unshift({scope,action,details,at:stamp()});}
+function imageKey(){return target==="global"?"global":target==="cluster"?cluster.value:key();}
+function topVersion(scope){return imageVersions.get(scope)?.[0];}
+function effectiveImage(){for(const scope of [key(),cluster.value,"global"]){const version=topVersion(scope);if(version?.id)return {scope,version,item:catalog.find(i=>i.id===version.id)};}return null;}
+function imageScope(scope){return scope==="global"?"全局默认":scope.includes("/")?"命名空间覆盖":"集群默认";}
+function readiness(){const s=state();if(!scenario().gate)return {title:"暂不可启动诊断",detail:"该范围的会话准入尚未开放。",tone:"warn"};
+ if(!s.executor?.enabled)return {title:"待配置诊断执行器",detail:"为 "+key()+" 核验并启用执行身份。",action:"executor",label:"配置执行器",tone:"warn"};
+ if(!s.session.enabled)return {title:"新建会话已暂停",detail:"可在诊断会话策略中恢复新会话准入。",action:"session",label:"编辑会话策略",tone:"warn"};
+ if(!effectiveImage())return {title:"待配置 Arthas 镜像",detail:"发布可用的调试镜像后再新建会话。",action:"images",label:"查看镜像",tone:"warn"};
+ return {title:"可启动诊断会话",detail:"执行器、会话策略和镜像已就绪。Java 证据调查可按需配置。",action:"review",label:"查看就绪条件",tone:"ok"};
+}
+function overview(){
+ const s=state(), image=effectiveImage(), locked=scenario().readonly, ex=s.executor;
+ const control=(label,action)=>locked?'<small>当前范围只读</small>':button(label,action);
+ return '<div class="grid">'+
+ '<section class="card"><div class="card-head"><h2>诊断执行器</h2>'+badge(ex?.enabled?"已启用":ex?"已停用":"待配置",ex?.enabled?"ok":"warn")+'</div><dl class="facts">'+fact("身份来源",ex?.mode==="custom"?"自定义 ServiceAccount":"继承集群连接") +fact("ServiceAccount",ex?.identity??fixtures[cluster.value].identity)+'</dl><div class="tools">'+control(ex?"编辑执行器":"配置执行器","executor")+'</div></section>'+
+ '<section class="card"><div class="card-head"><h2>诊断会话策略</h2>'+badge(s.session.enabled?"允许新建":"已暂停",s.session.enabled?"ok":"warn")+'</div><dl class="facts">'+fact("默认有效期",s.session.ttl+" 分钟")+fact("活动会话上限",s.session.max+" 个")+'</dl><div class="tools">'+control("编辑会话策略","session")+'</div></section>'+
+ '<section class="card"><div class="card-head"><h2>Java 证据调查</h2>'+badge(s.binding?"已绑定":"待绑定",s.binding?"ok":"")+'</div><p class="muted">'+(s.binding?"现有 Holmes · "+escapeHTML(s.binding):"可选。复用现有 Holmes，发起证据调查前核验隔离。")+'</p><div class="tools">'+control(s.binding?"修改范围绑定":"配置范围绑定","holmes")+'</div></section>'+
+ '<section class="card"><div class="card-head"><h2>Arthas 调试镜像</h2>'+badge(image?imageScope(image.scope):"缺少镜像",image?"ok":"warn")+'</div><dl class="facts">'+fact("当前生效",image?.item.label??"未配置")+fact("生效版本",image?"v"+image.version.version:"—")+'</dl><div class="tools">'+button("查看镜像","images")+'</div></section>'+
+ '<section class="card"><details><summary>Pod 只读发现 · 可用</summary><p class="muted">按当前集群接入身份读取已归属命名空间中的 Pod。执行器具有独立的启停和权限核验状态。</p></details></section></div>';
+}
+function images(){
+ const chosen=imageKey(), versions=imageVersions.get(chosen)??[], image=effectiveImage(), canWrite=!scenario().readonly, own=topVersion(chosen);
+ return '<section class="card stack"><div class="section-head"><h2>Arthas 调试镜像</h2><p class="muted">当前生效 '+escapeHTML(image?.item.label??"未配置")+' · '+escapeHTML(image?imageScope(image.scope):"无来源")+'。运行中的会话继续使用启动时的镜像。</p></div>'+
+ '<div class="steps"><small>生效优先级</small>'+badge("命名空间覆盖")+' <span aria-hidden="true">›</span> '+badge("集群默认")+' <span aria-hidden="true">›</span> '+badge("全局默认")+'</div>'+
+ '<label class="field storage-row">发布和版本查看范围<select id="image-target">'+[["namespace",key()+" · 命名空间"],["cluster",cluster.value+" · 集群默认"],["global","全局默认"]].map(([value,label])=>'<option value="'+value+'" '+(target===value?"selected":"")+'>'+escapeHTML(label)+'</option>').join("")+'</select></label>'+
+ '<div class="tools">'+(canWrite?button("登记镜像","register")+button("发布镜像","publish","primary")+(target!=="global"&&own?.id?button("恢复继承","inherit"):""):'<small>当前范围只读</small>')+'</div>'+
+ '<details><summary>镜像清单（'+catalog.length+'）</summary>'+catalog.map(item=>'<div class="record"><div><strong>'+escapeHTML(item.label)+'</strong> <small>'+escapeHTML(item.runtime)+'</small><p><code>'+escapeHTML(item.ref)+'</code></p></div></div>').join("")+'</details>'+
+ '<div><h3>版本历史</h3>'+(versions.length?versions.map((v,i)=>'<div class="record"><div><strong>v'+v.version+' · '+escapeHTML(v.action)+'</strong> '+(i===0?badge("当前范围版本","ok"):"")+'<p class="muted">'+escapeHTML(catalog.find(item=>item.id===v.id)?.label??"继承上级")+' · '+escapeHTML(v.note)+'</p></div>'+(canWrite&&i>0&&v.id?button("回滚","rollback","",'data-version="'+v.version+'"'):"")+'</div>').join(""):'<p class="muted">此范围暂无发布记录。当前镜像按上级配置继承。</p>')+'</div></section>';
+}
+function history(){
+ const entries=audit.filter(item=>[key(),cluster.value,"global"].includes(item.scope));
+ return '<section class="card"><div class="card-head"><h2>当前范围变更</h2>'+badge(entries.length+" 条")+'</div><p class="muted">包括当前命名空间及其上级镜像范围的变更。</p>'+
+ (entries.length?entries.map(item=>'<div class="record"><div><strong>'+escapeHTML(item.action)+'</strong><p class="muted">'+escapeHTML(item.scope+" · "+item.details)+'</p></div><small>'+escapeHTML(item.at)+' · 演示管理员</small></div>').join(""):'<div class="notice">暂无变更。保存任一配置后可在此查看。</div>')+'</section>';
+}
+function render(){
+ const r=readiness();
+ $("hero").dataset.tone=r.tone;
+ $("hero").innerHTML='<div><div class="label">当前诊断能力 · '+escapeHTML(key())+'</div><h2>'+escapeHTML(r.title)+'</h2><p>'+escapeHTML(r.detail)+'</p></div>'+(r.action?button(r.label,r.action,"primary"):"");
+ $("scope-note").textContent=(scenario().readonly?"当前演示角色只读。":"范围关联 Kubernetes 集群管理的命名空间归属。")+(lastCheck?" 最近核验 "+lastCheck+"（UTC+8）。":"");
+ for(const item of nav.querySelectorAll("button"))item.setAttribute("aria-pressed",String(item.dataset.tab===tab));
+ $("content").innerHTML=tab==="images"?images():tab==="audit"?history():overview();
+}
+function changeCluster(){ns.replaceChildren(...Object.keys(fixtures[cluster.value].namespaces).map(id=>new Option(id,id)));changeScope();}
+function changeScope(){target="namespace";lastCheck="";render();}
+function showTab(value){tab=value;render();}
+const footerButtons=(label,extra="")=>button("取消","close")+extra+'<button type="submit" class="primary" id="submit">'+escapeHTML(label)+'</button>';
+const infoBox='<div class="notice" id="feedback" role="status" hidden></div>';
+const field=(title,markup)=>'<label class="field">'+title+markup+'</label>';
+function open(action,version){
+ if(scenario().readonly&&!["review"].includes(action))return;
+ active=action;verified=null;
+ const s=state(),ex=s.executor;
+ const titles={executor:"配置诊断执行器",session:"编辑会话策略",holmes:"AI 服务配置 / Java 范围绑定",review:"核对就绪条件",register:"登记镜像",publish:"发布镜像",inherit:"恢复镜像继承",rollback:"回滚镜像",stop:"停用诊断执行器"};
+ $("drawer-title").textContent=titles[action];
+ $("drawer-scope").textContent=["register","publish","inherit","rollback"].includes(action)?imageKey()+" · 镜像发布范围":key()+" · 诊断范围";
+ form.dataset.version=version??"";
+ if(action==="executor"){
+  body.innerHTML='<fieldset><legend>执行身份</legend><label class="option"><input type="radio" name="mode" value="inherit"><span><strong>继承集群连接身份</strong><small>'+escapeHTML(fixtures[cluster.value].identity)+' · 引用现有权限</small></span></label><label class="option"><input type="radio" name="mode" value="custom"><span><strong>使用自定义 ServiceAccount</strong><small>选择当前集群已托管的身份。</small></span></label></fieldset>'+
+  '<div id="custom" hidden>'+field("托管身份",'<select name="account"><option value="kube-aiops-system/java-diagnostics">kube-aiops-system/java-diagnostics</option><option value="kube-aiops-system/java-readonly">kube-aiops-system/java-readonly</option></select>')+'</div>'+
+  '<p class="muted">保存时核验目标命名空间的读取与诊断权限。</p>'+infoBox+'<details><summary>权限核验项</summary><p>读取目标 Pod、检查受控 Exec 权限、检查短期诊断容器所需权限。</p></details>';
+  footer.innerHTML=footerButtons(ex?.enabled?"核验并保存":"保存并启用",button("仅核验","verify")+(ex?.enabled?button("停用","stop","text"):""));
+  form.elements.mode.value=ex?.mode??"inherit";
+  if(ex?.mode==="custom")form.elements.account.value=ex.identity;
+  $("custom").hidden=form.elements.mode.value!=="custom";
+ }else if(action==="session"){
+  body.innerHTML='<label class="check"><input type="checkbox" name="enabled" '+(s.session.enabled?"checked":"")+'>允许发起新的诊断会话</label>'+field("默认有效期（分钟）",'<input required type="number" name="ttl" min="1" max="30" value="'+s.session.ttl+'">')+field("活动会话上限",'<input required type="number" name="max" min="1" max="16" value="'+s.session.max+'">')+'<p class="notice">保存后应用于新会话，进行中的会话按既有策略结束。</p>';
+  footer.innerHTML=footerButtons("保存会话策略");
+ }else if(action==="holmes"){
+  body.innerHTML='<p class="muted">演示从运行策略带入集群和命名空间，复用 AI 服务中的现有绑定配置。</p>'+'<dl class="facts">'+fact("共享服务","Holmes Pilot")+'</dl>'+field("模拟工具状态",'<select name="agent"><option value="safe">工具隔离可通过</option><option value="blocked">已启用外部工具</option></select>')+
+  field("模型别名",'<select id="models" name="model" required disabled><option value="">请先发现模型</option></select>')+
+  button("发现模型","discover")+infoBox+'<p class="suffix">可以先选择模型。保存绑定及运行调查前核验证据隔离。</p>';
+  footer.innerHTML=footerButtons("保存范围绑定");
+  $("submit").disabled=true;
+ }else if(action==="review"){
+  const image=effectiveImage();
+  body.innerHTML='<div class="stack"><p>'+badge("Pod 只读发现可用","ok")+'</p><p>'+badge(s.executor?.enabled?"诊断执行器已启用":"待配置执行器",s.executor?.enabled?"ok":"warn")+'</p><p>'+badge(s.session.enabled?"允许新会话":"新会话暂停",s.session.enabled?"ok":"warn")+'</p><p>'+badge(image?"调试镜像已就绪":"待配置调试镜像",image?"ok":"warn")+'</p><p class="muted">发起诊断时按实际身份、命名空间授权和会话安全门禁再次检查。</p></div>';
+  footer.innerHTML=button("关闭","close");
+ }else if(action==="stop"){
+  body.innerHTML='<p>确认停用 '+escapeHTML(key())+' 的执行器？此范围将无法启动新的诊断会话。</p>';
+  footer.innerHTML=footerButtons("确认停用");
+ }else if(action==="register"){
+  body.innerHTML=field("Arthas 版本",'<input name="label" required placeholder="例如 Arthas 4.3.6">')+field("完整镜像 digest",'<input name="ref" required placeholder="仓库/镜像@sha256:…">')+
+  field("JDK 与架构",'<input name="runtime" required value="JDK 21 · amd64">')+infoBox;
+  footer.innerHTML=footerButtons("登记镜像");
+ }else{
+  const v=(imageVersions.get(imageKey())??[]).find(item=>item.version===Number(version));
+  body.innerHTML='<p class="notice">变更会创建新版本。新建会话使用生效镜像。</p>'+
+  (action==="publish"?field("从镜像清单选择",'<select name="image">'+catalog.map(item=>'<option value="'+escapeHTML(item.id)+'">'+escapeHTML(item.label+" · "+item.runtime)+'</option>').join("")+'</select>'):action==="rollback"?'<p>目标版本 v'+v.version+' · '+escapeHTML(catalog.find(item=>item.id===v.id)?.label)+'</p>':'<p>取消该范围的镜像覆盖，使用最近的上级配置。</p>')+
+  field("操作说明",'<textarea name="note" required maxlength="240" rows="3"></textarea>')+infoBox;
+  footer.innerHTML=footerButtons(action==="publish"?"确认发布":action==="rollback"?"确认回滚":"确认恢复继承");
+ }
+ if(!drawer.open)drawer.showModal();
+}
+function verifyExecutor(){
+ const mode=form.elements.mode.value,identity=mode==="inherit"?fixtures[cluster.value].identity:form.elements.account.value;
+ const allowed=mode==="inherit"?scenario().inherit:identity.endsWith("/java-diagnostics");
+ if(!allowed)blocked(mode==="inherit"?"当前集群连接身份只有只读权限。可切换至已授权的自定义 ServiceAccount。":"该 ServiceAccount 缺少目标命名空间的诊断权限，请核对 RoleBinding。");
+ else feedback("核验通过。此身份具备当前命名空间的诊断权限。");
+ return allowed?{mode,identity,enabled:true}:null;
+}
+function finish(action,details,scope=key()){record(action,details,scope);drawer.close();render();notify(action+"成功");}
+form.addEventListener("change",event=>{
+ if(active==="executor"){$("custom").hidden=form.elements.mode.value!=="custom";$("feedback").hidden=true;}
+ if(active==="holmes"&&event.target===form.elements.agent){$("models").replaceChildren(new Option("请先发现模型",""));$("models").disabled=true;$("submit").disabled=true;$("feedback").hidden=true;verified=null;}
+});
+form.addEventListener("submit",event=>{
+ event.preventDefault(); if(scenario().readonly)return;
+ const fields=new FormData(form), val=name=>String(fields.get(name)??"").trim(), s=state();
+ switch(active){
+ case "executor":{const result=verifyExecutor();if(result){s.executor=result;finish("保存执行器",result.identity);}break;}
+ case "stop":s.executor.enabled=false;finish("停用执行器",s.executor.identity);break;
+ case "session":s.session={enabled:fields.has("enabled"),ttl:Number(val("ttl")),max:Number(val("max"))};finish("保存会话策略",(s.session.enabled?"允许新会话":"暂停新会话")+" · "+s.session.ttl+" 分钟 · 上限 "+s.session.max);break;
+ case "holmes":if(!verified||verified!==val("agent")){blocked("请先发现该连接的模型。");break;}
+  if(val("agent")==="blocked"){blocked("隔离核验未通过。该连接启用了外部工具，当前范围绑定未保存。");break;}
+  s.binding=val("model");finish("保存范围绑定",s.binding);break;
+ case "register":{const ref=val("ref").replace(/^docker\s+pull\s+/,"");
+  if(!val("label")||!val("runtime")||!/^\S+@sha256:[a-f0-9]{64}$/i.test(ref)){blocked("请输入版本、运行环境和完整 SHA-256 digest。");break;}
+  if(catalog.some(item=>item.ref===ref)){blocked("该 digest 已登记。");break;}
+  catalog.push({id:"registered-"+catalog.length,label:val("label"),ref,runtime:val("runtime")});finish("登记镜像",val("label"),"global");break;}
+ case "publish":case "inherit":case "rollback":{
+  if(!val("note")){blocked("请填写操作说明。");break;}
+  const scope=imageKey(),versions=imageVersions.get(scope)??[];
+  const id=active==="publish"?val("image"):active==="rollback"?versions.find(item=>item.version===Number(form.dataset.version))?.id:null;
+  const label={publish:"发布镜像",inherit:"恢复继承",rollback:"回滚镜像"}[active];
+  versions.unshift({version:++revision,id,action:label,note:val("note")});imageVersions.set(scope,versions);finish(label,val("note"),scope);break;}
+ }
+});
+document.addEventListener("click",event=>{
+ const trigger=event.target.closest("button");if(!trigger)return;
+ if(trigger.dataset.tab){showTab(trigger.dataset.tab);return;}
+ const action=trigger.dataset.action;
+ if(action==="close"||trigger.id==="close"){drawer.close();return;}
+ if(action==="images"){showTab("images");return;}
+ if(action==="verify"){verifyExecutor();return;}
+ if(action==="discover"){
+  verified=form.elements.agent.value;
+  $("models").replaceChildren(new Option("accurate-model","accurate-model"),new Option("fast-model","fast-model"));
+  if(state().binding)$("models").value=state().binding;
+  $("models").disabled=false;$("submit").disabled=false;feedback("已发现 2 个模型。保存时核验证据隔离。");return;
+ }
+ if(action)open(action,trigger.dataset.version);
+});
+$("content").addEventListener("change",event=>{if(event.target.id==="image-target"){target=event.target.value;render();$("image-target").focus();}});
+$("refresh").addEventListener("click",()=>{lastCheck=stamp();render();notify("已重新核对 "+key()+" 的模拟能力");});
+cluster.replaceChildren(...Object.entries(fixtures).map(([id,item])=>new Option(item.name,id)));
+cluster.addEventListener("change",changeCluster);ns.addEventListener("change",changeScope);
+changeCluster();
+</script>
+</body></html>

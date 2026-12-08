@@ -44,6 +44,41 @@ func (a javaSessionRoutes) executionReason(ctx context.Context, actor identity.P
 	return "AVAILABLE"
 }
 
+type javaPolicyChange struct {
+	Action string `json:"action"`
+	Actor  string `json:"actor"`
+	At     int64  `json:"at"`
+	Scope  string `json:"scope"`
+}
+
+func loadJavaPolicyChanges(ctx context.Context, store *identitystore.Store, cluster, namespace string) ([]javaPolicyChange, error) {
+	scope := cluster + "/" + namespace
+	rows, err := store.QueryContext(ctx, `SELECT action, actor, at, scope FROM (
+		SELECT 'executor:' || action AS action, actor, changed_at AS at, cluster || '/' || namespace AS scope
+		  FROM java_executor_history WHERE cluster=? AND namespace=?
+		UNION ALL
+		SELECT action, actor, created_at, ? FROM operation_audit
+		  WHERE action IN ('保存 Java 诊断会话策略','保存 Java 证据调查绑定','删除 Java 证据调查绑定') AND target=?
+		UNION ALL
+		SELECT action, actor, created_at, substr(target,1,instr(target,' · ')-1) FROM operation_audit
+		  WHERE action LIKE 'Java 调试镜像 %'
+		    AND substr(target,1,instr(target,' · ')-1) IN (?, ?, '/')
+	) ORDER BY at DESC, action LIMIT 50`, cluster, namespace, scope, scope, scope, cluster+"/")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []javaPolicyChange{}
+	for rows.Next() {
+		var entry javaPolicyChange
+		if err := rows.Scan(&entry.Action, &entry.Actor, &entry.At, &entry.Scope); err != nil {
+			return nil, err
+		}
+		result = append(result, entry)
+	}
+	return result, rows.Err()
+}
+
 func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, managed *onboarding) {
 	a := javaSessionRoutes{admin: admin, sessions: sessions, orchestrator: managed.javaRuntime, store: managed.store, managed: managed}
 	handler := a.withSession(func(w http.ResponseWriter, r *http.Request, actor identity.Principal) {
@@ -115,14 +150,26 @@ func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admi
 		if executorState == "unconfigured" && legacyExecutor {
 			executorState = "legacy"
 		}
-		adminhttp.WriteJSON(w, map[string]any{
+		var changes []javaPolicyChange
+		if adminRole {
+			changes, err = loadJavaPolicyChanges(ctx, a.store, cluster, namespace)
+			if err != nil {
+				respondJavaSessionError(w, err)
+				return
+			}
+		}
+		response := map[string]any{
 			"policy": policy, "canEdit": adminRole, "discoveryConfigured": connected && discovery,
 			"executorConfigured":   executorState == "verified" || legacyExecutor,
 			"executorState":        executorState,
 			"canConfigureExecutor": adminRole && managed.assignedJavaNamespace(ctx, cluster, namespace),
 			"executionReason":      a.executionReason(ctx, actor, target, policy),
 			"investigationBound":   holmes.JavaBindingConfigured(ctx, cluster, namespace),
-		})
+		}
+		if adminRole {
+			response["executor"], response["changes"] = executor, changes
+		}
+		adminhttp.WriteJSON(w, response)
 	})
 	mux.HandleFunc("GET /api/v1/diagnostics/java/runtime-policy", handler)
 	mux.HandleFunc("POST /api/v1/diagnostics/java/runtime-policy", handler)

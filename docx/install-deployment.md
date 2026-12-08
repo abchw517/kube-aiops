@@ -1104,13 +1104,22 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 ### 在页面配置诊断执行器
 
-在「资源管理 → Kubernetes 集群管理」配置集群直连和命名空间归属。在「诊断控制台 → Java Runtime → 运行策略」选定该范围，打开「诊断执行器」并录入独立的 ServiceAccount Token。选择「测试连接」核验 Kubernetes 身份与作用域权限，然后「核验并启用」。重新启用或轮换凭据会再次核验。备份身份 SQLite 数据与同目录的集群凭据密钥。
+在「资源管理 → Kubernetes 集群管理」配置集群直连和命名空间归属。进入「诊断控制台 → Java Runtime → 运行策略」，选择目标范围后打开「诊断执行器」。默认继承集群连接身份，可直接保存或先核验。权限不足时切换到自定义模式，录入目标范围的专用 ServiceAccount Token。重新启用或轮换凭据时会再次核验。备份身份 SQLite 数据与同目录的集群凭据密钥。
 
 页面配置和核验可在线完成。生产会话继续受已部署执行通道的安全门禁约束。原有启动挂载配置只用于兼容已配置的运行时和实验室通道。
 
 ### Java 会话证据调查
 
-从「运行策略 → Java 证据调查」进入现有 AI 服务的范围绑定，按已归属的集群和命名空间选择共享 Holmes 返回的模型。Java 使用现有 Holmes Pilot 的连接与凭据。服务端需要报告零启用工具集、空 MCP 列表和零 Runbook。Portal 在发现模型、保存绑定和发起调查时核验共享服务，未通过时保留该服务已有的其他用途并阻断 Java 调查。
+从「运行策略 → Java 证据调查」进入现有 AI 服务的范围绑定，按已归属的集群和命名空间选择共享 Holmes 返回的模型。Java 使用现有 Holmes Pilot 的连接与凭据。服务端需要报告零启用工具集、空 MCP 列表和零 Runbook。「发现模型」只读取模型别名。Portal 在保存 Java 绑定及发起调查时核验共享服务，未通过时阻止启用 Java 调查，并在保存绑定时显示未通过的检查项。
+
+在管理机上运行以下只读检查。如下命令适用于未启用 Holmes HTTP 鉴权的部署。已启用鉴权时，用部署侧提供的凭据进行同一检查。
+
+```bash
+kubectl -n holmes-pilot exec deployment/holmes-pilot-holmes -- \
+  curl -fsS --max-time 5 'http://127.0.0.1:5050/api/info?detail=full'
+```
+
+核对 `toolsets_summary.enabled`、`toolsets`、`mcp_servers` 和 `runbooks_count`。如果与 Portal 看到的结果不同，核对其配置的服务地址、路由与副本配置。变更 Holmes 全局工具配置前，先核对告警调查和已连接数据源的依赖。
 
 为调查账号授予目标命名空间的实例、会话和调查权限。已存在的 Java 会话可以勾选快照发起调查，并核对分析引用。调查最长 45 秒。Portal 前方有代理时，为该 POST 请求配置至少 60 秒的上游响应时间。
 
