@@ -82,3 +82,40 @@ func TestJavaRuntimeNamedClusterRequiresMatchingDirectConnection(t *testing.T) {
 		t.Fatal("cleanup should retain the original dedicated executor")
 	}
 }
+
+func TestJavaExecutorCredentialRevokedWhenNamespaceLosesOwnership(t *testing.T) {
+	ctx := t.Context()
+	store, err := identitystore.Open(filepath.Join(t.TempDir(), "executor.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	managed, err := newOnboarding(store, &httpapi.ClusterBackends{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := managed.saveJavaExecutor(ctx, "dev", "orders", "local:admin", "enable", javaExecutorConfig{
+		Enabled: true, Subject: "diagnostic-account", credential: "fixture-ciphertext",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := store.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := invalidateUnassignedJavaExecutors(ctx, tx, "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	config, err := managed.javaExecutorConfig(ctx, "dev", "orders")
+	if err != nil || config.Enabled || config.credential != "" || config.Revision != 2 {
+		t.Fatalf("unexpected revoked executor revision %d with error %v", config.Revision, err)
+	}
+	changes, err := managed.javaExecutorHistory(ctx, "dev", "orders")
+	if err != nil || len(changes) != 2 || changes[0].Action != "unassign" {
+		t.Fatalf("unexpected executor changes: %+v, %v", changes, err)
+	}
+}

@@ -2684,6 +2684,58 @@ paths:
           description: Request body must be JSON.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/diagnostics/java/executor:
+    parameters:
+      - name: cluster
+        in: query
+        required: true
+        schema: {type: string}
+      - name: namespace
+        in: query
+        required: true
+        schema: {type: string}
+    get:
+      tags: [Incidents]
+      operationId: getJavaExecutor
+      summary: Read diagnostic executor configuration and change history
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Executor and recent changes without the credential
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaExecutorStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Incidents]
+      operationId: changeJavaExecutor
+      summary: Verify, enable or disable the executor for an assigned namespace
+      security:
+        - PortalSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaExecutorRequest'
+      responses:
+        '200':
+          description: Verified or stored executor identity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaExecutorIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Verification failed or the scope or revision changed.
   /api/v1/diagnostics/java/runtime-images:
     parameters:
       - name: cluster
@@ -5238,10 +5290,51 @@ components:
         canEdit: {type: boolean}
         discoveryConfigured: {type: boolean}
         executorConfigured: {type: boolean}
+        executorState: {type: string, enum: [unconfigured, verified, disabled, stale, legacy]}
+        canConfigureExecutor: {type: boolean}
         executionReason:
           type: string
           enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
         investigationBound: {type: boolean}
+    JavaExecutorStatus:
+      type: object
+      required: [state, config, history]
+      properties:
+        state: {type: string, enum: [unconfigured, verified, disabled, stale]}
+        config:
+          $ref: '#/components/schemas/JavaExecutorConfig'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaExecutorChange'
+    JavaExecutorConfig:
+      type: object
+      required: [revision, enabled]
+      properties:
+        revision: {type: integer, minimum: 0}
+        enabled: {type: boolean}
+        subject: {type: string}
+        verifiedAt: {type: integer}
+    JavaExecutorChange:
+      type: object
+      required: [revision, action, actor, at]
+      properties:
+        revision: {type: integer}
+        action: {type: string, enum: [enable, disable, unassign]}
+        actor: {type: string}
+        at: {type: integer}
+    JavaExecutorIdentity:
+      type: object
+      required: [subject]
+      properties:
+        subject: {type: string}
+    JavaExecutorRequest:
+      type: object
+      required: [revision, action]
+      properties:
+        revision: {type: integer, minimum: 0}
+        action: {type: string, enum: [test, enable, disable]}
+        token: {type: string, writeOnly: true, maxLength: 7000}
     JavaRuntimeImageSelection:
       type: object
       required: [image, revision]

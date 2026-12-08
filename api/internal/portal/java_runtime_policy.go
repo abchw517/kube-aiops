@@ -22,6 +22,12 @@ func (a javaSessionRoutes) executionReason(ctx context.Context, actor identity.P
 		return blocker
 	}
 	if !a.orchestrator.Configured(target) {
+		if a.managed != nil {
+			if entry, err := a.managed.javaExecutorConfig(ctx, target.Cluster, target.Namespace); err == nil &&
+				a.managed.javaExecutorState(target.Cluster, entry) == "verified" {
+				return "EXECUTION_SAFETY_GATE"
+			}
+		}
 		return "EXECUTION_NOT_CONFIGURED"
 	}
 	if !a.orchestrator.Available(target) {
@@ -39,7 +45,7 @@ func (a javaSessionRoutes) executionReason(ctx context.Context, actor identity.P
 }
 
 func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, managed *onboarding) {
-	a := javaSessionRoutes{admin: admin, sessions: sessions, orchestrator: managed.javaRuntime, store: managed.store}
+	a := javaSessionRoutes{admin: admin, sessions: sessions, orchestrator: managed.javaRuntime, store: managed.store, managed: managed}
 	handler := a.withSession(func(w http.ResponseWriter, r *http.Request, actor identity.Principal) {
 		ctx := r.Context()
 		cluster, namespace := r.URL.Query().Get("cluster"), r.URL.Query().Get("namespace")
@@ -99,11 +105,23 @@ func registerJavaRuntimePolicyRoutes(mux *http.ServeMux, admin *permissions.Admi
 		}
 		_, discovery := kube.Backend.(javaRuntimeCandidateLister)
 		target := javaruntime.Target{Cluster: cluster, Namespace: namespace}
+		executor, err := managed.javaExecutorConfig(ctx, cluster, namespace)
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+		executorState := managed.javaExecutorState(cluster, executor)
+		legacyExecutor := a.orchestrator.Configured(target) && a.orchestrator.ScopeBlocker(target) == ""
+		if executorState == "unconfigured" && legacyExecutor {
+			executorState = "legacy"
+		}
 		adminhttp.WriteJSON(w, map[string]any{
 			"policy": policy, "canEdit": adminRole, "discoveryConfigured": connected && discovery,
-			"executorConfigured": a.orchestrator.Configured(target) && a.orchestrator.ScopeBlocker(target) == "",
-			"executionReason":    a.executionReason(ctx, actor, target, policy),
-			"investigationBound": holmes.JavaBindingConfigured(ctx, cluster, namespace),
+			"executorConfigured":   executorState == "verified" || legacyExecutor,
+			"executorState":        executorState,
+			"canConfigureExecutor": adminRole && managed.assignedJavaNamespace(ctx, cluster, namespace),
+			"executionReason":      a.executionReason(ctx, actor, target, policy),
+			"investigationBound":   holmes.JavaBindingConfigured(ctx, cluster, namespace),
 		})
 	})
 	mux.HandleFunc("GET /api/v1/diagnostics/java/runtime-policy", handler)

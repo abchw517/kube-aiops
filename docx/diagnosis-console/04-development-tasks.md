@@ -354,7 +354,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 ### P3 任务级 MCP 与 Holmes 调查
 
-DC-JR-T09 实现专用 Holmes 范围绑定、调查权限点、Session 调查 API 和证据页交互。每次请求在 Portal 内建立独立 MCP 工具通道，Holmes 暂停后由 Portal 重查授权并转交所选证据。独立 Holmes 实例部署和生产环境模型验收见[部署指南](../install-deployment.md)。
+DC-JR-T09 实现共享 Holmes 范围绑定、调查权限点、Session 调查 API 和证据页交互。每次请求在 Portal 内建立独立 MCP 工具通道，Holmes 暂停后由 Portal 重查授权并转交所选证据。共享 Holmes 兼容性核验和生产环境模型验收见[部署指南](../install-deployment.md)。
 
 ### P4 告警建议和指标交付
 
@@ -389,3 +389,7 @@ DC-JR-T10 使用授权 Alertmanager 快照、单 Pod 只读匹配、人工确认
 ### Java Runtime 运行策略与工作区校准
 
 Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号与并发写一致性，普通和告警入口共用范围策略。页面通过独立请求挂载策略卡片和镜像卡片，并通过任务证据接口渲染侧滑详情。
+
+### Java 运行策略控制台配置
+
+范围执行器读取、验证、启停和审计已接入运行策略；共享 Holmes 模型发现和绑定已加上隔离核验。认证 Attach、运行中配置固定和独立清理仍属于生产会话接纳验收。

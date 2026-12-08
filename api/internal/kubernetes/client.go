@@ -269,7 +269,7 @@ func (c *Client) requestJSON(ctx context.Context, method, path, contentType stri
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && !(method == http.MethodPost && resp.StatusCode == http.StatusCreated) {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		return &APIError{StatusCode: resp.StatusCode}
 	}

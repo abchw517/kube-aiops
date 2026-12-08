@@ -683,12 +683,33 @@ function imageSettings(){
 function namespacePermissionLink(){
  return '<a class="button secondary" href="jvm-namespace-permissions.html">命名空间权限与审计</a>';
 }
+const demoExecutor = {};
+const demoExecutorHistory = {};
+function executorDialog(checked=false){
+ const configured=demoExecutor[state.scope], scope=scopeLabel();
+ const form='<label class="field">独立诊断 ServiceAccount Token<input type="password" id="demo-executor-token" placeholder="输入演示凭据"></label>';
+ showModal("诊断执行器",dl([["当前范围",scope],["连接来源","Kubernetes 集群管理 / 命名空间归属"],["状态",configured?"已核验":"待核验"]])+
+  (checked?'<p class="notice">演示权限核验通过。可保存配置。</p>':form),
+  button("关闭","close-modal")+(checked?button("核验并启用","executor-enable",{primary:true}):button("测试连接","executor-test"))+
+  (configured?button("停用配置","executor-disable"):""));
+}
+function saveDemoExecutor(enabled){
+ demoExecutor[state.scope]=enabled;
+ (demoExecutorHistory[state.scope]??=[]).unshift(["演示管理员",enabled?"核验并启用":"停用配置",new Date().toLocaleString()]);
+ closeModal();render();toast(enabled?"已保存演示执行器。":"已停用演示配置。");
+}
+function demoHolmesDialog(checked=false){
+ showModal("Java 证据调查",dl([["当前范围",scopeLabel()],["Agent","现有 Holmes Agent"],["模型","准确档"],["工具","本次会话的 JVM 证据"]])+
+  (checked?'<p class="notice">演示隔离核验通过。</p>':""),
+  button("关闭","close-modal")+(checked?button("保存绑定","holmes-save",{primary:true}):button("验证工具隔离","holmes-test")));
+}
 function policy(){
  const p=state.policy[state.scope],editable=state.role==="admin";
  return pageHead("运行策略","查看当前范围的发现、执行和调查能力。策略设置影响新会话。",button("回到实例","nav-instances")+namespacePermissionLink())+
  '<div class="sections">'+panel("范围能力","服务端能力会直接反映到实例和工作台的操作入口。",'<div class="pad"><ul class="cleanlist">'+
-  [["Pod 只读发现",p.discover?"可用":"不可用"],["诊断执行器",p.healthy&&state.scenario!=="executor"?"健康":"不可用"],["会话执行",p.execute?"已启用":"未启用"],["证据调查绑定",p.ai?"已绑定":"待配置"]].map(([k,v])=>'<li>'+esc(k)+chip(v,["不可用","待配置","未启用"].includes(v)?"warn":"")+'</li>').join("")+
-  '</ul><div class="row" style="margin-top:10px">'+button("重新核对能力","capability-check",{small:true})+'</div></div>')+
+  [["Pod 只读发现",p.discover?"可用":"不可用"],["诊断执行器",demoExecutor[state.scope]?"已核验":p.healthy&&state.scenario!=="executor"?"健康":"不可用"],["会话执行",p.execute?"已启用":"未启用"],["证据调查绑定",p.ai?"已绑定 · 共享 Holmes":"待绑定 · 共享 Holmes"]].map(([k,v])=>'<li>'+esc(k)+chip(v,["不可用","待配置","未启用"].includes(v)?"warn":"")+'</li>').join("")+
+  '</ul><div class="row" style="margin-top:10px">'+button("重新核对能力","capability-check",{small:true})+(editable?
+   button("诊断执行器","executor-open")+button("Java 证据调查","holmes-open")+button("配置记录","executor-history"):"")+'</div></div>')+
  panel("诊断会话策略","示例设置以当前集群 / Namespace 为范围。",'<div class="pad"><form id="policy-form" class="workspace">'+
   '<label class="check"><input type="checkbox" name="execute" '+(p.execute?"checked ":"")+(!editable?"disabled":"")+'>允许发起诊断会话</label>'+
   '<div class="sections"><label class="field">默认有效期（分钟）<input type="number" name="ttl" min="1" max="30" value="'+p.ttl+'" required '+(!editable?"disabled":"")+'></label>'+
@@ -876,6 +897,20 @@ document.addEventListener("click",(event)=>{
   case "alert":alertDialog();break;
   case "alert-start":startDialog(candidateById(id),true);break;
   case "capability-check":toast(state.policy[state.scope].discover?"当前范围的演示能力已重新核对。":"当前集群的 Pod 读取能力不可用。");break;
+  case "executor-open":executorDialog();break;
+  case "executor-test":
+   if($("demo-executor-token")?.value.trim())executorDialog(true);
+   else toast("请输入演示凭据。");
+   break;
+  case "executor-enable":saveDemoExecutor(true);break;
+  case "executor-disable":saveDemoExecutor(false);break;
+  case "executor-history":
+   showModal("配置记录",(demoExecutorHistory[state.scope]??[]).map(row=>dl([["操作人",row[0]],["动作",row[1]],["时间",row[2]]])).join("")||
+    '<p>当前没有配置记录。</p>',button("关闭","close-modal"));
+   break;
+  case "holmes-open":demoHolmesDialog();break;
+  case "holmes-test":demoHolmesDialog(true);break;
+  case "holmes-save":state.policy[state.scope].ai=true;closeModal();render();toast("演示绑定已保存。");break;
   case "save-policy":
    if(control.dataset.scope===state.scope&&state.role==="admin"&&state.policyDraft){
     state.policy[state.scope]=state.policyDraft;state.policyDraft=null;closeModal();render();toast("当前范围的演示策略已保存。");

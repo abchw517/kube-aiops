@@ -26,7 +26,7 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 	if managed == nil || managed.registry == nil {
 		return
 	}
-	a := javaSessionRoutes{admin: admin, sessions: sessions, store: managed.store, orchestrator: managed.javaRuntime}
+	a := javaSessionRoutes{admin: admin, sessions: sessions, managed: managed, store: managed.store, orchestrator: managed.javaRuntime}
 	mux.HandleFunc("GET /api/v1/diagnostics/java/clusters", a.clusters(managed))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/namespaces", a.namespaces(managed))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/instances", func(w http.ResponseWriter, r *http.Request) {

@@ -71,6 +71,7 @@ func (o *onboarding) storedClusterCipher(ctx context.Context, create bool) (ciph
 		var occupied bool
 		err = o.store.QueryRowContext(ctx, `SELECT EXISTS (
 			SELECT 1 FROM managed_clusters WHERE json_extract(document, '$.credentialCipher') LIKE 'v2:%'
+			UNION ALL SELECT 1 FROM java_executor_config WHERE credential<>''
 		)`).Scan(&occupied)
 		if err != nil {
 			return nil, err

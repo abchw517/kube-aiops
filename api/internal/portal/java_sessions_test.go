@@ -58,6 +58,34 @@ func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}}},
 	}
 	switch r.URL.Path {
+	case "/apis/authentication.k8s.io/v1/selfsubjectreviews", "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews":
+		identity := r.Header.Get("Authorization")
+		isIdentityReview := strings.Contains(r.URL.Path, "authentication")
+		if r.Method != http.MethodPost || (identity != "Bearer lab-managed-runtime" &&
+			!(isIdentityReview && (identity == "Bearer lab-readonly" || identity == "Bearer lab-readonly-secondary"))) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		header := w.Header()
+		header.Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		if isIdentityReview {
+			account := "runtime"
+			if identity != "Bearer lab-managed-runtime" {
+				account = "discovery"
+			}
+			fmt.Fprintf(w, `{"status":{"userInfo":{"username":"system:serviceaccount:diagnostics:%s"}}}`, account)
+			return
+		}
+		var review struct {
+			Spec struct {
+				Attributes map[string]string `json:"resourceAttributes"`
+			}
+		}
+		_ = json.NewDecoder(r.Body).Decode(&review)
+		allowed := review.Spec.Attributes["namespace"] == "orders" && review.Spec.Attributes["resource"] == "pods"
+		fmt.Fprintf(w, `{"status":{"allowed":%t}}`, allowed)
+		return
 	case "/api/v1/namespaces":
 		adminhttp.WriteJSON(w, map[string]any{"items": []any{map[string]any{"metadata": map[string]string{"name": "orders"}}, map[string]any{"metadata": map[string]string{"name": "kube-system"}}}})
 		return
@@ -152,7 +180,7 @@ func javaHolmesLab(t *testing.T, store *identitystore.Store) (*atomic.Int32, *at
 	var mode, chats atomic.Int32
 	serve := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-API-Key") != "portal-lab-key" {
-			t.Error("dedicated Holmes credentials missing")
+			t.Error("shared Holmes credentials missing")
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -228,8 +256,8 @@ func javaHolmesLab(t *testing.T, store *identitystore.Store) (*atomic.Int32, *at
 		fmt.Fprintf(w, "event: ai_answer_end\ndata: %s\n\n", data)
 	}))
 	t.Cleanup(serve.Close)
-	t.Setenv("HOLMES_JAVA_RUNTIME_ENDPOINT", serve.URL)
-	t.Setenv("HOLMES_JAVA_RUNTIME_API_KEY", "portal-lab-key")
+	t.Setenv("HOLMES_PILOT_ENDPOINT", serve.URL)
+	t.Setenv("HOLMES_PILOT_API_KEY", "portal-lab-key")
 	t.Setenv("HOLMES_BINDINGS_FILE", "")
 	return &mode, &chats
 }
@@ -250,7 +278,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	holmesMode, holmesChats := javaHolmesLab(t, store)
 	backend := kubernetes.NewClient(kubernetes.Config{APIURL: kubeAPI.URL, CAFile: ca, Token: "lab-readonly"})
 	registry := &httpapi.ClusterBackends{Backend: directoryBackend{
-		Backend: backend, remote: backend,
+		spec: managedCluster{ID: "local", Mode: "local"}, Backend: backend, remote: backend,
 		cluster: kubernetes.Cluster{ID: "local", Name: "Java lab", Environment: "production", Business: "orders", Status: "ready"},
 	}}
 	managed, err := newOnboarding(store, registry)
@@ -337,13 +365,35 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	request(http.MethodPost, "/api/v1/admin/password", `{"current":"admin123","password":"`+password+`"}`, origin, http.StatusNoContent)
 	request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"`+password+`"}`, origin, http.StatusNoContent)
 
+	target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abcd1234abcd"}
+	seedJavaAlertLab(t, store, target)
+	if _, err := store.ExecContext(ctx, "INSERT INTO namespace_business(cluster,namespace,business) VALUES ('local','billing','orders')"); err != nil {
+		t.Fatal(err)
+	}
+
+	const executor = "/api/v1/diagnostics/java/executor?cluster=local&namespace=orders"
+	request(http.MethodGet, "/api/v1/diagnostics/java/executor?cluster=local&namespace=unassigned", "", origin, http.StatusForbidden)
+	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-readonly"}`, origin, http.StatusConflict)
+	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-readonly-secondary"}`, origin, http.StatusConflict)
+	request(http.MethodPost, executor, `{"revision":0,"action":"test","token":"lab-managed-runtime"}`, origin, http.StatusOK)
+	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-managed-runtime"}`, origin, http.StatusOK)
+	request(http.MethodPost, executor, `{"revision":0,"action":"disable"}`, origin, http.StatusConflict)
+	config := request(http.MethodGet, executor, "", origin, http.StatusOK)
+	if !bytes.Contains(config, []byte(`"state":"verified"`)) || !bytes.Contains(config, []byte(`"action":"enable"`)) ||
+		bytes.Contains(config, []byte("lab-managed-runtime")) || bytes.Contains(config, []byte("credential")) {
+		t.Fatalf("incorrect executor status, history or secret exposure: %s", config)
+	}
+	request(http.MethodPost, executor, `{"revision":1,"action":"disable"}`, origin, http.StatusOK)
+	request(http.MethodPost, executor, `{"revision":2,"action":"test"}`, origin, http.StatusOK)
+
 	const bindingPath = "/api/v1/admin/ai-services?action="
+	holmesMode.Store(1)
+	request(http.MethodPost, bindingPath+"discover-binding", `{"source":"java-runtime"}`, origin, http.StatusConflict)
+	holmesMode.Store(0)
 	request(http.MethodPost, bindingPath+"discover-binding", `{"source":"java-runtime"}`, origin, http.StatusOK)
 	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","model":"evidence-test"}`, origin, http.StatusBadRequest)
 	request(http.MethodPost, bindingPath+"bind", `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"billing","model":"evidence-test"}`, origin, http.StatusOK)
 
-	target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abcd1234abcd"}
-	seedJavaAlertLab(t, store, target)
 	discovered := request(http.MethodGet, "/api/v1/diagnostics/java/instances?cluster=local&namespace=orders", "", origin, http.StatusOK)
 	if !bytes.Contains(discovered, []byte(`"sessionCreate":true`)) {
 		t.Fatalf("discovery did not enable authorized session creation: %s", discovered)

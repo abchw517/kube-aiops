@@ -9,7 +9,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
@@ -17,20 +16,10 @@ import (
 const JavaRuntimeSource = "java-runtime"
 const JavaEvidenceTool = "read_java_session_evidence"
 
-var ErrJavaToolsEnabled = errors.New("Java investigation requires an isolated Holmes service with no enabled server tools")
+var ErrJavaToolsEnabled = errors.New("共享 Holmes 尚未通过 Java 证据隔离检查")
 
 func javaService() binding {
-	endpoint := strings.TrimRight(strings.TrimSpace(os.Getenv("HOLMES_JAVA_RUNTIME_ENDPOINT")), "/")
-	candidate, err := endpointFor(binding{Endpoint: endpoint}, "")
-	if err != nil {
-		return binding{}
-	}
-	for _, shared := range []binding{pilotService(), {Endpoint: strings.TrimSpace(os.Getenv("HOLMES_WIKI_ENDPOINT"))}} {
-		if other, err := endpointFor(shared, ""); err == nil && strings.EqualFold(candidate.Host, other.Host) {
-			return binding{}
-		}
-	}
-	return binding{Endpoint: endpoint, APIKey: os.Getenv("HOLMES_JAVA_RUNTIME_API_KEY")}
+	return pilotService()
 }
 
 type javaToolRequest struct {
@@ -67,8 +56,7 @@ func InvestigateJava(ctx context.Context, scope Scope, read func(context.Context
 	if err != nil {
 		return "", err
 	}
-	// Managed and deployment bindings may choose the model. Transport settings
-	// always come from the dedicated Java service configuration.
+	// The scope selects the model. Java uses the shared Holmes transport.
 	model, _, err := applyWorkspace(ctx, scope, selected.Model, []byte("{}"), true)
 	if err != nil {
 		return "", err
@@ -81,7 +69,7 @@ func InvestigateJava(ctx context.Context, scope Scope, read func(context.Context
 	}
 	ctx, cancel := context.WithTimeout(ctx, ChatTimeout)
 	defer cancel()
-	client := http.Client{Timeout: ChatTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := javaHTTPClient()
 	if err := checkJavaService(ctx, &client, service); err != nil {
 		return "", err
 	}
@@ -132,6 +120,10 @@ func InvestigateJava(ctx context.Context, scope Scope, read func(context.Context
 		return "", ErrUnavailable
 	}
 	return event.Analysis, nil
+}
+
+func javaHTTPClient() http.Client {
+	return http.Client{Timeout: ChatTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 func checkJavaService(ctx context.Context, client *http.Client, selected binding) error {

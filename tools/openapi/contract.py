@@ -30,6 +30,7 @@ SERVER_PATHS = [
     JAVA_SESSION_VIEW_PATH,
     ROOT / "api" / "internal" / "portal" / "java_runtime_images.go",
     ROOT / "api" / "internal" / "portal" / "java_runtime_policy.go",
+    ROOT / "api" / "internal" / "portal" / "java_executor.go",
     ROOT / "api" / "internal" / "portal" / "java_alert.go",
 ]
 INCIDENT_MODEL_PATH = ROOT / "api" / "internal" / "diagnosis" / "incident" / "model.go"

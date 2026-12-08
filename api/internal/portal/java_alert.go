@@ -44,7 +44,7 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 	if incidents == nil || managed.registry == nil {
 		return
 	}
-	a := javaSessionRoutes{admin: admin, sessions: sessions, orchestrator: managed.javaRuntime, store: managed.store}
+	a := javaSessionRoutes{admin: admin, sessions: sessions, managed: managed, orchestrator: managed.javaRuntime, store: managed.store}
 	lookups := make(chan struct{}, 4)
 	var budget javaAlertBudget
 	handler := a.withSession(func(w http.ResponseWriter, r *http.Request, actor identity.Principal) {

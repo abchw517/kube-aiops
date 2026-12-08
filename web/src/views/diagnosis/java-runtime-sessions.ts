@@ -102,7 +102,7 @@ const errorLabels: Record<string, string> = {
   SESSION_STOPPED: "已接受停止请求。",
   EVIDENCE_UNAVAILABLE: "选中的证据已到期或不可访问，请刷新后重新选择。",
   HOLMES_SCOPE_UNCONFIGURED: "当前集群和命名空间未绑定 Java 诊断 Holmes 服务。",
-  HOLMES_JAVA_SERVICE_UNSAFE_CONFIGURATION: "Java 诊断 Holmes 服务仍有服务端工具启用，请核对部署配置。",
+  HOLMES_JAVA_SERVICE_UNSAFE_CONFIGURATION: "共享 Holmes 尚未通过 Java 证据隔离核验。请在 AI 服务配置中检查。",
   HOLMES_CHAT_TIMEOUT: "Holmes 调查超时，可重新发起调查。",
   HOLMES_EVIDENCE_RESPONSE_INVALID: "Holmes 未返回有效的调查结论或证据引用。",
   HOLMES_UNAVAILABLE: "Holmes 调查暂不可用，请稍后重试。",

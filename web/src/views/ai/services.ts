@@ -333,6 +333,17 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
     history.replaceState(null, "", "#/ai");
     void openBinding(dialog, reload, source, sourceId);
   }
+  const javaNamespace = params.get("namespace");
+  if (source === "java-runtime" && sourceId && javaNamespace) {
+    history.replaceState(null, "", "#/ai");
+    const current = data.models.findIndex(model => model.source === source && model.clusterId === sourceId &&
+      model.namespace === javaNamespace && model.managed && model.bindingVersion);
+    if (current >= 0) {
+      queueMicrotask(() => root.querySelector<HTMLButtonElement>(`[data-ai-edit-binding="${current}"]`)?.click());
+    } else {
+      void openBinding(dialog, reload, source, sourceId, javaNamespace);
+    }
+  }
   root.querySelector("[data-ai-service-details]")?.addEventListener("click", () => aiDialog(dialog, "HolmesGPT 服务详情",
     `<div class="dialog-body">${scopeDetails([["服务地址", data.pilot?.address],["状态",data.pilot ? {ready:"已就绪",unreachable:"不可达或未就绪",invalid:"服务地址无效"}[data.pilot.status] : "待检查"], ["就绪探测","/readyz"],["模型接口","/api/model"],["推理接口","/api/chat"],["凭据来源","部署配置"]])}<a href="#/resources/datasources" data-ai-dismiss>打开数据源管理</a></div>`));
   const filter = root.querySelector<HTMLSelectElement>("[data-ai-environment]");
@@ -448,7 +459,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
 
 type SourceChoice = { scope: Scope; name: string };
 
-async function openBinding(dialog: HTMLDialogElement, reload: () => void, initialSource = "zabbix", initialID = "") {
+async function openBinding(dialog: HTMLDialogElement, reload: () => void, initialSource = "zabbix", initialID = "", initialNamespace = "") {
   aiDialog(dialog, "新增范围绑定", `<form class="ai-form ai-binding-form">
     <div class="dialog-body"><fieldset class="group">
       <legend>数据范围</legend>
@@ -538,9 +549,47 @@ async function openBinding(dialog: HTMLDialogElement, reload: () => void, initia
       }
       return;
     }
+    if (kind === "java-runtime") {
+      fields.innerHTML = `<p class="muted">使用现有 Holmes Agent。发现模型前核验 Java 证据隔离。</p>
+        <label>集群<select name="clusterId" required><option value="">正在读取集群…</option></select></label>
+        <label>命名空间<select name="namespace" required><option value="">请选择集群</option></select></label>`;
+      const clusters = fields.querySelector<HTMLSelectElement>("[name=clusterId]");
+      const namespaces = fields.querySelector<HTMLSelectElement>("[name=namespace]");
+      if (!clusters || !namespaces) return;
+      const loadNamespaces = async (preferred = "") => {
+        const cluster = clusters.value;
+        namespaces.replaceChildren(new Option(cluster ? "正在读取归属…" : "请选择集群", ""));
+        updateSave();
+        if (!cluster) return;
+        try {
+          const { items } = await apiClient.listJavaRuntimeNamespaces({ cluster });
+          if (version !== selectionVersion || cluster !== clusters.value || !form.isConnected) return;
+          namespaces.replaceChildren(new Option(items.length ? "请选择命名空间" : "没有已归属的命名空间", ""),
+            ...items.map(item => new Option(item.name, item.name)));
+          if (items.some(item => item.name === preferred)) namespaces.value = preferred;
+        } catch {
+          if (version === selectionVersion && cluster === clusters.value) {
+            namespaces.replaceChildren(new Option("无法读取命名空间归属", ""));
+          }
+        }
+        updateSave();
+      };
+      try {
+        const { items } = await apiClient.listJavaRuntimeClusters();
+        if (version !== selectionVersion || !form.isConnected) return;
+        clusters.replaceChildren(new Option(items.length ? "请选择集群" : "没有可用集群", ""),
+          ...items.map(item => new Option(`${item.name} · ${item.id}`, item.id)));
+        if (items.some(item => item.id === selectedID)) clusters.value = selectedID;
+        clusters.addEventListener("change", () => void loadNamespaces());
+        await loadNamespaces(initialNamespace);
+      } catch {
+        if (version === selectionVersion) clusters.replaceChildren(new Option("无法读取可用集群", ""));
+      }
+      return;
+    }
     fields.innerHTML = kind === "wiki" ? "<p>知识问答使用部署侧配置的独立 Holmes 服务。</p>" :
       `<label>集群 ID<input name="clusterId" required maxlength="128"></label>
-       <label>命名空间<input name="namespace" maxlength="128" ${kind === "java-runtime" ? "required" : 'placeholder="记录没有命名空间时留空"'}></label>
+       <label>命名空间<input name="namespace" maxlength="128" placeholder="记录没有命名空间时留空"></label>
        ${kind === "incident" ? '<label>环境 ID<input name="environmentId" maxlength="128"></label><label>业务 ID<input name="businessId" maxlength="128"></label>' : ""}`;
   };
   form.addEventListener("input", updateSave);
