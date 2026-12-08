@@ -10,6 +10,8 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -127,6 +129,9 @@ func javaHTTPClient() http.Client {
 	return http.Client{Timeout: ChatTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
+// Status names are remote metadata. Only display bounded toolset identifiers.
+var javaToolsetID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,79}$`)
+
 func checkJavaService(ctx context.Context, client *http.Client, selected binding) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -159,6 +164,7 @@ func checkJavaService(ctx context.Context, client *http.Client, selected binding
 			Enabled *int `json:"enabled"`
 		} `json:"toolsets_summary"`
 		Toolsets []struct {
+			Name    string `json:"name"`
 			Enabled bool   `json:"enabled"`
 			Status  string `json:"status"`
 		} `json:"toolsets"`
@@ -171,14 +177,27 @@ func checkJavaService(ctx context.Context, client *http.Client, selected binding
 		return fmt.Errorf("%w。/api/info?detail=full 缺少有效的工具集、MCP 或 Runbook 状态，请核对 Holmes 版本及响应", ErrJavaToolsEnabled)
 	}
 	enabled := 0
+	names := map[string]struct{}{}
 	for _, toolset := range info.Toolsets {
 		if toolset.Enabled || strings.EqualFold(toolset.Status, "enabled") {
 			enabled++
+			if javaToolsetID.MatchString(toolset.Name) && len(names) < 8 {
+				names[toolset.Name] = struct{}{}
+			}
 		}
 	}
 	if enabled > 0 || *info.Summary.Enabled != 0 || len(info.MCP) != 0 || *info.Runbooks != 0 {
-		return fmt.Errorf("%w。工具集启用数 %d，MCP 连接数 %d，Runbook 数 %d，三项均须为 0",
-			ErrJavaToolsEnabled, max(enabled, *info.Summary.Enabled), len(info.MCP), *info.Runbooks)
+		detail := ""
+		if len(names) != 0 {
+			list := make([]string, 0, len(names))
+			for name := range names {
+				list = append(list, name)
+			}
+			slices.Sort(list)
+			detail = "。已识别的启用工具集为 " + strings.Join(list, "、")
+		}
+		return fmt.Errorf("%w。工具集启用数 %d，MCP 连接数 %d，Runbook 数 %d，三项均须为 0%s。请核对 Holmes 部署配置",
+			ErrJavaToolsEnabled, max(enabled, *info.Summary.Enabled), len(info.MCP), *info.Runbooks, detail)
 	}
 	return nil
 }

@@ -10,6 +10,15 @@ export const executorStates = {
   legacy: "部署执行器",
 };
 
+function executorError(error: unknown, fallback: string): string {
+  const { status, body } = (error ?? {}) as { status?: number; body?: { message?: string } };
+  if (typeof body?.message === "string" && body.message) return body.message;
+  if (status === 401) return "登录会话已过期，请重新登录。";
+  if (status === 403) return "当前账号无权管理此命名空间的执行器。";
+  if (status === 409) return "执行器核验未通过，当前 API 未返回详细原因。请核对 API 版本后重试。";
+  return fallback;
+}
+
 export function renderJavaExecutor(): string {
   return `<dialog class="java-runtime-dialog java-policy-drawer" data-java-executor-dialog aria-labelledby="java-executor-title">
     <h2 id="java-executor-title">诊断执行器</h2>
@@ -45,8 +54,8 @@ export async function bindJavaExecutor(panel: HTMLElement, scope: Scope, refresh
       current = result;
       content.innerHTML = history ? renderHistory(result) : renderForm(result);
       message.textContent = notice;
-    } catch {
-      if (loading === generation) message.textContent = "无法读取执行器，请核对权限、命名空间归属及服务状态。";
+    } catch (error) {
+      if (loading === generation) message.textContent = executorError(error, "无法读取执行器，请重试。");
     }
   };
 
@@ -79,9 +88,7 @@ export async function bindJavaExecutor(panel: HTMLElement, scope: Scope, refresh
       refresh();
       if (dialog.open) await load(false, action === "enable" ? "已核验并保存执行器配置。" : "已停用执行器配置。");
     } catch (error) {
-      const { status, body } = (error ?? {}) as { status?: number; body?: { message?: string } };
-      message.textContent = body?.message ?? (status === 409 ? "操作未通过。请核对直连状态、ServiceAccount 权限及配置版本。" :
-        status === 400 ? "请输入独立的诊断 ServiceAccount Token。" : "操作失败，请核对权限或重试。");
+      message.textContent = executorError(error, "执行器操作失败，请重试。");
     } finally {
       busy = false;
       for (const button of buttons) button.disabled = false;

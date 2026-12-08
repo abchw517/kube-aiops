@@ -123,11 +123,22 @@ func (c *Client) CheckJavaExecutor(ctx context.Context, namespace, discoveryIden
 	return username, nil
 }
 
+type JavaExecutorReviewError struct {
+	Kind string
+	Err  error
+}
+
+func (e *JavaExecutorReviewError) Error() string { return e.Kind + ": " + e.Err.Error() }
+func (e *JavaExecutorReviewError) Unwrap() error { return e.Err }
+
 func (c *Client) postSelfReview(ctx context.Context, group, kind, resource string, spec map[string]any, response any) error {
 	version := group + ".k8s.io/v1"
 	body, err := json.Marshal(map[string]any{"apiVersion": version, "kind": kind, "spec": spec})
 	if err != nil {
 		return err
 	}
-	return c.requestJSON(ctx, http.MethodPost, "/apis/"+version+"/"+resource, "application/json", bytes.NewReader(body), response)
+	if err := c.requestJSON(ctx, http.MethodPost, "/apis/"+version+"/"+resource, "application/json", bytes.NewReader(body), response); err != nil {
+		return &JavaExecutorReviewError{Kind: kind, Err: err}
+	}
+	return nil
 }

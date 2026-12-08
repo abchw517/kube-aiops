@@ -1106,6 +1106,18 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 在「资源管理 → Kubernetes 集群管理」配置集群直连和命名空间归属。进入「诊断控制台 → Java Runtime → 运行策略」，选择目标范围后打开「诊断执行器」。默认继承集群连接身份，可直接保存或先核验。权限不足时切换到自定义模式，录入目标范围的专用 ServiceAccount Token。重新启用或轮换凭据时会再次核验。备份身份 SQLite 数据与同目录的集群凭据密钥。
 
+核验失败时，按页面提示排查。接入方式不支持直连时，检查登记的 API 地址及认证配置。提示缺少权限时，用执行器所选的身份对目标命名空间核对权限。继承身份以集群登记的实际凭据为准。若该凭据用于只读采集，可以切换到专用诊断 ServiceAccount。
+
+在已配置执行身份的 kubeconfig 上，以下命令示例核对 `dev-base`。使用自定义身份时切换到该身份对应的配置。
+
+```bash
+kubectl auth whoami
+kubectl -n dev-base auth can-i get pods
+kubectl -n dev-base auth can-i patch pods --subresource=ephemeralcontainers
+kubectl -n dev-base auth can-i get pods --subresource=exec
+kubectl -n dev-base auth can-i create pods --subresource=exec
+```
+
 页面配置和核验可在线完成。生产会话继续受已部署执行通道的安全门禁约束。原有启动挂载配置只用于兼容已配置的运行时和实验室通道。
 
 ### Java 会话证据调查
@@ -1119,7 +1131,7 @@ kubectl -n holmes-pilot exec deployment/holmes-pilot-holmes -- \
   curl -fsS --max-time 5 'http://127.0.0.1:5050/api/info?detail=full'
 ```
 
-核对 `toolsets_summary.enabled`、`toolsets`、`mcp_servers` 和 `runbooks_count`。如果与 Portal 看到的结果不同，核对其配置的服务地址、路由与副本配置。变更 Holmes 全局工具配置前，先核对告警调查和已连接数据源的依赖。
+核对 `toolsets_summary.enabled`、`toolsets`、`mcp_servers` 和 `runbooks_count`。绑定失败会在可用时显示启用的工具集名称。可在管理机上将上述输出交给 `jq -r '.toolsets[] | select(.enabled == true or ((.status // "") | ascii_downcase) == "enabled") | .name'` 核对名称。如果与 Portal 看到的结果不同，核对其配置的服务地址、路由与副本配置。变更 Holmes 全局工具配置前，先核对告警调查和已连接数据源的依赖。
 
 为调查账号授予目标命名空间的实例、会话和调查权限。已存在的 Java 会话可以勾选快照发起调查，并核对分析引用。调查最长 45 秒。Portal 前方有代理时，为该 POST 请求配置至少 60 秒的上游响应时间。
 

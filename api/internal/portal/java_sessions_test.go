@@ -189,11 +189,11 @@ func javaHolmesLab(t *testing.T, store *identitystore.Store) (*atomic.Int32, *at
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/api/info" && r.URL.Query().Get("detail") == "full" {
-			enabled := 0
 			if mode.Load() == 1 {
-				enabled = 1
+				fmt.Fprint(w, `{"toolsets_summary":{"enabled":2},"toolsets":[{"name":"helm/core","status":"enabled"},{"name":"kubernetes/core","enabled":true},{"name":"unused/tool","enabled":false}],"mcp_servers":[],"runbooks_count":0}`)
+			} else {
+				fmt.Fprint(w, `{"toolsets_summary":{"enabled":0},"toolsets":[],"mcp_servers":[],"runbooks_count":0}`)
 			}
-			fmt.Fprintf(w, `{"toolsets_summary":{"enabled":%d},"toolsets":[],"mcp_servers":[],"runbooks_count":0}`, enabled)
 			return
 		}
 		if r.Method != http.MethodPost || r.URL.Path != "/api/chat" {
@@ -377,7 +377,10 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-readonly-secondary"}`, origin, http.StatusConflict)
 	request(http.MethodPost, executor, `{"revision":0,"action":"test","token":"lab-managed-runtime"}`, origin, http.StatusOK)
 	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-managed-runtime"}`, origin, http.StatusOK)
-	request(http.MethodPost, executor, `{"revision":0,"action":"disable"}`, origin, http.StatusConflict)
+	conflict := request(http.MethodPost, executor, `{"revision":0,"action":"disable"}`, origin, http.StatusConflict)
+	if !bytes.Contains(conflict, []byte(`"code":"EXECUTOR_REVISION_CONFLICT"`)) {
+		t.Fatalf("executor revision conflict omitted the actionable code: %s", conflict)
+	}
 	config := request(http.MethodGet, executor, "", origin, http.StatusOK)
 	if !bytes.Contains(config, []byte(`"state":"verified"`)) || !bytes.Contains(config, []byte(`"action":"enable"`)) ||
 		bytes.Contains(config, []byte("lab-managed-runtime")) || bytes.Contains(config, []byte("credential")) {
@@ -385,7 +388,10 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	request(http.MethodPost, executor, `{"revision":1,"action":"disable"}`, origin, http.StatusOK)
 	request(http.MethodPost, executor, `{"revision":2,"action":"test"}`, origin, http.StatusOK)
-	request(http.MethodPost, "/api/v1/diagnostics/java/executor?cluster=local&namespace=billing", `{"revision":0,"action":"enable","mode":"inherit"}`, origin, http.StatusConflict)
+	denial := request(http.MethodPost, "/api/v1/diagnostics/java/executor?cluster=local&namespace=billing", `{"revision":0,"action":"enable","mode":"inherit"}`, origin, http.StatusConflict)
+	if !bytes.Contains(denial, []byte(`"code":"EXECUTOR_RBAC_DENIED"`)) || !bytes.Contains(denial, []byte("get pods")) {
+		t.Fatalf("executor denial omitted the specific permission: %s", denial)
+	}
 	request(http.MethodPost, executor, `{"revision":2,"action":"test","mode":"inherit","token":"lab-readonly"}`, origin, http.StatusBadRequest)
 	request(http.MethodPost, executor, `{"revision":2,"action":"enable","mode":"inherit"}`, origin, http.StatusOK)
 	entry, err := managed.javaExecutorConfig(ctx, "local", "orders")
@@ -405,7 +411,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	const billingBinding = `{"source":"java-runtime","sourceId":"local","clusterId":"local","namespace":"billing","model":"evidence-test"}`
 	blockedBinding := request(http.MethodPost, bindingPath+"bind", billingBinding, origin, http.StatusConflict)
-	if !bytes.Contains(blockedBinding, []byte("工具集启用数 1")) {
+	if !bytes.Contains(blockedBinding, []byte("工具集启用数 2")) || !bytes.Contains(blockedBinding, []byte("helm/core、kubernetes/core")) || bytes.Contains(blockedBinding, []byte("unused/tool")) {
 		t.Fatalf("binding failure omitted isolation details: %s", blockedBinding)
 	}
 	holmesMode.Store(0)
