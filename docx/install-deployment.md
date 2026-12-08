@@ -1087,11 +1087,17 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 ## 启用 Java 运行时会话试点
 
-Java 运行时实例发现使用原有只读连接。会话执行使用当前集群 API、专用 ServiceAccount 和明确允许的命名空间。以下示例以 `java-runtime-lab` 为目标命名空间。
+Java 运行时实例发现使用集群目录的只读连接。执行目标和凭据通过控制台配置。以下示例以 `java-runtime-lab` 为目标命名空间。
+
+1. 在「资源管理 → Kubernetes 集群管理」登记 Kubernetes HTTPS 直连地址与 CA，并在「命名空间归属」为目标命名空间分配业务线。
+2. 在「诊断控制台 → Java Runtime → 运行策略」选择集群与命名空间，配置、核验并启用执行器。按职责使用已获授权的继承身份或录入专用 ServiceAccount Token。
+3. 在同页登记、发布 Arthas 镜像 digest，按需设置会话策略，再点击「重新核对能力」。现有 API 实例在后续请求读取新配置。新增控制台配置无需挂载目标 Token 或 CA，也无需配置目标集群和命名空间环境变量。
+
+旧版部署变量仅用于兼容已有配置与存量会话。切换旧范围时，先结束旧会话并确认清理，再保存控制台执行器。完成核对后可清理对应环境变量和旧凭据挂载。
 
 新会话执行默认关闭，已配置的运行时继续处理存量清理。仅隔离实验室可显式设置 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB=true`。JVM 诊断直接按权限放行，原有审批环境变量可移除。生产继续等待回环鉴权与独立到期清理。
 
-先在「资源管理 → Kubernetes 集群管理 → 命名空间归属」为目标命名空间配置业务线。再进入「系统管理 → 权限管理」在 JVM 命名空间范围绑定角色。操作员需要查看 JVM、读取本人会话和发起诊断权限。按职责授予执行命令、结束本人会话和查看 JVM 操作记录等权限。原先缺少命名空间或业务线的 JVM 权限需重新授权。
+为目标命名空间配置业务线后，进入「系统管理 → 权限管理」在 JVM 命名空间范围绑定角色。操作员需要查看 JVM、读取本人会话和发起诊断权限。按职责授予执行命令、结束本人会话和查看 JVM 操作记录等权限。原先缺少命名空间或业务线的 JVM 权限需重新授权。
 
 ```bash
 kubectl create namespace java-runtime-lab
@@ -1108,7 +1114,7 @@ nerdctl build --build-arg DEBUG_BASE_IMAGE=mharbor-cs.cloud.kemai.cn/public/rock
 nerdctl push mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-session
 ```
 
-从 Harbor 获取已推送产物的实际 digest，将 `mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:<digest>` 填入 `deploy/examples/java-runtime/api-runtime.patch` 的 `JAVA_RUNTIME_DEBUG_IMAGE`。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。
+从 Harbor 获取已推送产物的实际 digest，在控制台登记并发布 `mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:<digest>`。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。以下命令仅用于维护仍使用旧版挂载方式的实验室实例。
 
 ```bash
 kubectl -n kube-aiops-system create token kube-aiops-java-runtime --duration=1h | kubectl -n kube-aiops-system create secret generic kube-aiops-java-runtime-token --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
@@ -1118,7 +1124,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 试点部署使用单个 Portal API 实例和持久化 SQLite，替换实例时由新实例恢复未完成会话的清理。使用专用凭据的实际有效期安排轮换。会话工作台的模板经 Kubernetes WebSocket Exec 在目标 Pod 内访问 Arthas 回环监听。记录目标身份、进入 ACTIVE 的时间、实际模板输出和清理后的 `ephemeralContainerStatuses`。如果会话持续在 STOPPING，先核对同一 Pod UID 下的调试容器与 Agent 状态、运行时凭据以及 API 连通性。
 
-### 绑定已接入的命名集群
+### 兼容旧版部署绑定
 
 默认运行时执行器绑定内部 ID `local`。如需在资源目录中已启用的直连集群（例如 `dev`）执行诊断，在 Portal API 部署中配置以下选项。该部署的执行器绑定一个集群 ID：
 
@@ -1156,7 +1162,7 @@ kubectl -n dev-base auth can-i get pods --subresource=exec
 kubectl -n dev-base auth can-i create pods --subresource=exec
 ```
 
-页面配置和核验可在线完成。生产会话继续受已部署执行通道的安全门禁约束。原有启动挂载配置只用于兼容已配置的运行时和实验室通道。
+页面配置、核验和生效均可在线完成。诊断执行器已核验后，新会话仍需满足平台安全门禁、操作权限、镜像和命名空间策略。凭据轮换或变更 API 地址前先结束活动会话并确认清理。进程重启后，清理会复核原会话的 API 地址、CA 和执行身份，无法确认时保持待清理状态。
 
 ### Java 会话证据调查
 

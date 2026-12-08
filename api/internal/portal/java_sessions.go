@@ -303,7 +303,7 @@ func (a javaSessionRoutes) status(w http.ResponseWriter, r *http.Request, p iden
 	adminhttp.WriteJSON(w, map[string]any{
 		"session": projectJavaSession(status.Session), "candidates": status.Candidates,
 		"canSelect":      configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionCreate),
-		"canEnd":         configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionStop),
+		"canEnd":         a.orchestrator.HasSessionWorker(s.ID) && a.canUseSession(r.Context(), p, s, catalog.JavaSessionStop),
 		"canInvestigate": configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionInvestigate),
 		"canCommand":     configured && a.canUseSession(r.Context(), p, s, catalog.JavaSessionCommand),
 	})

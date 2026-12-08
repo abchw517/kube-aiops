@@ -56,7 +56,7 @@ function readiness(data: JavaRuntimePolicyStatus, scope: Scope): string {
     ? '<button type="button" class="button" data-policy-edit>编辑会话策略</button>'
     : data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE"
     ? '<button type="button" class="button" data-policy-open-tab="images">核对 Arthas 镜像</button>'
-    : !available && !data.executorConfigured && data.canConfigureExecutor
+    : data.executionReason === "EXECUTION_NOT_CONFIGURED" && data.canConfigureExecutor
     ? '<button type="button" class="button" data-java-executor-open="configure">配置执行器</button>'
     : "";
   return `<div><p class="muted">当前诊断能力 · ${h(scope.cluster)} / ${h(scope.namespace)}</p>
@@ -80,7 +80,7 @@ function overview(data: JavaRuntimePolicyStatus, scope: Scope, images?: JavaRunt
       ["身份来源", data.executor?.mode === "custom" ? "自定义 ServiceAccount" : data.executorState === "legacy" ? "部署配置" : "继承集群连接"],
       ["执行身份", data.executor?.subject || "待核验"],
     ]), data.canConfigureExecutor ? '<button type="button" class="button secondary" data-java-executor-open="configure">配置执行器</button>' : ""),
-    card("诊断会话策略", data.policy.enabled ? "允许新建" : "已暂停", data.policy.enabled, facts([
+    card("诊断会话策略", data.policy.enabled ? "策略允许新建" : "已暂停", data.policy.enabled, facts([
       ["默认有效期", `${data.policy.defaultTTLMinutes} 分钟`], ["活动会话上限", `${data.policy.maxActive} 个`],
     ]), data.canEdit ? '<button type="button" class="button secondary" data-policy-edit>编辑会话策略</button>' : ""),
     card("Java 证据调查", data.investigationBound ? "已绑定" : "待绑定", data.investigationBound,

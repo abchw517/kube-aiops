@@ -22,15 +22,9 @@ func (a javaSessionRoutes) executionReason(ctx context.Context, actor identity.P
 		return blocker
 	}
 	if !a.orchestrator.Configured(target) {
-		if a.managed != nil {
-			if entry, err := a.managed.javaExecutorConfig(ctx, target.Cluster, target.Namespace); err == nil &&
-				a.managed.javaExecutorState(target.Cluster, entry) == "verified" {
-				return "EXECUTION_SAFETY_GATE"
-			}
-		}
 		return "EXECUTION_NOT_CONFIGURED"
 	}
-	if !a.orchestrator.Available(target) {
+	if a.orchestrator.RecoveryOnly {
 		return "EXECUTION_SAFETY_GATE"
 	}
 	if _, err := a.creationBusinesses(ctx, actor, target); err != nil {

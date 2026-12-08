@@ -62,9 +62,10 @@ function imageKey(){return target==="global"?"global":target==="cluster"?cluster
 function topVersion(scope){return imageVersions.get(scope)?.[0];}
 function effectiveImage(){for(const scope of [key(),cluster.value,"global"]){const version=topVersion(scope);if(version?.id)return {scope,version,item:catalog.find(i=>i.id===version.id)};}return null;}
 function imageScope(scope){return scope==="global"?"全局默认":scope.includes("/")?"命名空间覆盖":"集群默认";}
-function readiness(){const s=state();if(!scenario().gate)return {title:"暂不可启动诊断",detail:"该范围的会话准入尚未开放。",tone:"warn"};
+function readiness(){const s=state();
  if(!s.executor?.enabled)return {title:"待配置诊断执行器",detail:"为 "+key()+" 核验并启用执行身份。",action:"executor",label:"配置执行器",tone:"warn"};
  if(!s.session.enabled)return {title:"新建会话已暂停",detail:"可在诊断会话策略中恢复新会话准入。",action:"session",label:"编辑会话策略",tone:"warn"};
+ if(!scenario().gate)return {title:"暂不可启动诊断",detail:"平台运行时安全门禁处于仅恢复模式，当前无法启动新诊断。",tone:"warn"};
  if(!effectiveImage())return {title:"待配置 Arthas 镜像",detail:"发布可用的调试镜像后再新建会话。",action:"images",label:"查看镜像",tone:"warn"};
  return {title:"可启动诊断会话",detail:"执行器、会话策略和镜像已就绪。Java 证据调查可按需配置。",action:"review",label:"查看就绪条件",tone:"ok"};
 }
@@ -73,7 +74,7 @@ function overview(){
  const control=(label,action)=>locked?'<small>当前范围只读</small>':button(label,action);
  return '<div class="grid">'+
  '<section class="card"><div class="card-head"><h2>诊断执行器</h2>'+badge(ex?.enabled?"已启用":ex?"已停用":"待配置",ex?.enabled?"ok":"warn")+'</div><dl class="facts">'+fact("身份来源",ex?.mode==="custom"?"自定义 ServiceAccount":"继承集群连接") +fact("ServiceAccount",ex?.identity??fixtures[cluster.value].identity)+'</dl><div class="tools">'+control(ex?"编辑执行器":"配置执行器","executor")+'</div></section>'+
- '<section class="card"><div class="card-head"><h2>诊断会话策略</h2>'+badge(s.session.enabled?"允许新建":"已暂停",s.session.enabled?"ok":"warn")+'</div><dl class="facts">'+fact("默认有效期",s.session.ttl+" 分钟")+fact("活动会话上限",s.session.max+" 个")+'</dl><div class="tools">'+control("编辑会话策略","session")+'</div></section>'+
+ '<section class="card"><div class="card-head"><h2>诊断会话策略</h2>'+badge(s.session.enabled?"策略允许新建":"已暂停",s.session.enabled?"ok":"warn")+'</div><dl class="facts">'+fact("默认有效期",s.session.ttl+" 分钟")+fact("活动会话上限",s.session.max+" 个")+'</dl><div class="tools">'+control("编辑会话策略","session")+'</div></section>'+
  '<section class="card"><div class="card-head"><h2>Java 证据调查</h2>'+badge(s.binding?"已绑定":"待绑定",s.binding?"ok":"")+'</div><p class="muted">'+(s.binding?"现有 Holmes · "+escapeHTML(s.binding):"可选。复用现有 Holmes，发起证据调查前核验隔离。")+'</p><div class="tools">'+control(s.binding?"修改范围绑定":"配置范围绑定","holmes")+'</div></section>'+
  '<section class="card"><div class="card-head"><h2>Arthas 调试镜像</h2>'+badge(image?imageScope(image.scope):"缺少镜像",image?"ok":"warn")+'</div><dl class="facts">'+fact("当前生效",image?.item.label??"未配置")+fact("生效版本",image?"v"+image.version.version:"—")+'</dl><div class="tools">'+button("查看镜像","images")+'</div></section>'+
  '<section class="card"><details><summary>Pod 只读发现 · 可用</summary><p class="muted">按当前集群接入身份读取已归属命名空间中的 Pod。执行器具有独立的启停和权限核验状态。</p></details></section></div>';
