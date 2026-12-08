@@ -373,10 +373,23 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 
 	const executor = "/api/v1/diagnostics/java/executor?cluster=local&namespace=orders"
 	request(http.MethodGet, "/api/v1/diagnostics/java/executor?cluster=local&namespace=unassigned", "", origin, http.StatusForbidden)
-	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-readonly"}`, origin, http.StatusConflict)
-	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-readonly-secondary"}`, origin, http.StatusConflict)
-	request(http.MethodPost, executor, `{"revision":0,"action":"test","token":"lab-managed-runtime"}`, origin, http.StatusOK)
-	request(http.MethodPost, executor, `{"revision":0,"action":"enable","token":"lab-managed-runtime"}`, origin, http.StatusOK)
+	// An inherited identity has no stored custom token, even on first save.
+	request(http.MethodPost, executor, `{"revision":0,"action":"test","mode":"inherit"}`, origin, http.StatusOK)
+	entry, err := managed.javaExecutorConfig(ctx, "local", "orders")
+	if err != nil || entry.Revision != 0 || entry.Enabled {
+		t.Fatalf("executor probe persisted configuration: revision=%d enabled=%t err=%v", entry.Revision, entry.Enabled, err)
+	}
+	request(http.MethodPost, executor, `{"revision":0,"action":"enable","mode":"inherit"}`, origin, http.StatusOK)
+	entry, err = managed.javaExecutorConfig(ctx, "local", "orders")
+	if err != nil || entry.Revision != 1 || !entry.Enabled || entry.Mode != "inherit" ||
+		entry.credential != "" || managed.javaExecutorState("local", entry) != "verified" {
+		t.Fatalf("first inherited executor save did not persist a verified revision: revision=%d enabled=%t mode=%s err=%v",
+			entry.Revision, entry.Enabled, entry.Mode, err)
+	}
+	request(http.MethodPost, executor, `{"revision":1,"action":"enable","token":"lab-readonly"}`, origin, http.StatusConflict)
+	request(http.MethodPost, executor, `{"revision":1,"action":"enable","token":"lab-readonly-secondary"}`, origin, http.StatusConflict)
+	request(http.MethodPost, executor, `{"revision":1,"action":"test","token":"lab-managed-runtime"}`, origin, http.StatusOK)
+	request(http.MethodPost, executor, `{"revision":1,"action":"enable","token":"lab-managed-runtime"}`, origin, http.StatusOK)
 	conflict := request(http.MethodPost, executor, `{"revision":0,"action":"disable"}`, origin, http.StatusConflict)
 	if !bytes.Contains(conflict, []byte(`"code":"EXECUTOR_REVISION_CONFLICT"`)) {
 		t.Fatalf("executor revision conflict omitted the actionable code: %s", conflict)
@@ -386,15 +399,15 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		bytes.Contains(config, []byte("lab-managed-runtime")) || bytes.Contains(config, []byte("credential")) {
 		t.Fatalf("incorrect executor status, history or secret exposure: %s", config)
 	}
-	request(http.MethodPost, executor, `{"revision":1,"action":"disable"}`, origin, http.StatusOK)
-	request(http.MethodPost, executor, `{"revision":2,"action":"test"}`, origin, http.StatusOK)
+	request(http.MethodPost, executor, `{"revision":2,"action":"disable"}`, origin, http.StatusOK)
+	request(http.MethodPost, executor, `{"revision":3,"action":"test"}`, origin, http.StatusOK)
 	denial := request(http.MethodPost, "/api/v1/diagnostics/java/executor?cluster=local&namespace=billing", `{"revision":0,"action":"enable","mode":"inherit"}`, origin, http.StatusConflict)
 	if !bytes.Contains(denial, []byte(`"code":"EXECUTOR_RBAC_DENIED"`)) || !bytes.Contains(denial, []byte("get pods")) {
 		t.Fatalf("executor denial omitted the specific permission: %s", denial)
 	}
-	request(http.MethodPost, executor, `{"revision":2,"action":"test","mode":"inherit","token":"lab-readonly"}`, origin, http.StatusBadRequest)
-	request(http.MethodPost, executor, `{"revision":2,"action":"enable","mode":"inherit"}`, origin, http.StatusOK)
-	entry, err := managed.javaExecutorConfig(ctx, "local", "orders")
+	request(http.MethodPost, executor, `{"revision":3,"action":"test","mode":"inherit","token":"lab-readonly"}`, origin, http.StatusBadRequest)
+	request(http.MethodPost, executor, `{"revision":3,"action":"enable","mode":"inherit"}`, origin, http.StatusOK)
+	entry, err = managed.javaExecutorConfig(ctx, "local", "orders")
 	if err != nil || entry.Mode != "inherit" || entry.Subject != "system:serviceaccount:diagnostics:discovery" || entry.credential != "" {
 		t.Fatalf("inherited executor did not store a credential-free connection reference: mode=%s subject=%s err=%v", entry.Mode, entry.Subject, err)
 	}
