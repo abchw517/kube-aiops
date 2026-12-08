@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -56,9 +57,9 @@ func (o *onboarding) javaExecutorSource(cluster string) *kubernetes.Client {
 			return backend.remote
 		}
 	case *kubernetes.Client:
-		if cluster == "local" {
-			return backend
-		}
+		// Deployment-registered clusters also carry a direct client. The caller
+		// still checks ownership and verifies this client's identity and RBAC.
+		return backend
 	}
 	return nil
 }
@@ -155,18 +156,18 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 		if !javaImageCluster.MatchString(cluster) || !javaRuleNamespace.MatchString(namespace) ||
 			!permissions.IsAdministrator(actor) || a.authorize(ctx, actor, target, catalog.JavaRuntimeRead) != nil ||
 			!o.assignedJavaNamespace(ctx, cluster, namespace) {
-			http.Error(w, "当前账号或范围不可管理诊断执行器", http.StatusForbidden)
+			writeJavaExecutorError(w, http.StatusForbidden, "FORBIDDEN", "当前账号或范围不可管理诊断执行器")
 			return
 		}
 		entry, err := o.javaExecutorConfig(ctx, cluster, namespace)
 		if err != nil {
-			http.Error(w, "无法读取诊断执行器", http.StatusServiceUnavailable)
+			writeJavaExecutorError(w, http.StatusServiceUnavailable, "EXECUTOR_READ_FAILED", "无法读取诊断执行器")
 			return
 		}
 		if r.Method == http.MethodGet {
 			history, err := o.javaExecutorHistory(ctx, cluster, namespace)
 			if err != nil {
-				http.Error(w, "无法读取执行器配置记录", http.StatusServiceUnavailable)
+				writeJavaExecutorError(w, http.StatusServiceUnavailable, "EXECUTOR_HISTORY_FAILED", "无法读取执行器配置记录")
 				return
 			}
 			adminhttp.WriteJSON(w, map[string]any{"config": entry, "state": o.javaExecutorState(cluster, entry), "history": history})
@@ -182,7 +183,7 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 			return
 		}
 		if input.Revision != entry.Revision {
-			http.Error(w, "执行器配置已更新，请刷新后重试", http.StatusConflict)
+			writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_REVISION_CONFLICT", "执行器配置已更新，请刷新后重试")
 			return
 		}
 		switch input.Action {
@@ -196,7 +197,7 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 				}
 			}
 			if (mode != "custom" && mode != "inherit") || (mode == "inherit" && token != "") {
-				http.Error(w, "执行身份与凭据不匹配", http.StatusBadRequest)
+				writeJavaExecutorError(w, http.StatusBadRequest, "EXECUTOR_IDENTITY_MODE_INVALID", "执行身份与凭据不匹配")
 				return
 			}
 			if !o.verifyJavaExecutor(w, ctx, cluster, namespace, mode, token, &entry, input.Action == "enable") {
@@ -209,27 +210,27 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 			entry.Enabled = true
 		case "disable":
 			if !entry.Enabled {
-				http.Error(w, "该范围没有启用的执行器配置", http.StatusConflict)
+				writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_ALREADY_DISABLED", "该范围没有启用的执行器配置")
 				return
 			}
 			entry.Enabled = false
 		default:
-			http.Error(w, "无效的执行器操作", http.StatusBadRequest)
+			writeJavaExecutorError(w, http.StatusBadRequest, "EXECUTOR_ACTION_INVALID", "无效的执行器操作")
 			return
 		}
 		o.mu.Lock()
 		if !o.assignedJavaNamespace(ctx, cluster, namespace) || (input.Action == "enable" && o.javaExecutorState(cluster, entry) != "verified") {
 			o.mu.Unlock()
-			http.Error(w, "集群连接或命名空间归属已变更，请重新核验", http.StatusConflict)
+			writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_SCOPE_CHANGED", "集群连接或命名空间归属已变更，请重新核验")
 			return
 		}
 		err = o.saveJavaExecutor(ctx, cluster, namespace, actor.Subject, input.Action, entry)
 		o.mu.Unlock()
 		if err != nil {
 			if errors.Is(err, errJavaExecutorConflict) {
-				http.Error(w, "执行器配置已更新，请刷新后重试", http.StatusConflict)
+				writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_REVISION_CONFLICT", "执行器配置已更新，请刷新后重试")
 			} else {
-				http.Error(w, "无法保存执行器配置", http.StatusServiceUnavailable)
+				writeJavaExecutorError(w, http.StatusServiceUnavailable, "EXECUTOR_SAVE_FAILED", "无法保存执行器配置")
 			}
 			return
 		}
@@ -243,12 +244,12 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Context, cluster, namespace, mode, token string, entry *javaExecutorConfig, save bool) bool {
 	source := o.javaExecutorSource(cluster)
 	if source == nil {
-		http.Error(w, "请先在 Kubernetes 集群管理启用直连采集", http.StatusConflict)
+		writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_DIRECT_CONNECTION_REQUIRED", "当前集群没有可用的 Kubernetes 直连客户端，请核对集群接入方式及直连配置。")
 		return false
 	}
 	fingerprint, err := javaExecutorFingerprint(source, mode)
 	if err != nil {
-		http.Error(w, "无法读取当前集群的 CA", http.StatusConflict)
+		writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_CONNECTION_INVALID", "集群直连配置不完整。请核对 Kubernetes API 的 HTTPS 地址和 CA。")
 		return false
 	}
 	if mode == "inherit" {
@@ -279,19 +280,19 @@ func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Conte
 		}
 	}
 	if token == "" || len(token) > 7000 || strings.ContainsAny(token, "\r\n") {
-		http.Error(w, "请录入独立的诊断 ServiceAccount Token", http.StatusBadRequest)
+		writeJavaExecutorError(w, http.StatusBadRequest, "EXECUTOR_TOKEN_INVALID", "请录入独立的诊断 ServiceAccount Token")
 		return false
 	}
 	client, checkedFingerprint, err := source.JavaExecutor(token)
 	if err != nil || checkedFingerprint != fingerprint {
-		http.Error(w, "请检查集群 CA 并使用独立的诊断凭据", http.StatusConflict)
+		writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_CUSTOM_CONNECTION_INVALID", "请检查集群 CA 并使用独立的诊断凭据")
 		return false
 	}
 	probe, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	discoveryIdentity, err := source.KubernetesIdentity(probe)
 	if err != nil {
-		http.Error(w, "无法核验集群发现身份，请重新检查直连配置", http.StatusConflict)
+		writeJavaExecutorProbeError(w, err, "无法核验集群连接身份，请重新检查直连配置。")
 		return false
 	}
 	subject, err := client.CheckJavaExecutor(probe, namespace, discoveryIdentity)
@@ -305,7 +306,7 @@ func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Conte
 	}
 	aead, err := o.storedClusterCipher(ctx, true)
 	if err != nil {
-		http.Error(w, "无法保存加密凭据", http.StatusServiceUnavailable)
+		writeJavaExecutorError(w, http.StatusServiceUnavailable, "EXECUTOR_CREDENTIAL_SAVE_FAILED", "无法保存加密凭据")
 		return false
 	}
 	entry.credential = base64.StdEncoding.EncodeToString(aead.Seal(nil, nil, []byte(token), associated))
@@ -314,13 +315,28 @@ func (o *onboarding) verifyJavaExecutor(w http.ResponseWriter, ctx context.Conte
 }
 
 func writeJavaExecutorProbeError(w http.ResponseWriter, err error, message string) {
+	code := "EXECUTOR_PROBE_FAILED"
 	var denied *kubernetes.JavaExecutorPermissionError
-	if errors.As(err, &denied) {
+	var review *kubernetes.JavaExecutorReviewError
+	var apiErr *kubernetes.APIError
+	switch {
+	case errors.As(err, &denied):
+		code = "EXECUTOR_RBAC_DENIED"
 		message = denied.Error() + "。 " + message
+	case errors.As(err, &review) && errors.As(err, &apiErr):
+		code = "EXECUTOR_REVIEW_REJECTED"
+		message = fmt.Sprintf("Kubernetes %s 接口返回 HTTP %d。%s", review.Kind, apiErr.StatusCode, message)
+	case errors.Is(err, context.DeadlineExceeded):
+		code = "EXECUTOR_PROBE_TIMEOUT"
+		message = "Kubernetes 核验请求超时。请检查直连网络后重试。"
 	}
+	writeJavaExecutorError(w, http.StatusConflict, code, message)
+}
+
+func writeJavaExecutorError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusConflict)
-	adminhttp.WriteJSON(w, map[string]string{"message": message})
+	w.WriteHeader(status)
+	adminhttp.WriteJSON(w, map[string]string{"code": code, "message": message})
 }
 
 func (o *onboarding) javaExecutorHistory(ctx context.Context, cluster, namespace string) ([]javaExecutorChange, error) {

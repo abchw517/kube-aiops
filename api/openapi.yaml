@@ -2736,6 +2736,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: Verification failed or the scope or revision changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
   /api/v1/diagnostics/java/runtime-images:
     parameters:
       - name: cluster

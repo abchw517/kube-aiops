@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 82c1c2af 533732ba 0982385e 16fc1402 405464e4 329783f4 9842d3be 1d9fcbf6
+// Contract source SHA-256 groups: 29a456f0 307515b6 c136460b 2ec77ec2 fb59ab1d d858f971 d117cfca 77e34733
 
 export interface ObservabilityScope {
   "environmentId": string;

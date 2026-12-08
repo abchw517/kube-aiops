@@ -119,3 +119,17 @@ func TestJavaExecutorCredentialRevokedWhenNamespaceLosesOwnership(t *testing.T) 
 		t.Fatalf("unexpected executor changes: %+v, %v", changes, err)
 	}
 }
+
+func TestJavaExecutorUsesDeploymentRegisteredDirectCluster(t *testing.T) {
+	client := kubernetes.NewClient(kubernetes.Config{ClusterID: "dev", APIURL: "https://dev.example.test"})
+	managed := onboarding{registry: &httpapi.ClusterBackends{Targets: map[string]httpapi.ClusterTarget{
+		"dev":         {Backend: client},
+		"report-only": {Backend: directoryBackend{spec: managedCluster{Mode: "push"}, remote: client}},
+	}}}
+	if managed.javaExecutorSource("dev") != client {
+		t.Fatal("deployment-registered direct client was not available to the Java executor")
+	}
+	if managed.javaExecutorSource("report-only") != nil || managed.javaExecutorSource("missing") != nil {
+		t.Fatal("a non-direct or unknown cluster became a Java executor source")
+	}
+}
