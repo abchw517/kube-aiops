@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis"
@@ -74,6 +76,41 @@ func TestPortalWikiAskUsesScopedEvidenceAndModel(t *testing.T) {
 	}))
 	defer model.Close()
 
+	var pilotStatus atomic.Int32
+	pilotStatus.Store(http.StatusOK)
+	pilot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/wiki/answer" || r.Header.Get("X-API-Key") != "fixture-pilot-key" {
+			t.Error("Wiki request reached the wrong Holmes route or used the wrong credentials")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var payload struct {
+			Model    string          `json:"model"`
+			Evidence json.RawMessage `json:"evidence"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Model != "pilot-fast" ||
+			!strings.Contains(string(payload.Evidence), "检查允许的镜像仓库") || strings.Contains(string(payload.Evidence), "仅生产可读") {
+			t.Error("Wiki request did not use the bound alias and authorized excerpts")
+		}
+		if status := int(pilotStatus.Load()); status != http.StatusOK {
+			w.WriteHeader(status)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"version":  1,
+			"analysis": `{"answer":"请检查镜像仓库。","citations":["K1","invented"]}`,
+		})
+	}))
+	defer pilot.Close()
+	bindings := filepath.Join(t.TempDir(), "bindings.json")
+	if err := os.WriteFile(bindings, []byte(`[{"source":"wiki","sourceId":"published-excerpts","model":"pilot-fast"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOLMES_WIKI_MODE", "pilot")
+	t.Setenv("HOLMES_PILOT_ENDPOINT", pilot.URL)
+	t.Setenv("HOLMES_PILOT_API_KEY", "fixture-pilot-key")
+	t.Setenv("HOLMES_BINDINGS_FILE", bindings)
+
 	review, err := diagnosis.New(testBackend{}, store, func(context.Context) (kubernetes.EngineAIConfig, error) {
 		return kubernetes.EngineAIConfig{Endpoint: model.URL + "/chat/completions", Model: "fixture", Key: "fixture-model-key"}, nil
 	})
@@ -118,17 +155,28 @@ func TestPortalWikiAskUsesScopedEvidenceAndModel(t *testing.T) {
 	request(http.MethodPost, ask, "https://other.example.com", question, cookie, http.StatusForbidden)
 	request(http.MethodGet, "/api/v1/wiki/knowledge/prod-guide/revisions/1", origin, "", cookie, http.StatusNotFound)
 
-	response := request(http.MethodPost, ask, origin, question, cookie, http.StatusOK)
-	var answer struct {
-		Answer    string `json:"answer"`
-		Citations []struct {
-			ID string `json:"knowledgeId"`
-		} `json:"citations"`
+	assertAnswer := func() {
+		t.Helper()
+		response := request(http.MethodPost, ask, origin, question, cookie, http.StatusOK)
+		var answer struct {
+			Answer    string `json:"answer"`
+			Citations []struct {
+				ID string `json:"knowledgeId"`
+			} `json:"citations"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil || answer.Answer != "请检查镜像仓库。" ||
+			len(answer.Citations) != 1 || answer.Citations[0].ID != "dev-guide" {
+			t.Fatalf("unexpected answer: %s", response.Body)
+		}
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil || answer.Answer != "请检查镜像仓库。" ||
-		len(answer.Citations) != 1 || answer.Citations[0].ID != "dev-guide" {
-		t.Fatalf("unexpected answer: %s", response.Body)
+	assertAnswer()
+	select {
+	case <-modelRequests:
+		t.Fatal("successful pilot request fell back to the existing model")
+	default:
 	}
+	pilotStatus.Store(http.StatusNotFound)
+	assertAnswer()
 	select {
 	case prompt := <-modelRequests:
 		if !strings.Contains(prompt, "检查允许的镜像仓库") || strings.Contains(prompt, "仅生产可读") {

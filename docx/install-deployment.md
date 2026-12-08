@@ -848,15 +848,52 @@ kubectl -n holmes-pilot rollout status deployment/holmes-pilot-holmes --timeout=
 | Alertmanager | 选择数据源，由页面带出数据源 ID、环境、业务和集群。填写告警自身的命名空间。 |
 | Finding | 填写 Finding 的集群 ID 和命名空间。 |
 | 事件 RCA | 填写事件详情中的环境、业务、集群 ID 和命名空间。 |
-| 知识问答 | 使用固定范围和独立的 Holmes 实例。通过 API Deployment 的 `HOLMES_WIKI_ENDPOINT` 指向该实例。 |
+| 知识问答 | 固定范围 `wiki / published-excerpts`。新装使用共享 pilot 的 Wiki 专用入口，已有部署可在迁移期间使用独立服务。 |
 
 页面新增的诊断范围使用共享的无工具试点实例。自定义 Service 名称、命名空间或内网 HTTPS 时，在 API Deployment 设置 `HOLMES_PILOT_ENDPOINT` 为对应服务根地址。开启 Holmes HTTP 鉴权时，从 Secret 注入 `HOLMES_PILOT_API_KEY`，Wiki 使用 `HOLMES_WIKI_API_KEY`。这些凭据用于 Portal 到 Holmes 的 HTTP 鉴权。智谱 API Key 仍由 Holmes 的模型 Secret 提供。
 
 既有 `HOLMES_BINDINGS_FILE` 部署绑定继续兼容，可用于按范围配置各自的只读取证工具、凭据和独立 Holmes 地址。每个 Holmes 实例使用独立命名空间，Chart 的 Service 通过 `app: holmes` 选择 Pod。Wiki 实例仅接收 Portal 已授权的发布章节，关闭外部查询、MCP 和执行工具。使用现有 PVC 保留 Portal SQLite，备份时一并保留数据库。
 
+#### 知识问答复用 holmes-pilot
+
+在现有 Helm Release 上部署包含 Wiki 专用入口的派生镜像。镜像基于 Holmes 0.48.0，在原有服务进程内提供 `GET /api/wiki/capabilities` 和 `POST /api/wiki/answer`。诊断继续使用原路径。新安装使用以下共享配置。旧部署在 API 中缺省使用 `dedicated`，可分阶段切换。
+
+1. 构建并推送镜像。以下镜像仓库是示例，替换为实际可写入且集群可拉取的地址。
+
+   ```bash
+   nerdctl build -t registry.example.com/ops/holmes-pilot:0.48.0-wiki.1 deploy/holmes-pilot
+   nerdctl push registry.example.com/ops/holmes-pilot:0.48.0-wiki.1
+   ```
+
+2. 在现有 `holmes-values.yaml` 设置 `registry: registry.example.com` 与 `image: ops/holmes-pilot:0.48.0-wiki.1`。沿用模型目录与数据源配置。共享 Wiki 入口要求 `HOLMES_API_KEY`。将该值通过现有 `additionalEnvVars` 从 Secret 注入，API Deployment 通过 `HOLMES_PILOT_API_KEY` 引用同值。两侧 Secret 按各自命名空间维护。先为已有 pilot 调用方补齐此凭据，包括直接指向 pilot 的文件绑定，再开启 Holmes 全局 HTTP 鉴权。
+
+   ```bash
+   helm upgrade holmes-pilot robusta/holmes --version 0.48.0 \
+     -n holmes-pilot -f holmes-values.yaml --atomic --timeout 5m
+   kubectl -n holmes-pilot rollout status deployment/holmes-pilot-holmes --timeout=180s
+   kubectl -n holmes-pilot exec deployment/holmes-pilot-holmes -- \
+     sh -c 'curl -fsS --max-time 5 -H "X-API-Key: $HOLMES_API_KEY" http://127.0.0.1:5050/api/wiki/capabilities'
+   ```
+
+   确认所有 pilot 副本运行新镜像，能力响应为 `{"version":1,"textOnly":true}`。如需切换原有 Wiki 连接，核对 pilot 提供与独立实例等价的默认、生效和回滚模型别名。保持现有 NetworkPolicy，Wiki 路径只由 Portal API 在集群内访问。
+
+3. 切换 Portal。GitOps 环境同步修改 API Deployment 声明。首次配置在 **AI 服务 → AI 服务配置 → 新增范围绑定 → 知识问答** 发现模型后保存。已有绑定直接重新核验，并核对生效档位。文件方式的固定 Wiki 绑定仅切换服务地址与服务凭据，继续使用原范围和模型设置。
+
+   ```bash
+   kubectl -n kube-aiops-system set env deployment/kube-aiops-api HOLMES_WIKI_MODE=pilot
+   kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
+   ```
+
+4. 用授权和无授权账号对照问答与引用，核对 fallback 行为，并回归现有诊断调用。观察问答回退率、耗时和诊断可用性。在回滚窗口保留旧实例和配置。需要回滚时，仅切回 Wiki 路由。完成观察和回滚演练后，再下线独立实例及其专属凭据。
+
+   ```bash
+   kubectl -n kube-aiops-system set env deployment/kube-aiops-api HOLMES_WIKI_MODE=dedicated
+   kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
+   ```
+
 #### 配置独立的 Wiki Holmes 服务
 
-出现「请先配置独立的 Wiki Holmes 服务」时，先部署独立实例，再把它的 Service 根地址写入 **kube-aiops-api** Deployment 的 `HOLMES_WIKI_ENDPOINT`。这个变量为空，或地址与诊断试点的 `HOLMES_PILOT_ENDPOINT` 一致时，Portal 会拒绝知识问答的模型发现。
+使用 `HOLMES_WIKI_MODE=dedicated` 兼容旧部署时，如出现「请先配置独立的 Wiki Holmes 服务」，先部署独立实例，再把它的 Service 根地址写入 **kube-aiops-api** Deployment 的 `HOLMES_WIKI_ENDPOINT`。这个变量为空，或地址与诊断试点的 `HOLMES_PILOT_ENDPOINT` 一致时，Portal 会拒绝知识问答的模型发现。
 
 以下继续以 Holmes 0.48.0 和智谱 `glm-5.2` 为例。复用第 1 步的 `holmes-prerequisites.yaml`，在 Wiki 命名空间内创建专用 ServiceAccount 和仅允许 Portal API 访问的入站策略。
 

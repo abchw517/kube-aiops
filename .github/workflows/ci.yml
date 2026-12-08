@@ -105,6 +105,16 @@ jobs:
           set -Eeuo pipefail
           make web-check
 
+      - name: Holmes Pilot Wiki image checks
+        run: |
+          set -Eeuo pipefail
+          docker build --tag kube-aiops-holmes-wiki:ci deploy/holmes-pilot
+          docker run --rm --entrypoint python3 kube-aiops-holmes-wiki:ci -m py_compile /app/server.py
+          docker run --rm --network none --entrypoint python3 \
+            -e WIKI_USE_IMAGE_MODULE=1 \
+            -v "${PWD}/tests/holmes-pilot-wiki-test.py:/tmp/holmes-pilot-wiki-test.py:ro" \
+            kube-aiops-holmes-wiki:ci /tmp/holmes-pilot-wiki-test.py
+
       - name: Docker backend smoke test
         run: |
           set -Eeuo pipefail

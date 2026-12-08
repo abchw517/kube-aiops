@@ -468,7 +468,7 @@ createServer(async (request, response) => {
       return json(response, 200, {saved: true});
     }
     if (request.method === "GET") return json(response, 200, {
-      status: "configured", pilot: { status: "ready", address: "http://holmes-pilot-holmes.holmes-pilot.svc" },
+      status: "configured", wikiMode: "pilot", pilot: { status: "ready", address: "http://holmes-pilot-holmes.holmes-pilot.svc" },
       models: aiBinding ? [model, aiBinding] : [model], connections: aiConnection ? [aiConnection] : [],
     });
     const action = url.searchParams.get("action");

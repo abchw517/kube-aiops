@@ -416,6 +416,15 @@ try {
     await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
       text => text.includes("AI 服务配置") && text.includes("accurate-model"), "AI service configuration did not show the configured mapping");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
+      document.querySelector("[data-ai-bind]").click();
+      const source = document.querySelector(".ai-binding-form [name=source]");
+      source.value = "wiki";
+      source.dispatchEvent(new Event("change", {bubbles: true}));
+    })()`});
+    await assertDOM(cdp, 'document.querySelector("[data-binding-fields]")?.textContent.includes("共享 Holmes（holmes-pilot）")',
+      "Shared Wiki transport was not shown in the binding dialog");
+    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-binding-cancel]").click()'});
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
       document.querySelector("[data-model-new]").click();
       const form = document.querySelector("[data-model-create]");
       form.elements.name.value = "第三方诊断模型";

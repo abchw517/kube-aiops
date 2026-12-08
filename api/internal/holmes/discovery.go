@@ -23,6 +23,15 @@ func DiscoverModels(ctx context.Context, scope Scope) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return discoverBindingModels(ctx, selected, scope.Source)
+}
+
+func discoverBindingModels(ctx context.Context, selected binding, source string) ([]string, error) {
+	if source == "wiki" && WikiMode() == "pilot" {
+		if err := checkWikiCapability(ctx, selected); err != nil {
+			return nil, err
+		}
+	}
 	return discoverModels(ctx, selected)
 }
 

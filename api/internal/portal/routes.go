@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -249,15 +250,26 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		return item, diagnosis.ReviewKey(item), err
 	})
 	wikis.Register(mux, s, func(ctx context.Context, prompt string, data []byte) (string, error) {
-		// Only the excerpts already selected by the Wiki ACL enter this tool-free deployment.
+		// Only the excerpts already selected by the Wiki ACL enter the model request.
+		started := time.Now()
 		limited, cancel := context.WithTimeout(ctx, 12*time.Second)
-		defer cancel()
-		scope := holmes.Scope{Source: "wiki", SourceID: "published-excerpts"}
-		answer, err := holmes.Chat(limited, scope, prompt, json.RawMessage(data), nil)
+		answer, err := holmes.AskWiki(limited, prompt, data)
+		cancel()
+		mode := holmes.WikiMode()
+		requestID := httpapi.RequestIDFromContext(ctx)
 		if err == nil && json.Valid([]byte(answer)) {
+			slog.InfoContext(ctx, "Wiki model completed", "request_id", requestID, "holmes_mode", mode,
+				"model_path", "holmes", "result", "returned", "elapsed_ms", time.Since(started).Milliseconds())
 			return answer, nil
 		}
-		return review.AskWiki(ctx, prompt, data)
+		answer, err = review.AskWiki(ctx, prompt, data)
+		result := "returned"
+		if err != nil {
+			result = "failed"
+		}
+		slog.InfoContext(ctx, "Wiki model completed", "request_id", requestID, "holmes_mode", mode,
+			"model_path", "fallback", "result", result, "elapsed_ms", time.Since(started).Milliseconds())
+		return answer, err
 	})
 	mux.Handle("/", next)
 	return mux
