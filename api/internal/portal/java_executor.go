@@ -83,13 +83,19 @@ func (o *onboarding) javaExecutorState(cluster string, entry javaExecutorConfig)
 	if !entry.Enabled {
 		return "disabled"
 	}
-	if source := o.javaExecutorSource(cluster); source != nil {
-		fingerprint, err := javaExecutorFingerprint(source, entry.Mode)
-		if err == nil && fingerprint == entry.fingerprint {
-			return "verified"
-		}
+	if o.javaExecutorConnectionMatches(cluster, entry) {
+		return "verified"
 	}
 	return "stale"
+}
+
+func (o *onboarding) javaExecutorConnectionMatches(cluster string, entry javaExecutorConfig) bool {
+	source := o.javaExecutorSource(cluster)
+	if source == nil || entry.fingerprint == "" {
+		return false
+	}
+	fingerprint, err := javaExecutorFingerprint(source, entry.Mode)
+	return err == nil && fingerprint == entry.fingerprint
 }
 
 func javaExecutorFingerprint(source *kubernetes.Client, mode string) (string, error) {
@@ -219,7 +225,7 @@ func registerJavaExecutorRoutes(mux *http.ServeMux, admin *permissions.Admin, se
 			return
 		}
 		o.mu.Lock()
-		if !o.assignedJavaNamespace(ctx, cluster, namespace) || (input.Action == "enable" && o.javaExecutorState(cluster, entry) != "verified") {
+		if !o.assignedJavaNamespace(ctx, cluster, namespace) || (input.Action == "enable" && !o.javaExecutorConnectionMatches(cluster, entry)) {
 			o.mu.Unlock()
 			writeJavaExecutorError(w, http.StatusConflict, "EXECUTOR_SCOPE_CHANGED", "集群连接或命名空间归属已变更，请重新核验")
 			return
