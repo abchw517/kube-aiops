@@ -532,6 +532,27 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-runtime-metrics .metric-card { gap: 10px; min-height: 120px; align-content: center; }
 .java-runtime-metrics .metric-card strong { font-size: clamp(1.4rem, 3vw, 1.9rem); }
 .java-runtime-metrics small { color: var(--muted); }
+.java-overview-content { display: grid; gap: 16px; min-width: 0; }
+.java-runtime-filter.java-overview-scope .java-runtime-scope-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-top: 9px; }
+.java-overview-scope .java-runtime-scope-meta p { margin: 0; font-size: var(--text-label); }
+.java-runtime-page .java-overview-content .java-runtime-metrics { gap: 13px; background: none; border: 0; box-shadow: none; overflow: visible; }
+.java-overview-content .metric-card { align-content: start; grid-template-rows: auto auto minmax(36px, 1fr) auto; box-shadow: var(--panel-shadow); }
+.java-runtime-filter.java-overview-scope form { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.java-overview-link { color: var(--accent); font-weight: 700; justify-self: start; }
+.java-overview-panels { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
+.java-overview-panel { padding: 16px 18px; min-width: 0; }
+.java-overview-panel .java-session-heading p { margin: 3px 0 0; font-size: var(--text-label); }
+.java-overview-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.java-overview-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.java-overview-list li:last-child { border-bottom: 0; }
+.java-overview-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.java-overview-list small { display: block; margin-top: 3px; }
+.java-overview-task-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.java-overview-alert { margin-top: 12px; padding: 10px 12px; border: 1px solid #eadfbe; border-radius: 12px; background: #fbf1dc; color: #734d1d; }
+.java-overview-alert p { margin: 3px 0 8px; }
+@media (max-width: 950px) { .java-overview-panels { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) { .java-runtime-filter.java-overview-scope form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .java-runtime-table .panel-heading { padding: 16px 18px 0; }
 .java-runtime-table .panel-heading h2, .java-session-heading h2, .java-session-heading h3 { margin: 0; }
 .java-runtime-table .table-wrap { max-width: 100%; overflow-x: auto; }

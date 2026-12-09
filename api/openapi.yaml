@@ -5237,6 +5237,14 @@ components:
         attachBlocker:
           type: string
           enum: [HOST_NETWORK, CONTAINER_NOT_RUNNING, RUN_AS_USER_REQUIRED, NON_ROOT_REQUIRED]
+    JavaUnresolvedContainer:
+      type: object
+      additionalProperties: false
+      required: [pod, container]
+      properties:
+        pod: {type: string}
+        container: {type: string}
+        node: {type: string}
     JavaRuntimeInstances:
       type: object
       additionalProperties: false
@@ -5261,6 +5269,9 @@ components:
         ruleVersion: {type: integer}
         scannedPods: {type: integer}
         unresolved: {type: integer}
+        unresolvedItems:
+          type: array
+          items: {$ref: '#/components/schemas/JavaUnresolvedContainer'}
         defaultTTLMinutes: {type: integer}
         executionReason:
           type: string
