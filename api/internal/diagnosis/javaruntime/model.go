@@ -83,6 +83,7 @@ type ExecutorBinding struct {
 }
 
 type Session struct {
+	Authenticated bool             `json:"authenticatedArthas,omitempty"`
 	Executor      *ExecutorBinding `json:"executorBinding,omitempty"`
 	BusinessScope []string         `json:"businessScope,omitempty"`
 	DebugImage    *ImageSelection  `json:"debugImage,omitempty"`

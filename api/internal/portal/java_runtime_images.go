@@ -32,6 +32,7 @@ type javaCatalogImage struct {
 	ArthasVersion string   `json:"arthasVersion"`
 	JDK           string   `json:"jdk"`
 	Architectures []string `json:"architectures"`
+	Authenticated bool     `json:"authenticated,omitempty"`
 	Note          string   `json:"note"`
 	Author        string   `json:"author"`
 	CreatedAt     int64    `json:"createdAt"`
@@ -91,15 +92,15 @@ func importLegacyJavaImages(ctx context.Context, store *identitystore.Store) err
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, insertJavaImage+" ON CONFLICT(image) DO NOTHING",
-			entry.Image, entry.ArthasVersion, entry.JDK, string(architectures), "", "部署配置导入", time.Now().UnixMilli()); err != nil {
+			entry.Image, entry.ArthasVersion, entry.JDK, string(architectures), false, "", "部署配置导入", time.Now().UnixMilli()); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-const insertJavaImage = `INSERT INTO java_runtime_image_catalog(image,arthas_version,jdk,architectures,note,author,created_at)
-	VALUES(?,?,?,?,?,?,?)`
+const insertJavaImage = `INSERT INTO java_runtime_image_catalog(image,arthas_version,jdk,architectures,authenticated,note,author,created_at)
+	VALUES(?,?,?,?,?,?,?,?)`
 
 type javaImageRow struct {
 	ID           int64  `json:"id"`
@@ -202,6 +203,7 @@ type javaImageChange struct {
 	ArthasVersion string   `json:"arthasVersion"`
 	JDK           string   `json:"jdk"`
 	Architectures []string `json:"architectures"`
+	Authenticated bool     `json:"authenticated,omitempty"`
 }
 
 func registerJavaImageRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, store *identitystore.Store) {
@@ -293,7 +295,7 @@ func registerJavaCatalogImage(w http.ResponseWriter, r *http.Request, store *ide
 		return false
 	}
 	result, err := store.ExecContext(r.Context(), insertJavaImage+" ON CONFLICT(image) DO NOTHING",
-		input.Image, input.ArthasVersion, input.JDK, string(architectures), input.Note, author, time.Now().UnixMilli())
+		input.Image, input.ArthasVersion, input.JDK, string(architectures), input.Authenticated, input.Note, author, time.Now().UnixMilli())
 	return javaImageMutation(w, result, err, "IMAGE_ALREADY_REGISTERED")
 }
 
@@ -397,7 +399,7 @@ func viewJavaImages(w http.ResponseWriter, r *http.Request, store *identitystore
 }
 
 func listJavaCatalogImages(ctx context.Context, db javaRuleQuery) ([]javaCatalogImage, error) {
-	rows, err := db.QueryContext(ctx, `SELECT image,arthas_version,jdk,architectures,note,author,created_at
+	rows, err := db.QueryContext(ctx, `SELECT image,arthas_version,jdk,architectures,authenticated,note,author,created_at
 		FROM java_runtime_image_catalog ORDER BY created_at DESC,image`)
 	if err != nil {
 		return nil, err
@@ -407,7 +409,7 @@ func listJavaCatalogImages(ctx context.Context, db javaRuleQuery) ([]javaCatalog
 	for rows.Next() {
 		var entry javaCatalogImage
 		var architectures string
-		if err := rows.Scan(&entry.Image, &entry.ArthasVersion, &entry.JDK, &architectures, &entry.Note, &entry.Author, &entry.CreatedAt); err != nil {
+		if err := rows.Scan(&entry.Image, &entry.ArthasVersion, &entry.JDK, &architectures, &entry.Authenticated, &entry.Note, &entry.Author, &entry.CreatedAt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(architectures), &entry.Architectures); err != nil {

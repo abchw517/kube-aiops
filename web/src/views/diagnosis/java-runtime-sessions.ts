@@ -94,6 +94,7 @@ const errorLabels: Record<string, string> = {
   DEBUG_CONTAINER_INJECTION_FAILED: "无法注入调试容器，请检查执行凭据、准入策略和镜像。",
   JVM_DISCOVERY_FAILED: "调试容器就绪或 JVM 发现失败。",
   JVM_NOT_FOUND: "目标容器内没有发现身份可验证的 JVM。",
+  ARTHAS_SECURE_IMAGE_REQUIRED: "当前镜像未通过 Arthas 会话协议探测，请发布支持鉴权和到期清理的新镜像。",
   ARTHAS_ATTACH_FAILED: "Arthas Attach 或就绪探测失败。",
   SESSION_AUTHORIZATION_FAILED: "运行时执行授权校验失败。",
   SESSION_TTL_EXPIRED: "会话已达到有效期。",

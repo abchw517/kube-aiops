@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 29a456f0 307515b6 c136460b 2ec77ec2 fb59ab1d d858f971 d117cfca 77e34733
+// Contract source SHA-256 groups: fe43893a c5f0e5d6 c90d83eb 1ed868f4 d0be509c 9be0192a 427f7c06 3c32c232
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -927,6 +927,7 @@ export interface JavaRuntimeCatalogImage {
   "image": string;
   "arthasVersion": string;
   "jdk": string;
+  "authenticated"?: boolean;
   "architectures": Array<string>;
   "note": string;
   "author": string;
@@ -951,6 +952,7 @@ export interface JavaRuntimeImageChange {
   "note"?: string;
   "arthasVersion"?: string;
   "jdk"?: string;
+  "authenticated"?: boolean;
   "architectures"?: Array<"amd64" | "arm64">;
 }
 

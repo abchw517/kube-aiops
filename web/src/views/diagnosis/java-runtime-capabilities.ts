@@ -7,8 +7,8 @@ export function javaExecutionReason(result: Pick<JavaRuntimeInstances, "executio
     case "EXECUTION_NAMESPACE_NOT_ALLOWED": return "此命名空间未加入执行器允许范围，请核对 API 部署中的命名空间列表。";
     case "EXECUTION_CLUSTER_ENDPOINT_MISMATCH": return "执行器地址与集群目录中的直连地址不匹配，请核对集群接入和执行器配置。";
     case "EXECUTION_POLICY_DISABLED": return "当前命名空间的会话策略已关闭新诊断。";
-    case "EXECUTION_IMAGE_UNAVAILABLE": return "此范围没有可用的 Arthas 调试镜像，请在运行策略中核对。";
-    case "EXECUTION_SAFETY_GATE": return "平台运行时安全门禁处于仅恢复模式，当前无法启动新诊断。";
+    case "EXECUTION_IMAGE_UNAVAILABLE": return "请在运行策略登记并发布支持会话鉴权和到期清理的 Arthas 镜像。";
+    case "EXECUTION_SAFETY_GATE": return "当前执行通道仅用于恢复历史任务。请在运行策略核验并启用该范围的执行器。";
     case "SESSION_PERMISSION_REQUIRED": return "当前账号缺少该范围的会话读取或创建权限。";
     default: return "请刷新实例，重新核对运行时执行条件。";
   }

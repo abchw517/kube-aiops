@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 )
 
 var (
@@ -54,19 +56,20 @@ type sessionWorker struct {
 }
 
 type Orchestrator struct {
-	ResolveAdmission func(context.Context, Target) (Runtime, *ExecutorBinding)
-	ResolveRecovery  func(context.Context, Session) Runtime
-	ResolveImage     func(context.Context, Target) (*ImageSelection, error)
-	AdmissionBlocker func(Target) string
-	RecoveryOnly     bool // Set before Run to permit recovery without admitting new sessions.
-	manager          *Manager
-	repository       OrchestratorRepository
-	resolve          func(Target) Runtime
-	audit            func(context.Context, Session)
-	ctx              context.Context
-	mu               sync.Mutex
-	workers          map[string]*sessionWorker
-	workerGroup      sync.WaitGroup
+	ResolveAdmission     func(context.Context, Target) (Runtime, *ExecutorBinding)
+	ResolveRecovery      func(context.Context, Session) Runtime
+	ResolveImage         func(context.Context, Target) (*ImageSelection, error)
+	AdmissionBlocker     func(Target) string
+	RecoveryOnly         bool // Set before Run to permit recovery without admitting new sessions.
+	RequireAuthenticated bool // Pin the authenticated protocol for new sessions only.
+	manager              *Manager
+	repository           OrchestratorRepository
+	resolve              func(Target) Runtime
+	audit                func(context.Context, Session)
+	ctx                  context.Context
+	mu                   sync.Mutex
+	workers              map[string]*sessionWorker
+	workerGroup          sync.WaitGroup
 }
 
 func NewOrchestrator(ctx context.Context, repository OrchestratorRepository, resolve func(Target) Runtime, audit func(context.Context, Session)) *Orchestrator {
@@ -141,7 +144,7 @@ func (o *Orchestrator) CreatePinned(ctx context.Context, target Target, actor st
 	if len(o.workers) >= MaxActiveSessions {
 		return Session{}, ErrSessionBusy
 	}
-	session, err := o.manager.create(ctx, target, actor, ttl, image, binding, approvalID...)
+	session, err := o.manager.create(ctx, target, actor, ttl, image, binding, o.RequireAuthenticated, approvalID...)
 	if err != nil {
 		return Session{}, err
 	}
@@ -366,6 +369,9 @@ func (o *Orchestrator) start(ctx context.Context, session *Session, worker *sess
 		return "SESSION_TRANSITION_FAILED", err
 	}
 	candidates, err := runtime.Discover(ctx, *session)
+	if errors.Is(err, kubernetes.ErrJavaSecureImage) {
+		return "ARTHAS_SECURE_IMAGE_REQUIRED", err
+	}
 	if err != nil {
 		return "JVM_DISCOVERY_FAILED", err
 	}

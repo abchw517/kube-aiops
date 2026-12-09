@@ -65,8 +65,8 @@ function imageScope(scope){return scope==="global"?"全局默认":scope.includes
 function readiness(){const s=state();
  if(!s.executor?.enabled)return {title:"待配置诊断执行器",detail:"为 "+key()+" 核验并启用执行身份。",action:"executor",label:"配置执行器",tone:"warn"};
  if(!s.session.enabled)return {title:"新建会话已暂停",detail:"可在诊断会话策略中恢复新会话准入。",action:"session",label:"编辑会话策略",tone:"warn"};
- if(!scenario().gate)return {title:"暂不可启动诊断",detail:"平台运行时安全门禁处于仅恢复模式，当前无法启动新诊断。",tone:"warn"};
- if(!effectiveImage())return {title:"待配置 Arthas 镜像",detail:"发布可用的调试镜像后再新建会话。",action:"images",label:"查看镜像",tone:"warn"};
+ if(!scenario().gate)return {title:"暂不可启动诊断",detail:"当前执行通道仅用于恢复历史任务。请在运行策略核验并启用该范围的执行器。",tone:"warn"};
+ if(!effectiveImage())return {title:"待配置 Arthas 镜像",detail:"登记并发布支持会话鉴权和到期清理的 Arthas 镜像后，可以新建会话。",action:"images",label:"查看镜像",tone:"warn"};
  return {title:"可启动诊断会话",detail:"执行器、会话策略和镜像已就绪。Java 证据调查可按需配置。",action:"review",label:"查看就绪条件",tone:"ok"};
 }
 function overview(){

@@ -56,7 +56,7 @@ function readiness(data: JavaRuntimePolicyStatus, scope: Scope): string {
     ? '<button type="button" class="button" data-policy-edit>编辑会话策略</button>'
     : data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE"
     ? '<button type="button" class="button" data-policy-open-tab="images">核对 Arthas 镜像</button>'
-    : data.executionReason === "EXECUTION_NOT_CONFIGURED" && data.canConfigureExecutor
+    : (data.executionReason === "EXECUTION_NOT_CONFIGURED" || data.executionReason === "EXECUTION_SAFETY_GATE") && data.canConfigureExecutor
     ? '<button type="button" class="button" data-java-executor-open="configure">配置执行器</button>'
     : "";
   return `<div><p class="muted">当前诊断能力 · ${h(scope.cluster)} / ${h(scope.namespace)}</p>
