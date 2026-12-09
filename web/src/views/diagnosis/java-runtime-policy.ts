@@ -54,7 +54,7 @@ function readiness(data: JavaRuntimePolicyStatus, scope: Scope): string {
   const available = data.executionReason === "AVAILABLE";
   const action = data.executionReason === "EXECUTION_POLICY_DISABLED" && data.canEdit
     ? '<button type="button" class="button" data-policy-edit>编辑会话策略</button>'
-    : data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE"
+    : (data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE" || data.executionReason === "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED")
     ? '<button type="button" class="button" data-policy-open-tab="images">核对 Arthas 镜像</button>'
     : (data.executionReason === "EXECUTION_NOT_CONFIGURED" || data.executionReason === "EXECUTION_SAFETY_GATE") && data.canConfigureExecutor
     ? '<button type="button" class="button" data-java-executor-open="configure">配置执行器</button>'
@@ -69,6 +69,7 @@ function overview(data: JavaRuntimePolicyStatus, scope: Scope, images?: JavaRunt
   const executor = data.executorState ? executorStates[data.executorState] : data.executorConfigured ? "已配置" : "未配置";
   const image = images?.effective;
   const imageEntry = images?.catalog.find(entry => entry.image === image?.image);
+  const imageBlocked = data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE" || data.executionReason === "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED";
   const card = (title: string, status: string, ready: boolean, detail: string, action: string) =>
     `<section class="panel java-policy-card"><div class="java-session-heading"><h2>${title}</h2>
       <span class="status-pill ${ready ? "success" : "warning"}">${h(status)}</span></div>
@@ -86,7 +87,7 @@ function overview(data: JavaRuntimePolicyStatus, scope: Scope, images?: JavaRunt
     card("Java 证据调查", data.investigationBound ? "已绑定" : "待绑定", data.investigationBound,
       "<p>使用现有 Holmes。保存绑定与发起调查时核验证据隔离。</p>",
       data.canConfigureExecutor ? `<a class="button secondary" href="#/ai?${h(params.toString())}">${data.investigationBound ? "修改范围绑定" : "配置范围绑定"}</a>` : ""),
-    card("Arthas 调试镜像", image?.image ? imageSources[image.source] : "待核对", Boolean(image?.image), facts([
+    card("Arthas 调试镜像", imageBlocked ? "新会话不可用" : image?.image ? imageSources[image.source] : "待核对", Boolean(image?.image) && !imageBlocked, facts([
       ["当前生效", imageEntry ? `Arthas ${imageEntry.arthasVersion}` : image?.image || "—"],
       ["生效版本", image?.revision ? `v${image.revision}` : "—"],
     ]), '<button type="button" class="button secondary" data-policy-open-tab="images">查看镜像</button>'),

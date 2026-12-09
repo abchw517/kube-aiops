@@ -382,6 +382,8 @@ DC-JR-T10 使用授权 Alertmanager 快照、单 Pod 只读匹配、人工确认
 
 ### Arthas 调试镜像平台配置
 
+在镜像解析和运行策略中区分能力未登记与其他不可用原因。同步 OpenAPI 和 JVM、运行策略视图，回归无镜像、发布及回滚状态。
+
 - 在 `api/internal/portal/java_runtime_images.go` 与 SQLite 持久化实现清单登记、发布、回滚、恢复继承及遗留配置导入。在权限目录为登记和各范围的发布、回滚接入独立权限点。
 - 在 `web/src/views/diagnosis/java-runtime-images.ts` 对齐运行策略三页签，在 OpenAPI 和客户端同步请求响应。将旧版已发布记录保留在版本历史，保留现有会话镜像快照。
 - 按 [测试用例](05-unit-test-cases.md#arthas-调试镜像平台配置) 验证权限隔离、并发版本保护和回滚。

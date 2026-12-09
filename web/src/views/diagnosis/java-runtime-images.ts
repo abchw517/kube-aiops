@@ -42,6 +42,10 @@ function imageError(error: unknown): string {
   return "镜像配置操作失败，请稍后重试。";
 }
 
+function imageCapability(authenticated?: boolean): string {
+  return authenticated ? "已登记会话鉴权与到期清理" : "未登记会话鉴权与到期清理";
+}
+
 function imageOverview(data: JavaRuntimeImages): string {
   const active = data.effective;
   if (!active) return "";
@@ -50,7 +54,7 @@ function imageOverview(data: JavaRuntimeImages): string {
     ["生效镜像", active.image || "未配置"],
     ["配置来源", active.image ? imageSources[active.source] : "—"],
     ["生效版本", active.revision ? `v${active.revision}` : active.image ? "部署默认" : "—"],
-    ...(entry ? [["Arthas / JDK", `${entry.arthasVersion} / ${entry.jdk}`], ["架构", entry.architectures.join("、")]] : []),
+    ...(entry ? [["Arthas / JDK", `${entry.arthasVersion} / ${entry.jdk}`], ["架构", entry.architectures.join("、")], ["会话能力", imageCapability(entry.authenticated)]] : []),
     ...(active.revision && !entry ? [["镜像清单", "待登记 · 新会话暂不可用"]] : []),
   ];
   return fields.map(([key, value]) => `<dt>${key}</dt><dd>${h(value)}</dd>`).join("");
@@ -64,7 +68,7 @@ function imageCatalog(data: JavaRuntimeImages): string {
   return `<div class="java-session-heading"><p class="muted">各发布范围共用此镜像清单。</p>
     ${data.canRegister ? '<button type="button" class="button" data-image-action="register">登记镜像</button>' : ""}</div>
     ${data.catalog.length ? `<div class="table-wrap"><table aria-label="镜像清单"><thead><tr><th>镜像 / 构建信息</th><th>登记人 / 时间</th><th>备注</th></tr></thead>
-    <tbody>${data.catalog.map((entry) => `<tr><td><code>${h(entry.image)}</code><br><small>Arthas ${h(entry.arthasVersion)} · JDK ${h(entry.jdk)} · ${h(entry.architectures.join(" / "))}${entry.authenticated ? " · 会话鉴权" : ""}</small></td>
+    <tbody>${data.catalog.map((entry) => `<tr><td><code>${h(entry.image)}</code><br><small>Arthas ${h(entry.arthasVersion)} · JDK ${h(entry.jdk)} · ${h(entry.architectures.join(" / "))} · ${imageCapability(entry.authenticated)}</small></td>
       <td>${h(entry.author)}<br><small>${imageDate(entry.createdAt)}</small></td><td>${h(entry.note || "—")}</td></tr>`).join("")}</tbody></table></div>`
     : '<p class="muted">尚未登记镜像。登记后可在发布配置中选用。</p>'}`;
 }
@@ -75,7 +79,7 @@ function imagePublish(data: JavaRuntimeImages, scope: string, label: string): st
   return `<h3>发布到 ${h(label)}</h3>
     ${data.catalog.length ? `<form data-image-form>
       <label>选择已登记镜像<select name="image" required><option value="">请选择镜像</option>
-        ${data.catalog.map((entry) => `<option ${entry.image === data.history[0]?.image ? "disabled" : ""} value="${h(entry.image)}">${h(`Arthas ${entry.arthasVersion} · ${entry.image}`)}</option>`).join("")}</select></label>
+        ${data.catalog.map((entry) => `<option ${entry.image === data.history[0]?.image ? "disabled" : ""} value="${h(entry.image)}">${h(`Arthas ${entry.arthasVersion} · ${imageCapability(entry.authenticated)} · ${entry.image}`)}</option>`).join("")}</select></label>
       <label>发布说明<textarea name="note" required maxlength="240" placeholder="填写升级原因或关联工单"></textarea></label>
       <button type="submit" class="button">发布镜像</button></form>` : '<p class="muted">暂无可发布镜像。</p>'}
     ${canInherit ? '<button type="button" class="button secondary" data-image-action="inherit">恢复继承</button>' : ""}`;

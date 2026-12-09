@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: fe43893a c5f0e5d6 c90d83eb 1ed868f4 d0be509c 9be0192a 427f7c06 3c32c232
+// Contract source SHA-256 groups: afa48a8b 140cc199 8d8c94e9 2894ccf7 ed37b170 836504af f5a25f53 215140be
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -828,7 +828,7 @@ export interface JavaRuntimeInstances {
   "scannedPods"?: number;
   "unresolved"?: number;
   "defaultTTLMinutes"?: number;
-  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
+  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
   "limit": number;
 }
 
@@ -855,7 +855,7 @@ export interface JavaRuntimePolicyStatus {
   "executorConfigured": boolean;
   "executorState"?: "unconfigured" | "verified" | "disabled" | "stale" | "legacy";
   "canConfigureExecutor"?: boolean;
-  "executionReason": "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
+  "executionReason": "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
   "executor"?: JavaExecutorConfig;
   "changes"?: Array<JavaRuntimePolicyChange>;
   "investigationBound": boolean;
