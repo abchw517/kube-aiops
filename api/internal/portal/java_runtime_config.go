@@ -14,6 +14,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errJavaImageAuthenticationRequired = errors.New("Java debug image lacks registered session authentication and expiry support")
+
 func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permissions.Admin) error {
 	if o.javaRuntime != nil {
 		return nil
@@ -101,8 +103,11 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		if effective.Revision != 0 {
 			var authenticated bool
 			err := o.store.QueryRowContext(ctx, "SELECT authenticated FROM java_runtime_image_catalog WHERE image=?", effective.Image).Scan(&authenticated)
-			if err != nil || (requireAuthenticated && !authenticated) {
+			if err != nil {
 				return nil, javaruntime.ErrRuntimeUnavailable
+			}
+			if requireAuthenticated && !authenticated {
+				return nil, errJavaImageAuthenticationRequired
 			}
 		}
 		return &effective.ImageSelection, nil

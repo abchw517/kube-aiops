@@ -39,8 +39,8 @@ const fixtures = {
 };
 const data=new Map(), imageVersions=new Map(), audit=[];
 const catalog=[
- {id:"stable",label:"Arthas 4.3.4",ref:"registry.example/diagnostics/arthas@sha256:"+"a".repeat(64),runtime:"JDK 21 · amd64"},
- {id:"canary",label:"Arthas 4.3.5",ref:"registry.example/diagnostics/arthas@sha256:"+"b".repeat(64),runtime:"JDK 21 · amd64"}
+ {id:"stable",authenticated:true,label:"Arthas 4.3.4",ref:"registry.example/diagnostics/arthas@sha256:"+"a".repeat(64),runtime:"JDK 21 · amd64"},
+ {id:"canary",authenticated:false,label:"Arthas 4.3.5",ref:"registry.example/diagnostics/arthas@sha256:"+"b".repeat(64),runtime:"JDK 21 · amd64"}
 ];
 imageVersions.set("global",[{version:1,id:"stable",action:"发布",note:"初始化全局镜像"}]);
 const $=id=>document.getElementById(id);
@@ -61,12 +61,14 @@ function record(action,details,scope=key()){audit.unshift({scope,action,details,
 function imageKey(){return target==="global"?"global":target==="cluster"?cluster.value:key();}
 function topVersion(scope){return imageVersions.get(scope)?.[0];}
 function effectiveImage(){for(const scope of [key(),cluster.value,"global"]){const version=topVersion(scope);if(version?.id)return {scope,version,item:catalog.find(i=>i.id===version.id)};}return null;}
+function imageCapability(item){return item.authenticated?"已登记会话鉴权与到期清理":"未登记会话鉴权与到期清理";}
 function imageScope(scope){return scope==="global"?"全局默认":scope.includes("/")?"命名空间覆盖":"集群默认";}
 function readiness(){const s=state();
  if(!s.executor?.enabled)return {title:"待配置诊断执行器",detail:"为 "+key()+" 核验并启用执行身份。",action:"executor",label:"配置执行器",tone:"warn"};
  if(!s.session.enabled)return {title:"新建会话已暂停",detail:"可在诊断会话策略中恢复新会话准入。",action:"session",label:"编辑会话策略",tone:"warn"};
  if(!scenario().gate)return {title:"暂不可启动诊断",detail:"当前执行通道仅用于恢复历史任务。请在运行策略核验并启用该范围的执行器。",tone:"warn"};
  if(!effectiveImage())return {title:"待配置 Arthas 镜像",detail:"登记并发布支持会话鉴权和到期清理的 Arthas 镜像后，可以新建会话。",action:"images",label:"查看镜像",tone:"warn"};
+ if(!effectiveImage().item.authenticated)return {title:"暂不可启动诊断",detail:"当前生效的 Arthas 镜像未登记会话鉴权与到期清理能力。请选择具备这两项能力的镜像发布。",action:"images",label:"核对 Arthas 镜像",tone:"warn"};
  return {title:"可启动诊断会话",detail:"执行器、会话策略和镜像已就绪。Java 证据调查可按需配置。",action:"review",label:"查看就绪条件",tone:"ok"};
 }
 function overview(){
@@ -76,12 +78,12 @@ function overview(){
  '<section class="card"><div class="card-head"><h2>诊断执行器</h2>'+badge(ex?.enabled?"已启用":ex?"已停用":"待配置",ex?.enabled?"ok":"warn")+'</div><dl class="facts">'+fact("身份来源",ex?.mode==="custom"?"自定义 ServiceAccount":"继承集群连接") +fact("ServiceAccount",ex?.identity??fixtures[cluster.value].identity)+'</dl><div class="tools">'+control(ex?"编辑执行器":"配置执行器","executor")+'</div></section>'+
  '<section class="card"><div class="card-head"><h2>诊断会话策略</h2>'+badge(s.session.enabled?"策略允许新建":"已暂停",s.session.enabled?"ok":"warn")+'</div><dl class="facts">'+fact("默认有效期",s.session.ttl+" 分钟")+fact("活动会话上限",s.session.max+" 个")+'</dl><div class="tools">'+control("编辑会话策略","session")+'</div></section>'+
  '<section class="card"><div class="card-head"><h2>Java 证据调查</h2>'+badge(s.binding?"已绑定":"待绑定",s.binding?"ok":"")+'</div><p class="muted">'+(s.binding?"现有 Holmes · "+escapeHTML(s.binding):"可选。复用现有 Holmes，发起证据调查前核验隔离。")+'</p><div class="tools">'+control(s.binding?"修改范围绑定":"配置范围绑定","holmes")+'</div></section>'+
- '<section class="card"><div class="card-head"><h2>Arthas 调试镜像</h2>'+badge(image?imageScope(image.scope):"缺少镜像",image?"ok":"warn")+'</div><dl class="facts">'+fact("当前生效",image?.item.label??"未配置")+fact("生效版本",image?"v"+image.version.version:"—")+'</dl><div class="tools">'+button("查看镜像","images")+'</div></section>'+
+ '<section class="card"><div class="card-head"><h2>Arthas 调试镜像</h2>'+badge(image?.item.authenticated?imageScope(image.scope):image?"新会话不可用":"缺少镜像",image?.item.authenticated?"ok":"warn")+'</div><dl class="facts">'+fact("当前生效",image?.item.label??"未配置")+fact("生效版本",image?"v"+image.version.version:"—")+'</dl><div class="tools">'+button("查看镜像","images")+'</div></section>'+
  '<section class="card"><details><summary>Pod 只读发现 · 可用</summary><p class="muted">按当前集群接入身份读取已归属命名空间中的 Pod。执行器具有独立的启停和权限核验状态。</p></details></section></div>';
 }
 function images(){
  const chosen=imageKey(), versions=imageVersions.get(chosen)??[], image=effectiveImage(), canWrite=!scenario().readonly, own=topVersion(chosen);
- return '<section class="card stack"><div class="section-head"><h2>Arthas 调试镜像</h2><p class="muted">当前生效 '+escapeHTML(image?.item.label??"未配置")+' · '+escapeHTML(image?imageScope(image.scope):"无来源")+'。运行中的会话继续使用启动时的镜像。</p></div>'+
+ return '<section class="card stack"><div class="section-head"><h2>Arthas 调试镜像</h2><p class="muted">当前生效 '+escapeHTML(image?.item.label??"未配置")+' · '+escapeHTML(image?imageScope(image.scope):"无来源")+'。运行中的会话继续使用启动时的镜像。</p></div>'+(image?'<p>会话能力 · '+imageCapability(image.item)+'</p>':"")+
  '<div class="steps"><small>生效优先级</small>'+badge("命名空间覆盖")+' <span aria-hidden="true">›</span> '+badge("集群默认")+' <span aria-hidden="true">›</span> '+badge("全局默认")+'</div>'+
  '<label class="field storage-row">发布和版本查看范围<select id="image-target">'+[["namespace",key()+" · 命名空间"],["cluster",cluster.value+" · 集群默认"],["global","全局默认"]].map(([value,label])=>'<option value="'+value+'" '+(target===value?"selected":"")+'>'+escapeHTML(label)+'</option>').join("")+'</select></label>'+
  '<div class="tools">'+(canWrite?button("登记镜像","register")+button("发布镜像","publish","primary")+(target!=="global"&&own?.id?button("恢复继承","inherit"):""):'<small>当前范围只读</small>')+'</div>'+
@@ -134,19 +136,19 @@ function open(action,version){
   $("submit").disabled=true;
  }else if(action==="review"){
   const image=effectiveImage();
-  body.innerHTML='<div class="stack"><p>'+badge("Pod 只读发现可用","ok")+'</p><p>'+badge(s.executor?.enabled?"诊断执行器已启用":"待配置执行器",s.executor?.enabled?"ok":"warn")+'</p><p>'+badge(s.session.enabled?"允许新会话":"新会话暂停",s.session.enabled?"ok":"warn")+'</p><p>'+badge(image?"调试镜像已就绪":"待配置调试镜像",image?"ok":"warn")+'</p><p class="muted">发起诊断时按实际身份、命名空间授权和会话安全门禁再次检查。</p></div>';
+  body.innerHTML='<div class="stack"><p>'+badge("Pod 只读发现可用","ok")+'</p><p>'+badge(s.executor?.enabled?"诊断执行器已启用":"待配置执行器",s.executor?.enabled?"ok":"warn")+'</p><p>'+badge(s.session.enabled?"允许新会话":"新会话暂停",s.session.enabled?"ok":"warn")+'</p><p>'+badge(image?.item.authenticated?"调试镜像已就绪":image?"未登记会话鉴权与到期清理":"待配置调试镜像",image?.item.authenticated?"ok":"warn")+'</p><p class="muted">发起诊断时按实际身份、命名空间授权和会话安全门禁再次检查。</p></div>';
   footer.innerHTML=button("关闭","close");
  }else if(action==="stop"){
   body.innerHTML='<p>确认停用 '+escapeHTML(key())+' 的执行器？此范围将无法启动新的诊断会话。</p>';
   footer.innerHTML=footerButtons("确认停用");
  }else if(action==="register"){
   body.innerHTML=field("Arthas 版本",'<input name="label" required placeholder="例如 Arthas 4.3.6">')+field("完整镜像 digest",'<input name="ref" required placeholder="仓库/镜像@sha256:…">')+
-  field("JDK 与架构",'<input name="runtime" required value="JDK 21 · amd64">')+infoBox;
+  field("JDK 与架构",'<input name="runtime" required value="JDK 21 · amd64">')+'<label><input type="checkbox" name="authenticated"> 支持受管 Arthas 会话鉴权与独立到期清理</label>'+infoBox;
   footer.innerHTML=footerButtons("登记镜像");
  }else{
   const v=(imageVersions.get(imageKey())??[]).find(item=>item.version===Number(version));
   body.innerHTML='<p class="notice">变更会创建新版本。新建会话使用生效镜像。</p>'+
-  (action==="publish"?field("从镜像清单选择",'<select name="image">'+catalog.map(item=>'<option value="'+escapeHTML(item.id)+'">'+escapeHTML(item.label+" · "+item.runtime)+'</option>').join("")+'</select>'):action==="rollback"?'<p>目标版本 v'+v.version+' · '+escapeHTML(catalog.find(item=>item.id===v.id)?.label)+'</p>':'<p>取消该范围的镜像覆盖，使用最近的上级配置。</p>')+
+  (action==="publish"?field("从镜像清单选择",'<select name="image">'+catalog.map(item=>'<option value="'+escapeHTML(item.id)+'">'+escapeHTML(item.label+" · "+imageCapability(item)+" · "+item.runtime)+'</option>').join("")+'</select>'):action==="rollback"?'<p>目标版本 v'+v.version+' · '+escapeHTML(catalog.find(item=>item.id===v.id)?.label)+'</p>':'<p>取消该范围的镜像覆盖，使用最近的上级配置。</p>')+
   field("操作说明",'<textarea name="note" required maxlength="240" rows="3"></textarea>')+infoBox;
   footer.innerHTML=footerButtons(action==="publish"?"确认发布":action==="rollback"?"确认回滚":"确认恢复继承");
  }
@@ -177,7 +179,7 @@ form.addEventListener("submit",event=>{
  case "register":{const ref=val("ref").replace(/^docker\s+pull\s+/,"");
   if(!val("label")||!val("runtime")||!/^\S+@sha256:[a-f0-9]{64}$/i.test(ref)){blocked("请输入版本、运行环境和完整 SHA-256 digest。");break;}
   if(catalog.some(item=>item.ref===ref)){blocked("该 digest 已登记。");break;}
-  catalog.push({id:"registered-"+catalog.length,label:val("label"),ref,runtime:val("runtime")});finish("登记镜像",val("label"),"global");break;}
+  catalog.push({id:"registered-"+catalog.length,label:val("label"),ref,runtime:val("runtime"),authenticated:fields.has("authenticated")});finish("登记镜像",val("label"),"global");break;}
  case "publish":case "inherit":case "rollback":{
   if(!val("note")){blocked("请填写操作说明。");break;}
   const scope=imageKey(),versions=imageVersions.get(scope)??[];

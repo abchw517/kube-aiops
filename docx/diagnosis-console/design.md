@@ -397,6 +397,8 @@ JVM 实例的 Pod 标签过滤使用单条 key=value 等值条件，在 Kubernet
 
 ### Arthas 调试镜像平台配置
 
+镜像版本生效与新会话准入分别判定。受管范围的生效镜像已发布但未登记会话鉴权与到期清理能力时，运行策略和 JVM 实例返回 `EXECUTION_IMAGE_AUTHENTICATION_REQUIRED`。每次核对均解析发布、继承或回滚后的生效版本。
+
 #### 当前实现
 
 `deploy/arthas-debug/Dockerfile` 从官方 Release 下载固定版本 Arthas 4.3.4，解包后检查会话依赖的四个 JAR。OCI 版本标签与官方包版本一致。构建方通过 `DEBUG_BASE_IMAGE` 指定 JDK 21 基础镜像，可使用仓库标签。部署侧通过 `JAVA_RUNTIME_DEBUG_IMAGE` 选择包含 JAR 和诊断脚本的调试镜像，使用 `registry/repository@sha256:<digest>`，运行时没有在线下载 JAR 的步骤。

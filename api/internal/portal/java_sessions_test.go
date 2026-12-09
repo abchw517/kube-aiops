@@ -424,6 +424,10 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 
 	request(http.MethodPost, executor, `{"revision":4,"action":"enable","mode":"custom","token":"lab-managed-runtime"}`, origin, http.StatusOK)
 	const imageCatalog = "/api/v1/diagnostics/java/runtime-images"
+	missingImage := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
+	if !bytes.Contains(missingImage, []byte(`"executionReason":"EXECUTION_IMAGE_UNAVAILABLE"`)) {
+		t.Fatalf("an absent image should report the generic image blocker: %s", missingImage)
+	}
 	legacyImage := "registry.test/arthas@sha256:" + strings.Repeat("c", 64)
 	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","architectures":["amd64"]}`, legacyImage), origin, http.StatusNoContent)
 	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"旧版镜像"}`, legacyImage), origin, http.StatusNoContent)
@@ -434,7 +438,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		t.Fatal(err)
 	}
 	blockedImage := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
-	if !bytes.Contains(blockedImage, []byte(`"executionReason":"EXECUTION_IMAGE_UNAVAILABLE"`)) {
+	if !bytes.Contains(blockedImage, []byte(`"executionReason":"EXECUTION_IMAGE_AUTHENTICATION_REQUIRED"`)) {
 		t.Fatalf("unmarked debug image should block authenticated sessions: %s", blockedImage)
 	}
 	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","authenticated":true,"architectures":["amd64"]}`, deploymentImage), origin, http.StatusNoContent)
@@ -443,6 +447,22 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	if !bytes.Contains(ready, []byte(`"executionReason":"AVAILABLE"`)) {
 		t.Fatalf("saved console configuration did not enable execution: %s", ready)
 	}
+
+	var imageVersions struct {
+		Version int64 `json:"version"`
+	}
+	if err := json.Unmarshal(request(http.MethodGet, imageCatalog, "", origin, http.StatusOK), &imageVersions); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"rollback","version":%d,"target":%d,"note":"恢复旧版镜像"}`, imageVersions.Version, oldImages.Version), origin, http.StatusNoContent)
+	rolledBack := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
+	if !bytes.Contains(rolledBack, []byte(`"executionReason":"EXECUTION_IMAGE_AUTHENTICATION_REQUIRED"`)) {
+		t.Fatalf("rollback must restore the image capability blocker: %s", rolledBack)
+	}
+	if err := json.Unmarshal(request(http.MethodGet, imageCatalog, "", origin, http.StatusOK), &imageVersions); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"publish","version":%d,"image":%q,"note":"恢复鉴权镜像"}`, imageVersions.Version, deploymentImage), origin, http.StatusNoContent)
 
 	const bindingPath = "/api/v1/admin/ai-services?action="
 	holmesMode.Store(1)
