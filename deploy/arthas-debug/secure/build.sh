@@ -27,6 +27,6 @@ Can-Retransform-Classes: true
 Can-Set-Native-Method-Prefix: true
 MANIFEST
 jar cfm /opt/arthas/arthas-secure-agent.jar "$work/manifest" -C "$work/agent" . \
-  -C "$work" io/kubeaiops/arthas/KubeAIOpsAgent.class -C "$work" 'io/kubeaiops/arthas/KubeAIOpsAgent$1.class'
+  -C "$work" io/kubeaiops/arthas/KubeAIOpsAgent.class -C "$work" "io/kubeaiops/arthas/KubeAIOpsAgent\$1.class"
 mkdir -p /opt/kube-aiops/io/kubeaiops/arthas
 cp "$work/io/kubeaiops/arthas/KubeAIOpsAttach.class" /opt/kube-aiops/io/kubeaiops/arthas/
