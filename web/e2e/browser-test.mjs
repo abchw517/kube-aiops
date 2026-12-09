@@ -2795,6 +2795,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertPage(cdp, scopedOverview, text => text.includes("告警与范围能力"), "Overview could not be reopened");
   await click(".java-runtime-metrics a[href*='filter=pending']");
   await assertText(cdp, text => text.includes("pending-worker") && !text.includes("JVM 候选实例"), "Pending drilldown did not show the current Pod page");
+  await assertDOM(cdp, 'Boolean(document.querySelector("[data-java-runtime-next]") && document.querySelector("[data-java-instance-open]"))', "Pending drilldown did not finish refreshing");
   await click("[data-java-instance-open]");
   await assertDOM(cdp, 'document.querySelector("[data-java-instance-detail]")?.open && document.querySelector("[data-java-instance-detail]")?.textContent.includes("缺少明确的 Java 业务容器识别依据")', "Pending details did not expose recognition guidance");
   await click("[data-java-instance-detail] form button");
