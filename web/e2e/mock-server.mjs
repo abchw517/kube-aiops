@@ -136,6 +136,9 @@ const executorConfig = { revision: 0, enabled: false, mode: "inherit" };
 const executorChanges = [];
 async function javaRuntime(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics/java/".length);
+  if (path === "alerts/runtime-fixture/orders-alert/suggestion" && request.method === "GET") {
+    return json(response, 200, { target: javaTarget, canCreate: javaRuntimeMode === "write" });
+  }
   if (path.startsWith("discovery-rules")) {
     if (request.method === "GET") return json(response, 200, { version: javaRuleVersion, scopeVersion: javaRuleVersion, inherited: false, config: javaRuleConfig });
     const chunks = [];
@@ -243,7 +246,9 @@ async function javaRuntime(request, response, url) {
     const items = url.searchParams.has("continue") ? [] : [{ ...javaTarget, ownerName: "orders-java", phase: "Running",
       ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
-      continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1, sessionRead: true, sessionCreate: javaRuntimeMode === "write",
+      continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1,
+      unresolved: items.length ? 1 : 0, unresolvedItems: items.length ? [{ pod: "pending-worker", container: "worker", node: "dev-node" }] : [],
+      sessionRead: true, sessionCreate: javaRuntimeMode === "write",
       executionReason: javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });
   }
   if (path === "sessions" && request.method === "POST") {
@@ -309,6 +314,12 @@ createServer(async (request, response) => {
     return json(response, 200, { posts: javaSessionPosts });
   }
   if (javaRuntimeMode && url.pathname.startsWith("/api/v1/diagnostics/java/")) return javaRuntime(request, response, url);
+  if (javaRuntimeMode && url.pathname === "/api/v1/diagnostics/observability/alerts" && url.searchParams.get("clusterId") === "local") {
+    const scope = { clusterId: "local", environmentId: "development", businessId: "orders" };
+    const alert = { id: "orders-alert", sourceId: "runtime-fixture", namespace: "default", scope, title: "订单服务 JVM 线程数异常",
+      javaSuggestion: true, severity: "warning", startedAt: new Date().toISOString(), state: "active" };
+    return json(response, 200, { items: [alert, { ...alert, namespace: "offline", title: "其他范围告警" }], sources: [], truncated: false });
+  }
   if (incidentMode && url.pathname.startsWith("/api/v1/diagnostics/")) {
     return incidents(request, response, url);
   }

@@ -142,6 +142,7 @@ func registerJavaRuntimeRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 		executionReason := a.executionReason(ctx, principal, sessionTarget, policy)
 		adminhttp.WriteJSON(w, map[string]any{
 			"ruleVersion": snapshot.Version, "scannedPods": page.ScannedPods, "unresolved": page.Unresolved,
+			"unresolvedItems":   append([]kubernetes.JavaUnresolvedContainer{}, page.UnresolvedItems...),
 			"executionReason":   executionReason,
 			"defaultTTLMinutes": policy.DefaultTTLMinutes,
 			"sessionRead":       sessionRead, "sessionCreate": executionReason == "AVAILABLE",

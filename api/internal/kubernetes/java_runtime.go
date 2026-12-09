@@ -42,13 +42,20 @@ type JavaRuntimeCandidate struct {
 	AttachBlocker string     `json:"attachBlocker,omitempty"`
 }
 
+type JavaUnresolvedContainer struct {
+	Pod       string `json:"pod"`
+	Container string `json:"container"`
+	Node      string `json:"node,omitempty"`
+}
+
 type JavaRuntimePage struct {
-	ScannedPods   int
-	Unresolved    int
-	Preview       []JavaPreviewRow
-	Items         []JavaRuntimeCandidate `json:"items"`
-	ContinueToken string                 `json:"continueToken,omitempty"`
-	Limit         int                    `json:"limit"`
+	ScannedPods     int
+	Unresolved      int
+	UnresolvedItems []JavaUnresolvedContainer
+	Preview         []JavaPreviewRow
+	Items           []JavaRuntimeCandidate `json:"items"`
+	ContinueToken   string                 `json:"continueToken,omitempty"`
+	Limit           int                    `json:"limit"`
 }
 
 func isJavaRuntimeCandidate(image string, command, args, envNames []string) (bool, string) {
@@ -245,6 +252,7 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 			}
 			if result.Status == "unresolved" {
 				page.Unresolved++
+				page.UnresolvedItems = append(page.UnresolvedItems, JavaUnresolvedContainer{Pod: pod.Metadata.Name, Container: container.Name, Node: pod.Spec.NodeName})
 			}
 			if result.Status != "candidate" {
 				continue

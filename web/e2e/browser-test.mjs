@@ -2781,8 +2781,27 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const run = (expression) => cdp.send("Runtime.evaluate", { expression, returnByValue: true });
   const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
   await fetch(`${base}/test/java-runtime`);
-  await assertPage(cdp, `${base}/${path}/overview`, (text) => text.includes("运行时总览") &&
-    text.includes("JVM 实例") && text.includes("诊断任务") && text.includes("当前页已就绪") && text.includes("可选命名空间"), "Java Runtime overview unavailable");
+  const scopedOverview = `${base}/${path}/overview?cluster=local&namespace=default`;
+  await assertPage(cdp, scopedOverview, (text) => text.includes("运行时总览") && text.includes("近期诊断任务") &&
+    text.includes("业务容器待定位") && text.includes("近 24 小时任务") && text.includes("订单服务 JVM 线程数异常") &&
+    !text.includes("其他范围告警"), "Java Runtime overview did not load the current scope");
+  await assertDOM(cdp, 'document.querySelector("#java-inventory-panel, [data-java-runtime-next]") === null', "Overview duplicated the JVM instance list");
+  await click("[data-java-overview-alert]");
+  await click("[data-java-overview-alert-check]");
+  await assertDOM(cdp, 'document.querySelector("[data-java-overview-alert-result]")?.textContent.includes("orders-java-0 / app") && document.querySelector("[data-java-overview-alert-confirm]")?.hidden === false', "Alert target did not require confirmation");
+  await click("[data-java-overview-alert-dialog] form button");
+  await click("[data-java-overview-primary]");
+  await assertDOM(cdp, 'document.querySelector("[data-java-inventory-filter]")?.value === "all" && document.querySelectorAll("[data-java-instance]").length === 2', "JVM inventory shortcut did not open the full current page");
+  await assertPage(cdp, scopedOverview, text => text.includes("告警与范围能力"), "Overview could not be reopened");
+  await click(".java-runtime-metrics a[href*='filter=pending']");
+  await assertText(cdp, text => text.includes("pending-worker") && !text.includes("JVM 候选实例"), "Pending drilldown did not show the current Pod page");
+  await click("[data-java-instance-open]");
+  await assertDOM(cdp, 'document.querySelector("[data-java-instance-detail]")?.open && document.querySelector("[data-java-instance-detail]")?.textContent.includes("缺少明确的 Java 业务容器识别依据")', "Pending details did not expose recognition guidance");
+  await click("[data-java-instance-detail] form button");
+  await assertPage(cdp, scopedOverview, text => text.includes("近 24 小时任务"), "Overview could not be reopened");
+  await click(".java-runtime-metrics a[href*='filter=day']");
+  await assertDOM(cdp, 'document.querySelector("[data-task-state]")?.value === "day" && document.body.innerText.includes("local / default")', "Task drilldown lost its filter or scope");
+  await assertPage(cdp, scopedOverview, text => text.includes("告警与范围能力"), "Overview capability panel missing");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 958, height: 960, deviceScaleFactor: 1, mobile: false });
   await assertDOM(cdp, `(() => {
     const grid = document.querySelector(".java-runtime-metrics");
@@ -2802,6 +2821,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click("[data-java-task]:not([hidden]) [data-java-task-detail]");
   await assertDOM(cdp, 'document.querySelector("[data-java-task-drawer]")?.open === true && document.querySelector("[data-java-task-evidence]")?.textContent.includes("暂无 JVM")', "Historical evidence did not open in the prototype drawer");
   await click('[data-java-task-drawer] form button');
+  await run('sessionStorage.removeItem("kube-aiops.java-runtime.last-success")');
   await click(`a[href="${path}/instances"]`);
   await assertDOM(cdp, "Boolean(document.querySelector('[data-java-runtime-filter]'))", "JVM discovery form missing");
   await run(`(() => {
@@ -2809,7 +2829,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
     form.elements.namespace.value = "default";
     form.requestSubmit();
   })()`);
-  await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance]'))", "Discovery did not load candidate");
+  await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance]') && document.querySelector('[data-java-runtime-next]'))", "Discovery did not load candidate and continuation");
   await click("[data-java-runtime-next]");
   await assertText(cdp, (text) => text.includes("没有发现 Java 容器") && text.includes("返回第一页"), "Pod continuation did not retain scope");
   await click("[data-java-runtime-prev]");
@@ -2910,11 +2930,15 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertDOM(cdp,'location.hash.includes("podLabel=language_type%3Djava")',"Label filter was not preserved in the runtime URL");
   await assertDOM(cdp,'document.querySelector("[data-java-runtime-next]")?.href.includes("podLabel=language_type%3Djava")',"Label filter was lost on the next page");
   await click(`a[href="${path}/overview"]`);
-  await assertDOM(cdp, 'document.querySelector("[name=namespace]")?.value === "default" && document.querySelector("[name=podLabel]")?.value === "language_type=java" && document.querySelector("[data-java-instance]") !== null', "Overview did not restore the latest successful scope");
+  const restoredOverview = 'document.querySelector(".java-overview-content") !== null && document.querySelector("[name=namespace]")?.value === "default" && document.querySelector("[name=podLabel], [data-java-instance]") === null';
+  await assertDOM(cdp, restoredOverview, "Overview did not restore only the selected scope");
   await cdp.send("Page.reload");
-  await assertDOM(cdp, 'document.querySelector("[name=podLabel]")?.value === "language_type=java" && document.querySelector("[data-java-instance]") !== null', "Reload lost the last successful query");
+  await assertDOM(cdp, restoredOverview, "Reload lost the selected overview scope");
+  await click(`a[href="${path}/instances"]`);
+  await assertDOM(cdp, 'document.querySelector("[name=podLabel]")?.value === "language_type=java" && document.querySelector("[data-java-runtime-next]") !== null', "Overview erased the last successful instance query");
   await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
-    text => text.includes("正在显示上次成功结果") && text.includes("orders-java"), "Failed discovery discarded the earlier result");
+    text => text.includes("Kubernetes API 或授权服务暂不可用") && text.includes("全部任务") && !text.includes("orders-java"),
+    "Failed discovery displayed a different namespace snapshot or hid tasks");
   await fetch(`${base}/test/java-runtime?mode=blocked`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default`,
     text => text.includes("orders-java") && !text.includes("诊断审批"), "JVM instance still exposes approval");
@@ -3030,7 +3054,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
     (text) => text.includes("orders-java"), "Read-only user could not see authorized instances");
   await assertDOM(cdp, 'document.querySelector("[data-java-start], [data-java-session-create]") === null', "Read-only user received a create control");
   await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=offline`,
-    (text) => text.includes("Kubernetes API 或授权服务暂不可用") && text.includes("诊断历史"), "Discovery failure hid the runtime workspace");
+    (text) => text.includes("Kubernetes API 或授权服务暂不可用") && text.includes("全部任务") && text.includes("查询失败"), "Discovery failure hid the runtime workspace");
   await fetch(`${base}/test/java-runtime?mode=scope-denied`);
   await assertPage(cdp, `${base}/${path}/overview?cluster=local&namespace=default`,
     text => text.includes("无权读取该命名空间"), "Revoked scope did not show access denial");

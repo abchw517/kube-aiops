@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -155,7 +156,7 @@ func TestJavaRuntimePodLabelSelectorPrecedesPagination(t *testing.T) {
 		if query.Get("labelSelector") != "language_type=java" || query.Get("limit") != "20" || query.Get("continue") != "next" {
 			t.Errorf("unexpected query: %v", query)
 		}
-		fmt.Fprint(w, `{"items":[{"metadata":{"name":"orders-0","namespace":"dev-bae","uid":"orders-uid","labels":{"language_type":"java","app.kubernetes.io/name":"orders"}},"spec":{"containers":[{"name":"orders","image":"registry/orders:1"},{"name":"proxy","image":"temurin:21"}]}}]}`)
+		fmt.Fprint(w, `{"items":[{"metadata":{"name":"orders-0","namespace":"dev-bae","uid":"orders-uid","labels":{"language_type":"java","app.kubernetes.io/name":"orders"}},"spec":{"containers":[{"name":"orders","image":"registry/orders:1"},{"name":"proxy","image":"temurin:21"}]}},{"metadata":{"name":"ambiguous-0","namespace":"dev-bae","uid":"ambiguous-uid","labels":{"language_type":"java"}},"spec":{"nodeName":"dev-node","containers":[{"name":"primary","image":"registry/app:1"},{"name":"secondary","image":"registry/app:1"}]}}]}`)
 	}))
 	defer server.Close()
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
@@ -166,7 +167,14 @@ func TestJavaRuntimePodLabelSelectorPrecedesPagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Items) != 1 || page.Items[0].Container != "orders" || page.Items[0].Detection != "label" || len(page.Preview) != 2 {
+	if len(page.Items) != 1 || page.Items[0].Container != "orders" || page.Items[0].Detection != "label" || len(page.Preview) != 4 {
 		t.Fatalf("unexpected results: %+v", page)
+	}
+	want := []JavaUnresolvedContainer{
+		{Pod: "ambiguous-0", Container: "primary", Node: "dev-node"},
+		{Pod: "ambiguous-0", Container: "secondary", Node: "dev-node"},
+	}
+	if page.Unresolved != len(want) || !reflect.DeepEqual(page.UnresolvedItems, want) {
+		t.Fatalf("unexpected pending identities: %+v", page)
 	}
 }

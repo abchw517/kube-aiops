@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: afa48a8b 140cc199 8d8c94e9 2894ccf7 ed37b170 836504af f5a25f53 215140be
+// Contract source SHA-256 groups: df3d490b 8dac56db a168aad9 32bb8d8f 9eba4028 0551157d 2b1e0133 2920f4cb
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -817,6 +817,12 @@ export interface JavaRuntimeInstance {
   "attachBlocker"?: "HOST_NETWORK" | "CONTAINER_NOT_RUNNING" | "RUN_AS_USER_REQUIRED" | "NON_ROOT_REQUIRED";
 }
 
+export interface JavaUnresolvedContainer {
+  "pod": string;
+  "container": string;
+  "node"?: string;
+}
+
 export interface JavaRuntimeInstances {
   "cluster": string;
   "namespace": string;
@@ -827,6 +833,7 @@ export interface JavaRuntimeInstances {
   "ruleVersion"?: number;
   "scannedPods"?: number;
   "unresolved"?: number;
+  "unresolvedItems"?: Array<JavaUnresolvedContainer>;
   "defaultTTLMinutes"?: number;
   "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
   "limit": number;
