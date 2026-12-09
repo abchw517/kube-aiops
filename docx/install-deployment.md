@@ -1091,11 +1091,11 @@ Java 运行时实例发现使用集群目录的只读连接。执行目标和凭
 
 1. 在「资源管理 → Kubernetes 集群管理」登记 Kubernetes HTTPS 直连地址与 CA，并在「命名空间归属」为目标命名空间分配业务线。
 2. 在「诊断控制台 → Java Runtime → 运行策略」选择集群与命名空间，配置、核验并启用执行器。按职责使用已获授权的继承身份或录入专用 ServiceAccount Token。
-3. 在同页登记、发布 Arthas 镜像 digest，按需设置会话策略，再点击「重新核对能力」。现有 API 实例在后续请求读取新配置。新增控制台配置无需挂载目标 Token 或 CA，也无需配置目标集群和命名空间环境变量。
+3. 在同页发布已登记镜像，或选择「登记并发布」，按需设置会话策略。发布完成即生效，可使用「刷新状态」查看结果。现有 API 实例在后续请求读取新配置。新增控制台配置无需挂载目标 Token 或 CA，也无需配置目标集群和命名空间环境变量。
 
 旧版部署变量仅用于兼容已有配置与存量会话。切换旧范围时，先结束旧会话并确认清理，再保存控制台执行器。完成核对后可清理对应环境变量和旧凭据挂载。
 
-新会话默认使用认证 Arthas 通道。受管执行器和支持会话鉴权的镜像均通过控制台配置。旧部署执行器继续处理历史会话清理。隔离实验室的兼容模式仍由 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB` 控制。
+新会话默认使用认证 Arthas 通道。受管执行器和镜像均通过控制台配置。旧部署执行器继续处理历史会话清理。旧协议仅用于回收已持久化的历史会话。
 
 为目标命名空间配置业务线后，进入「系统管理 → 权限管理」在 JVM 命名空间范围绑定角色。操作员需要查看 JVM、读取本人会话和发起诊断权限。按职责授予执行命令、结束本人会话和查看 JVM 操作记录等权限。原先缺少命名空间或业务线的 JVM 权限需重新授权。
 
@@ -1115,7 +1115,7 @@ nerdctl push mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-secure-session
 nerdctl run --rm -v "$(pwd)/tests/arthas-secure-image-smoke.sh:/smoke.sh:ro" --entrypoint /bin/sh mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-secure-session /smoke.sh
 ```
 
-从 Harbor 获取已推送产物的实际 digest，在运行策略的「Arthas 镜像」中登记新制品的 `mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:<digest>`，勾选「支持受管 Arthas 会话鉴权与独立到期清理」，发布到目标范围。旧制品默认没有此能力。执行器在启动 Attach 前还会实际探测镜像协议。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。以下命令仅用于维护仍使用旧版挂载方式的实验室实例。
+从 Harbor 取得已推送产物的实际 digest，在运行策略的「Arthas 镜像」选择已登记制品发布，或使用「登记并发布」一次完成。发布成功后该范围的新会话直接使用生效版本。存量已发布记录无需再次登记。调试镜像由标准构建产物提供会话鉴权与独立到期清理。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。以下命令仅用于维护仍使用旧版挂载方式的实验室实例。
 
 ```bash
 kubectl -n kube-aiops-system create token kube-aiops-java-runtime --duration=1h | kubectl -n kube-aiops-system create secret generic kube-aiops-java-runtime-token --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
@@ -1163,7 +1163,7 @@ kubectl -n dev-base auth can-i get pods --subresource=exec
 kubectl -n dev-base auth can-i create pods --subresource=exec
 ```
 
-页面配置、核验和生效均可在线完成。新会话使用范围授权、已核验执行器和支持鉴权的已发布镜像。Arthas 仅监听目标 Pod 的回环地址，目标 JVM 按会话到期时间关闭该监听。平台同时保留会话清理和恢复检查。凭据轮换或变更 API 地址前先结束活动会话并确认清理。进程重启后，清理会复核原会话的 API 地址、CA 和执行身份，无法确认时保持待清理状态。
+页面配置、核验和生效均可在线完成。新会话使用范围授权、已核验执行器和已发布镜像。Arthas 仅监听目标 Pod 的回环地址，目标 JVM 按会话到期时间关闭该监听。平台同时保留会话清理和恢复检查。凭据轮换或变更 API 地址前先结束活动会话并确认清理。进程重启后，清理会复核原会话的 API 地址、CA 和执行身份，无法确认时保持待清理状态。
 
 ### Java 会话证据调查
 

@@ -2776,7 +2776,7 @@ paths:
     post:
       tags: [Incidents]
       operationId: changeJavaRuntimeImage
-      summary: Register an Arthas image, publish a scoped version, restore inheritance, or roll back
+      summary: Register and publish an Arthas image together, or make an individual catalog or scope change
       security:
         - PortalSession: []
       requestBody:
@@ -5275,7 +5275,7 @@ components:
         defaultTTLMinutes: {type: integer}
         executionReason:
           type: string
-          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, EXECUTION_IMAGE_AUTHENTICATION_REQUIRED, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
+          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
         limit:
           type: integer
           minimum: 1
@@ -5313,7 +5313,7 @@ components:
         canConfigureExecutor: {type: boolean}
         executionReason:
           type: string
-          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, EXECUTION_IMAGE_AUTHENTICATION_REQUIRED, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
+          enum: [AVAILABLE, EXECUTION_NOT_CONFIGURED, EXECUTION_SAFETY_GATE, EXECUTION_IMAGE_UNAVAILABLE, SESSION_PERMISSION_REQUIRED, EXECUTION_POLICY_DISABLED, EXECUTION_CLUSTER_UNBOUND, EXECUTION_NAMESPACE_NOT_ALLOWED, EXECUTION_CLUSTER_ENDPOINT_MISMATCH]
         executor:
           $ref: '#/components/schemas/JavaExecutorConfig'
         changes:
@@ -5396,6 +5396,7 @@ components:
         createdAt: {type: integer}
         note: {type: string}
         rollbackFrom: {type: integer, description: Target revision of a rollback. Zero for other changes.}
+        operation: {type: string, enum: [publish, register-publish, inherit, rollback]}
     JavaRuntimeCatalogImage:
       type: object
       required: [image, arthasVersion, jdk, architectures, note, author, createdAt]
@@ -5403,7 +5404,7 @@ components:
         image: {type: string}
         arthasVersion: {type: string}
         jdk: {type: string}
-        authenticated: {type: boolean, description: Supports the managed authenticated Arthas session protocol.}
+        name: {type: string, maxLength: 60}
         architectures:
           type: array
           items: {type: string}
@@ -5433,14 +5434,14 @@ components:
       additionalProperties: false
       required: [action]
       properties:
-        action: {type: string, enum: [register, publish, inherit, rollback]}
+        action: {type: string, enum: [register, register-publish, publish, inherit, rollback]}
         version: {type: integer, minimum: 0, description: Required current local version for scope changes.}
         target: {type: integer, minimum: 1, description: Required target version for rollbacks.}
         image: {type: string, maxLength: 512, description: Required digest-pinned reference for registration and publication.}
         note: {type: string, maxLength: 240, description: Required for scope changes.}
         arthasVersion: {type: string, maxLength: 40, description: Required for registration.}
         jdk: {type: string, maxLength: 40, description: Required for registration.}
-        authenticated: {type: boolean, description: Supports the managed authenticated Arthas session protocol.}
+        name: {type: string, maxLength: 60}
         architectures:
           type: array
           uniqueItems: true

@@ -43,11 +43,6 @@ func (r KubernetesRuntime) Discover(ctx context.Context, session Session) ([]JVM
 	if err := r.Client.WaitJavaDebugRunning(readyCtx, runtimeTarget(session.Target), name); err != nil {
 		return nil, err
 	}
-	if session.Authenticated {
-		if err := r.Client.CheckSecureArthas(ctx, session.Target.Namespace, session.Target.Pod, name); err != nil {
-			return nil, err
-		}
-	}
 	return DiscoverCandidates(ctx, KubernetesDiscoveryTransport{ClusterID: r.ClusterID, Client: r.Client}, session, name, time.Now())
 }
 

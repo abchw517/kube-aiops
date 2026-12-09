@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -87,5 +88,24 @@ func TestArthasRuntimeCommandsRejectUnsafeParametersBeforeDial(t *testing.T) {
 	}
 	if err := client.RunArthasCommandInDebugContainer(context.Background(), "orders", "orders-0", "arthas-session", 32123, "dashboard -n 1", 31, &strings.Builder{}, &strings.Builder{}); err == nil {
 		t.Fatal("command timeout above 30 seconds accepted")
+	}
+}
+
+func TestSecureArthasAttachReportsMissingRunner(t *testing.T) {
+	client, closeServer := newJavaExecTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		args := r.URL.Query()["command"]
+		if len(args) != 8 || args[0] != "/bin/sh" || args[4] != "attach" || args[5] != "123" {
+			t.Errorf("unexpected attach invocation: %v", args)
+		}
+		server := websocket.Server{Handler: websocket.Handler(func(conn *websocket.Conn) {
+			_ = websocket.Message.Send(conn, append([]byte{javaExecError},
+				`{"status":"Failure","reason":"NonZeroExitCode","details":{"causes":[{"reason":"ExitCode","message":"78"}]}}`...))
+		})}
+		server.ServeHTTP(w, r)
+	})
+	defer closeServer()
+	err := client.AttachSecureArthas(t.Context(), "orders", "orders-0", "arthas-session", 123, 32123, 123456789, &strings.Builder{}, &strings.Builder{})
+	if !errors.Is(err, ErrJavaArthasRunnerMissing) {
+		t.Fatalf("expected missing runner error, got %v", err)
 	}
 }

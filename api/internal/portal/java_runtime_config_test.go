@@ -29,7 +29,6 @@ func TestJavaRuntimeNamedClusterRequiresMatchingDirectConnection(t *testing.T) {
 		"JAVA_RUNTIME_CLUSTER_ID": "dev", "JAVA_RUNTIME_API_URL": endpoint,
 		"JAVA_RUNTIME_CA_FILE": "/dedicated/dev-ca.pem", "JAVA_RUNTIME_TOKEN_FILE": "/dedicated/dev-token",
 		"JAVA_RUNTIME_NAMESPACES": "dev-base", "JAVA_RUNTIME_DEBUG_IMAGE": "",
-		"JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB": "true",
 	} {
 		t.Setenv(key, value)
 	}
@@ -49,6 +48,10 @@ func TestJavaRuntimeNamedClusterRequiresMatchingDirectConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	orchestrator := managed.javaRuntime
+	legacy, legacyBlocker, err := managed.legacyJavaRuntime()
+	if err != nil || legacy == nil || legacyBlocker == nil {
+		t.Fatal("expected legacy recovery configuration")
+	}
 	target := javaruntime.Target{Cluster: "dev", Namespace: "dev-base"}
 	register := func(url, mode string) {
 		t.Helper()
@@ -57,28 +60,28 @@ func TestJavaRuntimeNamedClusterRequiresMatchingDirectConnection(t *testing.T) {
 			spec:   managedCluster{ID: "dev", Mode: mode, APIURL: url},
 		}})
 	}
-	if orchestrator.Available(target) || orchestrator.ScopeBlocker(target) != "EXECUTION_CLUSTER_ENDPOINT_MISMATCH" {
+	if orchestrator.Available(target) || legacyBlocker(target) != "EXECUTION_CLUSTER_ENDPOINT_MISMATCH" {
 		t.Fatal("unregistered target must not be admitted")
 	}
 	register(endpoint+"/", "pull")
-	if !orchestrator.Available(target) {
-		t.Fatal("correctly bound named target was unavailable")
+	if orchestrator.Available(target) || orchestrator.ScopeBlocker(target) != "EXECUTION_SAFETY_GATE" {
+		t.Fatal("legacy execution should be reserved for recovery")
 	}
-	if got := orchestrator.ScopeBlocker(javaruntime.Target{Cluster: "local", Namespace: "dev-base"}); got != "EXECUTION_CLUSTER_UNBOUND" {
+	if got := legacyBlocker(javaruntime.Target{Cluster: "local", Namespace: "dev-base"}); got != "EXECUTION_CLUSTER_UNBOUND" {
 		t.Fatalf("unexpected other cluster result: %s", got)
 	}
-	if got := orchestrator.ScopeBlocker(javaruntime.Target{Cluster: "dev", Namespace: "prod"}); got != "EXECUTION_NAMESPACE_NOT_ALLOWED" {
+	if got := legacyBlocker(javaruntime.Target{Cluster: "dev", Namespace: "prod"}); got != "EXECUTION_NAMESPACE_NOT_ALLOWED" {
 		t.Fatalf("unexpected namespace result: %s", got)
 	}
 	register("https://different.example.test", "pull")
-	if orchestrator.Available(target) || orchestrator.ScopeBlocker(target) != "EXECUTION_CLUSTER_ENDPOINT_MISMATCH" {
+	if orchestrator.Available(target) || legacyBlocker(target) != "EXECUTION_CLUSTER_ENDPOINT_MISMATCH" {
 		t.Fatal("retargeted cluster was admitted")
 	}
 	register(endpoint, "report")
 	if orchestrator.Available(target) {
 		t.Fatal("report-only cluster was admitted")
 	}
-	if !orchestrator.Configured(target) {
+	if legacy(target) == nil {
 		t.Fatal("cleanup should retain the original dedicated executor")
 	}
 }

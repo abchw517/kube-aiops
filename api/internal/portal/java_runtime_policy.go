@@ -2,7 +2,6 @@ package portal
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
@@ -33,9 +32,6 @@ func (a javaSessionRoutes) executionReason(ctx context.Context, actor identity.P
 	}
 	if a.orchestrator.ResolveImage != nil {
 		if _, err := a.orchestrator.ResolveImage(ctx, target); err != nil {
-			if errors.Is(err, errJavaImageAuthenticationRequired) {
-				return "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED"
-			}
 			return "EXECUTION_IMAGE_UNAVAILABLE"
 		}
 	}

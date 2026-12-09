@@ -274,7 +274,7 @@ function renderFilters(page: JavaRuntimePage): string {
       <label>命名空间<select name="namespace" id="java-namespaces" required${page.namespaces?.length ? "" : " disabled"}>${options(page.namespaces ?? [], page.namespace, "请选择命名空间")}</select></label>
       ${page.view === "policy" || overview ? "" : `<label>Pod 标签过滤<input name="podLabel" maxlength="382" placeholder="language_type=java" value="${escapeHtml(page.podLabel ?? "")}" pattern="[^=,]+=[^=,]*"></label>`}
       ${page.view === "policy" || overview ? "" : `<label>Pod 页大小<select name="limit">${options(limits, String(page.limit))}</select></label>`}
-      <button class="button" type="submit" ${page.namespaces?.length ? "" : "disabled"}>${page.view === "policy" ? "重新核对能力" : overview ? "刷新范围状态" : "查询实例"}</button>
+      <button class="button" type="submit" ${page.namespaces?.length ? "" : "disabled"}>${page.view === "policy" ? "刷新状态" : overview ? "刷新范围状态" : "查询实例"}</button>
     </form>
     <div class="java-runtime-scope-meta">
       <p class="muted" role="status" data-java-scope-notice>${page.namespacesError ?? (page.namespaces?.length === 0 ? "该集群暂无已归属且获授权的命名空间。" : "仅显示已归属且获授权的命名空间。")}</p>
@@ -480,6 +480,7 @@ function bindTaskDetails(root: HTMLElement, tasks: JavaRuntimeSession[]): void {
       info.innerHTML = `<dl class="java-runtime-details"><dt>目标</dt><dd>${escapeHtml(task.target.pod)} / ${escapeHtml(task.target.container)}</dd>
         <dt>范围</dt><dd>${escapeHtml(task.target.cluster)} / ${escapeHtml(task.target.namespace)}</dd>
         <dt>状态</dt><dd>${javaSessionLabels[task.state]}</dd>
+        ${task.debugImage ? `<dt>固定镜像</dt><dd>v${task.debugImage.revision} · ${escapeHtml(task.debugImage.image)}</dd>` : ""}
         ${task.errorCode ? `<dt>失败原因</dt><dd>${escapeHtml(javaSessionError({ body: { error: { code: task.errorCode } } }))}</dd>` : ""}</dl>
         <a class="button secondary" href="${escapeHtml(javaWorkbenchLink(task.id))}">打开工作台</a>`;
       evidence.textContent = "正在读取已有证据…";

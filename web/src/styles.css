@@ -649,6 +649,8 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-image-policy [data-image-tabs] { flex-wrap: wrap; padding-inline: 0; }
 .java-image-policy .table-wrap { max-width: 100%; overflow-x: auto; }
 .java-image-policy code { overflow-wrap: anywhere; }
+.java-image-policy [data-image-effective] { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.java-image-publish-actions { margin-top: 8px; }
 .java-image-policy [data-image-form-error]:empty { display: none; }
 .java-image-policy button + button { margin-inline-start: 4px; }
 
