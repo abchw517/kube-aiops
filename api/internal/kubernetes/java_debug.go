@@ -134,6 +134,12 @@ const (
 // JavaDebugStatus validates Pod identity even when the application container
 // has restarted. A replacement Pod cannot own an earlier session's agent.
 func (c *Client) JavaDebugStatus(ctx context.Context, target JavaTargetIdentity, name string) (JavaDebugState, error) {
+	return c.javaDebugStatus(ctx, target, name, false)
+}
+
+var ErrJavaDebugImagePull = errors.New("Java debug image could not be pulled")
+
+func (c *Client) javaDebugStatus(ctx context.Context, target JavaTargetIdentity, name string, reportImagePull bool) (JavaDebugState, error) {
 	if target.Cluster != c.config.ClusterID || !kubernetesDNSLabel.MatchString(target.Namespace) ||
 		!validJavaPodName(target.Pod) || !kubernetesDNSLabel.MatchString(name) || target.PodUID == "" {
 		return "", ErrJavaTargetChanged
@@ -149,6 +155,9 @@ func (c *Client) JavaDebugStatus(ctx context.Context, target JavaTargetIdentity,
 			EphemeralContainerStatuses []struct {
 				Name  string `json:"name"`
 				State struct {
+					Waiting *struct {
+						Reason string `json:"reason"`
+					} `json:"waiting"`
 					Running    *struct{} `json:"running"`
 					Terminated *struct{} `json:"terminated"`
 				} `json:"state"`
@@ -180,6 +189,12 @@ func (c *Client) JavaDebugStatus(ctx context.Context, target JavaTargetIdentity,
 			if status.Name != name {
 				continue
 			}
+			if waiting := status.State.Waiting; reportImagePull && waiting != nil {
+				switch waiting.Reason {
+				case "ImagePullBackOff", "ErrImagePull", "InvalidImageName":
+					return JavaDebugPending, ErrJavaDebugImagePull
+				}
+			}
 			if status.State.Running != nil {
 				return JavaDebugRunning, nil
 			}
@@ -196,7 +211,7 @@ func (c *Client) WaitJavaDebugRunning(ctx context.Context, target JavaTargetIden
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		state, err := c.JavaDebugStatus(ctx, target, name)
+		state, err := c.javaDebugStatus(ctx, target, name, true)
 		if err != nil {
 			return err
 		}

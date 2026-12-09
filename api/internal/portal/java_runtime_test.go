@@ -92,7 +92,6 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 			<-managed.javaRuntimeDone
 		}
 	}()
-	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "")
 	wrap, err := configureIdentityHandler(ctx, &bundle, store, nil, managed)
 	if err != nil {
 		t.Fatal(err)

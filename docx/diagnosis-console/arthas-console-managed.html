@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arthas 运行策略 · kube-aiops</title>
+<style>
+:root{--page:#f0f3ee;--paper:#fffdf8;--soft:#f5f8f2;--ink:#18372f;--muted:#526660;--green:#245c50;--mint:#e2efe5;--line:#dbe5db;--amber:#faf0da;--warn:#79501e;--red:#f8e8e1;--danger:#8d4035;--r:21px;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+h1,h2,h3,p,ul,dl{margin:0}h1{font-size:clamp(29px,4vw,42px);line-height:1.12;letter-spacing:-.04em}h2{font-size:20px;line-height:1.35}h3{font-size:16px}small,.small{font-size:13px}.muted{color:var(--muted)}.mono{font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+button,select,input,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #2d7966;outline-offset:3px}[hidden]{display:none!important}
+.top{background:var(--paper);border-bottom:1px solid var(--line)}.topin{display:flex;align-items:center;gap:15px;max-width:1450px;margin:auto;padding:13px 26px}.mark{background:var(--green);border-radius:11px;color:white;font-weight:800;width:34px;height:34px;display:grid;place-items:center}.brand{font-size:18px;font-weight:810;white-space:nowrap}.system{padding-left:15px;border-left:1px solid var(--line);font-weight:650}.demo{margin-left:auto;color:var(--muted);font-size:13px}
+.shell{max-width:1450px;margin:auto;padding:24px 26px 32px;display:grid;grid-template-columns:165px minmax(0,1fr);gap:28px}.side{padding-top:8px}.side h2{font-size:14px;margin:0 0 10px 11px}.side nav{display:grid;gap:4px}.side button{width:100%;text-align:left;color:var(--muted);background:none;border:0;border-radius:12px;padding:10px 11px;white-space:nowrap;font-weight:660}.side button[aria-current=page]{background:#dcebe1;color:var(--green)}.side button:hover{background:var(--mint)}
+main{min-width:0}.crumb{font-size:13px;color:var(--muted);margin-bottom:12px}.row,.head,.cardhead,.event,.versions li{display:flex;align-items:center;justify-content:space-between;gap:13px}.head{margin-bottom:18px;align-items:flex-end}.head p,.cardhead p{margin-top:5px}.cardhead{align-items:flex-start;margin-bottom:12px}
+.btn{border:1px solid #bfcec4;border-radius:11px;background:var(--paper);color:var(--green);min-height:40px;padding:7px 12px;font-weight:690;white-space:nowrap}.btn:hover:not(:disabled){background:var(--mint)}.primary{background:var(--green);color:white;border-color:var(--green)}.primary:hover:not(:disabled){background:#194c41}.link{padding:3px 0;min-height:34px;background:none;border:0;color:var(--green);font-weight:700}.link:hover{text-decoration:underline;text-underline-offset:4px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;min-width:0;box-shadow:0 6px 20px #223a2c09}.scope{margin-bottom:14px}.scopeform{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end}.scopefoot{margin-top:9px;display:flex;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
+label{display:grid;gap:5px;font-size:13px;font-weight:660}input,select,textarea{width:100%;min-width:0;min-height:40px;border:1px solid #bfcec4;border-radius:10px;padding:7px 9px;background:#fcfefb;color:var(--ink)}textarea{min-height:75px;resize:vertical}
+.banner{border-radius:16px;background:#e8f1e8;border:1px solid #d3e5d8;padding:12px 15px;margin-bottom:13px}.banner b{font-size:17px}.banner p{font-size:13px}.warn{background:var(--amber);border-color:#ebdfbf;color:var(--warn)}.bad{background:var(--red);border-color:#ecd4ca;color:var(--danger)}
+.tabs{display:flex;gap:17px;border-bottom:1px solid var(--line);margin-bottom:13px;overflow:auto}.tabs button{border:0;border-bottom:3px solid transparent;background:none;padding:7px 2px;color:var(--muted);white-space:nowrap;font-weight:670}.tabs button[aria-selected=true]{color:var(--green);border-bottom-color:var(--green)}.subtabs{margin-top:16px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.image-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.pill{display:inline-flex;align-items:center;background:var(--mint);color:var(--green);font-size:12px;font-weight:730;padding:3px 9px;border-radius:100px;white-space:nowrap}.pill.warn{background:var(--amber);color:var(--warn)}.pill.bad{background:var(--red);color:var(--danger)}.pill.gray{background:#edf1eb;color:var(--muted)}
+.facts{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(0,2fr);gap:8px 12px;margin:11px 0}.facts dt{color:var(--muted);font-size:13px}.facts dd{margin:0;font-weight:650;overflow-wrap:anywhere}.spacer{margin-top:12px}.list,.versions{list-style:none;padding:0}.event,.versions li{padding:10px 0;border-bottom:1px solid var(--line)}.event:last-child,.versions li:last-child{border-bottom:0}.event>div,.versions li>div{min-width:0}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.end{justify-content:flex-end}.form{display:grid;gap:11px}.inline{display:flex;gap:8px;align-items:center}.inline input{min-height:0;width:auto}.subsec{padding-top:10px;border-top:1px solid var(--line)}
+.catalog{display:grid;gap:8px}.entry{border:1px solid var(--line);border-radius:13px;padding:10px 11px;background:var(--soft)}.entry small{display:block;margin-top:2px}.entry code{display:block;margin-top:4px}
+.effective .facts{grid-template-columns:repeat(4,max-content minmax(0,1fr));margin:8px 0 0;gap:5px 8px}
+@media(max-width:1100px){.effective .facts{grid-template-columns:repeat(2,minmax(86px,max-content) minmax(0,1fr))}}
+@media(max-width:520px){.effective .facts{grid-template-columns:minmax(74px,.7fr) minmax(0,1fr)}}
+aside.tip{background:var(--soft);padding:12px;border-radius:12px;border:1px solid var(--line);margin-top:12px}.tip p+p{margin-top:5px}.scopepick{min-width:170px}.scopepick select{width:auto;min-width:170px}
+dialog{max-width:min(590px,calc(100vw - 22px));width:100%;max-height:90dvh;border:1px solid var(--line);border-radius:20px;padding:17px;background:var(--paper);color:var(--ink);box-shadow:0 22px 70px #17342d38}dialog::backdrop{background:#17342d58}dialog .form{margin-top:11px}
+.status{padding:5px 0;color:var(--danger);font-size:13px}.status:empty{display:none}
+details.democtrl{margin-top:17px;color:var(--muted);font-size:13px}details.democtrl summary{cursor:pointer;font-weight:650}details.democtrl .actions{margin-top:9px}
+.live:empty{display:none}.live{position:fixed;bottom:13px;right:13px;background:var(--green);color:white;border-radius:12px;padding:8px 12px;z-index:2;max-width:calc(100vw - 26px)}
+@media(max-width:1000px){.shell{grid-template-columns:132px minmax(0,1fr);gap:16px;padding-inline:17px}}
+@media(max-width:810px){.shell{display:block;padding-top:12px}.side h2{display:none}.side nav{display:flex;overflow:auto;margin-bottom:12px}.cols{grid-template-columns:1fr}.side button{width:auto}}
+@media(max-width:520px){body{font-size:14px}.shell{padding-inline:11px}.topin{padding:9px 11px;gap:7px}.brand{font-size:15px}.system{font-size:12px;padding-left:8px}.demo{font-size:11px}.mark{width:28px;height:28px}.scopeform{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:12px}.head{align-items:flex-start}.head .btn{white-space:normal}.cardhead{flex-wrap:wrap}.facts{grid-template-columns:minmax(76px,.7fr) minmax(0,2fr)}.event,.versions li{align-items:flex-start}.scopepick{width:100%}.scopepick select{width:100%}}
+</style>
+</head>
+<body>
+<header class="top"><div class="topin"><span class="mark" aria-hidden="true">K</span><span class="brand">kube-aiops</span><span class="system">诊断控制台</span><span class="demo">交互原型 · 模拟数据</span></div></header>
+<div class="shell">
+<aside class="side"><h2>Java Runtime</h2><nav aria-label="Java Runtime" id="nav"></nav></aside>
+<main>
+  <p class="crumb" id="crumb"></p>
+  <div id="header"></div>
+  <section class="panel scope" aria-label="诊断范围"><div class="scopeform">
+    <label>环境<select id="environment"></select></label><label>集群<select id="cluster"></select></label><label>命名空间<select id="namespace"></select></label>
+    <button type="button" class="btn" data-act="refresh">刷新状态</button></div>
+    <div class="scopefoot small muted"><span>仅显示已归属且获授权的命名空间</span><span id="refreshed"></span></div></section>
+  <div id="content"></div>
+  <details class="democtrl"><summary>演示权限</summary><div class="actions"><button class="btn" type="button" data-act="credential-expired">模拟执行器凭据失效</button><label>角色<select id="role"><option value="admin">登记与发布</option><option value="publisher">范围发布者</option><option value="reader">只读用户</option></select></label></div></details>
+</main></div>
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="cardhead"><h2 id="dialog-title"></h2><form method="dialog"><button class="btn">关闭</button></form></div><div id="dialog-body"></div></dialog>
+<div class="live" role="status" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const h=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clusters={dev:{label:'研发',names:['dev-base','dev-payments']},prod:{label:'生产',names:['prod-orders']}};
+const ui={cluster:'dev',ns:'dev-base',page:'policy',tab:'images',imageTab:'publish',scope:'ns',role:'admin',refreshed:Date.now()};
+const pages={policy:'运行策略',instances:'JVM 实例',tasks:'诊断任务'};
+const scopes={ns:'命名空间覆盖',cluster:'集群默认',global:'平台全局默认'};
+const tabNames={overview:'能力与策略',images:'Arthas 镜像',audit:'变更记录'};
+const imageTabs={publish:'发布配置',catalog:'镜像清单',history:'版本历史'};
+const registry='harbor.example.com/diagnostics/arthas-debug@sha256:';
+const key=()=>ui.cluster+'/'+ui.ns;
+const scopeKey=()=>ui.scope==='global'?'global':ui.scope==='cluster'?ui.cluster:key();
+const scopeTitle=()=>ui.scope==='global'?'平台全局默认':ui.scope==='cluster'?ui.cluster+' · 集群默认':key();
+const canRegister=()=>ui.role==='admin';
+const canPublish=()=>ui.role==='admin'||(ui.role==='publisher'&&ui.scope==='ns');
+const canManage=()=>ui.role==='admin';
+const canDiagnose=()=>ui.role!=='reader';
+const catalog=[
+  {digest:registry+'41'.repeat(32),version:'4.3.4',jdk:'21.0.3',arch:'amd64',name:'标准镜像',kind:'standard'},
+  {digest:registry+'bc'.repeat(32),version:'4.3.4',jdk:'21.0.3',arch:'amd64',name:'标准镜像更新',kind:'standard'},
+  {digest:registry+'9e'.repeat(32),version:'4.3.4',jdk:'21.0.3',arch:'amd64',name:'存量镜像样例',kind:'legacy'}
+];
+const history=new Map([
+  ['global',[{rev:1,digest:catalog[0].digest,action:'发布',note:'平台默认镜像',at:Date.now()-86400000}]],
+  ['dev/dev-base',[{rev:1,digest:catalog[0].digest,action:'发布',note:'存量发布记录 · 升级后直接生效',at:Date.now()-3600000}]],
+]);
+const configs=new Map();
+const events=[];
+const running=[{id:'JR-1048',scope:'dev/dev-base',source:'JVM 实例',pod:'orders-api-7d8c',pid:'1',image:catalog[0].digest,version:1,expires:Date.now()+900000,state:'运行中',phase:'Arthas 已就绪'}];
+let taskSeq=1048;
+const config=()=>{if(!configs.has(key()))configs.set(key(),{executor:'inherit',identity:'kube-aiops/java-runtime',paused:false,ttl:15,max:16});return configs.get(key());};
+function revision(scope){return history.get(scope)?.[0];}
+function effective(level='ns'){
+ const levels=level==='ns'?[[key(),'ns'],[ui.cluster,'cluster'],['global','global']]:level==='cluster'?[[ui.cluster,'cluster'],['global','global']]:[['global','global']];
+ for(const [scope,source] of levels){const item=revision(scope);if(item?.digest)return {...item,source,scope};}
+}
+const time=ms=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(ms);
+const badge=(label,tone='')=>'<span class="pill '+tone+'">'+h(label)+'</span>';
+const button=(label,act,style='btn',v='')=>'<button type="button" class="'+style+'" data-act="'+act+'" data-value="'+h(v)+'">'+h(label)+'</button>';
+const facts=pairs=>'<dl class="facts">'+pairs.map(([label,value])=>'<dt>'+h(label)+'</dt><dd>'+h(value)+'</dd>').join('')+'</dl>';
+const tabs=(items,current,act,css='')=>'<nav class="tabs '+css+'" role="tablist" aria-label="'+(css?'镜像视图':'运行策略视图')+'">'+Object.entries(items).map(([k,v])=>'<button type="button" aria-selected="'+(k===current)+'" role="tab" data-act="'+act+'" data-value="'+k+'">'+v+'</button>').join('')+'</nav>';
+const inventory=digest=>catalog.find(item=>item.digest===digest);
+const active=()=>running.filter(t=>t.scope===key()&&t.state==='运行中').length;
+function readiness(){
+ const c=config();
+ if(c.executor==='stale')return ['执行身份已失效','请在诊断执行器中更新连接或凭据。','warn'];
+ if(c.paused)return ['已暂停新诊断','恢复会话策略后可以新建诊断。','warn'];
+ if(!effective())return ['待发布镜像','当前范围尚未选择 Arthas 镜像。','warn'];
+ if(!canDiagnose())return ['可查看运行状态','当前账号没有发起诊断的权限。',''];
+ if(active()>=c.max)return ['活动会话已达上限','等待现有会话结束后即可新建。','warn'];
+ return ['可启动诊断会话','新会话将使用当前范围生效的镜像版本。',''];
+}
+function render(){
+ $('environment').innerHTML=Object.entries(clusters).map(([k,v])=>'<option value="'+k+'"'+(k===ui.cluster?' selected':'')+'>'+v.label+'</option>').join('');
+ $('cluster').innerHTML='<option>'+ui.cluster+'</option>';
+ $('namespace').innerHTML=clusters[ui.cluster].names.map(ns=>'<option'+(ns===ui.ns?' selected':'')+'>'+ns+'</option>').join('');
+ $('refreshed').textContent=key()+' · 更新于 '+time(ui.refreshed)+'（UTC+8）';
+ $('role').value=ui.role;
+ $('crumb').textContent='诊断控制台 / '+pages[ui.page];
+ $('nav').innerHTML=Object.entries(pages).map(([k,v])=>'<button type="button" data-act="page" data-value="'+k+'"'+(ui.page===k?' aria-current="page"':'')+'>'+v+'</button>').join('');
+ $('header').innerHTML='<div class="head"><div><h1>'+pages[ui.page]+'</h1><p class="muted">'+({policy:'查看当前范围的执行身份、会话策略与生效镜像。',instances:'在授权范围内从 JVM 实例或当前告警发起诊断。',tasks:'查看会话状态、固定的镜像版本和清理结果。'})[ui.page]+'</p></div>'+
+ (ui.page==='policy'?button('查看 JVM 实例','page','btn','instances'):button('返回运行策略','page','btn','policy'))+'</div>';
+ if(ui.page==='instances')return $('content').innerHTML=instances();
+ if(ui.page==='tasks')return $('content').innerHTML=tasks();
+ const [status,description,tone]=readiness();
+ $('content').innerHTML='<section class="banner row '+tone+'" aria-label="当前诊断状态"><div><b>'+status+'</b><p>'+description+'</p></div>'+badge(key(),tone)+'</section>'+
+ tabs(tabNames,ui.tab,'tab')+(ui.tab==='images'?images():ui.tab==='audit'?audit():overview());
+}
+function overview(){
+ const c=config(), image=effective();
+ const card=(title,tag,details,action)=>'<section class="panel"><div class="cardhead"><h2>'+title+'</h2>'+tag+'</div>'+details+action+'</section>';
+ return '<div class="cols">'+card('诊断执行器',badge(c.executor==='stale'?'凭据已失效':'已生效',c.executor==='stale'?'warn':''),
+ facts([['身份来源',c.executor==='custom'?'专用 ServiceAccount':'继承集群连接'],['执行身份',c.identity]]),canManage()?button('配置执行器','executor'):'')+
+ card('诊断会话策略',badge(c.paused?'已暂停':'允许新建',c.paused?'warn':''),facts([['默认有效期',c.ttl+' 分钟'],['活动会话',active()+' / '+c.max]]),canManage()?button('编辑会话策略','policy-edit'):'')+
+ card('Arthas 镜像',badge(image?'当前生效':'待发布',image?'':'warn'),facts([['版本',image?'v'+image.rev:'—'],['配置来源',image?scopes[image.source]:'—']]),button('查看镜像','tab','btn','images'))+
+ card('Java 证据调查',badge(ui.ns==='dev-base'?'已绑定':'未绑定',ui.ns==='dev-base'?'':'gray'),'<p class="muted">仅在扩展证据调查时使用 AI 服务范围绑定。</p>','')+'</div>';
+}
+function images(){
+ const image=effective(ui.scope), item=image&&inventory(image.digest);
+ const current=image?'<div class="entry effective"><div class="row"><strong>'+h(item?.name??'已发布镜像')+'</strong>'+badge('当前生效')+'</div><code class="mono">'+h(image.digest)+'</code>'+
+ facts([['配置来源',scopes[image.source]],['发布版本','v'+image.rev],['Arthas / JDK',item?.version+' / '+item?.jdk],['架构',item?.arch]])+'</div>':'<p class="muted">当前范围暂无已发布镜像。</p>';
+ return '<section class="panel"><div class="cardhead"><div><h2>Arthas 调试镜像</h2><p class="muted">发布后，新会话立即使用生效版本。运行中的会话继续使用启动时的镜像。</p></div>'+
+ '<label class="scopepick">发布范围<select id="image-scope"><option value="ns">'+h(key())+'</option><option value="cluster">'+h(ui.cluster)+' · 集群默认</option><option value="global">平台全局默认</option></select></label></div>'+
+ '<div class="spacer">'+current+'</div>'+tabs(imageTabs,ui.imageTab,'image-tab','subtabs')+
+ (ui.imageTab==='catalog'?catalogView():ui.imageTab==='history'?versionView():publishView())+'</section>';
+}
+function catalogView(){
+ return '<div class="cardhead"><h3>已登记镜像</h3>'+(canRegister()?button('登记镜像','register'):'')+'</div><div class="catalog">'+catalog.map(item=>
+ '<div class="entry"><strong>'+h(item.name)+'</strong><small class="muted">Arthas '+h(item.version)+' · JDK '+h(item.jdk)+' · '+h(item.arch)+'</small><code class="mono">'+h(item.digest)+'</code></div>').join('')+'</div>';
+}
+function imageOptions(){return catalog.map((item,i)=>'<option value="'+i+'">'+h(item.name+' · '+item.version+' · '+item.digest.slice(-12))+'</option>').join('');}
+function publishView(){
+ if(!canPublish())return '<p class="muted">当前角色可查看此范围配置。</p>';
+ const hasOverride=ui.scope!=='global'&&Boolean(revision(scopeKey())?.digest);
+ return '<div class="cols image-grid"><form class="form" data-form="publish"><h3>发布到 '+h(scopeTitle())+'</h3>'+
+ '<label>已登记镜像<select required name="artifact"><option value="">请选择镜像</option>'+imageOptions()+'</select></label>'+
+ '<label>发布说明<textarea name="note" required maxlength="240" placeholder="填写发布原因或工单号"></textarea></label>'+
+ '<div class="actions"><button class="btn primary" type="submit">发布镜像</button>'+
+ (canRegister()?button('登记并发布','register-publish'):'')+(hasOverride?button('恢复继承','inherit'):'')+'</div><p class="status" role="status"></p></form>'+
+ '<aside class="tip"><strong>生效顺序</strong><p>命名空间覆盖 → 集群默认 → 平台全局默认。</p><p class="muted small">发布、回滚与恢复继承均写入版本历史。</p></aside></div>';
+}
+function versionView(){
+ const list=history.get(scopeKey())??[];
+ if(!list.length)return '<p class="muted">此范围暂无操作记录，当前镜像按上级继承。</p>';
+ return '<ul class="versions">'+list.map((v,i)=>'<li><div><strong>v'+v.rev+' · '+h(v.action)+'</strong> '+(i===0?badge(v.digest?'当前版本':'当前继承'):'')+
+ '<p class="small muted">'+h(v.actor??'local:admin')+' · '+time(v.at)+' · '+h(v.note)+'</p><code class="mono">'+h(v.digest||'继承上级镜像')+'</code></div>'+
+ (i>0&&v.digest&&canPublish()?button('回滚到此版本','rollback','btn',v.rev):'')+'</li>').join('')+'</ul>';
+}
+function auditor(label,detail,scope=key()){events.unshift({label,detail,scope,at:Date.now()});}
+function audit(){
+ const items=events.filter(ev=>[key(),ui.cluster,'global'].includes(ev.scope));
+ return '<section class="panel"><div class="cardhead"><h2>当前范围变更</h2></div>'+
+ (items.length?'<ul class="list">'+items.map(ev=>'<li class="event"><div><strong>'+h(ev.label)+'</strong><p class="small muted">'+h(ev.detail)+'</p></div><small>'+time(ev.at)+'</small></li>').join('')+'</ul>':'<p class="muted">当前范围暂无本次演示操作。</p>')+'</section>';
+}
+const pod=()=>ui.cluster==='prod'?'payments-api-6ff74':'orders-api-7d8c';
+function instances(){
+ const [label,detail,tone]=readiness();
+ const allowed=canDiagnose()&&!tone&&active()<config().max;
+ return '<div class="cols"><section class="panel"><div class="cardhead"><h2>JVM 实例</h2>'+badge('已就绪')+'</div>'+
+ facts([['Pod / 容器',pod()+' / app'],['范围',key()],['会话状态',label]])+'<p class="muted small">'+h(detail)+'</p>'+
+ '<div class="spacer">'+(allowed?button('发起诊断','start','btn primary','JVM 实例'):button('查看运行策略','page','btn','policy'))+'</div></section>'+
+ '<section class="panel"><div class="cardhead"><h2>当前 JVM 告警</h2>'+badge('Alertmanager','warn')+'</div><p>服务 JVM 线程数异常</p>'+
+ '<div class="spacer">'+button('核对告警目标','alert')+'</div></section></div>';
+}
+function tasks(){
+ const list=running.filter(t=>t.scope===key());
+ return '<section class="panel"><div class="cardhead"><h2>当前范围任务</h2><small class="muted">当前运行 '+active()+' 个</small></div>'+
+ (list.length?'<ul class="list">'+list.map(t=>'<li class="event"><div><strong>'+h(t.id)+' · '+h(t.pod)+'</strong><p class="small muted">'+h(t.source)+' · 镜像 v'+t.version+' · '+h(t.phase)+'</p></div><div class="actions">'+badge(t.state,t.state==='失败'?'bad':t.state==='运行中'?'':'gray')+button('查看详情','task','btn',t.id)+'</div></li>').join('')+'</ul>':'<p class="muted">当前范围暂无诊断任务。</p>')+'</section>';
+}
+function openDialog(title,body){
+ $('dialog-title').textContent=title;
+ $('dialog-body').innerHTML=body;
+ if(!$('dialog').open)$('dialog').showModal();
+}
+const dialogForm=(act,fields,label='保存')=>'<form class="form" data-form="'+act+'">'+fields+'<p class="status" role="alert"></p><div class="actions end"><button class="btn primary" type="submit">'+label+'</button></div></form>';
+const noteField='<label>操作说明<textarea name="note" required maxlength="240"></textarea></label>';
+function registerDialog(withPublish){
+ openDialog(withPublish?'登记并发布镜像':'登记镜像',dialogForm(withPublish?'register-publish':'register',
+ (withPublish?'<p class="muted">发布范围 · '+h(scopeTitle())+'</p>':'')+
+ '<label>镜像完整 digest<input name="digest" required placeholder="registry/repository@sha256:…"></label>'+
+ '<label>镜像名称<input name="name" required maxlength="60"></label><div class="cols"><label>Arthas 版本<input name="version" value="4.3.4" required></label>'+
+ '<label>JDK<input name="jdk" value="21.0.3" required></label></div><label>架构<select name="arch"><option>amd64</option><option>arm64</option></select></label>'+
+ (withPublish?noteField:''),withPublish?'登记并立即发布':'保存镜像'));
+}
+function writeVersion(digest,action,note){
+ const scope=scopeKey(), items=history.get(scope)??[];
+ const entry={rev:(items[0]?.rev??0)+1,digest,action,note,actor:ui.role==='publisher'?'local:publisher':'local:admin',at:Date.now()};
+ history.set(scope,[entry,...items]);
+ auditor(action,'v'+entry.rev+' · '+note,scope);
+ ui.refreshed=Date.now();
+ ui.imageTab='history';
+ return entry;
+}
+function confirmChange(kind,rev=''){
+ const selected=(history.get(scopeKey())??[]).find(item=>item.rev===Number(rev));
+ const label=kind==='inherit'?'恢复继承':'回滚镜像';
+ openDialog(label,dialogForm(kind,'<p>目标范围 · '+h(scopeTitle())+'</p><p class="muted">'+
+ (selected?'将恢复 v'+selected.rev+' 的镜像，并写入新版本。':'取消本级覆盖，后续会话使用上级生效镜像。')+
+ '</p><input type="hidden" name="revision" value="'+h(rev)+'">'+noteField,'确认'+label));
+}
+function executorDialog(){
+ const c=config();
+ openDialog('配置诊断执行器',dialogForm('executor','<p class="muted">'+h(key())+'。保存时核验执行身份。</p><label>执行身份<select name="mode"><option value="inherit"'+(c.executor==='inherit'?' selected':'')+'>继承集群连接</option><option value="custom"'+(c.executor==='custom'?' selected':'')+'>专用 ServiceAccount</option></select></label>'+
+ '<label id="custom"'+(c.executor==='custom'?'':' hidden')+'>已配置的 ServiceAccount<select name="account"><option>diagnostics/arthas-runtime</option><option>platform/java-diagnostics</option></select></label>','保存并启用'));
+}
+function policyDialog(){
+ const c=config();
+ openDialog('编辑诊断会话策略',dialogForm('policy-edit','<label class="inline"><input type="checkbox" name="enabled"'+(!c.paused?' checked':'')+'>允许新建诊断会话</label>'+
+ '<div class="cols"><label>默认有效期（分钟）<input required type="number" min="1" max="30" name="ttl" value="'+c.ttl+'"></label>'+
+ '<label>活动会话上限<input required type="number" min="1" max="16" name="max" value="'+c.max+'"></label></div>','保存策略'));
+}
+function showAlert(checked=false){
+ openDialog('核对告警目标','<p>服务 JVM 线程数异常</p>'+facts([['告警来源','Alertmanager'],['范围',key()],['Pod / 容器',pod()+' / app'],['核对结果',checked?'当前 Pod UID 与容器身份匹配':'待核对当前目标']])+
+ '<div class="actions end">'+(!checked?button('核对当前目标','alert-checked','btn primary'):canDiagnose()&&!readiness()[2]&&active()<config().max?button('继续发起诊断','start','btn primary','Alertmanager'):'<p class="muted">'+h(readiness()[1])+'</p>')+'</div>');
+}
+function showStart(source){
+ if(!canDiagnose()||readiness()[2]||active()>=config().max)return;
+ const image=effective();
+ openDialog('选择 JVM',dialogForm('start',facts([['范围',key()],['目标',pod()+' / app'],['会话镜像','v'+image.rev+' · '+image.digest.slice(-12)],['有效期',config().ttl+' 分钟']])+
+ '<input type="hidden" name="source" value="'+h(source)+'"><label>JVM 进程<select name="pid" required><option value="1">PID 1 · application.jar</option><option value="28">PID 28 · worker.jar</option></select></label>','确认启动'));
+}
+function taskDetail(t){
+ openDialog('诊断任务 '+t.id,facts([['范围',t.scope],['来源',t.source],['Pod / JVM',t.pod+' / PID '+t.pid],['固定镜像','v'+t.version+' · '+t.image],['截止时间',time(t.expires)+'（UTC+8）'],['当前阶段',t.phase],['状态',t.state]])+
+ (t.state==='失败'?'<div class="banner bad"><b>Arthas 启动失败</b><p>此模拟镜像缺少标准运行器。请在运行策略发布标准构建产物。</p></div>':'')+
+ (t.state==='运行中'&&canDiagnose()?'<div class="actions end">'+button('模拟到期','expire','btn',t.id)+button('结束诊断','stop','btn primary',t.id)+'</div>':''));
+}
+function refresh(){ui.refreshed=Date.now();renderScreen();notify('当前范围状态已刷新');}
+let timer;
+function notify(text){
+ clearTimeout(timer);$('toast').textContent=text;
+ timer=setTimeout(()=>$('toast').textContent='',2900);
+}
+function renderScreen(){render();const scope=$('image-scope');if(scope)scope.value=ui.scope;}
+function finish(text){if($('dialog').open)$('dialog').close();renderScreen();notify(text);}
+function fail(form,text){form.querySelector('.status').textContent=text;}
+window.addEventListener('click',event=>{
+ const trigger=event.target.closest('[data-act]');
+ if(!trigger)return;
+ const {act,value}=trigger.dataset;
+ switch(act){
+ case 'page':ui.page=value;renderScreen();break;
+ case 'tab':ui.tab=value;renderScreen();break;
+ case 'image-tab':ui.imageTab=value;renderScreen();break;
+ case 'refresh':refresh();break;
+ case 'credential-expired':config().executor='stale';ui.page='policy';ui.tab='overview';renderScreen();notify('已模拟执行器凭据失效');break;
+ case 'register':if(canRegister())registerDialog(false);break;
+ case 'register-publish':if(canRegister()&&canPublish())registerDialog(true);break;
+ case 'rollback':case 'inherit':if(canPublish())confirmChange(act,value);break;
+ case 'executor':if(canManage())executorDialog();break;
+ case 'policy-edit':if(canManage())policyDialog();break;
+ case 'alert':showAlert();break;
+ case 'alert-checked':showAlert(true);break;
+ case 'start':showStart(value);break;
+ case 'task':{const t=running.find(task=>task.id===value&&task.scope===key());if(t)taskDetail(t);break;}
+ case 'stop':case 'expire':{
+  const t=running.find(task=>task.id===value&&task.scope===key()&&task.state==='运行中');
+  if(!t||!canDiagnose())break;
+  t.state='待清理';t.phase=act==='expire'?'有效期已到 · 正在确认清理':'已请求停止 · 正在确认清理';
+  renderScreen();taskDetail(t);
+  setTimeout(()=>{t.state=act==='expire'?'已到期':'已停止';t.phase='监听已关闭 · 清理已确认';renderScreen();if($('dialog').open&&$('dialog-title').textContent.endsWith(t.id))taskDetail(t);notify('会话清理已确认');},700);
+  break;
+ }
+ }
+});
+window.addEventListener('change',event=>{
+ const field=event.target;
+ switch(field.id){
+ case 'environment':ui.cluster=field.value;ui.ns=clusters[ui.cluster].names[0];ui.scope='ns';ui.refreshed=Date.now();renderScreen();break;
+ case 'namespace':ui.ns=field.value;ui.scope='ns';ui.refreshed=Date.now();renderScreen();break;
+ case 'image-scope':ui.scope=field.value;renderScreen();break;
+ case 'role':ui.role=field.value;renderScreen();break;
+ }
+ if(field.name==='mode'&&$('custom'))$('custom').hidden=field.value!=='custom';
+});
+window.addEventListener('submit',event=>{
+ const form=event.target;
+ if(!form.dataset.form)return;
+ event.preventDefault();
+ const fields=new FormData(form), value=name=>String(fields.get(name)??'').trim(), action=form.dataset.form;
+ switch(action){
+ case 'publish':{
+  if(!canPublish())return;
+  const item=inventory(catalog[Number(value('artifact'))]?.digest);
+  if(!value('artifact')||!item||!value('note'))return fail(form,'请选择镜像并填写发布说明。');
+  writeVersion(item.digest,'发布',value('note'));finish('镜像已发布，新会话即刻使用');break;
+ }
+ case 'register':case 'register-publish':{
+  if(!canRegister()||(action==='register-publish'&&!canPublish()))return;
+  const digest=value('digest');
+  if(!/^[^\s@]+@sha256:[0-9a-f]{64}$/i.test(digest))return fail(form,'请输入完整镜像地址和 64 位 SHA-256 digest。');
+  if(inventory(digest))return fail(form,'该 digest 已登记，请从发布配置中选用。');
+  if(!value('name')||!value('version')||!value('jdk')||(action==='register-publish'&&!value('note')))return fail(form,'请填写完整登记信息与操作说明。');
+  catalog.push({digest,name:value('name'),version:value('version'),jdk:value('jdk'),arch:value('arch'),kind:'standard'});
+  if(action==='register-publish'){writeVersion(digest,'登记并发布',value('note'));finish('登记与发布已完成，新会话即刻使用');}
+  else{ui.imageTab='catalog';auditor('登记镜像',value('name'),'global');finish('镜像已登记');}
+  break;
+ }
+ case 'inherit':case 'rollback':{
+  if(!canPublish())return;
+  const selected=(history.get(scopeKey())??[]).find(item=>item.rev===Number(value('revision')));
+  if(!value('note')||(action==='rollback'&&!selected?.digest))return fail(form,'请填写操作说明并确认目标版本。');
+  if(action==='inherit'&&ui.scope==='global')return;
+  writeVersion(action==='rollback'?selected.digest:'',action==='rollback'?'回滚':'恢复继承',value('note'));finish(action==='rollback'?'回滚版本已生效':'已恢复继承');break;
+ }
+ case 'executor':{
+  if(!canManage())return;
+  const c=config();c.executor=value('mode');c.identity=c.executor==='custom'?value('account'):'kube-aiops/java-runtime';
+  auditor('保存执行器',c.identity);finish('执行器已保存并启用');break;
+ }
+ case 'policy-edit':{
+  if(!canManage())return;
+  const c=config();c.paused=!fields.has('enabled');c.ttl=Number(value('ttl'));c.max=Number(value('max'));
+  auditor('更新会话策略',c.paused?'暂停新建':'允许新建 · '+c.ttl+' 分钟');finish('会话策略已生效');break;
+ }
+ case 'start':{
+  const image=effective();
+  if(!image||!canDiagnose()||readiness()[2]||active()>=config().max)return fail(form,'当前范围无法新建会话，请查看运行策略。');
+  const legacy=inventory(image.digest)?.kind==='legacy';
+  const task={id:'JR-'+(++taskSeq),scope:key(),source:value('source'),pod:pod(),pid:value('pid'),image:image.digest,version:image.rev,
+   expires:Date.now()+config().ttl*60000,state:legacy?'失败':'运行中',phase:legacy?'启动阶段 · 缺少标准 Arthas 运行器':'Arthas 已就绪'};
+  running.unshift(task);ui.page='tasks';$('dialog').close();renderScreen();taskDetail(task);
+  break;
+ }
+ }
+});
+renderScreen();
+</script>
+</body>
+</html>

@@ -77,8 +77,7 @@ func TestJavaImageRevisionSelection(t *testing.T) {
 	change := func(cluster, ns, action, image string, version, target int64, want int) {
 		t.Helper()
 		response := httptest.NewRecorder()
-		request := httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx)
-		accepted := publishJavaImage(response, request, store, cluster, ns, "local:publisher", javaImageChange{
+		accepted := publishJavaImage(response, ctx, store, cluster, ns, "local:publisher", javaImageChange{
 			Action: action, Image: image, Version: &version, Note: "OPS-2", Target: target,
 		})
 		if response.Code != want || accepted != (want == http.StatusOK) {
@@ -166,6 +165,7 @@ func TestJavaImageRoutesRequireActionAndScopeGrants(t *testing.T) {
 		"accounts": {
 			"ldap:reader":{"id":"ldap:reader","kind":"ldap","generation":"fixture","roles":["read"]},
 			"ldap:registrar":{"id":"ldap:registrar","kind":"ldap","generation":"fixture","roles":["register"]},
+			"ldap:combined":{"id":"ldap:combined","kind":"ldap","generation":"fixture","roles":["read","register","publish"]},
 			"ldap:publisher":{"id":"ldap:publisher","kind":"ldap","generation":"fixture","roles":["read","publish"]},
 			"ldap:rollback":{"id":"ldap:rollback","kind":"ldap","generation":"fixture","roles":["read","rollback"]}
 		},
@@ -272,4 +272,23 @@ func TestJavaImageRoutesRequireActionAndScopeGrants(t *testing.T) {
 		view.Version <= newVersion || view.History[0].RollbackFrom != previous.Version {
 		t.Fatalf("rollback did not restore scope and append history: %+v", view)
 	}
+
+	combined := login("combined")
+	imageC := "registry.example/arthas@sha256:" + strings.Repeat("c", 64)
+	combinedBody := func(version int64) string {
+		return fmt.Sprintf(`{"action":"register-publish","name":"标准镜像","image":%q,"version":%d,"note":"OPS-3","arthasVersion":"4.3.4","jdk":"21","architectures":["amd64"]}`, imageC, version)
+	}
+	current := read(scope, reader)
+	request(http.MethodPost, scope, combinedBody(current.Version), registrar, http.StatusForbidden)
+	request(http.MethodPost, scope, combinedBody(current.Version), publisher, http.StatusForbidden)
+	request(http.MethodPost, scope, combinedBody(previous.Version), combined, http.StatusConflict)
+	if registered, err := javaImageCatalogEntry(ctx, store, imageC); err != nil || registered {
+		t.Fatalf("failed publication left a partial catalog entry: registered=%t error=%v", registered, err)
+	}
+	request(http.MethodPost, scope, combinedBody(current.Version), combined, http.StatusNoContent)
+	view := read(scope, reader)
+	if view.Effective.Image != imageC || view.History[0].Operation != "register-publish" {
+		t.Fatalf("atomic registration and publication did not go live: %+v", view)
+	}
+	request(http.MethodPost, scope, combinedBody(view.Version), combined, http.StatusConflict)
 }

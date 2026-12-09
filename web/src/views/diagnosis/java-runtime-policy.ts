@@ -36,7 +36,7 @@ export function renderJavaRuntimePolicy(scope: Scope): string {
 const changeLabels: Record<string, string> = {
   "executor:enable": "核验并启用执行器", "executor:disable": "停用执行器",
   "executor:unassign": "解除执行器范围归属",
-  "Java 调试镜像 register": "登记镜像", "Java 调试镜像 publish": "发布镜像",
+  "Java 调试镜像 register": "登记镜像", "Java 调试镜像 register-publish": "登记并发布镜像", "Java 调试镜像 publish": "发布镜像",
   "Java 调试镜像 rollback": "回滚镜像", "Java 调试镜像 inherit": "恢复镜像继承",
 };
 
@@ -54,22 +54,22 @@ function readiness(data: JavaRuntimePolicyStatus, scope: Scope): string {
   const available = data.executionReason === "AVAILABLE";
   const action = data.executionReason === "EXECUTION_POLICY_DISABLED" && data.canEdit
     ? '<button type="button" class="button" data-policy-edit>编辑会话策略</button>'
-    : (data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE" || data.executionReason === "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED")
-    ? '<button type="button" class="button" data-policy-open-tab="images">核对 Arthas 镜像</button>'
+    : data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE"
+    ? '<button type="button" class="button" data-policy-open-tab="images">查看 Arthas 镜像</button>'
     : (data.executionReason === "EXECUTION_NOT_CONFIGURED" || data.executionReason === "EXECUTION_SAFETY_GATE") && data.canConfigureExecutor
     ? '<button type="button" class="button" data-java-executor-open="configure">配置执行器</button>'
     : "";
   return `<div><p class="muted">当前诊断能力 · ${h(scope.cluster)} / ${h(scope.namespace)}</p>
     <h2>${available ? "可启动诊断会话" : "暂不可启动诊断"}</h2>
-    <p>${available ? "执行条件已核对。Java 证据调查可按需配置。" : h(javaExecutionReason(data))}</p></div>${action}`;
+    <p>${available ? "新会话将使用当前范围生效的镜像版本。" : h(javaExecutionReason(data))}</p></div>${action}`;
 }
 
 function overview(data: JavaRuntimePolicyStatus, scope: Scope, images?: JavaRuntimeImages): string {
   const params = new URLSearchParams({ bindSource: "java-runtime", sourceId: scope.cluster, namespace: scope.namespace });
   const executor = data.executorState ? executorStates[data.executorState] : data.executorConfigured ? "已配置" : "未配置";
-  const image = images?.effective;
+  const image = images?.effective?.revision ? images.effective : undefined;
   const imageEntry = images?.catalog.find(entry => entry.image === image?.image);
-  const imageBlocked = data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE" || data.executionReason === "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED";
+  const imageBlocked = data.executionReason === "EXECUTION_IMAGE_UNAVAILABLE";
   const card = (title: string, status: string, ready: boolean, detail: string, action: string) =>
     `<section class="panel java-policy-card"><div class="java-session-heading"><h2>${title}</h2>
       <span class="status-pill ${ready ? "success" : "warning"}">${h(status)}</span></div>

@@ -4,7 +4,7 @@ import { escapeHtml as h } from "../../components/html.ts";
 type Scope = { cluster: string; namespace: string };
 export const executorStates = {
   unconfigured: "未配置",
-  verified: "已核验",
+  verified: "已生效",
   disabled: "已停用",
   stale: "连接变更 · 待核验",
   legacy: "部署执行器",
@@ -80,11 +80,7 @@ export async function bindJavaExecutor(panel: HTMLElement, scope: Scope, refresh
     for (const button of buttons) button.disabled = true;
     message.textContent = action === "disable" ? "正在停用…" : "正在核验 Kubernetes 身份和命名空间权限…";
     try {
-      const result = await apiClient.changeJavaExecutor({ ...scope, body });
-      if (action === "test") {
-        message.textContent = `核验通过 · ${result.subject}。你可以保存配置。`;
-        return;
-      }
+      await apiClient.changeJavaExecutor({ ...scope, body });
       refresh();
       if (dialog.open) await load(false, action === "enable" ? "已核验并保存执行器配置。" : "已停用执行器配置。");
     } catch (error) {
@@ -119,9 +115,8 @@ function renderForm({ state, config }: JavaExecutorStatus): string {
         <label>诊断 ServiceAccount Token<input type="password" name="token" maxlength="7000" autocomplete="new-password"
           placeholder="${config.mode === "custom" && config.subject ? "留空沿用已保存凭据" : "输入用于此范围的诊断凭据"}"></label>
       </div>
-      <p class="muted">继承当前集群的现有权限。保存时核验目标命名空间权限，会话仍按服务端准入规则执行。</p>
-      <div class="java-session-actions"><button class="button secondary" value="test">仅核验</button>
-        <button class="button" value="enable">保存并启用</button>
+      <p class="muted">保存时核验当前执行身份在目标命名空间的权限。后续会话直接使用已保存的配置。</p>
+      <div class="java-session-actions"><button class="button" value="enable">保存并启用</button>
         ${config.enabled ? '<button class="button secondary" value="disable">停用配置</button>' : ""}</div>
     </form>`;
 }
