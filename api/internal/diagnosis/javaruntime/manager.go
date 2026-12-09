@@ -36,7 +36,7 @@ func NewManager(repository SessionRepository) *Manager {
 }
 
 func (m *Manager) Create(ctx context.Context, target Target, actor string, ttl time.Duration, approvalID ...string) (Session, error) {
-	return m.create(ctx, target, actor, ttl, nil, nil, approvalID...)
+	return m.create(ctx, target, actor, ttl, nil, nil, false, approvalID...)
 }
 
 type sessionBusinessScopeKey struct{}
@@ -46,7 +46,7 @@ func WithSessionBusinessScope(ctx context.Context, bindings []string) context.Co
 	return context.WithValue(ctx, sessionBusinessScopeKey{}, bindings)
 }
 
-func (m *Manager) create(ctx context.Context, target Target, actor string, ttl time.Duration, debugImage *ImageSelection, executor *ExecutorBinding, approvalID ...string) (Session, error) {
+func (m *Manager) create(ctx context.Context, target Target, actor string, ttl time.Duration, debugImage *ImageSelection, executor *ExecutorBinding, authenticated bool, approvalID ...string) (Session, error) {
 	if m == nil || m.repository == nil {
 		return Session{}, errors.New("Java runtime session repository is not configured")
 	}
@@ -72,7 +72,7 @@ func (m *Manager) create(ctx context.Context, target Target, actor string, ttl t
 	now := m.now().UTC()
 	telnetPort := 30000 + int(binary.BigEndian.Uint16(idBytes[14:])%10000)
 	session := Session{
-		ID: hex.EncodeToString(idBytes[:]), Target: target, State: StateRequested, DebugImage: debugImage, Executor: executor,
+		ID: hex.EncodeToString(idBytes[:]), Target: target, State: StateRequested, DebugImage: debugImage, Executor: executor, Authenticated: authenticated,
 		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ttl), TelnetPort: telnetPort,
 	}
 	session.BusinessScope, _ = ctx.Value(sessionBusinessScopeKey{}).([]string)

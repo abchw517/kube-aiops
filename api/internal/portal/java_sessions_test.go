@@ -135,7 +135,9 @@ func (lab *javaRuntimeLab) exec(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case slices.Contains(args, "/opt/kube-aiops/discover-jvm.sh"):
 		out = "123\tpid:[1]\tmnt:[2]\t43\n456\tpid:[1]\tmnt:[2]\t89\n"
-	case slices.Contains(args, "--attach-only") && args[len(args)-1] == "123":
+	case len(args) == 2 && args[0] == "/opt/kube-aiops/secure-session.sh" && args[1] == "capability":
+		out = "kube-aiops-secure-arthas-v1"
+	case len(args) == 5 && args[0] == "/opt/kube-aiops/secure-session.sh" && args[1] == "attach" && args[2] == "123":
 		lab.agent = true
 		lab.attachCount++
 	case slices.Contains(args, "session") && lab.agent:
@@ -291,7 +293,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	deploymentImage := "registry.test/arthas@sha256:" + strings.Repeat("a", 64)
 	nextImage := "registry.test/arthas@sha256:" + strings.Repeat("b", 64)
 	t.Setenv("JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE", "")
-	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "true")
+	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "")
 	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "")
 	t.Setenv("AUTH_BOOTSTRAP_ADMIN", "true")
 	t.Setenv("DIAGNOSTIC_ALERTMANAGER_ENDPOINTS", "https://alerts.example.test")
@@ -422,8 +424,21 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 
 	request(http.MethodPost, executor, `{"revision":4,"action":"enable","mode":"custom","token":"lab-managed-runtime"}`, origin, http.StatusOK)
 	const imageCatalog = "/api/v1/diagnostics/java/runtime-images"
-	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","architectures":["amd64"]}`, deploymentImage), origin, http.StatusNoContent)
-	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"初始镜像"}`, deploymentImage), origin, http.StatusNoContent)
+	legacyImage := "registry.test/arthas@sha256:" + strings.Repeat("c", 64)
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","architectures":["amd64"]}`, legacyImage), origin, http.StatusNoContent)
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"旧版镜像"}`, legacyImage), origin, http.StatusNoContent)
+	var oldImages struct {
+		Version int64 `json:"version"`
+	}
+	if err := json.Unmarshal(request(http.MethodGet, imageCatalog, "", origin, http.StatusOK), &oldImages); err != nil {
+		t.Fatal(err)
+	}
+	blockedImage := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
+	if !bytes.Contains(blockedImage, []byte(`"executionReason":"EXECUTION_IMAGE_UNAVAILABLE"`)) {
+		t.Fatalf("unmarked debug image should block authenticated sessions: %s", blockedImage)
+	}
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","authenticated":true,"architectures":["amd64"]}`, deploymentImage), origin, http.StatusNoContent)
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"publish","version":%d,"image":%q,"note":"初始镜像"}`, oldImages.Version, deploymentImage), origin, http.StatusNoContent)
 	ready := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
 	if !bytes.Contains(ready, []byte(`"executionReason":"AVAILABLE"`)) {
 		t.Fatalf("saved console configuration did not enable execution: %s", ready)
@@ -540,7 +555,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	const imageAPI = imageCatalog + "?cluster=local&namespace=orders"
 	request(http.MethodPost, imageAPI, `{"action":"publish","version":0,"image":"registry.test/arthas:latest","note":"升级"}`, origin, http.StatusUnprocessableEntity)
 	request(http.MethodPost, imageAPI, fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"升级"}`, nextImage), origin, http.StatusUnprocessableEntity)
-	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","architectures":["amd64"]}`, nextImage), origin, http.StatusNoContent)
+	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","authenticated":true,"architectures":["amd64"]}`, nextImage), origin, http.StatusNoContent)
 	publish := fmt.Sprintf(`{"action":"publish","version":0,"image":%q,"note":"升级"}`, nextImage)
 	request(http.MethodPost, imageAPI, publish, origin, http.StatusNoContent)
 	request(http.MethodPost, imageAPI, publish, origin, http.StatusConflict)
@@ -567,7 +582,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	request(http.MethodPost, path+"/commands", `{"template":"jvm.info"}`, origin, http.StatusOK)
 	persisted, err := store.GetJavaRuntimeSession(ctx, s.ID, "local:admin")
-	if err != nil || persisted.Executor == nil || persisted.Executor.Revision != 5 || persisted.Executor.Subject != "system:serviceaccount:diagnostics:runtime" {
+	if err != nil || !persisted.Authenticated || persisted.Executor == nil || persisted.Executor.Revision != 5 || persisted.Executor.Subject != "system:serviceaccount:diagnostics:runtime" {
 		t.Fatalf("expected pinned console executor: %v, %v", persisted.Executor, err)
 	}
 	request(http.MethodPost, executor, `{"revision":5,"action":"disable"}`, origin, http.StatusOK)

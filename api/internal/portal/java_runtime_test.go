@@ -160,7 +160,7 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 		}
 		request(http.MethodGet, javaSessionsPath, "", nil, http.StatusUnauthorized)
 		reply := request(http.MethodGet, javaSessionsPath, "", admin, http.StatusOK)
-		if !strings.Contains(reply.Body.String(), `"items":[]`) || !strings.Contains(reply.Body.String(), `"executionMode":"RECOVERY_ONLY"`) {
+		if !strings.Contains(reply.Body.String(), `"items":[]`) || !strings.Contains(reply.Body.String(), `"executionMode":"SCOPED"`) {
 			t.Fatalf("expected empty history and execution mode: %s", reply.Body.String())
 		}
 

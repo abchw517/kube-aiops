@@ -64,7 +64,7 @@ function imageCatalog(data: JavaRuntimeImages): string {
   return `<div class="java-session-heading"><p class="muted">各发布范围共用此镜像清单。</p>
     ${data.canRegister ? '<button type="button" class="button" data-image-action="register">登记镜像</button>' : ""}</div>
     ${data.catalog.length ? `<div class="table-wrap"><table aria-label="镜像清单"><thead><tr><th>镜像 / 构建信息</th><th>登记人 / 时间</th><th>备注</th></tr></thead>
-    <tbody>${data.catalog.map((entry) => `<tr><td><code>${h(entry.image)}</code><br><small>Arthas ${h(entry.arthasVersion)} · JDK ${h(entry.jdk)} · ${h(entry.architectures.join(" / "))}</small></td>
+    <tbody>${data.catalog.map((entry) => `<tr><td><code>${h(entry.image)}</code><br><small>Arthas ${h(entry.arthasVersion)} · JDK ${h(entry.jdk)} · ${h(entry.architectures.join(" / "))}${entry.authenticated ? " · 会话鉴权" : ""}</small></td>
       <td>${h(entry.author)}<br><small>${imageDate(entry.createdAt)}</small></td><td>${h(entry.note || "—")}</td></tr>`).join("")}</tbody></table></div>`
     : '<p class="muted">尚未登记镜像。登记后可在发布配置中选用。</p>'}`;
 }
@@ -95,6 +95,7 @@ const registrationFields = `<label>镜像地址与 digest<input name="image" req
   <small class="muted">在 Harbor 制品详情复制 Digest 引用。可直接粘贴带有 digest 的 docker pull 命令。</small>
   <label>Arthas 版本<input name="arthasVersion" required maxlength="40"></label>
   <label>JDK 版本<input name="jdk" required maxlength="40"></label>
+  <label><input type="checkbox" name="authenticated"> 支持受管 Arthas 会话鉴权与独立到期清理</label>
   <label>镜像架构<select name="architectures" required><option value="amd64">amd64</option><option value="arm64">arm64</option><option value="amd64,arm64">amd64 / arm64</option></select></label>
   <label>备注或验证记录（选填）<textarea name="note" maxlength="240"></textarea></label>`;
 
@@ -220,7 +221,7 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
     const value = (name: string) => String(fields.get(name) ?? "").trim();
     const action = form.dataset.imageAction;
     if (action === "register" && data.canRegister) {
-      void mutate({ action, image: value("image").replace(/^docker\s+pull\s+/i, ""), arthasVersion: value("arthasVersion"), jdk: value("jdk"), architectures: value("architectures").split(",").filter((arch) => arch === "amd64" || arch === "arm64"), note: value("note") }, form, "镜像已登记，可在发布配置中选用。");
+      void mutate({ action, image: value("image").replace(/^docker\s+pull\s+/i, ""), arthasVersion: value("arthasVersion"), jdk: value("jdk"), authenticated: Boolean((form.elements.namedItem("authenticated") as HTMLInputElement | null)?.checked), architectures: value("architectures").split(",").filter((arch) => arch === "amd64" || arch === "arm64"), note: value("note") }, form, "镜像已登记，可在发布配置中选用。");
     } else if (action === "rollback" && data.canRollback) {
       void mutate({ action, version: data.version, target: Number(form.dataset.imageId), note: value("note") }, form, "回滚已生效，已生成新版本。");
     } else if (action === "inherit" && data.canPublish) {

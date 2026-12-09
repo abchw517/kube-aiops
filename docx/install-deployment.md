@@ -1095,7 +1095,7 @@ Java 运行时实例发现使用集群目录的只读连接。执行目标和凭
 
 旧版部署变量仅用于兼容已有配置与存量会话。切换旧范围时，先结束旧会话并确认清理，再保存控制台执行器。完成核对后可清理对应环境变量和旧凭据挂载。
 
-新会话执行默认关闭，已配置的运行时继续处理存量清理。仅隔离实验室可显式设置 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB=true`。JVM 诊断直接按权限放行，原有审批环境变量可移除。生产继续等待回环鉴权与独立到期清理。
+新会话默认使用认证 Arthas 通道。受管执行器和支持会话鉴权的镜像均通过控制台配置。旧部署执行器继续处理历史会话清理。隔离实验室的兼容模式仍由 `JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB` 控制。
 
 为目标命名空间配置业务线后，进入「系统管理 → 权限管理」在 JVM 命名空间范围绑定角色。操作员需要查看 JVM、读取本人会话和发起诊断权限。按职责授予执行命令、结束本人会话和查看 JVM 操作记录等权限。原先缺少命名空间或业务线的 JVM 权限需重新授权。
 
@@ -1110,11 +1110,12 @@ kubectl auth can-i create pods --subresource=exec -n java-runtime-lab --as=syste
 在项目根目录使用内网 Harbor 的 Rocky Linux 9.8 / JDK 21.0.3 基础镜像构建。构建节点需要访问 Harbor 和 GitHub Release，Arthas 4.3.4 在构建阶段下载并解包。
 
 ```bash
-nerdctl build --build-arg DEBUG_BASE_IMAGE=mharbor-cs.cloud.kemai.cn/public/rockylinux:9.8-jdk21.0.3 -t mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-session deploy/arthas-debug
-nerdctl push mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-session
+nerdctl build --build-arg DEBUG_BASE_IMAGE=mharbor-cs.cloud.kemai.cn/public/rockylinux:9.8-jdk21.0.3 -t mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-secure-session deploy/arthas-debug
+nerdctl push mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-secure-session
+nerdctl run --rm -v "$(pwd)/tests/arthas-secure-image-smoke.sh:/smoke.sh:ro" --entrypoint /bin/sh mharbor-cs.cloud.kemai.cn/public/arthas-debug:4.3.4-secure-session /smoke.sh
 ```
 
-从 Harbor 获取已推送产物的实际 digest，在控制台登记并发布 `mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:<digest>`。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。以下命令仅用于维护仍使用旧版挂载方式的实验室实例。
+从 Harbor 获取已推送产物的实际 digest，在运行策略的「Arthas 镜像」中登记新制品的 `mharbor-cs.cloud.kemai.cn/public/arthas-debug@sha256:<digest>`，勾选「支持受管 Arthas 会话鉴权与独立到期清理」，发布到目标范围。旧制品默认没有此能力。执行器在启动 Attach 前还会实际探测镜像协议。目标 JVM 需显式配置运行 UID，并允许同 UID 的 Attach 和目标临时目录访问。以下命令仅用于维护仍使用旧版挂载方式的实验室实例。
 
 ```bash
 kubectl -n kube-aiops-system create token kube-aiops-java-runtime --duration=1h | kubectl -n kube-aiops-system create secret generic kube-aiops-java-runtime-token --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
@@ -1162,7 +1163,7 @@ kubectl -n dev-base auth can-i get pods --subresource=exec
 kubectl -n dev-base auth can-i create pods --subresource=exec
 ```
 
-页面配置、核验和生效均可在线完成。诊断执行器已核验后，新会话仍需满足平台安全门禁、操作权限、镜像和命名空间策略。凭据轮换或变更 API 地址前先结束活动会话并确认清理。进程重启后，清理会复核原会话的 API 地址、CA 和执行身份，无法确认时保持待清理状态。
+页面配置、核验和生效均可在线完成。新会话使用范围授权、已核验执行器和支持鉴权的已发布镜像。Arthas 仅监听目标 Pod 的回环地址，目标 JVM 按会话到期时间关闭该监听。平台同时保留会话清理和恢复检查。凭据轮换或变更 API 地址前先结束活动会话并确认清理。进程重启后，清理会复核原会话的 API 地址、CA 和执行身份，无法确认时保持待清理状态。
 
 ### Java 会话证据调查
 

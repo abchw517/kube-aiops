@@ -303,6 +303,7 @@ func Open(path string) (*Store, error) {
             arthas_version TEXT NOT NULL,
             jdk TEXT NOT NULL,
             architectures TEXT NOT NULL,
+            authenticated INTEGER NOT NULL DEFAULT 0,
             note TEXT NOT NULL,
             author TEXT NOT NULL,
             created_at INTEGER NOT NULL
@@ -407,11 +408,33 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := migrateJavaImageAuthentication(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := migrateJavaExecutorIdentityMode(db); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return &Store{DB: db, path: absolute}, nil
+}
+
+func migrateJavaImageAuthentication(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('java_runtime_image_catalog') WHERE name='authenticated')").Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := tx.Exec("ALTER TABLE java_runtime_image_catalog ADD COLUMN authenticated INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func migrateJavaExecutorIdentityMode(db *sql.DB) error {

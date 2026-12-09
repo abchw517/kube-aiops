@@ -5392,6 +5392,7 @@ components:
         image: {type: string}
         arthasVersion: {type: string}
         jdk: {type: string}
+        authenticated: {type: boolean, description: Supports the managed authenticated Arthas session protocol.}
         architectures:
           type: array
           items: {type: string}
@@ -5428,6 +5429,7 @@ components:
         note: {type: string, maxLength: 240, description: Required for scope changes.}
         arthasVersion: {type: string, maxLength: 40, description: Required for registration.}
         jdk: {type: string, maxLength: 40, description: Required for registration.}
+        authenticated: {type: boolean, description: Supports the managed authenticated Arthas session protocol.}
         architectures:
           type: array
           uniqueItems: true

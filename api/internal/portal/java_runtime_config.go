@@ -18,6 +18,7 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 	if o.javaRuntime != nil {
 		return nil
 	}
+	requireAuthenticated := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB")) != "true"
 	legacy, legacyBlocker, err := o.legacyJavaRuntime()
 	if err != nil {
 		return err
@@ -66,7 +67,13 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		if err != nil || entry.Revision != 0 {
 			return ""
 		}
-		return legacyBlocker(target)
+		if blocker := legacyBlocker(target); blocker != "" {
+			return blocker
+		}
+		if requireAuthenticated {
+			return "EXECUTION_SAFETY_GATE"
+		}
+		return ""
 	}
 	o.javaRuntime.ResolveRecovery = func(ctx context.Context, s javaruntime.Session) javaruntime.Runtime {
 		entry, err := o.javaExecutorConfig(ctx, s.Target.Cluster, s.Target.Namespace)
@@ -88,15 +95,19 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		if !(kubernetes.JavaDebugConfig{Image: effective.Image}).Valid() {
 			return nil, javaruntime.ErrRuntimeUnavailable
 		}
+		if requireAuthenticated && effective.Revision == 0 {
+			return nil, javaruntime.ErrRuntimeUnavailable
+		}
 		if effective.Revision != 0 {
-			registered, err := javaImageCatalogEntry(ctx, o.store, effective.Image)
-			if err != nil || !registered {
+			var authenticated bool
+			err := o.store.QueryRowContext(ctx, "SELECT authenticated FROM java_runtime_image_catalog WHERE image=?", effective.Image).Scan(&authenticated)
+			if err != nil || (requireAuthenticated && !authenticated) {
 				return nil, javaruntime.ErrRuntimeUnavailable
 			}
 		}
 		return &effective.ImageSelection, nil
 	}
-	o.javaRuntime.RecoveryOnly = strings.TrimSpace(os.Getenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB")) != "true"
+	o.javaRuntime.RequireAuthenticated = requireAuthenticated
 	o.javaRuntimeDone = make(chan struct{})
 	go func() {
 		defer close(o.javaRuntimeDone)

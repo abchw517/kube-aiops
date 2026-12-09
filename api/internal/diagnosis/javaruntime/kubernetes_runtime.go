@@ -3,6 +3,7 @@ package javaruntime
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
@@ -42,6 +43,11 @@ func (r KubernetesRuntime) Discover(ctx context.Context, session Session) ([]JVM
 	if err := r.Client.WaitJavaDebugRunning(readyCtx, runtimeTarget(session.Target), name); err != nil {
 		return nil, err
 	}
+	if session.Authenticated {
+		if err := r.Client.CheckSecureArthas(ctx, session.Target.Namespace, session.Target.Pod, name); err != nil {
+			return nil, err
+		}
+	}
 	return DiscoverCandidates(ctx, KubernetesDiscoveryTransport{ClusterID: r.ClusterID, Client: r.Client}, session, name, time.Now())
 }
 
@@ -54,12 +60,12 @@ func (r KubernetesRuntime) Attach(ctx context.Context, session Session, selected
 	if present {
 		return errors.New("diagnostic port was occupied before attach")
 	}
-	transport := KubernetesArthasTransport{ClusterID: r.ClusterID, Client: r.Client}
+	transport := r.arthasTransport(session)
 	return transport.AttachCandidate(ctx, session, name, selected, time.Now())
 }
 
 func (r KubernetesRuntime) Execute(ctx context.Context, session Session, selected JVMCandidate, request CommandRequest) (string, error) {
-	transport := KubernetesArthasTransport{ClusterID: r.ClusterID, Client: r.Client}
+	transport := r.arthasTransport(session)
 	return transport.ExecuteCommand(ctx, session, "arthas-"+session.ID, selected, request, false, time.Now())
 }
 
@@ -81,13 +87,13 @@ func (r KubernetesRuntime) CleanupAgent(ctx context.Context, session Session) er
 		return err
 	}
 
-	transport := KubernetesArthasTransport{ClusterID: r.ClusterID, Client: r.Client}
+	transport := r.arthasTransport(session)
 	if session.SelectedJVM == nil || transport.verifyCandidate(ctx, session, name, *session.SelectedJVM) != nil {
 		return errors.New("Arthas owner could not be verified during cleanup")
 	}
 	ready := &boundedDiscoveryWriter{limit: 8192}
 	diagnostics := &boundedDiscoveryWriter{limit: 4096}
-	err = r.Client.RunArthasCommandInDebugContainer(ctx, t.Namespace, t.Pod, name, session.TelnetPort, "session", 5, ready, diagnostics)
+	err = transport.Client.RunArthasCommandInDebugContainer(ctx, t.Namespace, t.Pod, name, session.TelnetPort, "session", 5, ready, diagnostics)
 	if err != nil || !arthasReadyPID(ready.buffer.String(), session.SelectedJVM.PID) {
 		return errors.New("Arthas owner could not be verified during cleanup")
 	}
@@ -134,4 +140,32 @@ func (r KubernetesRuntime) ExitDebugContainer(ctx context.Context, session Sessi
 		case <-ticker.C:
 		}
 	}
+}
+
+func (r KubernetesRuntime) arthasTransport(session Session) KubernetesArthasTransport {
+	var client KubernetesArthasClient = r.Client
+	if session.Authenticated {
+		client = authenticatedArthasClient{Client: r.Client, deadlineMillis: session.ExpiresAt.UnixMilli()}
+	}
+	return KubernetesArthasTransport{ClusterID: r.ClusterID, Client: client}
+}
+
+type authenticatedArthasClient struct {
+	*kubernetes.Client
+	deadlineMillis int64
+}
+
+func (c authenticatedArthasClient) AttachArthasInDebugContainer(ctx context.Context, namespace, pod, container string,
+	pid, port, _ int, stdout, stderr io.Writer) error {
+	return c.AttachSecureArthas(ctx, namespace, pod, container, pid, port, c.deadlineMillis, stdout, stderr)
+}
+
+func (c authenticatedArthasClient) RunArthasCommandInDebugContainer(ctx context.Context, namespace, pod, container string,
+	port int, command string, timeout int, stdout, stderr io.Writer) error {
+	return c.RunSecureArthas(ctx, namespace, pod, container, port, command, timeout, stdout, stderr)
+}
+
+func (c authenticatedArthasClient) StopArthasInDebugContainer(ctx context.Context, namespace, pod, container string,
+	port int, stdout, stderr io.Writer) error {
+	return c.RunSecureArthas(ctx, namespace, pod, container, port, "stop", 5, stdout, stderr)
 }
