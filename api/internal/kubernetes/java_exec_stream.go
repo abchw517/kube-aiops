@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/websocket"
@@ -180,14 +181,30 @@ func (c *Client) execWebSocket(
 			}
 		case javaExecError:
 			var status struct {
-				Status string `json:"status"`
-				Code   int    `json:"code"`
+				Status  string `json:"status"`
+				Code    int    `json:"code"`
+				Reason  string `json:"reason"`
+				Details struct {
+					Causes []struct {
+						Reason  string `json:"reason"`
+						Message string `json:"message"`
+					} `json:"causes"`
+				} `json:"details"`
 			}
 			if err := json.Unmarshal(payload, &status); err != nil {
 				return ErrJavaExecRemote
 			}
 			if status.Status == "Success" && (status.Code == 0 || status.Code == http.StatusOK) {
 				return nil
+			}
+			if status.Reason == "NonZeroExitCode" {
+				for _, cause := range status.Details.Causes {
+					if cause.Reason == "ExitCode" {
+						if code, err := strconv.Atoi(cause.Message); err == nil && code > 0 && code <= 255 {
+							return javaExecExitCode(code)
+						}
+					}
+				}
 			}
 			if status.Code != 0 {
 				return fmt.Errorf("%w (HTTP status %d)", ErrJavaExecRemote, status.Code)
@@ -202,3 +219,10 @@ func (c *Client) execWebSocket(
 		}
 	}
 }
+
+type javaExecExitCode int
+
+func (code javaExecExitCode) Error() string {
+	return fmt.Sprintf("remote command exited with status %d", code)
+}
+func (code javaExecExitCode) Unwrap() error { return ErrJavaExecRemote }

@@ -207,20 +207,22 @@ async function javaRuntime(request, response, url) {
     }
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
-    const { action, image, version, target, note, arthasVersion, jdk, architectures } = JSON.parse(Buffer.concat(chunks).toString());
-    if (action === "register") {
-      if (!canRegister || scope !== "/") return reject(403, "FORBIDDEN");
+    const { action, image, version, target, note, name, arthasVersion, jdk, architectures } = JSON.parse(Buffer.concat(chunks).toString());
+    const registering = action === "register" || action === "register-publish";
+    const publishing = action !== "register";
+    if ((registering && (!canRegister || (!publishing && scope !== "/"))) || (publishing && !canPublish)) return reject(403, "FORBIDDEN");
+    if (publishing && version !== (current?.id ?? 0)) return reject(409, "IMAGE_CHANGE_UNAVAILABLE");
+    if (registering) {
       if (!/@sha256:[0-9a-f]{64}$/.test(image)) return reject(422, "INVALID_IMAGE_DIGEST");
       if (javaImageCatalog.some((entry) => entry.image === image)) return reject(409, "IMAGE_ALREADY_REGISTERED");
-      javaImageCatalog.unshift({ image, arthasVersion, jdk, architectures, note, author: "local:fixture", createdAt: Date.now() });
-    } else {
-      if (!canPublish) return reject(403, "FORBIDDEN");
-      if (version !== (current?.id ?? 0)) return reject(409, "IMAGE_CHANGE_UNAVAILABLE");
+      javaImageCatalog.unshift({ image, name, arthasVersion, jdk, architectures, note, author: "local:fixture", createdAt: Date.now() });
+    }
+    if (publishing) {
       if (action === "publish" && !javaImageCatalog.some((entry) => entry.image === image)) return reject(422, "IMAGE_NOT_REGISTERED");
       const previous = history.find((entry) => entry.id === target);
       if (action === "rollback" && !previous) return reject(409, "IMAGE_CHANGE_UNAVAILABLE");
       javaImageHistory.unshift({ id: javaImageHistory.length + 1, scope, image: previous?.image ?? image ?? "", baseVersion: version,
-        note, rollbackFrom: previous?.id ?? 0, author: "local:fixture", createdAt: Date.now() });
+        note, operation: action, rollbackFrom: previous?.id ?? 0, author: "local:fixture", createdAt: Date.now() });
     }
     return response.writeHead(204).end();
   }

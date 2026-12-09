@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -363,14 +364,18 @@ func (o *Orchestrator) start(ctx context.Context, session *Session, worker *sess
 		return "SESSION_TRANSITION_FAILED", err
 	}
 	if err := runtime.Inject(ctx, *session); err != nil {
+		var denied *kubernetes.APIError
+		if errors.As(err, &denied) && denied.StatusCode == http.StatusForbidden {
+			return "DEBUG_CONTAINER_INJECTION_DENIED", err
+		}
 		return "DEBUG_CONTAINER_INJECTION_FAILED", err
 	}
 	if err := step(StateDiscoveringPID); err != nil {
 		return "SESSION_TRANSITION_FAILED", err
 	}
 	candidates, err := runtime.Discover(ctx, *session)
-	if errors.Is(err, kubernetes.ErrJavaSecureImage) {
-		return "ARTHAS_SECURE_IMAGE_REQUIRED", err
+	if errors.Is(err, kubernetes.ErrJavaDebugImagePull) {
+		return "DEBUG_IMAGE_PULL_FAILED", err
 	}
 	if err != nil {
 		return "JVM_DISCOVERY_FAILED", err
@@ -403,6 +408,9 @@ func (o *Orchestrator) start(ctx context.Context, session *Session, worker *sess
 	attachCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(time.Until(session.ExpiresAt), arthasAttachTimeout))
 	defer cancel()
 	if err := runtime.Attach(attachCtx, *session, selected); err != nil {
+		if errors.Is(err, kubernetes.ErrJavaArthasRunnerMissing) {
+			return "ARTHAS_RUNNER_MISSING", err
+		}
 		return "ARTHAS_ATTACH_FAILED", err
 	}
 	if err := step(StateReady); err != nil {

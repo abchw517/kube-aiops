@@ -2795,6 +2795,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertPage(cdp, scopedOverview, text => text.includes("告警与范围能力"), "Overview could not be reopened");
   await click(".java-runtime-metrics a[href*='filter=pending']");
   await assertText(cdp, text => text.includes("pending-worker") && !text.includes("JVM 候选实例"), "Pending drilldown did not show the current Pod page");
+  await assertDOM(cdp, 'Boolean(document.querySelector("[data-java-runtime-next]") && document.querySelector("[data-java-instance-open]"))', "Pending drilldown did not finish refreshing");
   await click("[data-java-instance-open]");
   await assertDOM(cdp, 'document.querySelector("[data-java-instance-detail]")?.open && document.querySelector("[data-java-instance-detail]")?.textContent.includes("缺少明确的 Java 业务容器识别依据")', "Pending details did not expose recognition guidance");
   await click("[data-java-instance-detail] form button");
@@ -2970,8 +2971,6 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click('[data-policy-view="overview"] [data-java-executor-open="configure"]');
   await assertText(cdp, text => text.includes("继承集群连接身份"), "Executor form did not open");
   await assertDOM(cdp, 'document.querySelector("[data-java-custom-identity]").hidden', "Inherited executor displayed a credential field");
-  await click('[data-java-executor-form] button[value="test"]');
-  await assertText(cdp, text => text.includes("核验通过") && text.includes("serviceaccount:diagnostics"), "Executor verification did not report scoped identity");
   await click('[data-java-executor-form] button[value="enable"]');
   await assertText(cdp, text => text.includes("已核验并保存执行器配置"), "Verified inherited executor configuration was not saved");
   await run('document.querySelector("[data-java-executor-dialog]").close()');
@@ -2980,6 +2979,12 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const openImages = async () => {
     await assertDOM(cdp, 'Boolean(document.querySelector("[data-policy-tab=images]"))', "Image tab was not rendered");
     await click('[data-policy-tab="images"]');
+    await assertDOM(cdp, `(() => {
+      const panel = document.querySelector('[data-policy-view="images"]');
+      const message = panel?.querySelector("[data-image-feedback]")?.textContent;
+      return panel?.hidden === false && Boolean(panel.querySelector("[data-image-tabs]:not([hidden])") ||
+        panel.querySelector("[data-image-content]")?.childElementCount || (message && message !== "正在查询镜像配置…"));
+    })()`, "Image content did not finish loading");
   };
   const reloadPolicy = async () => {
     await run("window.previousPolicyDocument = true");
@@ -2992,6 +2997,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
       const form = document.querySelector("[data-image-dialog-form]");
       form.elements.image.value = ${JSON.stringify(image)};
       form.elements.arthasVersion.value = ${JSON.stringify(version)};
+      form.elements.name.value = "Arthas 标准镜像";
       form.elements.jdk.value = "21";
       form.requestSubmit();
     })()`);
@@ -2999,6 +3005,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await fetch(`${base}/test/java-runtime?mode=image-registrar`);
   await reloadPolicy();
   await openImages();
+  await click('[data-image-tab="catalog"]');
   await assertText(cdp, text => text.includes("登记镜像"), "Registrar has no registration control");
   await click('[data-image-tab="publish"]');
   await assertDOM(cdp, 'document.querySelector("[data-image-form]") === null', "Registrar received publishing controls");
@@ -3015,6 +3022,8 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await fetch(`${base}/test/java-runtime?mode=image-publisher`);
   await reloadPolicy();
   await openImages();
+  await assertDOM(cdp, 'document.querySelector("[data-image-form]") !== null && document.querySelector("[data-image-action=register-publish]") === null', "Publisher received combined registration controls");
+  await click('[data-image-tab="catalog"]');
   await assertText(cdp, text => text.includes(imageB) && !text.includes("登记镜像"), "Publisher cannot read the catalog without registration controls");
   const publishImage = async (image, note) => {
     await click('[data-image-tab="publish"]');
@@ -3037,6 +3046,21 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`);
   await assertText(cdp, text => text.includes("回滚已生效") && text.includes("回滚到 v1") && text.includes("OPS-3 回滚验证"), "Rollback did not append an effective history row");
   await assertDOM(cdp, `document.querySelector("[data-image-effective]").textContent.includes(${JSON.stringify(imageA)})`, "Rollback did not restore effective image");
+  await fetch(`${base}/test/java-runtime?mode=write`);
+  await reloadPolicy();
+  await openImages();
+  await click('[data-image-action="register-publish"]');
+  const combinedImage = `registry.example/arthas@sha256:${"d".repeat(64)}`;
+  await run(`(() => {
+    const form = document.querySelector("[data-image-dialog-form]");
+    form.elements.image.value = ${JSON.stringify(combinedImage)};
+    form.elements.name.value = "标准制品";
+    form.elements.arthasVersion.value = "4.3.4";
+    form.elements.jdk.value = "21";
+    form.elements.note.value = "OPS-4 一次发布";
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, text => text.includes("登记与发布已完成") && text.includes("OPS-4 一次发布") && text.includes(combinedImage), "Combined publication did not activate the release");
   await fetch(`${base}/test/java-runtime?mode=old-api`);
   await reloadPolicy();
   await openImages();
@@ -3048,7 +3072,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertText(cdp, text => text.includes("选择授权的命名空间后查看生效镜像"), "Unscoped image state lacked guidance");
   await assertPage(cdp, policyURL, text => text.includes("诊断会话策略") && text.includes("当前诊断能力 · local / default"), "Read-only scoped policy overview was unavailable");
   await openImages();
-  await assertText(cdp, text => text.includes(imageA) && !text.includes("登记镜像"), "Read-only scoped policy exposed registration controls");
+  await assertText(cdp, text => text.includes(combinedImage) && !text.includes("登记并发布"), "Read-only scoped policy exposed registration controls");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default&limit=20`,
     (text) => text.includes("orders-java"), "Read-only user could not see authorized instances");

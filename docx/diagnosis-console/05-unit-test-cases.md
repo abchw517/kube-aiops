@@ -400,7 +400,7 @@ CI #577 在 Kubernetes Schema 检查中报 `missing 'kind' key`。规则继续�
 
 ### Arthas 调试镜像平台配置
 
-受管范围无镜像时返回 `EXECUTION_IMAGE_UNAVAILABLE`，已发布旧镜像及回滚至旧镜像时返回 `EXECUTION_IMAGE_AUTHENTICATION_REQUIRED`，发布具备登记能力的镜像后返回 `AVAILABLE`。JVM 页面在受阻时显示原因并隐藏启动入口。
+受管范围无已发布镜像时返回 `EXECUTION_IMAGE_UNAVAILABLE`。其他条件满足时，旧镜像发布或回滚后返回 `AVAILABLE`，不受旧能力字段影响。JVM 页面在受阻时显示原因并隐藏启动入口。
 
 | 场景 | 验证 |
 | --- | --- |
@@ -437,3 +437,7 @@ CI #577 在 Kubernetes Schema 检查中报 `missing 'kind' key`。规则继续�
 ### 运行时总览迭代
 
 验证四张卡片及范围跳转、任务筛选、待定位明细、告警目标核对、执行阻塞、发现失败与越权旧缓存隔离。浏览器以模拟 API 覆盖流程。
+
+### Arthas 控制台统一配置
+
+覆盖未标记镜像发布即生效、登记并发布权限、冲突时事务回滚、范围继承及已运行会话固定镜像、失败定位与到期清理。

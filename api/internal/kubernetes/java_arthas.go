@@ -8,7 +8,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
@@ -141,41 +140,23 @@ func (c *Client) ExitJavaDebugContainer(ctx context.Context, namespace, pod, nam
 		[]string{"/opt/kube-aiops/debug-lifetime.sh", "exit"}, io.Discard, io.Discard)
 }
 
-type secureArthasProbe struct{ bytes.Buffer }
-
-func (p *secureArthasProbe) Write(data []byte) (int, error) {
-	if p.Len()+len(data) > 128 {
-		return 0, ErrJavaSecureImage
-	}
-	return p.Buffer.Write(data)
-}
-
-// CheckSecureArthas verifies the image protocol before starting any Attach.
-func (c *Client) CheckSecureArthas(ctx context.Context, namespace, pod, debugContainer string) error {
-	if !validJavaAttachTarget(namespace, pod, debugContainer, 1, minJavaRuntimePort) {
-		return errors.New("invalid secure Arthas target")
-	}
-	var response secureArthasProbe
-	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	err := c.execWebSocket(probe, namespace, pod, debugContainer,
-		[]string{"/opt/kube-aiops/secure-session.sh", "capability"}, &response, io.Discard)
-	if err != nil || strings.TrimSpace(response.String()) != "kube-aiops-secure-arthas-v1" {
-		return ErrJavaSecureImage
-	}
-	return nil
-}
-
-var ErrJavaSecureImage = errors.New("Arthas debug image does not support authenticated sessions")
+var ErrJavaArthasRunnerMissing = errors.New("Arthas debug image is missing the standard runner")
 
 func (c *Client) AttachSecureArthas(ctx context.Context, namespace, pod, debugContainer string,
 	pid, port int, deadlineMillis int64, stdout, stderr io.Writer) error {
 	if !validJavaAttachTarget(namespace, pod, debugContainer, pid, port) || deadlineMillis <= 0 {
 		return errors.New("invalid secure Arthas attach parameters")
 	}
-	args := []string{"/opt/kube-aiops/secure-session.sh", "attach", strconv.Itoa(pid),
+	const start = `[ -x /opt/kube-aiops/secure-session.sh ] && [ -r /opt/arthas/arthas-secure-agent.jar ] || exit 78
+exec /opt/kube-aiops/secure-session.sh "$@"`
+	args := []string{"/bin/sh", "-c", start, "arthas", "attach", strconv.Itoa(pid),
 		strconv.Itoa(port), strconv.FormatInt(deadlineMillis, 10)}
-	return c.execWebSocket(ctx, namespace, pod, debugContainer, args, stdout, stderr)
+	err := c.execWebSocket(ctx, namespace, pod, debugContainer, args, stdout, stderr)
+	var exit javaExecExitCode
+	if errors.As(err, &exit) && exit == 78 {
+		return ErrJavaArthasRunnerMissing
+	}
+	return err
 }
 
 func (c *Client) RunSecureArthas(ctx context.Context, namespace, pod, debugContainer string,

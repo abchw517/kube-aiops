@@ -85,3 +85,19 @@ func TestInjectJavaDebugContainer(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaDebugImagePullFailurePreservesPendingCleanupState(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"metadata":{"uid":"uid-1"},"spec":{"ephemeralContainers":[{"name":"arthas-test","targetContainerName":"app"}]},"status":{"ephemeralContainerStatuses":[{"name":"arthas-test","state":{"waiting":{"reason":"ImagePullBackOff"}}}]}}`)
+	}))
+	defer server.Close()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	client := NewClient(Config{ClusterID: "prod", APIURL: server.URL, Token: "test-token", CAData: ca})
+	target := JavaTargetIdentity{Cluster: "prod", Namespace: "orders", Pod: "orders-0", PodUID: "uid-1", Container: "app"}
+	if err := client.WaitJavaDebugRunning(t.Context(), target, "arthas-test"); !errors.Is(err, ErrJavaDebugImagePull) {
+		t.Fatalf("expected image pull error, got %v", err)
+	}
+	if state, err := client.JavaDebugStatus(t.Context(), target, "arthas-test"); err != nil || state != JavaDebugPending {
+		t.Fatalf("cleanup should still see a pending container: %s %v", state, err)
+	}
+}

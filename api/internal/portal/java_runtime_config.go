@@ -14,16 +14,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var errJavaImageAuthenticationRequired = errors.New("Java debug image lacks registered session authentication and expiry support")
-
 func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permissions.Admin) error {
 	if o.javaRuntime != nil {
 		return nil
 	}
-	requireAuthenticated := strings.TrimSpace(os.Getenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB")) != "true"
 	legacy, legacyBlocker, err := o.legacyJavaRuntime()
 	if err != nil {
-		return err
+		slog.Warn("Legacy Java runtime cleanup configuration is unavailable", "error", err)
 	}
 	if legacy == nil {
 		legacy = func(javaruntime.Target) javaruntime.Runtime { return nil }
@@ -54,7 +51,7 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 			return nil, nil
 		}
 		if entry.Revision == 0 {
-			return legacy(target), nil
+			return nil, nil
 		}
 		if !entry.Enabled || !o.assignedJavaNamespace(ctx, target.Cluster, target.Namespace) {
 			return nil, nil
@@ -69,10 +66,7 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		if err != nil || entry.Revision != 0 {
 			return ""
 		}
-		if blocker := legacyBlocker(target); blocker != "" {
-			return blocker
-		}
-		if requireAuthenticated {
+		if legacy(target) != nil && legacyBlocker(target) == "" {
 			return "EXECUTION_SAFETY_GATE"
 		}
 		return ""
@@ -94,25 +88,12 @@ func (o *onboarding) configureJavaRuntime(ctx context.Context, admin *permission
 		if err != nil {
 			return nil, err
 		}
-		if !(kubernetes.JavaDebugConfig{Image: effective.Image}).Valid() {
+		if effective.Revision == 0 || !(kubernetes.JavaDebugConfig{Image: effective.Image}).Valid() {
 			return nil, javaruntime.ErrRuntimeUnavailable
-		}
-		if requireAuthenticated && effective.Revision == 0 {
-			return nil, javaruntime.ErrRuntimeUnavailable
-		}
-		if effective.Revision != 0 {
-			var authenticated bool
-			err := o.store.QueryRowContext(ctx, "SELECT authenticated FROM java_runtime_image_catalog WHERE image=?", effective.Image).Scan(&authenticated)
-			if err != nil {
-				return nil, javaruntime.ErrRuntimeUnavailable
-			}
-			if requireAuthenticated && !authenticated {
-				return nil, errJavaImageAuthenticationRequired
-			}
 		}
 		return &effective.ImageSelection, nil
 	}
-	o.javaRuntime.RequireAuthenticated = requireAuthenticated
+	o.javaRuntime.RequireAuthenticated = true
 	o.javaRuntimeDone = make(chan struct{})
 	go func() {
 		defer close(o.javaRuntimeDone)

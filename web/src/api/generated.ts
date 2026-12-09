@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: df3d490b 8dac56db a168aad9 32bb8d8f 9eba4028 0551157d 2b1e0133 2920f4cb
+// Contract source SHA-256 groups: 1b98a499 4cacca1e 4ee1b1d0 7043a335 bb2b5169 b1124bfc 8853b982 35442408
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -835,7 +835,7 @@ export interface JavaRuntimeInstances {
   "unresolved"?: number;
   "unresolvedItems"?: Array<JavaUnresolvedContainer>;
   "defaultTTLMinutes"?: number;
-  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
+  "executionReason"?: "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
   "limit": number;
 }
 
@@ -862,7 +862,7 @@ export interface JavaRuntimePolicyStatus {
   "executorConfigured": boolean;
   "executorState"?: "unconfigured" | "verified" | "disabled" | "stale" | "legacy";
   "canConfigureExecutor"?: boolean;
-  "executionReason": "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "EXECUTION_IMAGE_AUTHENTICATION_REQUIRED" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
+  "executionReason": "AVAILABLE" | "EXECUTION_NOT_CONFIGURED" | "EXECUTION_SAFETY_GATE" | "EXECUTION_IMAGE_UNAVAILABLE" | "SESSION_PERMISSION_REQUIRED" | "EXECUTION_POLICY_DISABLED" | "EXECUTION_CLUSTER_UNBOUND" | "EXECUTION_NAMESPACE_NOT_ALLOWED" | "EXECUTION_CLUSTER_ENDPOINT_MISMATCH";
   "executor"?: JavaExecutorConfig;
   "changes"?: Array<JavaRuntimePolicyChange>;
   "investigationBound": boolean;
@@ -928,13 +928,14 @@ export interface JavaRuntimeImageRevision {
   "createdAt": number;
   "note": string;
   "rollbackFrom": number;
+  "operation"?: "publish" | "register-publish" | "inherit" | "rollback";
 }
 
 export interface JavaRuntimeCatalogImage {
   "image": string;
   "arthasVersion": string;
   "jdk": string;
-  "authenticated"?: boolean;
+  "name"?: string;
   "architectures": Array<string>;
   "note": string;
   "author": string;
@@ -952,14 +953,14 @@ export interface JavaRuntimeImages {
 }
 
 export interface JavaRuntimeImageChange {
-  "action": "register" | "publish" | "inherit" | "rollback";
+  "action": "register" | "register-publish" | "publish" | "inherit" | "rollback";
   "version"?: number;
   "target"?: number;
   "image"?: string;
   "note"?: string;
   "arthasVersion"?: string;
   "jdk"?: string;
-  "authenticated"?: boolean;
+  "name"?: string;
   "architectures"?: Array<"amd64" | "arm64">;
 }
 

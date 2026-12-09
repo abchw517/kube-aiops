@@ -9,12 +9,14 @@ func migrateJavaImageRevisions(db *sql.DB) error {
 	}
 	defer tx.Rollback()
 
-	for _, column := range []struct{ name, statement string }{
-		{"note", "ALTER TABLE java_runtime_image_revisions ADD COLUMN note TEXT NOT NULL DEFAULT ''"},
-		{"rollback_from", "ALTER TABLE java_runtime_image_revisions ADD COLUMN rollback_from INTEGER NOT NULL DEFAULT 0"},
+	for _, column := range []struct{ table, name, statement string }{
+		{"java_runtime_image_revisions", "note", "ALTER TABLE java_runtime_image_revisions ADD COLUMN note TEXT NOT NULL DEFAULT ''"},
+		{"java_runtime_image_revisions", "rollback_from", "ALTER TABLE java_runtime_image_revisions ADD COLUMN rollback_from INTEGER NOT NULL DEFAULT 0"},
+		{"java_runtime_image_revisions", "operation", "ALTER TABLE java_runtime_image_revisions ADD COLUMN operation TEXT NOT NULL DEFAULT ''"},
+		{"java_runtime_image_catalog", "name", "ALTER TABLE java_runtime_image_catalog ADD COLUMN name TEXT NOT NULL DEFAULT ''"},
 	} {
 		var exists bool
-		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('java_runtime_image_revisions') WHERE name=?)", column.name).Scan(&exists); err != nil {
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)", column.table, column.name).Scan(&exists); err != nil {
 			return err
 		}
 		if !exists {

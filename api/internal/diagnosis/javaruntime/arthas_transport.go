@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
 
@@ -70,6 +71,9 @@ func (t KubernetesArthasTransport) AttachCandidate(
 	)
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%w: attach execution: %w", ErrArthasNotReady, err)
+	}
+	if errors.Is(attachFailure, kubernetes.ErrJavaArthasRunnerMissing) {
+		return attachFailure
 	}
 
 	// Some combinations of attaching and target JDKs report a failed Attach

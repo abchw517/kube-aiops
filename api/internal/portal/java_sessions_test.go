@@ -135,9 +135,7 @@ func (lab *javaRuntimeLab) exec(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case slices.Contains(args, "/opt/kube-aiops/discover-jvm.sh"):
 		out = "123\tpid:[1]\tmnt:[2]\t43\n456\tpid:[1]\tmnt:[2]\t89\n"
-	case len(args) == 2 && args[0] == "/opt/kube-aiops/secure-session.sh" && args[1] == "capability":
-		out = "kube-aiops-secure-arthas-v1"
-	case len(args) == 5 && args[0] == "/opt/kube-aiops/secure-session.sh" && args[1] == "attach" && args[2] == "123":
+	case len(args) == 8 && args[0] == "/bin/sh" && args[4] == "attach" && args[5] == "123":
 		lab.agent = true
 		lab.attachCount++
 	case slices.Contains(args, "session") && lab.agent:
@@ -293,7 +291,6 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	deploymentImage := "registry.test/arthas@sha256:" + strings.Repeat("a", 64)
 	nextImage := "registry.test/arthas@sha256:" + strings.Repeat("b", 64)
 	t.Setenv("JAVA_RUNTIME_APPROVED_IMAGE_CATALOG_FILE", "")
-	t.Setenv("JAVA_RUNTIME_ALLOW_UNAUTHENTICATED_LAB", "")
 	t.Setenv("JAVA_RUNTIME_LAB_SKIP_APPROVAL", "")
 	t.Setenv("AUTH_BOOTSTRAP_ADMIN", "true")
 	t.Setenv("DIAGNOSTIC_ALERTMANAGER_ENDPOINTS", "https://alerts.example.test")
@@ -437,9 +434,9 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	if err := json.Unmarshal(request(http.MethodGet, imageCatalog, "", origin, http.StatusOK), &oldImages); err != nil {
 		t.Fatal(err)
 	}
-	blockedImage := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
-	if !bytes.Contains(blockedImage, []byte(`"executionReason":"EXECUTION_IMAGE_AUTHENTICATION_REQUIRED"`)) {
-		t.Fatalf("unmarked debug image should block authenticated sessions: %s", blockedImage)
+	publishedImage := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
+	if !bytes.Contains(publishedImage, []byte(`"executionReason":"AVAILABLE"`)) {
+		t.Fatalf("published legacy catalog entry should be available: %s", publishedImage)
 	}
 	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"register","image":%q,"arthasVersion":"4.3.4","jdk":"21","authenticated":true,"architectures":["amd64"]}`, deploymentImage), origin, http.StatusNoContent)
 	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"publish","version":%d,"image":%q,"note":"初始镜像"}`, oldImages.Version, deploymentImage), origin, http.StatusNoContent)
@@ -456,8 +453,8 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	request(http.MethodPost, imageCatalog, fmt.Sprintf(`{"action":"rollback","version":%d,"target":%d,"note":"恢复旧版镜像"}`, imageVersions.Version, oldImages.Version), origin, http.StatusNoContent)
 	rolledBack := request(http.MethodGet, policyPath, "", origin, http.StatusOK)
-	if !bytes.Contains(rolledBack, []byte(`"executionReason":"EXECUTION_IMAGE_AUTHENTICATION_REQUIRED"`)) {
-		t.Fatalf("rollback must restore the image capability blocker: %s", rolledBack)
+	if !bytes.Contains(rolledBack, []byte(`"executionReason":"AVAILABLE"`)) {
+		t.Fatalf("rollback must make the previous release available: %s", rolledBack)
 	}
 	if err := json.Unmarshal(request(http.MethodGet, imageCatalog, "", origin, http.StatusOK), &imageVersions); err != nil {
 		t.Fatal(err)
