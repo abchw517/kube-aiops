@@ -44,6 +44,17 @@ spec:
         - name: kube-aiops-api
           port: 8080
     - matches:
+        - method: GET
+          path:
+            type: PathPrefix
+            value: /api/v1/diagnostics/java/sessions
+      timeouts:
+        request: 310s
+        backendRequest: 305s
+      backendRefs:
+        - name: kube-aiops-api
+          port: 8080
+    - matches:
         - path:
             type: PathPrefix
             value: /api/v1

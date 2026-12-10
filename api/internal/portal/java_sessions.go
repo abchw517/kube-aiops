@@ -69,6 +69,12 @@ func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/investigate", withRuntime(api.investigate))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/select", withRuntime(api.selectJVM))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/commands", withRuntime(api.command))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/heap-path", api.withSession(api.heapPath))
+	mux.HandleFunc("POST /api/v1/diagnostics/java/heap-path", api.withSession(api.heapPath))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/heap-snapshots", api.withSession(api.heapSnapshots))
+	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/heap-snapshots", withRuntime(api.startHeap))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/heap-snapshots/{snapshot}/download", withRuntime(api.downloadHeap))
+	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/console", withRuntime(api.console))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/cancel", withRuntime(api.end(false)))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/stop", withRuntime(api.end(true)))
 }
@@ -408,6 +414,19 @@ func (a javaSessionRoutes) end(stop bool) func(http.ResponseWriter, *http.Reques
 	}
 	return func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 		if a.withOperation(w, r, p, catalog.JavaSessionStop, action, "", 0, func(s javaruntime.Session) (string, error) {
+			if stop {
+				ctx := r.Context()
+				if err := a.store.ReconcileJavaHeaps(ctx, s.ID); err != nil {
+					return "失败", err
+				}
+				var collecting bool
+				if err := a.store.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM java_heap_snapshots WHERE session_id=? AND state='collecting')", s.ID).Scan(&collecting); err != nil {
+					return "失败", err
+				}
+				if collecting {
+					return "拒绝", javaruntime.ErrSessionBusy
+				}
+			}
 			_, err := a.orchestrator.End(r.Context(), s.ID, p.Subject, stop)
 			if err != nil {
 				return "失败", err
@@ -439,6 +458,8 @@ func decodeJavaSession(w http.ResponseWriter, r *http.Request, target any) bool 
 
 func respondJavaSessionError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, javaruntime.ErrInvalidCommand):
+		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_COMMAND")
 	case errors.Is(err, javaruntime.ErrSessionForbidden):
 		writeJavaSessionError(w, http.StatusForbidden, "FORBIDDEN")
 	case errors.Is(err, identitystore.ErrJavaPolicyChanged):

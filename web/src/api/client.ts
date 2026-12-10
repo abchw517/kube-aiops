@@ -1,6 +1,6 @@
 import { KubeAIOpsApiClient } from "./generated.ts";
 
-function resolveApiBaseUrl(): string {
+export function resolveApiBaseUrl(): string {
   const configured = document
     .querySelector<HTMLMetaElement>('meta[name="kube-aiops-api-base"]')
     ?.getAttribute("content")

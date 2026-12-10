@@ -142,6 +142,10 @@ func (t KubernetesArthasTransport) ExecuteCommand(
 	if timeout > 30 {
 		timeout = 30
 	}
+	return t.executeBuilt(ctx, session, debugContainer, command, timeout)
+}
+
+func (t KubernetesArthasTransport) executeBuilt(ctx context.Context, session Session, debugContainer, command string, timeout int) (string, error) {
 	stdout := &boundedDiscoveryWriter{limit: MaxDiscoveryBytes}
 	stderr := &boundedDiscoveryWriter{limit: 4096}
 	if err := t.Client.RunArthasCommandInDebugContainer(

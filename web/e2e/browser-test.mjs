@@ -2893,6 +2893,32 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`, "Evidence export included an unselected snapshot or raw output");
   await click("[data-session-action='investigate']");
   await assertText(cdp, text => text.includes("所选快照包含 42 个线程"), "Investigation did not submit only the selected snapshot");
+  await assertDOM(cdp, 'document.querySelector("[data-heap-open]")?.disabled === false', "Authorized heap snapshot button did not become available");
+  await click("[data-heap-open]");
+  await assertText(cdp, text => text.includes("heapdump --live /tmp/dump.hprof"), "Heap command preview lost the default path");
+  await run(`(() => {
+    const form = document.querySelector("[data-heap-form]");
+    form.elements.path.value = "/tmp/browser.hprof";
+    form.elements.path.dispatchEvent(new Event("input", { bubbles: true }));
+    form.elements.confirmed.checked = true;
+    form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, 'document.querySelector("[data-heap-files] a[download]")?.download === "browser.hprof"', "Ready heap did not expose its download link");
+  await click("[data-java-console] summary");
+  await run(`(() => {
+    const form = document.querySelector("[data-console-form]");
+    form.elements.command.value = "memory";
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, text => text.includes("Arthas memory fixture"), "Arthas console did not show output");
+  await click("[data-heap-policy]");
+  await assertDOM(cdp, 'document.querySelector("[data-heap-path-editor] [name=path]")?.value === "/tmp/dump.hprof"', "Policy did not open scoped heap path tab");
+  await run(`(() => {
+    const form = document.querySelector("[data-heap-path-editor] form");
+    form.elements.path.value = "/tmp/browser-default.hprof";
+    form.requestSubmit();
+  })()`);
+  await assertText(cdp, text => text.includes("默认路径已保存"), "Scoped heap path update was not confirmed");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   await assertPage(cdp, `${base}/${path}/rules`, text => text.includes("识别规则"), "Rules workspace unavailable");
   await assertDOM(cdp, `(() => {

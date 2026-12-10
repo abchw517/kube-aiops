@@ -33,6 +33,8 @@ import (
 )
 
 const labPodPath = "/api/v1/namespaces/orders/pods/orders-0"
+const labHeapPayload = "JAVA PROFILE 1.0.2\x00fixture"
+const labHeapToken = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 type javaRuntimeLab struct {
 	mu          sync.Mutex
@@ -142,6 +144,25 @@ func (lab *javaRuntimeLab) exec(w http.ResponseWriter, r *http.Request) {
 		out = "JAVA_PID 123\n"
 	case slices.Contains(args, "jvm") && lab.agent:
 		out = "JVM lab sample <script>window.badOutput = true</script>\nRUNTIME\n INPUT-ARGUMENTS   -Dsample=discard-this-value\n\n\x1b[1mTHREAD\x1b[0m\n COUNT   12\n PEAK-COUNT   20\n"
+	case slices.Contains(args, "memory") && lab.agent:
+		out = "heap console fixture"
+	case slices.Contains(args, "heapdump --live /tmp/lab-test.hprof") && lab.agent:
+		out = "Heap dump file created"
+	case len(args) == 9 && args[3] == "heap-file" && args[5] == "123" && args[6] == "43" && args[7] == "/tmp/lab-test.hprof" && lab.agent:
+		switch args[4] {
+		case "prepare":
+		case "stat":
+			out = fmt.Sprintf("%d %s\n", len(labHeapPayload), labHeapToken)
+		case "read":
+			if args[8] != labHeapToken {
+				http.Error(w, "unexpected heap file token", http.StatusBadRequest)
+				return
+			}
+			out = labHeapPayload
+		default:
+			http.Error(w, "unexpected heap action", http.StatusBadRequest)
+			return
+		}
 	case slices.Contains(args, "listener"):
 		out = "absent\n"
 		if lab.agent {
@@ -598,6 +619,40 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		t.Fatalf("expected persisted evidence: %s", output)
 	}
 	request(http.MethodPost, path+"/commands", `{"template":"jvm.info"}`, origin, http.StatusOK)
+	const heapPathAPI = "/api/v1/diagnostics/java/heap-path?cluster=local&namespace=orders"
+	defaultHeap := request(http.MethodGet, heapPathAPI, "", origin, http.StatusOK)
+	if !bytes.Contains(defaultHeap, []byte(`"path":"/tmp/dump.hprof"`)) || !bytes.Contains(defaultHeap, []byte(`"canEdit":true`)) {
+		t.Fatalf("incorrect default heap path: %s", defaultHeap)
+	}
+	request(http.MethodPost, heapPathAPI, `{"path":"/tmp/new-default.hprof","revision":0}`, origin, http.StatusOK)
+	request(http.MethodPost, heapPathAPI, `{"path":"/tmp/conflict.hprof","revision":0}`, origin, http.StatusConflict)
+	heaps := path + "/heap-snapshots"
+	request(http.MethodPost, heaps, `{"path":"/tmp/../x.hprof","live":true,"confirmed":true}`, origin, http.StatusBadRequest)
+	request(http.MethodPost, heaps, `{"path":"/tmp/lab-test.hprof","live":true}`, origin, http.StatusBadRequest)
+	var heap javaruntime.HeapSnapshot
+	if err := json.Unmarshal(request(http.MethodPost, heaps, `{"path":"/tmp/lab-test.hprof","live":true,"confirmed":true}`, origin, http.StatusAccepted), &heap); err != nil || heap.ID == "" {
+		t.Fatalf("invalid heap response: %+v, %v", heap, err)
+	}
+	for until := time.Now().Add(5 * time.Second); ; time.Sleep(25 * time.Millisecond) {
+		snapshots := request(http.MethodGet, heaps, "", origin, http.StatusOK)
+		if bytes.Contains(snapshots, []byte(`"state":"ready"`)) {
+			if bytes.Contains(snapshots, []byte(labHeapToken)) || !bytes.Contains(snapshots, []byte("/tmp/new-default.hprof")) {
+				t.Fatalf("unexpected heap list: %s", snapshots)
+			}
+			break
+		}
+		if time.Now().After(until) || bytes.Contains(snapshots, []byte(`"state":"failed"`)) {
+			t.Fatalf("heap did not become ready: %s", snapshots)
+		}
+	}
+	download := heaps + "/" + heap.ID + "/download"
+	if payload := request(http.MethodGet, download, "", origin, http.StatusOK); string(payload) != labHeapPayload {
+		t.Fatalf("incorrect heap bytes: %q", payload)
+	}
+	if output := request(http.MethodPost, path+"/console", `{"command":"memory"}`, origin, http.StatusOK); !bytes.Contains(output, []byte("heap console fixture")) {
+		t.Fatalf("incorrect console output: %s", output)
+	}
+	request(http.MethodPost, path+"/console", `{"command":"heapdump /tmp/disallowed.hprof"}`, origin, http.StatusBadRequest)
 	persisted, err := store.GetJavaRuntimeSession(ctx, s.ID, "local:admin")
 	if err != nil || !persisted.Authenticated || persisted.Executor == nil || persisted.Executor.Revision != 5 || persisted.Executor.Subject != "system:serviceaccount:diagnostics:runtime" {
 		t.Fatalf("expected pinned console executor: %v, %v", persisted.Executor, err)
@@ -622,6 +677,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	request(http.MethodPost, path+"/stop", "", origin, http.StatusAccepted)
 	waitForState(path, javaruntime.StateStopped)
+	request(http.MethodGet, download, "", origin, http.StatusConflict)
 	request(http.MethodPost, executor, `{"revision":6,"action":"enable","mode":"custom"}`, origin, http.StatusOK)
 	evidence := request(http.MethodGet, path+"/evidence", "", origin, http.StatusOK)
 	var evidenceList struct {

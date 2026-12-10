@@ -1,3 +1,4 @@
+import { bindHeapPath } from "./java-heap-workbench.ts";
 import type { JavaRuntimeImages, JavaRuntimePolicyStatus } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import { bindJavaExecutor, executorStates, renderJavaExecutor } from "./java-executor.ts";
@@ -14,11 +15,16 @@ export function renderJavaRuntimePolicy(scope: Scope): string {
     <nav class="java-runtime-tabs" aria-label="运行策略视图">
       <button type="button" data-policy-tab="overview" aria-pressed="true">范围就绪</button>
       <button type="button" data-policy-tab="images" aria-pressed="false">Arthas 调试镜像</button>
+      <button type="button" data-policy-tab="heap" aria-pressed="false">快照路径</button>
       <button type="button" data-policy-tab="changes" aria-pressed="false">变更记录</button>
     </nav>
     <p role="status" data-java-policy-notice hidden></p>
     <div data-policy-view="overview" class="java-policy-grid"></div>
     <div data-policy-view="images" hidden>${renderJavaRuntimeImages(scope)}</div>
+    <section data-policy-view="heap" class="panel java-policy-card" hidden>
+      <h2>默认堆快照路径</h2><p class="muted">目标 JVM 容器内的绝对文件路径。生成时可调整本次路径。</p>
+      <div data-heap-path-editor></div><p data-heap-path-status role="status"></p>
+    </section>
     <section data-policy-view="changes" class="panel java-policy-card" hidden>
       <h2>当前范围变更</h2><p class="muted">包括当前命名空间的配置和影响该范围的上级镜像版本。</p>
       <div data-policy-changes></div>
@@ -162,7 +168,10 @@ export async function bindJavaRuntimePolicy(root: HTMLElement, scope: Scope): Pr
       void bindJavaRuntimeImages(panel, scope, () => { void load(); });
     }
     if (tab === "changes") void load();
+    if (tab === "heap") void bindHeapPath(panel, scope);
   };
+  const params = new URLSearchParams(window.location.hash.split("?", 2)[1]);
+  if (params.get("tab") === "heap") showTab("heap");
   panel.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>("button");
