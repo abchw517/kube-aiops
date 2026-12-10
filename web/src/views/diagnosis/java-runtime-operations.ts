@@ -1,5 +1,6 @@
 import type { JavaRuntimeOperation } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
+import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { javaSessionDate } from "./java-runtime-sessions.ts";
 import type { JavaRuntimePage } from "./java-runtime.ts";
 
@@ -27,6 +28,7 @@ export function renderJavaRuntimeOperations(page: JavaRuntimePage): string {
     <dialog class="java-runtime-dialog java-runtime-drawer" data-operation-detail aria-labelledby="java-operation-title">
       <div class="java-session-heading"><h2 id="java-operation-title">JVM 操作记录</h2><form method="dialog"><button class="button secondary">关闭</button></form></div>
       <dl class="java-runtime-details" data-operation-fields></dl>
+      <a class="button secondary" data-operation-session hidden>查看关联会话</a>
     </dialog>
   </section>`;
 }
@@ -40,7 +42,8 @@ export async function bindJavaRuntimeOperations(root: HTMLElement, page: JavaRun
   const next = root.querySelector<HTMLButtonElement>("[data-operation-next]");
   const dialog = root.querySelector<HTMLDialogElement>("[data-operation-detail]");
   const fields = dialog?.querySelector<HTMLElement>("[data-operation-fields]");
-  if (!form || !cluster || !namespace || !table || !notice || !next || !dialog || !fields) return;
+  const sessionLink = dialog?.querySelector<HTMLAnchorElement>("[data-operation-session]");
+  if (!form || !cluster || !namespace || !table || !notice || !next || !dialog || !fields || !sessionLink) return;
   const { apiClient } = await import("../../api/client.ts");
   let sequence = 0;
   let nextID = 0;
@@ -107,6 +110,9 @@ export async function bindJavaRuntimeOperations(root: HTMLElement, page: JavaRun
     ];
     fields.innerHTML = `<dt>时间</dt><dd>${javaSessionDate(new Date(item.at).toISOString())}</dd>` + list.map(([key, value]) =>
       `<dt>${h(key)}</dt><dd>${h(value)}</dd>`).join("");
+    sessionLink.hidden = !/^[a-f0-9]{32}$/.test(item.sessionId);
+    if (sessionLink.hidden) sessionLink.removeAttribute("href");
+    else sessionLink.href = javaWorkbenchLink(item.sessionId);
     dialog.showModal();
   });
   await load();

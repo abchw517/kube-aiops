@@ -19,7 +19,7 @@ const tabs = { rules: "识别规则", containers: "业务容器", preview: "命�
 type RulesTab = keyof typeof tabs;
 
 export const javaRulesShell = `<div class="java-runtime-page java-rules-workspace">
-  <header class="java-runtime-head"><div><h1>Java 识别规则</h1><p>管理全局规则与命名空间覆盖。先验证命中差异，再发布。</p></div></header>
+  <header class="java-runtime-head"><div><h1>识别规则</h1><p>预览草稿与当前命中的差异，再发布到全局或指定命名空间。</p></div></header>
   <section class="panel java-rule-panel java-rules-scope"><form data-rule-scope class="java-rule-fields">
     <label>适用范围<select name="scope"><option value="global">全局默认</option><option value="namespace">指定集群 / Namespace</option></select></label>
     <label>集群<select name="cluster" aria-describedby="java-rule-catalog-status" disabled><option value="">正在加载集群…</option></select></label>
@@ -104,13 +104,14 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
       <nav class="java-rule-tabs" aria-label="识别规则分区">${Object.entries(tabs).map(([key,label]) =>
         `<button type="button" data-rule-tab="${key}" aria-pressed="${key === tab}">${label}</button>`).join("")}</nav>
       <section class="panel java-rules-card" ${tab === "rules" ? "" : "hidden"}>
-      <div class="java-rules-card-head"><div><h2>匹配条件</h2><p>首条命中的启用规则作为识别依据。拖动任意规则行调整优先级，或聚焦该行后按 Enter。</p></div>
+      <div class="java-rules-card-head"><div><h2>匹配条件</h2><p>首条启用且命中的规则生效。可拖动规则，或使用「上移」调整优先级。</p></div>
       <div class="java-rule-actions"><button type="button" class="button secondary" data-rule-action="reset"${canEdit}>恢复出厂默认</button>
       <button type="button" class="button" data-rule-action="add"${canEdit}>新增规则</button></div></div>
       <div class="table-wrap java-rules-table" role="region" aria-label="Java 识别规则表格" tabindex="0"><table aria-label="Java 识别规则"><thead><tr><th>优先级</th><th>规则名称</th><th>匹配条件</th><th>状态</th><th>操作</th></tr></thead>
       <tbody data-rule-rows>${draft.rules.map((rule, index) => `<tr data-rule-index="${index}"${editable() ? ' data-rule-sortable tabindex="0"' : ""}>
         <td data-rule-rank>${index + 1}</td><td><strong>${html(rule.name)}</strong></td><td>${html(rule.conditions.map(describe).join(rule.any ? " 或 " : " 且 "))}</td>
         <td><span class="status-pill ${rule.enabled ? "success" : "muted"}">${rule.enabled ? "已启用" : "已停用"}</span></td><td><div class="java-rule-row-actions">
+        <button type="button" data-rule-action="up" aria-label="上移 ${html(rule.name)}"${index === 0 ? " disabled" : canEdit}>上移</button>
         <button type="button" data-rule-action="edit"${canEdit}>编辑</button><button type="button" data-rule-action="toggle"${canEdit}>${rule.enabled ? "停用" : "启用"}</button>
         <button type="button" data-rule-action="delete"${canEdit}>删除</button></div></td></tr>`).join("") || '<tr><td colspan="5">没有规则。发布空规则集后，该范围不会发现 Java 候选。</td></tr>'}</tbody></table></div>
       <div class="java-rules-card-foot">${draft.rules.length} 条规则 · ${draft.rules.filter((rule) => rule.enabled).length} 条启用</div></section>
@@ -271,6 +272,7 @@ export async function bindJavaDiscoveryRules(root: HTMLElement, hash: string) {
       });
       return;
     }
+    if (action === "up" && rule && editable()) { move(index, index - 1); return; }
     if (action === "edit") editor(index);
     if (action === "add") { if (draft.rules.length < 50) editor(-1); else message("最多保存 50 条规则。"); }
     if (action === "delete" && rule) open("删除规则", `<p>${html(rule.name)} 将从草稿删除。</p>`, "删除", () => { draft?.rules.splice(index,1); changed(); });

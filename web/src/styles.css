@@ -519,7 +519,7 @@ tbody tr:hover { background: var(--surface-soft); }
 
 
 /* Java runtime workspace */
-.java-runtime-page { display: grid; gap: 16px; min-width: 0; }
+.java-runtime-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .java-runtime-page [hidden] { display: none; }
 .java-runtime-head, .java-session-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .java-runtime-head h1 { margin: 0; }

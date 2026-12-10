@@ -1,6 +1,6 @@
 import type { JavaRuntimeCommand, JavaRuntimeInvestigation, JavaRuntimeEvidence, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimeSession, JavaRuntimeSessionStatus, JavaRuntimeTarget } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
-import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
+import { javaRuntimePaths, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 
 export const javaSessionLabels: Record<JavaRuntimeSession["state"], string> = {
   REQUESTED: "等待处理",
@@ -32,17 +32,16 @@ const metricLabels: Record<string, string> = {
   processors: "可用处理器数",
 };
 
-export function javaEvidenceMarkup(items: JavaRuntimeEvidence[], canInvestigate: boolean): string {
+export function javaEvidenceMarkup(items: JavaRuntimeEvidence[], selectable: boolean, selected = new Set<string>()): string {
   if (items.length === 0) return "<p>暂无 JVM 基础信息快照。</p>";
-  return items.map((item) => `<details>
-    <summary>${javaSessionDate(item.collectedAt)} · PID ${escapeHtml(String(item.pid))} · JVM 基础信息</summary>
-    ${canInvestigate ? `<label><input type="checkbox" data-evidence-id="${escapeHtml(item.id)}"> 用于本次调查</label>` : ""}
+  return items.map((item) => `<article class="java-evidence-row">
+    ${selectable ? `<input type="checkbox" aria-label="选择 ${javaSessionDate(item.collectedAt)} 的 PID ${escapeHtml(String(item.pid))} JVM 基础信息" data-evidence-id="${escapeHtml(item.id)}"${selected.has(item.id) ? " checked" : ""}>` : ""}
+    <details><summary>JVM 基础信息 <small class="muted">${javaSessionDate(item.collectedAt)} · PID ${escapeHtml(String(item.pid))}</small></summary>
     <dl class="java-runtime-details">
       ${Object.entries(item.metrics).map(([key, value]) => `<dt>${escapeHtml(Object.hasOwn(metricLabels, key) ? (metricLabels[key] ?? key) : key)}</dt><dd>${escapeHtml(String(value))}</dd>`).join("")}
       <dt>Pod UID</dt><dd><code>${escapeHtml(item.source.podUid)}</code></dd>
       <dt>SHA-256</dt><dd><code>${escapeHtml(item.digest)}</code></dd>
-    </dl>
-  </details>`).join("");
+    </dl></details></article>`).join("");
 }
 
 function investigationMarkup(result: JavaRuntimeInvestigation): string {
@@ -146,52 +145,55 @@ function templateOptions(keys: readonly JavaRuntimeCommand["template"][], select
 
 export function renderJavaRuntimeSessions(mode: "create" | "workbench", defaultTTLMinutes = 15): string {
   const wizard = `<dialog class="java-runtime-dialog" data-session-confirm aria-labelledby="java-wizard-title">
-    <form data-java-wizard>
+    <form data-java-wizard class="java-create-form">
       <h2 id="java-wizard-title">创建 JVM 诊断任务</h2>
-      <p class="muted" data-wizard-progress aria-live="polite"></p>
-      <fieldset data-wizard-step="0"><legend>目标确认</legend>
-        <label>Pod / 容器<select data-wizard-target required></select></label>
-        <p>服务端会重新校验 Pod UID、Container ID 和容器运行状态。</p>
-      </fieldset>
-      <fieldset data-wizard-step="1" hidden><legend>能力选择</legend>
-        <label data-wizard-template-field>首个诊断模板<select data-wizard-template>${templateOptions(["jvm.info", "jvm.dashboard", "thread.top"])}</select></label>
-        <p>会话就绪后，可在工作台执行所选模板。</p>
-      </fieldset>
-      <fieldset data-wizard-step="2" hidden><legend>安全提示</legend>
-        <p>会话会在目标 Pod 追加临时调试容器并向 JVM 加载 Arthas Agent，可能增加运行开销。停止会话将关闭 Arthas 和诊断通道，临时容器记录仍保留在 Pod 中。默认有效期为 ${defaultTTLMinutes} 分钟。</p>
-        <label><input type="checkbox" data-wizard-ack> 我已了解临时容器和 JVM Attach 的影响</label>
-      </fieldset>
-      <fieldset data-wizard-step="3" hidden><legend>确认执行</legend>
-        <p data-wizard-summary></p><p>默认有效期 ${defaultTTLMinutes} 分钟。提交时由服务端再次鉴权。</p>
-      </fieldset>
+      <label>目标 Pod / 容器<select data-wizard-target required></select></label>
+      <label>首个诊断模板<select data-wizard-template>${templateOptions(["jvm.info", "jvm.dashboard", "thread.top"])}</select></label>
+      <p class="java-impact-note">会话将在目标 Pod 追加临时调试容器并向 JVM 加载 Arthas Agent，可能增加运行开销。默认有效期为 ${defaultTTLMinutes} 分钟。停止后临时容器记录仍保留。提交时服务端重新校验目标与权限。</p>
+      <label class="java-create-ack"><input type="checkbox" data-wizard-ack> 我已了解临时容器和 JVM Attach 的影响</label>
       <p data-wizard-error role="alert"></p>
       <div class="java-session-actions">
         <button class="button secondary" type="button" data-wizard-cancel>取消</button>
-        <button class="button secondary" type="button" data-wizard-back>上一步</button>
-        <button class="button" type="submit" data-wizard-next>下一步</button>
+        <button class="button" type="submit" data-wizard-next>确认创建</button>
       </div>
     </form>
   </dialog>`;
-  return `<section class="${mode === "workbench" ? "panel java-sessions" : ""}" data-java-sessions>
-    <p class="muted" role="status" data-session-notice></p>
-    ${mode === "create" ? wizard : `
-    <div data-session-detail></div>
+  return mode === "create" ? `<div data-java-sessions>${wizard}</div>` : `
+  <section class="java-sessions java-session-workspace" data-java-sessions>
+    <section class="panel java-session-target" data-session-detail aria-label="会话目标"></section>
     <p class="muted java-session-phase" data-session-phase role="status"></p>
-    <pre data-session-output hidden></pre>
-    <section data-session-evidence hidden aria-label="证据与 AI">
-      <div class="java-session-heading"><h3>证据与 AI</h3><div class="java-session-actions">
-        <button class="button secondary" type="button" data-session-action="export" hidden>导出证据</button>
-        <button class="button secondary" type="button" data-session-action="evidence">刷新证据</button></div></div>
-      <div data-session-evidence-list></div>
-      <button class="button" type="button" data-session-action="investigate" hidden>调查所选证据</button>
-      <div data-session-investigation aria-live="polite"></div>
-    </section>`}
+    <p class="muted java-session-notice" role="status" data-session-notice></p>
+    <div class="java-session-grid">
+      <div class="java-session-main">
+        <section class="panel java-session-card" data-session-tools hidden></section>
+        <section class="panel java-session-card" data-session-result hidden>
+          <h3>执行结果</h3>
+          <div class="java-runtime-tabs" role="group" aria-label="结果视图">
+            <button type="button" data-result-tab="summary" aria-pressed="true">结果摘要</button>
+            <button type="button" data-result-tab="output" aria-pressed="false">原始输出</button>
+          </div>
+          <div data-session-summary></div>
+          <pre data-session-output tabindex="0" hidden></pre>
+        </section>
+      </div>
+      <section class="panel java-session-card" data-session-evidence hidden aria-label="证据与 AI">
+        <div class="java-session-heading"><div><h3>证据与 AI</h3><p class="muted" data-evidence-count aria-live="polite"></p></div><div class="java-row-actions">
+          <button class="button secondary" type="button" data-session-action="evidence">刷新</button>
+          <button class="button secondary" type="button" data-session-action="export" disabled>导出所选</button>
+        </div></div>
+        <label class="java-evidence-all"><input type="checkbox" data-evidence-all disabled> 全选证据</label>
+        <div class="java-evidence-list" data-session-evidence-list></div>
+        <div class="java-evidence-actions"><button class="button" type="button" data-session-action="investigate" hidden>调查所选证据</button>
+        <p class="muted" data-evidence-limit hidden>调查支持选择 1 至 10 条快照。</p></div>
+        <div data-session-investigation aria-live="polite"></div>
+      </section>
+    </div>
   </section>`;
 }
 
 function renderCommand(template?: string): string {
   const selected = templateGroups.find(([, keys]) => keys.some((key) => key === template)) ?? templateGroups[0];
-  return `<section class="java-runtime-command">
+  return `<div class="java-runtime-command"><h3>诊断模板</h3>
     <div class="java-session-actions" role="group" aria-label="诊断能力">${templateGroups.map(([label], index) =>
       `<button class="button secondary" type="button" data-command-group="${index}" aria-pressed="${label === selected[0]}">${label}</button>`).join("")}</div>
     <form data-command-form>
@@ -201,59 +203,46 @@ function renderCommand(template?: string): string {
       <label hidden>方法名 <input name="methodName" maxlength="128"></label>
       <button class="button" type="submit" data-session-action="command">执行模板</button>
     </form>
-  </section>`;
+  </div>`;
 }
 
-function detailMarkup(status: JavaRuntimeSessionStatus, template?: string): string {
+function detailMarkup(status: JavaRuntimeSessionStatus): string {
   const s = status.session;
-  const candidates = s.state === "DISCOVERING_PID" && status.canSelect && status.candidates.length > 0
+  const pids = status.candidates.flatMap(({ pid }) => typeof pid === "number" && Number.isSafeInteger(pid) && pid > 0 ? [pid] : []);
+  const candidates = s.state === "DISCOVERING_PID" && status.canSelect && pids.length
     ? `<label>选择 JVM <select data-session-pid aria-label="选择 JVM">
-       <option value="">请选择 PID</option>
-       ${status.candidates.map(({ pid }) => Number.isSafeInteger(pid) ? `<option value="${Number(pid)}">PID ${Number(pid)}</option>` : "").join("")}</select></label>
+       ${pids.length > 1 ? '<option value="">请选择 PID</option>' : ""}
+       ${pids.map((pid) => `<option value="${pid}">PID ${pid}</option>`).join("")}</select></label>
        <button class="button" type="button" data-session-action="select">确认 JVM</button>`
     : "";
-  const command = s.state === "ACTIVE" && status.canCommand ? renderCommand(template) : "";
   const end = status.canEnd && !terminal.has(s.state) && s.state !== "STOPPING"
     ? `<button class="button secondary" type="button" data-session-action="end">${s.state === "ACTIVE" ? "停止诊断" : "取消诊断"}</button>`
     : "";
   const cleanup = s.state === "STOPPING" ? "<p>正在确认 Arthas 已退出。清理期间该目标会保留会话占用。</p>" : "";
   const errorHint = s.errorCode ? errorLabels[s.errorCode] ?? "会话状态发生变化。" : "";
-  return `<p class="muted">任务 <code>${escapeHtml(s.id)}</code></p><h2>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h2>
-    <p><strong>${javaSessionLabels[s.state]}</strong> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}</p>
-    ${s.debugImage ? `<p class="java-session-image">调试镜像 ${escapeHtml(s.debugImage.image)} · ${s.debugImage.revision ? `v${s.debugImage.revision}` : "部署默认"}</p>` : ""}
+  return `<div class="java-session-heading"><div><span class="status-pill ${s.state === "ACTIVE" ? "success" : s.state === "FAILED" ? "danger" : ""}"><strong>${javaSessionLabels[s.state]}</strong></span>
+    <h2>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h2></div><div class="java-session-actions">${candidates}${end}</div></div>
+    <p class="muted">任务 <code>${escapeHtml(s.id)}</code> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}</p>
+    ${s.debugImage ? `<details class="java-session-image"><summary>启动镜像 · ${s.debugImage.revision ? `v${s.debugImage.revision}` : "部署默认"}</summary><code>${escapeHtml(s.debugImage.image)}</code></details>` : ""}
     ${s.approvalId ? `<p>审批单 <code>${escapeHtml(s.approvalId)}</code></p>` : ""}
-    ${errorHint ? `<p>${escapeHtml(errorHint)} <code>${escapeHtml(s.errorCode ?? "")}</code></p>` : ""}${cleanup}
-    <div class="java-session-actions">${candidates}${end}</div>${command}`;
+    ${errorHint ? `<p>${escapeHtml(errorHint)} <code>${escapeHtml(s.errorCode ?? "")}</code></p>` : ""}${cleanup}`;
 }
 
 function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRuntimeInstances): void {
   const dialog = panel.querySelector<HTMLDialogElement>("[data-session-confirm]");
   const form = dialog?.querySelector<HTMLFormElement>("[data-java-wizard]");
   if (!dialog || !form) return;
-  const steps = [...form.querySelectorAll<HTMLFieldSetElement>("[data-wizard-step]")];
   const target = form.querySelector<HTMLSelectElement>("[data-wizard-target]");
   const template = form.querySelector<HTMLSelectElement>("[data-wizard-template]");
   const ack = form.querySelector<HTMLInputElement>("[data-wizard-ack]");
-  const progress = form.querySelector<HTMLElement>("[data-wizard-progress]");
-  const summary = form.querySelector<HTMLElement>("[data-wizard-summary]");
   const errorText = form.querySelector<HTMLElement>("[data-wizard-error]");
   const next = form.querySelector<HTMLButtonElement>("[data-wizard-next]");
-  const back = form.querySelector<HTMLButtonElement>("[data-wizard-back]");
   const cancel = form.querySelector<HTMLButtonElement>("[data-wizard-cancel]");
-  if (!target || !template || !ack || !progress || !summary || !errorText || !next || !back || !cancel) return;
+  if (!target || !template || !ack || !errorText || !next || !cancel) return;
   const available = discovery.items.flatMap((item, index) => canChooseJavaRuntime(discovery, item) ? [{ item, index }] : []);
   target.innerHTML = available.map(({ item, index }) => `<option value="${index}">${escapeHtml(item.pod)} / ${escapeHtml(item.container)} · ${escapeHtml(discovery.cluster)} / ${escapeHtml(discovery.namespace)}</option>`).join("");
-  let step = 0;
   let pending = false;
   let sourceDialog: HTMLDialogElement | null = null;
-  const showStep = () => {
-    for (const [index, field] of steps.entries()) field.hidden = index !== step;
-    errorText.textContent = "";
-    progress.textContent = `第 ${step + 1} / ${steps.length} 步`;
-    back.hidden = step === 0;
-    next.textContent = step === 3 ? "确认创建" : "下一步";
-    if (step === 3) summary.textContent = `${target.selectedOptions[0]?.textContent} · ${template.selectedOptions[0]?.textContent}`;
-  };
   const open = (index?: string, source?: HTMLDialogElement | null) => {
     if (pending || dialog.open || !available.length) return;
     sourceDialog = source ?? null;
@@ -261,27 +250,24 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
     form.reset();
     target.disabled = index !== undefined;
     if (index !== undefined) target.value = index;
-    step = 0;
-    showStep();
+    errorText.textContent = "";
     dialog.showModal();
   };
   root.querySelector("[data-java-start]")?.addEventListener("click", () => open());
   for (const button of root.querySelectorAll<HTMLButtonElement>("[data-java-session-create]")) {
     button.addEventListener("click", () => open(button.dataset.javaSessionCreate, button.closest("dialog")));
   }
-  back.addEventListener("click", () => { step -= 1; showStep(); });
   cancel.addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", (event) => { if (pending) event.preventDefault(); });
   dialog.addEventListener("close", () => { if (sourceDialog?.isConnected) sourceDialog.showModal(); });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (pending) return;
-    if (step === 2 && !ack.checked) {
+    if (!ack.checked) {
       errorText.textContent = "请先确认诊断影响。";
       ack.focus();
       return;
     }
-    if (step < 3) { step += 1; showStep(); return; }
     const item = available.find(({ index }) => String(index) === target.value)?.item;
     if (!ack.checked || !item?.containerId) return;
     const request: JavaRuntimeTarget = {
@@ -289,7 +275,7 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
       podUid: item.podUid, container: item.container, containerId: item.containerId,
     };
     pending = true;
-    next.disabled = back.disabled = cancel.disabled = true;
+    next.disabled = cancel.disabled = true;
     errorText.textContent = "正在提交诊断任务…";
     try {
       const { apiClient } = await import("../../api/client.ts");
@@ -300,7 +286,7 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
     } catch (error) {
       errorText.textContent = javaSessionError(error);
     } finally {
-      next.disabled = back.disabled = cancel.disabled = false;
+      next.disabled = cancel.disabled = false;
       pending = false;
     }
   });
@@ -316,18 +302,50 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
   const notice = panel.querySelector<HTMLElement>("[data-session-notice]");
   const phase = panel.querySelector<HTMLElement>("[data-session-phase]");
   const detail = panel.querySelector<HTMLElement>("[data-session-detail]");
+  const tools = panel.querySelector<HTMLElement>("[data-session-tools]");
+  const resultPanel = panel.querySelector<HTMLElement>("[data-session-result]");
+  const summary = panel.querySelector<HTMLElement>("[data-session-summary]");
   const output = panel.querySelector<HTMLElement>("[data-session-output]");
+  const count = panel.querySelector<HTMLElement>("[data-evidence-count]");
+  const selectAll = panel.querySelector<HTMLInputElement>("[data-evidence-all]");
+  const limitHint = panel.querySelector<HTMLElement>("[data-evidence-limit]");
   const evidencePanel = panel.querySelector<HTMLElement>("[data-session-evidence]");
   const evidenceList = panel.querySelector<HTMLElement>("[data-session-evidence-list]");
   const investigateButton = panel.querySelector<HTMLButtonElement>('[data-session-action="investigate"]');
   const exportButton = panel.querySelector<HTMLButtonElement>('[data-session-action="export"]');
   const investigation = panel.querySelector<HTMLElement>("[data-session-investigation]");
-  if (!notice || !phase || !detail || !output || !evidencePanel || !evidenceList || !investigateButton || !exportButton || !investigation) return;
+  if (!notice || !phase || !detail || !tools || !resultPanel || !summary || !output || !count || !selectAll || !limitHint || !evidencePanel || !evidenceList || !investigateButton || !exportButton || !investigation) return;
 
   let latest: JavaRuntimeSessionStatus | undefined;
   let actionPending = false;
   let evidence: JavaRuntimeEvidence[] = [];
   let evidenceRequest = 0;
+  let evidenceLoading = false;
+  let firstEvidence = true;
+  let investigating = false;
+  const selected = new Set<string>();
+
+  function syncEvidence(): void {
+    const size = selected.size;
+    if (!count || !selectAll || !exportButton || !investigateButton || !limitHint) return;
+    count.textContent = `共 ${evidence.length} 条 · 已选 ${size} 条`;
+    selectAll.disabled = evidenceLoading || evidence.length === 0;
+    selectAll.checked = evidence.length > 0 && size === evidence.length;
+    selectAll.indeterminate = size > 0 && size < evidence.length;
+    exportButton.disabled = evidenceLoading || size === 0;
+    investigateButton.hidden = !latest?.canInvestigate;
+    investigateButton.disabled = evidenceLoading || investigating || size < 1 || size > 10;
+    limitHint.hidden = !latest?.canInvestigate || size <= 10;
+  }
+
+  function showResult(mode: "summary" | "output"): void {
+    if (!summary || !output) return;
+    summary.hidden = mode !== "summary";
+    output.hidden = mode !== "output";
+    for (const tab of panel?.querySelectorAll<HTMLButtonElement>("[data-result-tab]") ?? []) {
+      tab.setAttribute("aria-pressed", String(tab.dataset.resultTab === mode));
+    }
+  }
 
   async function refreshStatus(): Promise<void> {
     if (!panel?.isConnected || !selectedID || !detail || !phase) return;
@@ -337,13 +355,29 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
       if (!panel.isConnected) return;
       if (JSON.stringify(status) !== JSON.stringify(latest)) {
         const firstStatus = latest === undefined;
+        const canUseTemplates = status.session.state === "ACTIVE" && status.canCommand;
+        const priorPID = detail.querySelector<HTMLSelectElement>("[data-session-pid]")?.value;
         const permissionChanged = latest !== undefined && latest.canInvestigate !== status.canInvestigate;
         latest = status;
+        const back = root.querySelector<HTMLAnchorElement>("[data-session-back]");
+        if (back) {
+          const { cluster, namespace } = status.session.target;
+          back.href = `${javaRuntimePaths.history}?${new URLSearchParams({ cluster, namespace })}`;
+        }
         if (permissionChanged && investigation) investigation.replaceChildren();
         if (firstStatus || permissionChanged) void refreshEvidence();
-        detail.innerHTML = detailMarkup(status, initialTemplate);
-        const commandForm = detail.querySelector<HTMLFormElement>("[data-command-form]");
-        if (commandForm) updateCommandFields(commandForm);
+        detail.innerHTML = detailMarkup(status);
+        const pid = detail.querySelector<HTMLSelectElement>("[data-session-pid]");
+        if (priorPID && pid && [...pid.options].some(option => option.value === priorPID)) pid.value = priorPID;
+        if (tools) {
+          tools.hidden = !canUseTemplates;
+          if (!canUseTemplates) tools.replaceChildren();
+          else if (!tools.firstChild) {
+            tools.innerHTML = renderCommand(initialTemplate);
+            const commandForm = tools.querySelector<HTMLFormElement>("[data-command-form]");
+            if (commandForm) updateCommandFields(commandForm);
+          }
+        }
       }
       phase.dataset.reported = "true";
       phase.textContent = javaSessionLabels[status.session.state];
@@ -356,9 +390,17 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
       keepPolling = httpStatus !== 401 && httpStatus !== 403 && httpStatus !== 404;
       if (!keepPolling) {
         latest = undefined;
+        root.querySelector<HTMLAnchorElement>("[data-session-back]")?.setAttribute("href", javaRuntimePaths.history);
         evidence = [];
         evidenceRequest += 1;
+        evidenceLoading = false;
         detail.replaceChildren();
+        tools?.replaceChildren();
+        if (tools) tools.hidden = true;
+        if (resultPanel) resultPanel.hidden = true;
+        summary?.replaceChildren();
+        selected.clear();
+        syncEvidence();
         if (evidencePanel && evidenceList) {
           evidencePanel.hidden = true;
           evidenceList.replaceChildren();
@@ -375,37 +417,51 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
     }
   }
 
-  async function refreshEvidence(): Promise<void> {
+  async function refreshEvidence(preselect?: string): Promise<void> {
     if (!evidencePanel || !evidenceList || !exportButton || !panel?.isConnected || !latest) return;
     evidencePanel.hidden = false;
     const request = ++evidenceRequest;
+    evidenceLoading = true;
+    syncEvidence();
     try {
       const result = await apiClient.listJavaRuntimeEvidence({ id: selectedID });
       if (panel.isConnected && latest && request === evidenceRequest) {
+        const expanded = new Set([...evidenceList.querySelectorAll<HTMLDetailsElement>("details[open]")]
+          .map(item => item.parentElement?.querySelector<HTMLInputElement>("[data-evidence-id]")?.dataset.evidenceId));
         evidence = result.items;
-        exportButton.hidden = evidence.length === 0;
-        evidenceList.innerHTML = javaEvidenceMarkup(evidence, latest.canInvestigate);
-        if (investigateButton) investigateButton.hidden = !latest.canInvestigate || result.items.length === 0;
+        for (const id of selected) if (!evidence.some(item => item.id === id)) selected.delete(id);
+        const wanted = preselect ?? (firstEvidence ? evidence[0]?.id : undefined);
+        if (wanted && evidence.some(item => item.id === wanted)) selected.add(wanted);
+        firstEvidence = false;
+        evidenceList.innerHTML = javaEvidenceMarkup(evidence, true, selected);
+        for (const input of evidenceList.querySelectorAll<HTMLInputElement>("[data-evidence-id]")) {
+          const details = input.parentElement?.querySelector("details");
+          if (details && expanded.has(input.dataset.evidenceId)) details.open = true;
+        }
       }
     } catch (error) {
       if (panel.isConnected && request === evidenceRequest) {
         evidence = [];
-        exportButton.hidden = true;
+        selected.clear();
         evidenceList.textContent = javaSessionError(error);
-        if (investigateButton) investigateButton.hidden = true;
+      }
+    } finally {
+      if (panel.isConnected && request === evidenceRequest) {
+        evidenceLoading = false;
+        syncEvidence();
       }
     }
   }
 
   async function investigate(): Promise<void> {
     if (!latest?.canInvestigate || !investigation || !evidenceList || !investigateButton || investigateButton.disabled) return;
-    const ids = Array.from(evidenceList.querySelectorAll<HTMLInputElement>("[data-evidence-id]:checked"),
-      (input) => input.dataset.evidenceId ?? "");
+    const ids = [...selected];
     if (ids.length < 1 || ids.length > 10) {
       investigation.textContent = "请选择 1 至 10 条 JVM 快照。";
       return;
     }
-    investigateButton.disabled = true;
+    investigating = true;
+    syncEvidence();
     investigation.textContent = "正在调查所选证据…";
     try {
       const result = await apiClient.investigateJavaRuntimeEvidence({ id: selectedID, body: { evidenceIds: ids } });
@@ -417,7 +473,8 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
         investigation.textContent = javaSessionError(error);
       }
     } finally {
-      investigateButton.disabled = false;
+      investigating = false;
+      syncEvidence();
     }
   }
 
@@ -430,8 +487,9 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
       switch (button.dataset.sessionAction) {
         case "evidence": await refreshEvidence(); break;
         case "export": {
-          if (!evidence.length) return;
-          const url = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }));
+          const chosen = evidence.filter(item => selected.has(item.id));
+          if (!chosen.length) return;
+          const url = URL.createObjectURL(new Blob([JSON.stringify(chosen, null, 2)], { type: "application/json" }));
           const link = document.createElement("a");
           link.href = url;
           link.download = `java-evidence-${selectedID}.json`;
@@ -450,7 +508,7 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
           break;
         }
         case "command": {
-          const form = detail.querySelector<HTMLFormElement>("[data-command-form]");
+          const form = tools?.querySelector<HTMLFormElement>("[data-command-form]");
           const template = form?.querySelector<HTMLSelectElement>("[data-session-template]")?.value;
           if (!form || !template || !Object.hasOwn(templates, template)) return;
           const body: JavaRuntimeCommand = { template: template as JavaRuntimeCommand["template"] };
@@ -458,17 +516,22 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
           if (body.template === "thread.stack") body.threadId = Number(values.get("threadId"));
           if (body.template === "class.search" || body.template === "method.search") body.className = String(values.get("className")).trim();
           if (body.template === "method.search") body.methodName = String(values.get("methodName")).trim();
-          output.textContent = "";
-          output.hidden = true;
           notice.textContent = "正在执行诊断模板…";
           const result = await apiClient.runJavaRuntimeCommand({ id: selectedID, body });
           if (!panel?.isConnected || !latest?.canCommand) return;
           output.textContent = result.output;
-          output.hidden = false;
+          if (resultPanel) resultPanel.hidden = false;
+          if (summary) summary.textContent = `${templates[body.template]} · 执行成功`;
+          showResult(result.evidenceStatus === "saved" ? "summary" : "output");
           switch (result.evidenceStatus) {
             case "saved":
               notice.textContent = "模板执行完成，JVM 快照已保存。";
-              await refreshEvidence();
+              await refreshEvidence(result.evidenceId);
+              if (panel?.isConnected && latest?.canCommand && summary) {
+                const metrics = evidence.find(item => item.id === result.evidenceId)?.metrics;
+                if (metrics) summary.insertAdjacentHTML("beforeend", `<dl class="java-runtime-details">${Object.entries(metrics).slice(0, 4).map(([key, value]) =>
+                  `<dt>${escapeHtml(Object.hasOwn(metricLabels, key) ? metricLabels[key] : key)}</dt><dd>${escapeHtml(String(value))}</dd>`).join("")}</dl>`);
+              }
               break;
             case "no_observations":
               notice.textContent = "模板执行完成，本次输出中没有可保存的数值指标。";
@@ -498,9 +561,11 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
   panel.addEventListener("click", (event) => {
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>("button");
     if (!button) return;
-    if (button.dataset.commandGroup !== undefined) {
+    if (button.dataset.resultTab === "summary" || button.dataset.resultTab === "output") {
+      showResult(button.dataset.resultTab);
+    } else if (button.dataset.commandGroup !== undefined) {
       const group = templateGroups[Number(button.dataset.commandGroup)];
-      const form = detail.querySelector<HTMLFormElement>("[data-command-form]");
+      const form = tools?.querySelector<HTMLFormElement>("[data-command-form]");
       const select = form?.querySelector<HTMLSelectElement>("[data-session-template]");
       if (!group || !form || !select) return;
       for (const tab of panel.querySelectorAll("[data-command-group]")) tab.setAttribute("aria-pressed", String(tab === button));
@@ -513,8 +578,20 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
     }
   });
   panel.addEventListener("change", (event) => {
-    const field = event.target as HTMLSelectElement;
+    const field = event.target as HTMLInputElement;
     if (field.matches("[data-session-template]") && field.form) updateCommandFields(field.form);
+    else if (field === selectAll) {
+      selected.clear();
+      for (const input of evidenceList.querySelectorAll<HTMLInputElement>("[data-evidence-id]")) {
+        input.checked = field.checked;
+        if (field.checked && input.dataset.evidenceId) selected.add(input.dataset.evidenceId);
+      }
+      syncEvidence();
+    } else if (field.dataset.evidenceId) {
+      if (field.checked) selected.add(field.dataset.evidenceId);
+      else selected.delete(field.dataset.evidenceId);
+      syncEvidence();
+    }
   });
   panel.addEventListener("submit", (event) => {
     const form = event.target as HTMLFormElement;

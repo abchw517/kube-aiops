@@ -2,976 +2,883 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Java 运行时 · kube-aiops</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kube-AIOps · Arthas 工作台交互原型</title>
 <style>
-:root{color-scheme:light;--bg:#f0f3ee;--paper:#fffefa;--ink:#20342c;--muted:#526660;--green:#24584e;--dark:#17453a;--soft:#e4efe7;--border:#d8e2d9;--warn:#7b5121;--alert:#963c37;--rad:18px;font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.55}
-button,input,select{font:inherit;color:inherit}a{color:var(--green)}
-:focus-visible{outline:2px solid #3a8472;outline-offset:3px}
-button:disabled,button[aria-disabled=true]{opacity:.48;cursor:default}
-button{cursor:pointer}button:not(:disabled):hover{filter:brightness(.98)}
-[hidden]{display:none!important}
-.top{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px clamp(14px,3vw,42px);background:var(--paper);border-bottom:1px solid var(--border);min-height:60px}
-.brand{display:flex;align-items:center;gap:11px;font-size:17px;font-weight:800;letter-spacing:-.025em}
-.brand b{width:34px;height:34px;border-radius:10px;background:var(--dark);color:white;display:grid;place-items:center;box-shadow:0 3px 8px #17453a27}
-.top-actions,.row,.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-.top-actions{justify-content:flex-end}
-.top .context{font-size:12px;color:var(--muted)}
-.layout{display:grid;grid-template-columns:202px minmax(0,1fr);margin:auto;max-width:1620px;min-height:calc(100vh - 60px)}
-.sidebar{padding:27px 12px 16px 17px;border-right:1px solid #dfe7df}
-.sidebar header{padding:2px 10px 16px;font-size:15px;font-weight:780}
-.nav{display:grid;gap:4px}
-.nav a{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;color:var(--muted);text-decoration:none;white-space:nowrap;font-weight:630}
-.nav a:hover{background:#e9f0e8}
-.nav a[aria-current=page]{background:#dbeae0;color:#1c4c43;font-weight:780}
-.nav .section-label{padding:14px 10px 4px;color:var(--muted);font-size:12px}
-main{min-width:0;padding:21px clamp(14px,3vw,40px) 32px}
-.crumb{font-size:12px;color:var(--muted);margin:0 0 12px}
-.page-head{display:flex;gap:12px;justify-content:space-between;align-items:flex-end;margin-bottom:14px;flex-wrap:wrap}
-.page-head h1{margin:0;font-size:clamp(26px,3.15vw,36px);letter-spacing:-.045em;line-height:1.16}
-.page-head p{margin:6px 0 0;color:var(--muted)}
-.workspace{display:grid;gap:12px;min-width:0}
-.panel,.scopebar{background:var(--paper);border:1px solid var(--border);border-radius:var(--rad);box-shadow:0 8px 25px #1b43350a;min-width:0}
-.scopebar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:12px 15px;margin-bottom:14px;flex-wrap:wrap}
-.scope-fields{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
-.field,label.stacked{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:650;color:var(--muted);min-width:0}
-.field input,.field select,.field output,.stacked select,select,input[type=search],input[type=number],input[type=text]{min-height:36px;border:1px solid #bed0c3;background:#fffefa;border-radius:9px;padding:6px 9px;min-width:0;font-size:14px;color:var(--ink)}
-.field select{min-width:112px}
-.field output{display:flex;align-items:center;background:#f3f7f2}
-.button{border:1px solid var(--border);background:var(--paper);border-radius:10px;padding:7px 12px;font-weight:700;min-height:35px;white-space:nowrap}
-.button.primary{background:var(--green);border-color:var(--green);color:white}
-.button.primary:hover{background:var(--dark)}
-.button.critical,.linkbtn.critical{color:var(--alert)}
-.button.small{padding:4px 9px;min-height:30px;font-size:12px}
-.linkbtn{border:0;background:transparent;border-radius:8px;padding:4px 6px;color:var(--green);font-weight:730;text-align:left}
-.linkbtn:hover{background:var(--soft)}
-.chip{display:inline-flex;align-items:center;gap:5px;width:max-content;max-width:100%;padding:2px 8px;border-radius:16px;background:var(--soft);color:#215144;font-size:12px;font-weight:650}
-.chip.neutral{background:#edf0eb;color:#4e6258}
-.chip.warn{background:#fbefd9;color:var(--warn)}
-.chip.bad{background:#fae9e5;color:var(--alert)}
-.chip.dot::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
-.cardhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:15px 16px 11px;flex-wrap:wrap}
-.cardhead h2,.cardhead h3,.cardhead p{margin:0}.cardhead h2{font-size:18px;letter-spacing:-.02em}.cardhead p{margin-top:4px}
-.muted{color:var(--muted)}.smalltext{font-size:12px}.smalltext.nowrap{white-space:nowrap}
-.pad{padding:0 16px 15px}.padall{padding:15px 16px}.inlineform{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.statgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
-.metric{padding:13px 15px;display:grid;gap:4px}
-.metric strong{font-size:28px;line-height:1.12;letter-spacing:-.03em}
-.metric .button{justify-self:start}
-.twocol{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
-.notice{padding:10px 12px;border-radius:11px;background:#edf5ed;border:1px solid #d8e9db;color:#314f45;overflow-wrap:anywhere}
-.notice.warn{background:#fcf3e4;border-color:#f0dfbd;color:#6b451c}
-.notice.bad{background:#faeeeb;border-color:#edceca;color:#77322f}
-.notice p{margin:4px 0 0}
-.cleanlist{padding:0;margin:0;list-style:none}
-.cleanlist li{border-top:1px solid #e3eae3;padding:9px 0;display:flex;justify-content:space-between;gap:9px;align-items:center}
-.cleanlist li:first-child{border-top:0}
-.list-text{min-width:0;overflow-wrap:anywhere}
-.data-wrap{overflow:auto;min-width:0;border-top:1px solid #e2eae2}
-table{width:100%;border-collapse:collapse;text-align:left}
-th,td{padding:9px 11px;border-bottom:1px solid #e6ede6;vertical-align:middle}
-th{background:#f3f7f2;color:var(--muted);font-size:12px;white-space:nowrap}
-th:first-child,td:first-child{padding-left:16px}
-td:first-child{min-width:156px}
-td .linkbtn{padding-left:0}
-td:last-child{text-wrap:nowrap}
-tbody tr:last-child td{border-bottom:0}
-.celltitle{font-weight:750;color:var(--ink)}
-.table-note{padding:11px 16px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid #e5ece5;color:var(--muted);font-size:12px}
-.empty{padding:21px 16px;color:var(--muted);text-align:center}
-.tabs{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:0 0 7px}
-.tab{padding:7px 9px;border:0;background:transparent;border-radius:8px;color:var(--muted);font-weight:680;white-space:nowrap}
-.tab[aria-selected=true],.tab[aria-pressed=true]{background:#dfede3;color:#1d5144}
-.sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.detail-list{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;font-size:13px}
-.detail-list dt{color:var(--muted)}.detail-list dd{margin:0;overflow-wrap:anywhere}
-.rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.stage{padding:7px 8px;border-radius:10px;background:#eef1ed;font-size:12px;font-weight:650;color:#576960}
-.stage.done{background:var(--soft);color:var(--dark)}.stage.now{box-shadow:inset 0 0 0 1px #6aa491;color:var(--dark);background:#edf5ef}
-.timeline{margin:0;padding:0;list-style:none}
-.timeline li{position:relative;border-left:1px solid #c9dcd0;margin-left:5px;padding:0 0 12px 14px}
-.timeline li::before{content:"";width:7px;height:7px;position:absolute;left:-4px;top:6px;border-radius:50%;background:#4c8774}
-.timeline li:last-child{padding-bottom:0}
-.timeline .when{color:var(--muted);display:block;font-size:12px}
-.output{background:#eef4ee;padding:11px 12px;border:1px solid var(--border);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0 0}
-#rule-frame{border:0;width:100%;display:block;min-height:560px}
-.configuration-bar{margin-bottom:8px}
-dialog{padding:0;border:1px solid var(--border);border-radius:18px;background:var(--paper);color:var(--ink);width:min(680px,calc(100vw - 24px));max-height:90vh;overflow:auto;box-shadow:0 18px 65px #1c3d354a}
-dialog.wide{width:min(850px,calc(100vw - 24px))}
-dialog::backdrop{background:#16352c62}
-.dialog-head,.dialog-actions{padding:13px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
-.dialog-head h2{margin:0;font-size:20px}
-.dialog-content{padding:15px 16px;display:grid;gap:11px}
-.dialog-actions{justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--border);border-bottom:0}
-#toast{position:fixed;bottom:17px;right:16px;z-index:3;padding:10px 13px;border-radius:10px;background:#173e33;color:white;box-shadow:0 4px 16px #102e2950;max-width:calc(100vw - 32px)}
-kbd,code{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
-.check{display:flex;align-items:flex-start;gap:8px;font-weight:700}
-.check input{accent-color:var(--green);margin-top:4px}
-@media(max-width:960px){.layout{grid-template-columns:162px minmax(0,1fr)}.sidebar{padding-left:11px}.statgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:720px){.layout{display:block}.sidebar{padding:7px 12px;border:0;border-bottom:1px solid var(--border)}.sidebar header,.nav .section-label{display:none}.nav{display:flex;overflow:auto;gap:4px;padding:2px}.nav a{padding:6px 8px}.top{padding:7px 12px}main{padding:14px 11px 22px}.twocol,.sections{grid-template-columns:1fr}.scopebar{align-items:flex-start}.scope-fields{max-width:100%}.field select{min-width:96px}.cardhead{padding:13px 12px 9px}.pad{padding:0 12px 12px}.padall{padding:12px}.brand{font-size:15px}.brand b{width:29px;height:29px}}
-@media(max-width:390px){.top .context{display:none}.top-actions{gap:4px}.rail{grid-template-columns:repeat(2,minmax(0,1fr))}}
+:root{color-scheme:light;--bg:#f5f6ef;--surface:#fffefa;--ink:#172d27;--muted:#53675e;--line:#dce4db;--green:#205543;--green2:#164436;--mint:#e6f1e8;--amber:#7a4d18;--shadow:0 9px 28px #233f3210}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Inter","PingFang SC","Microsoft YaHei",system-ui,sans-serif}button,input,select,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;min-height:37px;padding:7px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:650}button:hover:not(:disabled){background:var(--mint);border-color:#a9c3b0}button:disabled{cursor:default;opacity:.48}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #377c60;outline-offset:2px}.primary{color:#fff;background:var(--green);border-color:var(--green)}.primary:hover:not(:disabled){color:#fff;background:var(--green2)}.text-btn{border-color:transparent;background:transparent;color:var(--green);padding-inline:8px}.small{font-size:13px;min-height:33px}.warn{color:var(--amber)}.muted{color:var(--muted)}.mono,code,pre{font-family:"SFMono-Regular",Consolas,monospace}.wrap{overflow-wrap:anywhere}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,3vw,37px);letter-spacing:-.045em;line-height:1.13}h2{font-size:19px;line-height:1.25;letter-spacing:-.02em}h3{font-size:15px}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.spread{justify-content:space-between}.tag{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:var(--mint);padding:3px 9px;color:var(--green2);font-size:12px;font-weight:700;white-space:nowrap}.tag.neutral{background:#eff1eb;color:#4f6258}.tag.warm{background:#f9eed9;color:var(--amber)}.dot{width:7px;height:7px;border-radius:50%;background:#358362}.top{position:sticky;top:0;z-index:3;background:#fffefa;border-bottom:1px solid var(--line);height:64px;display:flex;align-items:center;gap:22px;padding:0 25px}.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:800;letter-spacing:-.03em;white-space:nowrap}.brandmark{display:grid;place-items:center;width:34px;height:34px;background:var(--green);color:white;border-radius:11px;font-size:17px}.top-section{border-left:1px solid var(--line);padding-left:21px}.top-tools{margin-left:auto}.shell{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:calc(100vh - 64px)}aside.nav{padding:25px 15px;background:#f0f3eb;border-right:1px solid #e3e9df}.nav-inner{position:sticky;top:88px}.nav-title{padding:0 12px 8px;color:var(--muted);font-size:12px;font-weight:700}.nav button{width:100%;justify-content:flex-start;border-color:transparent;background:transparent;color:var(--muted);margin:2px 0;padding-inline:11px}.nav button.active{background:#dcebe0;color:var(--green2);border-color:#cfe2d4}.nav button span{display:inline-grid;place-items:center;width:20px;font-size:16px}.nav-note{margin:20px 11px 0;padding-top:14px;border-top:1px solid var(--line);font-size:12px}
+main{padding:24px 30px 35px;max-width:1540px;width:100%;margin:0 auto;align-self:start;min-width:0}.crumb{font-size:12px;color:var(--muted);margin-bottom:12px}.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:18px}.page-head p{margin-top:7px;color:var(--muted)}.card{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.scopebar{padding:10px 16px;margin-bottom:13px;background:#fafbf6}.scopebar label{font-weight:700}.scopebar select{width:215px;max-width:100%}select,input:not([type=checkbox]),textarea{border:1px solid #c7d5c9;border-radius:9px;background:#fffefa;padding:8px 10px;min-width:0}textarea{resize:vertical}input[type=checkbox]{accent-color:var(--green);width:16px;height:16px;margin:0;vertical-align:middle}select:disabled{opacity:.65}.hero{padding:17px 20px;background:linear-gradient(117deg,#e5f1e7,#fbfcf5 77%);margin-bottom:15px}.hero-title{margin:6px 0 4px;font-size:23px;font-weight:780;letter-spacing:-.025em}.meta{font-size:13px}.hero .image-ref{margin-top:8px}.note{border-top:1px solid #d6e3d6;margin-top:12px;padding-top:9px;font-size:12px;color:var(--muted)}.tabs{display:flex;gap:17px;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto}.tabs button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent;padding:12px 5px 10px;color:var(--muted)}.tabs button.active{border-bottom-color:var(--green);color:var(--green2)}.section-head{padding:13px 17px;min-height:55px}.table-wrap{overflow:auto;border-radius:0 0 18px 18px}.table{width:100%;border-collapse:collapse;text-align:left;min-width:640px}.table td,.table th{padding:10px 13px;border-top:1px solid #e8eee6;vertical-align:middle}.table th{font-size:12px;background:#f3f6ef;color:var(--muted)}.table tr.current td{background:#f0f7ee}.table td:last-child,.table th:last-child{text-align:right;white-space:nowrap}.table td .mono{font-size:12px}.empty{padding:22px;color:var(--muted)}.stamp{white-space:nowrap;font-size:12px}
+.target{padding:12px 16px;margin-bottom:14px;background:#eef5eb}.target strong{font-size:15px}.workgrid{display:grid;grid-template-columns:minmax(0,1.64fr) minmax(305px,1fr);gap:14px;align-items:start}.workspace-section{padding:13px 16px}.templates{margin-bottom:13px}.seg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.seg button{min-height:32px;padding:4px 9px;font-size:13px}.seg button.active{background:var(--mint);color:var(--green2);border-color:#acc7b5}.execute{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.execute label{flex:1;min-width:140px}.execute select{display:block;width:100%;margin-top:3px}.field-title{display:block;font-size:12px;font-weight:700;color:var(--muted)}.params{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}.params input{width:100%;margin-top:3px}.result-body{min-height:170px;padding:13px 16px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:10px}.metric{padding:8px 9px;background:#f0f5ed;border:1px solid #e3ece2;border-radius:11px}.metric strong{font-size:19px;display:block;overflow-wrap:anywhere}.metric span{font-size:12px;color:var(--muted)}pre{margin:0;background:#1c322c;color:#e7f3eb;border-radius:10px;padding:12px;overflow:auto;max-height:310px;font-size:12px;line-height:1.65;white-space:pre}.evidence-card .section-head{border-bottom:1px solid var(--line)}.evidence-list{padding:0 13px;max-height:325px;overflow:auto}.ev{padding:9px 1px;border-bottom:1px solid #e8eee6}.ev:last-child{border-bottom:0}.ev-line{display:flex;gap:8px;align-items:flex-start}.ev-line input{margin-top:8px;flex-shrink:0}.ev details{flex:1;min-width:0}.ev summary{padding:4px 0;overflow-wrap:anywhere}.ev dl,.dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:6px 0;color:var(--muted);font-size:13px}.ev dd,.dl dd{margin:0;color:var(--ink)}.evidence-foot{border-top:1px solid var(--line);padding:12px 13px;background:#f4f8ef;border-radius:0 0 18px 18px}.ai-result{margin-top:10px;padding:10px;border:1px solid var(--line);background:var(--surface);border-radius:10px;font-size:13px;overflow-wrap:anywhere}.ai-result ol{padding-left:20px;margin:6px 0 0}
+dialog{padding:0;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:18px;max-width:min(650px,calc(100% - 24px));width:100%;box-shadow:0 24px 90px #15281f39;max-height:88vh}dialog::backdrop{background:#132c254d}dialog header,dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 17px;background:var(--surface)}dialog header{border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1}dialog footer{border-top:1px solid var(--line);justify-content:flex-end;position:sticky;bottom:0;flex-wrap:wrap}.dialogbody{padding:15px 17px}.dialogbody label{display:block;margin-bottom:10px;font-weight:650}.dialogbody input:not([type=checkbox]),.dialogbody select,.dialogbody textarea{width:100%;display:block;margin-top:4px}.dialogbody .details-note{margin-top:10px;padding:9px 10px;background:#f0f5ed;border-radius:9px}.error{color:#922d28;font-weight:600;margin:6px 0}.toast{position:fixed;z-index:5;bottom:18px;right:18px;max-width:calc(100% - 36px);background:#193e31;color:white;padding:10px 13px;border-radius:10px;box-shadow:var(--shadow)}[hidden]{display:none!important}.review li{margin:8px 0}.review ol,.review ul{padding-left:20px}.review h3{margin-top:13px}
+@media(max-width:1080px){.shell{grid-template-columns:174px minmax(0,1fr)}main{padding-inline:18px}}@media(max-width:900px){.workgrid{grid-template-columns:minmax(0,1fr)}.evidence-list{max-height:none}}@media(max-width:680px){.top{height:auto;min-height:56px;padding:8px 12px;gap:8px}.top-section,.top-tools .tag{display:none}.shell{display:block}.nav{position:sticky;top:56px;z-index:2;padding:5px 10px!important;border-bottom:1px solid var(--line)}.nav-inner{display:flex;gap:6px;position:static}.nav button{flex:1;justify-content:center}.nav-title,.nav-note{display:none}main{padding:14px 10px 22px}.hero,.scopebar{padding-inline:12px}.page-head{margin-bottom:12px}.table{min-width:0}.table th:nth-child(3),.table td:nth-child(3){display:none}.table th,.table td{padding:7px}.table td:last-child .row{justify-content:flex-end}.metric strong{font-size:16px}.top-tools button{min-height:34px;padding-inline:8px}.scopebar .row:first-child{width:100%}.scopebar .row select{flex:1}.crumb{margin-bottom:8px}}@media(prefers-reduced-motion:no-preference){button{transition:background-color .14s,border-color .14s}}
+:root{--bg:#f4f6ef;--surface:#fffefa;--green:#205744}
+.top{gap:17px}.top-section{display:flex;align-items:center;gap:12px}.top-section strong{color:var(--ink)}.top-section .slash{color:#819087}
+.nav-title{padding-top:6px}.nav-group{color:var(--muted);font-size:11px;margin:13px 0 3px 12px;font-weight:700}.nav-group:first-of-type{margin-top:2px}.nav-inner nav{display:block}.nav-note{margin-top:14px}.nav button{min-height:39px}
+.hero-dashboard{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(250px,.8fr);gap:22px;padding:21px 24px;background:linear-gradient(110deg,#e6f2e8,#f5f8ed 70%,#e9f1e6);margin-bottom:14px;align-items:center}.hero-dashboard h1{font-size:clamp(30px,4vw,46px);margin:8px 0}.hero-dashboard p{color:var(--muted);margin:0 0 15px}.hero-dashboard .tags{display:flex;gap:7px;flex-wrap:wrap}
+.work-next{background:#fffefa;border:1px solid #d5e4d8;border-radius:14px;padding:12px 14px}.work-next p{font-size:12px;margin:3px 0 8px}.work-next strong{font-size:15px}
+.contextstrip{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:8px 13px;margin-bottom:13px;background:#fbfcf7}.contextstrip select{padding:6px 8px;min-width:176px}.contextstrip label{font-weight:750}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}.kpi{display:flex;flex-direction:column;gap:2px;align-items:flex-start;white-space:normal;text-align:left;padding:11px 14px;min-height:94px;border-radius:16px}.kpi strong{display:block;font-size:24px;line-height:1.19}.kpi-link{margin-top:auto;color:var(--green);font-size:12px}.overview-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
+.line-item{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 14px;border-top:1px solid #e8eee6}.line-item p{font-size:12px;color:var(--muted);margin-top:3px}.line-item .row{justify-content:flex-end}.card-title{padding:12px 14px}.site-foot{color:var(--muted);font-size:12px;margin-top:14px}
+.toolbar{padding:10px 13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}.toolbar input{flex:1 1 170px;max-width:410px}.toolbar .end{margin-left:auto}.filter-count{font-size:12px;color:var(--muted)}.text-link{font-weight:700;color:var(--green);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.module-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(255px,.65fr);gap:13px;align-items:start}.aside-content{padding:12px 14px}.aside-content p{margin-top:6px;color:var(--muted);font-size:13px}.aside-content .row{margin-top:9px}.head-actions{align-self:center}.rules-form-test{margin-top:12px;padding:9px;border:1px solid var(--line);border-radius:10px;background:#f4f8ef}.rules-form-test p{margin-top:6px}.placeholder{padding:15px 16px;color:var(--muted)}.session-link{margin-bottom:8px}.session-target{position:sticky;top:72px;z-index:1}.detail-grid{display:grid;grid-template-columns:1fr minmax(0,1.6fr);gap:5px 9px;margin:0}.detail-grid dd{margin:0;overflow-wrap:anywhere}.session-identity{min-width:0}.setup-note{padding:11px 13px;border:1px solid var(--line);background:#f1f6ec;border-radius:11px}.callout{background:#fcf4e6;border:1px solid #ead5b8;color:#67441c;padding:9px 10px;border-radius:10px}.inline-link{margin:0 0 9px;padding-left:0}.history-status{white-space:nowrap}
+@media(max-width:900px){.overview-grid,.module-split{grid-template-columns:minmax(0,1fr)}.session-target{position:static}}
+@media(max-width:720px){.hero-dashboard{grid-template-columns:minmax(0,1fr);padding:15px}.top-section{display:none}.session-target{position:static}}
+@media(max-width:680px){.nav-inner{display:block}.nav-inner nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.nav-group{display:none}.nav button{font-size:13px;margin:0;line-height:1.25;padding:5px;min-height:33px;white-space:normal}.nav button span{width:14px}.contextstrip{flex-wrap:wrap;gap:5px}.contextstrip select{min-width:150px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.kpi{padding:7px 6px;min-height:84px;font-size:12px}.kpi strong{font-size:21px}.kpi-link{font-size:11px}.toolbar input{max-width:100%;min-width:0}.site-wide{grid-column:1/-1}.toolbar .end{margin-left:0}.line-item{padding:10px}.line-item button{padding-inline:7px}.top-tools{gap:4px}.top-tools button{font-size:12px}.target strong{font-size:13px}.table .mobile-optional{display:none}.table td,.table th{overflow-wrap:anywhere}.table td:last-child .row{gap:3px}.table td:last-child button{padding-inline:6px}.table .tag{padding-inline:5px}.toolbar select{max-width:100%}}
 </style>
 </head>
 <body>
-<header class="top"><div class="brand"><b aria-hidden="true">K</b>kube-aiops <span class="context">诊断控制台 · 交互原型</span></div><div class="top-actions"><span class="chip neutral" id="role-chip">平台管理员</span><button class="button small" data-action="scenarios">演示场景</button><button class="button small" data-action="design">设计对照</button></div></header>
-<div class="layout">
-<aside class="sidebar"><header>Java 运行时</header><nav class="nav" aria-label="Java 运行时">
- <a href="#/diagnostics/java-runtime/overview" data-nav="overview">运行时总览</a>
- <a href="#/diagnostics/java-runtime/instances" data-nav="instances">JVM 实例</a>
- <a href="#/diagnostics/java-runtime/tasks" data-nav="tasks">诊断任务</a>
- <span class="section-label">配置管理</span>
- <a href="#/diagnostics/java-runtime/rules" data-nav="rules">识别规则</a>
- <a href="#/diagnostics/java-runtime/policy" data-nav="policy">运行策略</a>
-</nav></aside>
-<main>
-<p class="crumb" id="crumb">诊断控制台 / Java 运行时</p>
-<div id="scope-region"></div>
-<div id="screen" class="workspace"></div>
-<section id="rules-region" hidden><div class="page-head configuration-bar"><div><h1>Java 识别规则</h1><p>管理全局规则与命名空间覆盖。先验证命中差异，再发布。</p></div></div><iframe title="Java 识别规则配置" id="rule-frame"></iframe></section>
-</main>
+<header class="top">
+  <div class="brand"><span class="brandmark" aria-hidden="true">K</span>kube-aiops</div>
+  <div class="top-section muted"><span>诊断控制台</span><span class="slash">/</span><strong>Arthas 工作台</strong></div>
+  <div class="row top-tools"><span class="tag neutral">交互原型 · 模拟数据</span><button id="role" class="small" aria-pressed="false" title="点击切换权限演示">角色：运维</button><button id="review" class="small">设计说明</button></div>
+</header>
+<div class="shell">
+  <aside class="nav"><div class="nav-inner"><div class="nav-title">Arthas 工作台</div>
+    <nav aria-label="Arthas 工作台导航">
+      <div class="nav-group">诊断</div>
+      <button id="nav-overview" data-page="overview"><span aria-hidden="true">▦</span>运行总览</button>
+      <button id="nav-instances" data-page="instances"><span aria-hidden="true">▧</span>JVM 实例</button>
+      <button id="nav-diagnose" data-page="diagnose"><span aria-hidden="true">▤</span>诊断任务</button>
+      <div class="nav-group">配置与审计</div>
+      <button id="nav-rules" data-page="rules"><span aria-hidden="true">≋</span>识别规则</button>
+      <button id="nav-policy" data-page="policy"><span aria-hidden="true">◈</span>运行策略</button>
+      <button id="nav-audit" data-page="audit"><span aria-hidden="true">☷</span>JVM 操作记录</button>
+    </nav>
+  </div></aside>
+  <main id="main"></main>
 </div>
-<dialog id="modal" aria-labelledby="modal-title">
- <div class="dialog-head"><h2 id="modal-title"></h2><button class="button small" type="button" data-action="close-modal">关闭</button></div>
- <div id="modal-body" class="dialog-content"></div><div id="modal-actions" class="dialog-actions"></div>
-</dialog>
-<p id="toast" role="status" aria-live="polite" hidden></p>
-<script type="application/json" id="rules-src">"\u003c!doctype html>\n\u003chtml lang=\"zh-CN\">\n\u003chead>\n\u003cmeta charset=\"utf-8\">\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\u003ctitle>Java 识别规则 · Kube-AIOps\u003c/title>\n\u003cstyle>\n:root{color-scheme:light;--bg:#f1f4ef;--paper:#fffefa;--ink:#172d28;--muted:#516660;--green:#225951;--deep:#19463f;--mint:#e2efe6;--border:#d7e1d8;--amber:#815722;--red:#973e39;--shadow:0 8px 26px #193d3207;font-family:Inter,\"PingFang SC\",\"Microsoft YaHei\",system-ui,sans-serif}\n*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.6}button,input,select,textarea{font:inherit}button,select{cursor:pointer}button:disabled{cursor:default;opacity:.45}button,input,select,textarea{outline-offset:3px}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #42877a}button{color:var(--ink)}button.primary{background:var(--green);border-color:var(--green);color:white}button.primary:not(:disabled):hover{background:var(--deep)}button.danger{color:var(--red)}.btn{padding:7px 14px;border:1px solid var(--border);border-radius:11px;background:var(--paper);font-weight:650;white-space:nowrap}.btn:not(:disabled):hover,.small-btn:not(:disabled):hover{background:#eaf3eb}.text-btn{border:0;background:none;border-radius:8px;padding:3px 6px;color:var(--green);font-weight:650}.text-btn:hover{background:#ebf2eb}.small-btn{padding:2px 6px;border:1px solid var(--border);border-radius:7px;background:#fffefa;min-width:27px}.inline{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.top{height:61px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 28px;background:#fffff9;border-bottom:1px solid var(--border)}.brand{display:flex;align-items:center;gap:11px;font-size:18px;font-weight:750;letter-spacing:-.025em;white-space:nowrap}.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--green);color:white;font-weight:750;box-shadow:0 3px 7px #22595130}.top span.demo{color:var(--muted);font-size:13px}.shell{display:grid;grid-template-columns:198px minmax(0,1fr);max-width:1580px;margin:auto}.side{padding:27px 17px 20px;border-right:1px solid #e0e8df;min-height:calc(100vh - 61px)}.side h2{margin:5px 8px 17px;font-size:16px}.side-label{margin:19px 8px 7px;font-size:12px;color:var(--muted)}.nav{display:block;padding:8px 10px;color:var(--muted);border-radius:10px;margin-top:2px}.nav[aria-current]{background:#dcece1;color:#1b5146;font-weight:750}.main{min-width:0;padding:25px clamp(16px,3vw,42px) 36px}.crumb{color:var(--muted);font-size:12px;margin:0 0 13px}.heading{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px}.heading h1{font-size:clamp(26px,3vw,36px);font-weight:760;letter-spacing:-.045em;margin:0;line-height:1.25}.heading p{margin:7px 0 0;color:var(--muted)}.surface{background:var(--paper);border:1px solid var(--border);border-radius:19px;box-shadow:var(--shadow);margin-bottom:15px}.scope{padding:15px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.scope-label{font-weight:700}.field,select,input[type=text],input[type=search],textarea{padding:7px 10px;border:1px solid #bdcdc2;border-radius:9px;background:#fffefa;color:var(--ink);min-width:0}.scope select{min-width:165px}.chip{display:inline-flex;align-items:center;border-radius:20px;padding:2px 8px;color:var(--green);background:var(--mint);font-size:12px;white-space:nowrap}.chip.off{background:#edf0ec;color:#56675d}.chip.warning{background:#fbefd8;color:var(--amber)}.tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 2px;margin:4px 0 11px}.tab{padding:8px 13px;border:0;background:transparent;border-radius:9px;color:var(--muted);font-weight:650}.tab[aria-pressed=true]{background:#dcece1;color:#214d42}.tab:hover{background:#e5eee6}.card-head{padding:17px 18px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.card-head h2{font-size:18px;margin:0;letter-spacing:-.02em}.card-head p{color:var(--muted);margin:3px 0 0;font-size:13px}.table-wrap{overflow-x:auto;border-top:1px solid #e3ebe3}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 12px;border-bottom:1px solid #e5ece5;vertical-align:middle}th:first-child,td:first-child{padding-left:18px}th:last-child,td:last-child{padding-right:18px}th{font-weight:650;font-size:12px;color:var(--muted);background:#f6f9f4;text-wrap:nowrap}tbody tr:last-child td{border-bottom:0}td.rule-name{min-width:130px;font-weight:680}.condition-text{min-width:210px;overflow-wrap:anywhere;color:#364e44}.condition-text span{display:block}.row-actions{display:flex;flex-wrap:wrap;gap:5px;min-width:148px}.placeholder{padding:24px;color:var(--muted);text-align:center}.panel-body{padding:0 18px 18px}.protection{border-radius:11px;background:#ebf4ec;padding:12px 13px;color:#365349;margin:0 0 16px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.form-field{display:flex;flex-direction:column;gap:4px;font-weight:680;min-width:0}.form-field small,.hint{font-size:12px;color:var(--muted);font-weight:400}.form-field textarea{min-height:78px;resize:vertical}.below{margin:13px 0 0}.preview-counts{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 12px}.preview-state{display:block;font-size:12px;color:var(--muted)}.preview-cell{min-width:130px}.break{overflow-wrap:anywhere}.rules-foot{padding:9px 18px 11px;border-top:1px solid #e5ece5;color:var(--muted);font-size:12px}.status-bar{margin-top:4px;min-height:24px;color:var(--green);font-size:13px}.status-bar.error{color:var(--red)}.attention{color:var(--amber)}.history-list{list-style:none;margin:0;padding:0}.history-list li{border-top:1px solid #e5ece5;padding:10px 0;display:flex;gap:9px;justify-content:space-between;flex-wrap:wrap}dialog{width:min(670px,calc(100vw - 26px));border:1px solid var(--border);border-radius:19px;padding:0;background:var(--paper);color:var(--ink);box-shadow:0 20px 75px #1b3a3340;max-height:90vh}dialog::backdrop{background:#16342c5e}dialog h2{font-size:20px;margin:0}.dialog-head,.dialog-foot{padding:15px 18px;display:flex;justify-content:space-between;align-items:center;gap:8px}.dialog-head{border-bottom:1px solid var(--border)}.dialog-foot{border-top:1px solid var(--border);justify-content:flex-end}.dialog-body{padding:15px 18px;max-height:62vh;overflow:auto}.when{border:1px solid var(--border);border-radius:12px;padding:10px;margin:10px 0;background:#f7faf6}.when input,.when select,.when textarea{width:100%}.when textarea{min-height:54px}.when-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;font-weight:700}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.94em;overflow-wrap:anywhere}.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}[hidden]{display:none!important}\n@media(max-width:840px){.shell{grid-template-columns:152px minmax(0,1fr)}.side{padding-left:9px;padding-right:9px}.main{padding-right:16px;padding-left:16px}.heading{align-items:flex-start;flex-direction:column}.scope{padding:12px}.row-actions{min-width:115px}}\n@media(max-width:620px){.top{padding:0 13px;height:52px}.shell{display:block}.side{display:none}.main{padding:16px 11px 23px}.heading p{font-size:13px}.form-grid{grid-template-columns:1fr}.scope select{min-width:135px}.card-head{padding:14px 13px 11px}.panel-body{padding:0 13px 14px}.tabs{gap:2px}.tab{padding:6px 10px}.top span.demo{font-size:11px}}\n.order-head{width:68px}\n.order-cell{min-width:68px}\n.order-index{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:680}\n#rule-rows tr[data-sortable]{cursor:grab;-webkit-touch-callout:none}\n#rule-rows tr[data-sortable]:hover>td{background:#f1f7f0}\n#rule-rows tr[data-sortable]:focus-visible>td{box-shadow:inset 0 2px #538e7d,inset 0 -2px #538e7d}\n.rule-dragging,.rule-dragging *{cursor:grabbing!important;user-select:none!important}\n#rule-rows tr.rule-drag-source>td{background:#deeee3}\n.rule-moved>td{animation:rule-moved 1.05s ease-out}\n@keyframes rule-moved{from{background:#deeee3}to{background:transparent}}\n@media(prefers-reduced-motion:reduce){.rule-moved>td{animation:none}}\nbody{background:transparent}.top,.side{display:none}.shell{display:block}.main{padding:0 2px 8px}.main>.crumb,.main>.heading>div:first-child{display:none}.main>.heading{justify-content:flex-end;margin:0 0 8px;position:relative}.main>.heading .inline{justify-content:flex-end}.main .surface{box-shadow:0 7px 21px #1b433508}\n\u003c/style>\n\u003c/head>\n\u003cbody>\n\u003cheader class=\"top\">\u003cdiv class=\"brand\">\u003cspan class=\"brand-mark\">K\u003c/span>kube-aiops\u003c/div>\u003cspan class=\"demo\">交互原型 · 演示数据\u003c/span>\u003c/header>\n\u003cdiv class=\"shell\">\n\u003caside class=\"side\" aria-label=\"功能位置\">\n \u003ch2>诊断控制台\u003c/h2>\u003cdiv class=\"side-label\">Java 运行时\u003c/div>\n \u003cspan class=\"nav\">运行时总览\u003c/span>\u003cspan class=\"nav\">JVM 实例\u003c/span>\u003cspan class=\"nav\">诊断任务\u003c/span>\u003cspan class=\"nav\" aria-current=\"page\">Java 识别规则\u003c/span>\n\u003c/aside>\n\u003cmain class=\"main\">\n \u003cp class=\"crumb\">诊断控制台 / Java 运行时 / Java 识别规则\u003c/p>\n \u003cdiv class=\"heading\">\u003cdiv>\u003ch1>Java 识别规则\u003c/h1>\u003cp>配置 JVM 实例的识别条件，先预览命中结果，再发布生效。\u003c/p>\u003c/div>\n \u003cdiv class=\"inline\">\u003cbutton class=\"btn\" id=\"preview-shortcut\" type=\"button\">命中预览\u003c/button>\u003cbutton class=\"btn primary\" id=\"publish\" type=\"button\">发布规则\u003c/button>\u003c/div>\u003c/div>\n \u003csection class=\"surface scope\" aria-label=\"规则范围\">\n  \u003cdiv class=\"inline\">\u003clabel class=\"scope-label\" for=\"scope\">适用范围\u003c/label>\u003cselect id=\"scope\">\u003coption value=\"global\">全局默认\u003c/option>\u003coption value=\"dev-bae\">dev / dev-bae\u003c/option>\u003coption value=\"dev-tools\">dev / dev-tools\u003c/option>\u003coption value=\"prod-payment\">prod / payment\u003c/option>\u003coption value=\"prod-ops\">prod-edge / ops\u003c/option>\u003c/select>\u003cspan id=\"scope-version\" class=\"chip\">\u003c/span>\u003cspan id=\"draft-chip\" class=\"chip warning\" hidden>有未发布变更\u003c/span>\u003c/div>\n  \u003cdiv class=\"inline\">\u003cbutton class=\"btn\" id=\"copy-global\" type=\"button\" hidden>从全局创建副本\u003c/button>\u003cbutton class=\"btn\" id=\"inherit-global\" type=\"button\" hidden>恢复继承\u003c/button>\u003cbutton class=\"btn\" id=\"discard\" type=\"button\" hidden>放弃草稿\u003c/button>\u003c/div>\n \u003c/section>\n \u003cnav class=\"tabs\" aria-label=\"规则配置分区\">\n  \u003cbutton class=\"tab\" type=\"button\" data-tab=\"rules\" aria-pressed=\"true\">识别规则\u003c/button>\u003cbutton class=\"tab\" type=\"button\" data-tab=\"containers\" aria-pressed=\"false\">业务容器\u003c/button>\u003cbutton class=\"tab\" type=\"button\" data-tab=\"preview\" aria-pressed=\"false\">命中预览\u003c/button>\u003cbutton class=\"tab\" type=\"button\" data-tab=\"history\" aria-pressed=\"false\">版本历史\u003c/button>\n \u003c/nav>\n \u003csection class=\"surface\" id=\"panel-rules\">\n  \u003cdiv class=\"card-head\">\u003cdiv>\u003ch2>匹配条件\u003c/h2>\u003cp id=\"order-help\">首条命中的启用规则作为识别依据。拖动任意规则行可调整优先级。触屏长按后拖动，键盘聚焦行后按 Enter 选择位置。\u003c/p>\u003c/div>\u003cdiv class=\"inline\">\u003cbutton class=\"btn\" id=\"factory\" type=\"button\">恢复出厂默认\u003c/button>\u003cbutton class=\"btn\" id=\"add-annotation-rule\" type=\"button\" hidden>添加 Java 注解规则\u003c/button>\u003cbutton class=\"btn primary\" id=\"add-rule\" type=\"button\">新增规则\u003c/button>\u003c/div>\u003c/div>\n  \u003cdiv class=\"table-wrap\" role=\"region\" aria-label=\"识别规则表格\" tabindex=\"0\">\u003ctable aria-label=\"Java 识别规则\">\u003cthead>\u003ctr>\u003cth scope=\"col\" class=\"order-head\">优先级\u003c/th>\u003cth scope=\"col\">规则名称\u003c/th>\u003cth scope=\"col\">匹配条件\u003c/th>\u003cth scope=\"col\">状态\u003c/th>\u003cth scope=\"col\">操作\u003c/th>\u003c/tr>\u003c/thead>\u003ctbody id=\"rule-rows\">\u003c/tbody>\u003c/table>\u003c/div>\n  \u003cdiv class=\"rules-foot\" id=\"rule-footer\">\u003c/div>\n \u003c/section>\n \u003csection class=\"surface\" id=\"panel-containers\" hidden>\n  \u003cdiv class=\"card-head\">\u003cdiv>\u003ch2>业务容器定位\u003c/h2>\u003cp>先确定业务容器，再匹配 Java 规则。\u003c/p>\u003c/div>\u003c/div>\n  \u003cdiv class=\"panel-body\">\u003cdiv class=\"protection\">只在 \u003ccode>spec.containers\u003c/code> 中选取业务容器。初始化容器、原生 sidecar 和临时容器由容器类型直接排除。多容器 Pod 优先按容器名称注解定位，再使用下方的业务容器名。\u003ccode>kube-aiops.io/java-containers: \"true\"\u003c/code> 声明 Java 类型，业务容器仍按定位规则选择。\u003c/div>\n   \u003cform id=\"container-form\">\u003cdiv class=\"form-grid\">\n    \u003clabel class=\"form-field\">业务容器名\u003ctextarea id=\"business\" placeholder=\"例如 orders-api、report-worker\">\u003c/textarea>\u003csmall>多个名称可用逗号或换行分隔。适用于没有容器注解且存在多个普通容器的 Pod。\u003c/small>\u003c/label>\n    \u003clabel class=\"form-field\">排除容器名\u003ctextarea id=\"excluded\" placeholder=\"例如 istio-proxy、log-forwarder\">\u003c/textarea>\u003csmall>按完整名称排除普通 sidecar。优先于注解及业务容器名。\u003c/small>\u003c/label>\n   \u003c/div>\u003cbutton class=\"btn primary below\" id=\"save-containers\" type=\"submit\">保存至草稿\u003c/button>\u003c/form>\n  \u003c/div>\n \u003c/section>\n \u003csection class=\"surface\" id=\"panel-preview\" hidden>\n  \u003cdiv class=\"card-head\">\u003cdiv>\u003ch2>识别结果预览\u003c/h2>\u003cp>用同一批演示 Pod 比较生效版本与草稿。计数仅代表当前样本。\u003c/p>\u003c/div>\n   \u003cform class=\"inline\" id=\"preview-form\">\u003clabel for=\"sample\" class=\"sr-only\">预览命名空间\u003c/label>\u003cselect id=\"sample\">\u003coption value=\"dev-bae\">dev / dev-bae\u003c/option>\u003coption value=\"dev-tools\">dev / dev-tools\u003c/option>\u003coption value=\"prod-payment\">prod / payment\u003c/option>\u003coption value=\"prod-ops\">prod-edge / ops\u003c/option>\u003c/select>\u003cbutton class=\"btn primary\" type=\"submit\">运行预览\u003c/button>\u003c/form>\n  \u003c/div>\n  \u003cdiv id=\"preview-empty\" class=\"placeholder\">运行预览后，可查看每个容器的命中规则和排除原因。\u003c/div>\n  \u003cdiv id=\"preview-output\" hidden>\u003cdiv id=\"preview-counts\" class=\"preview-counts\">\u003c/div>\u003cdiv class=\"table-wrap\">\u003ctable aria-label=\"命中预览结果\">\u003cthead>\u003ctr>\u003cth scope=\"col\">Pod / 容器\u003c/th>\u003cth scope=\"col\">生效版本\u003c/th>\u003cth scope=\"col\">当前草稿\u003c/th>\u003cth scope=\"col\">变化\u003c/th>\u003c/tr>\u003c/thead>\u003ctbody id=\"preview-rows\">\u003c/tbody>\u003c/table>\u003c/div>\u003c/div>\n \u003c/section>\n \u003csection class=\"surface\" id=\"panel-history\" hidden>\n  \u003cdiv class=\"card-head\">\u003cdiv>\u003ch2>版本历史\u003c/h2>\u003cp>可将历史配置载入草稿，确认差异后再发布。\u003c/p>\u003c/div>\u003c/div>\n  \u003cdiv class=\"panel-body\">\u003cul id=\"history-list\" class=\"history-list\">\u003c/ul>\u003c/div>\n \u003c/section>\n \u003cp class=\"status-bar\" id=\"status\" role=\"status\" aria-live=\"polite\">\u003c/p>\n\u003c/main>\u003c/div>\n\u003cdialog id=\"rule-dialog\" aria-labelledby=\"editor-title\">\u003cform id=\"rule-form\">\n \u003cdiv class=\"dialog-head\">\u003ch2 id=\"editor-title\">新增规则\u003c/h2>\u003cbutton class=\"btn\" id=\"close-editor\" type=\"button\">关闭\u003c/button>\u003c/div>\n \u003cdiv class=\"dialog-body\">\n  \u003cdiv class=\"form-grid\">\n   \u003clabel class=\"form-field\">规则名称\u003cinput id=\"rule-name\" type=\"text\" required maxlength=\"60\" placeholder=\"例如公司私有 Java 镜像\">\u003c/label>\n   \u003clabel class=\"form-field\">条件关系\u003cselect id=\"rule-mode\">\u003coption value=\"all\">全部满足\u003c/option>\u003coption value=\"any\">任一满足\u003c/option>\u003c/select>\u003c/label>\n  \u003c/div>\n  \u003cdiv id=\"condition-list\">\u003c/div>\u003cbutton class=\"btn\" id=\"add-condition\" type=\"button\">添加条件\u003c/button>\u003cp id=\"editor-error\" class=\"attention\" role=\"alert\" hidden>\u003c/p>\n \u003c/div>\u003cdiv class=\"dialog-foot\">\u003cbutton class=\"btn\" id=\"cancel-editor\" type=\"button\">取消\u003c/button>\u003cbutton class=\"btn primary\" type=\"submit\">保存至草稿\u003c/button>\u003c/div>\n\u003c/form>\u003c/dialog>\n\u003cdialog id=\"confirm\" aria-labelledby=\"confirm-title\">\n \u003cdiv class=\"dialog-head\">\u003ch2 id=\"confirm-title\">确认操作\u003c/h2>\u003c/div>\u003cdiv class=\"dialog-body\" id=\"confirm-text\">\u003c/div>\n \u003cdiv class=\"dialog-foot\">\u003cbutton class=\"btn\" id=\"confirm-cancel\" type=\"button\">取消\u003c/button>\u003cbutton class=\"btn primary\" id=\"confirm-apply\" type=\"button\">确认\u003c/button>\u003c/div>\n\u003c/dialog>\n\u003cdialog id=\"position-dialog\" aria-labelledby=\"position-title\">\n \u003cform id=\"position-form\">\u003cdiv class=\"dialog-head\">\u003ch2 id=\"position-title\">移动规则\u003c/h2>\u003c/div>\n \u003cdiv class=\"dialog-body\">\u003clabel class=\"form-field\">目标优先级\u003cselect id=\"position-index\">\u003c/select>\u003c/label>\u003c/div>\n \u003cdiv class=\"dialog-foot\">\u003cbutton class=\"btn\" id=\"position-cancel\" type=\"button\">取消\u003c/button>\u003cbutton class=\"btn primary\" type=\"submit\">确认移动\u003c/button>\u003c/div>\u003c/form>\n\u003c/dialog>\n\u003cscript>\n\"use strict\";\nconst $ = (id) => document.getElementById(id);\nconst clone = (value) => JSON.parse(JSON.stringify(value));\nconst esc = (value) => String(value ?? \"\").replace(/[&\u003c>\"']/g, (c) => ({\"&\":\"&amp;\",\"\u003c\":\"&lt;\",\">\":\"&gt;\",'\"':\"&quot;\",\"'\":\"&#39;\"})[c]);\nconst fields = {\n label:{title:\"Pod 标签\",key:true,ops:[\"eq\",\"exists\"]},\n annotation:{title:\"Pod 注解\",key:true,ops:[\"eq\",\"exists\"]},\n name:{title:\"容器名\",ops:[\"eq\",\"prefix\"]},\n image:{title:\"容器镜像\",ops:[\"eq\",\"contains\",\"prefix\"]},\n command:{title:\"启动项\",ops:[\"basename\"]},\n env:{title:\"环境变量名\",ops:[\"eq\"]},\n};\nconst ops = {eq:\"等于任一\",exists:\"存在\",contains:\"包含任一\",prefix:\"以任一值开头\",basename:\"末段等于任一\"};\nconst condition = (field, op, values, key = \"\") => ({field,op,values,key});\nconst builtin = (id,name,entry) => ({id,name,mode:\"all\",enabled:true,conditions:[entry]});\nconst javaContainersAnnotation = \"kube-aiops.io/java-containers\";\nconst defaultContainerAnnotation = \"kubectl.kubernetes.io/default-container\";\nconst javaAnnotationRule = builtin(\"java-annotation\",\"Java 应用注解\",condition(\"annotation\",\"eq\",[\"true\"],javaContainersAnnotation));\nconst factory = {\n rules:[\n  builtin(\"language\",\"应用语言标签\", condition(\"label\",\"eq\",[\"java\"],\"language_type\")),\n  javaAnnotationRule,\n  builtin(\"image\",\"Java 镜像特征\", condition(\"image\",\"contains\",[\"java\",\"openjdk\",\"temurin\",\"corretto\",\"dragonwell\",\"zulu\",\"liberica\"])),\n  builtin(\"command\",\"Java 启动命令\", condition(\"command\",\"basename\",[\"java\",\"javaw\"])),\n  builtin(\"environment\",\"JVM 环境变量名\", condition(\"env\",\"eq\",[\"JAVA_HOME\",\"JRE_HOME\",\"JAVA_TOOL_OPTIONS\",\"JDK_JAVA_OPTIONS\"])),\n ],\n business:[], excluded:[],\n};\nconst scopeNames = {global:\"全局默认\",\"dev-bae\":\"dev / dev-bae\",\"dev-tools\":\"dev / dev-tools\",\"prod-payment\":\"prod / payment\",\"prod-ops\":\"prod-edge / ops\"};\nconst storageKey = \"kube-aiops-java-runtime-workspace-v1\";\nconst record = (version,config,message) => ({version,config:clone(config),message,time:new Date().toLocaleString(\"zh-CN\",{hour12:false,timeZone:\"Asia/Shanghai\"})});\nlet data = {active:{global:record(1,factory,\"初始化默认规则\")},history:{},drafts:{},count:1};\ndata.history.global = [data.active.global];\ntry {\n const raw = localStorage.getItem(storageKey);\n if (raw) {\n  const saved = JSON.parse(raw);\n  if (saved?.active?.global?.config && saved.history && saved.drafts && Number.isInteger(saved.count)) data = saved;\n }\n} catch {}\nfunction persist(){\n sendState();\n try { localStorage.setItem(storageKey,JSON.stringify(data)); } catch {}\n}\nlet scope = \"global\";\nlet currentTab = \"rules\";\nlet preview = null;\nlet editing = null;\nlet confirmAction = null;\nconst active = (key) => data.active[key]?.config ? data.active[key] : data.active.global;\nconst inherited = (key) => key !== \"global\" && !data.active[key]?.config;\nlet hostReadOnly=true;\nconst editable = () => !hostReadOnly && (!inherited(scope) || Object.hasOwn(data.drafts,scope));\nconst config = () => (!hostReadOnly ? data.drafts[scope] : null) ?? active(scope).config;\nconst list = (value) => [...new Set(value.split(/[,，\\n]+/).map((part) => part.trim()).filter(Boolean))];\nfunction notice(message,error=false) {\n $(\"status\").textContent=message;\n $(\"status\").classList.toggle(\"error\",error);\n}\nfunction tab(name){\n currentTab=name;\n for(const button of document.querySelectorAll(\"[data-tab]\")){\n  const selected=button.dataset.tab===name;\n  button.setAttribute(\"aria-pressed\",String(selected));\n  $(\"panel-\"+button.dataset.tab).hidden=!selected;\n }\n}\nfunction saveDraft(next,message){\n if(hostReadOnly) return;\n data.drafts[scope]=clone(next);\n preview=null;\n persist();\n render();\n if(message) notice(message);\n}\nfunction describe(entry){\n const field=fields[entry.field];\n const key=field.key ? \" \"+entry.key : \"\";\n return field.title+key+\" · \"+ops[entry.op]+(entry.op===\"exists\" ? \"\" : \" \"+entry.values.join(\"、\"));\n}\nfunction drawRules(){\n const rows=config().rules;\n const isEditable=editable();\n $(\"rule-rows\").innerHTML=rows.length ? rows.map((rule,index)=>`\u003ctr data-rule=\"${esc(rule.id)}\"${isEditable&&rows.length>1?' data-sortable tabindex=\"0\" aria-describedby=\"order-help\"':\"\"}>\n  \u003ctd class=\"order-cell\">\u003cspan class=\"order-index\">${index+1}\u003c/span>\u003c/td>\n  \u003ctd class=\"rule-name\">${esc(rule.name)}\u003c/td>\u003ctd class=\"condition-text\">${rule.conditions.length>1?'\u003csmall class=\"hint\">'+(rule.mode===\"all\"?\"全部满足\":\"任一满足\")+\"\u003c/small>\":\"\"}${rule.conditions.map((item)=>\"\u003cspan>\"+esc(describe(item))+\"\u003c/span>\").join(\"\")}\u003c/td>\n  \u003ctd>\u003cspan class=\"chip ${rule.enabled?\"\":\"off\"}\">${rule.enabled?\"已启用\":\"已停用\"}\u003c/span>\u003c/td>\n  \u003ctd>\u003cdiv class=\"row-actions\">\u003cbutton class=\"text-btn\" data-action=\"edit\" type=\"button\" ${isEditable?\"\":\"disabled\"}>编辑\u003c/button>\u003cbutton class=\"text-btn\" data-action=\"toggle\" type=\"button\" ${isEditable?\"\":\"disabled\"}>${rule.enabled?\"停用\":\"启用\"}\u003c/button>\u003cbutton class=\"text-btn danger\" data-action=\"delete\" type=\"button\" ${isEditable?\"\":\"disabled\"}>删除\u003c/button>\u003c/div>\u003c/td>\u003c/tr>`).join(\"\") : '\u003ctr>\u003ctd colspan=\"5\" class=\"placeholder\">当前规则集为空。可以新增规则或恢复出厂默认。\u003c/td>\u003c/tr>';\n const enabled=rows.filter((rule)=>rule.enabled).length;\n $(\"rule-footer\").textContent=rows.length+\" 条规则 · \"+enabled+\" 条启用\"+(!isEditable?\" · 当前继承全局配置，可创建独立副本。\":\"\");\n $(\"add-rule\").disabled=!isEditable||rows.length>=50;\n $(\"factory\").disabled=!isEditable;\n const hasAnnotationRule=rows.some((rule)=>rule.conditions.some((entry)=>\n  entry.field===\"annotation\"&&entry.op===\"eq\"&&entry.key===javaContainersAnnotation&&entry.values.includes(\"true\")));\n $(\"add-annotation-rule\").hidden=!isEditable||hasAnnotationRule;\n $(\"add-annotation-rule\").disabled=rows.length>=50;\n}\nfunction drawHistory(){\n const history=data.history[scope]??[];\n $(\"history-list\").innerHTML=history.length ? history.map((item)=>`\u003cli>\n  \u003cdiv>\u003cstrong>v${item.version} · ${esc(item.message)}\u003c/strong>\u003cdiv class=\"hint\">${esc(item.time)} · ${item.config?item.config.rules.filter((r)=>r.enabled).length+\" 条启用规则\":\"继承全局\"}\u003c/div>\u003c/div>\n  ${item.config&&!hostReadOnly?`\u003cbutton type=\"button\" class=\"btn\" data-version=\"${item.version}\">载入草稿\u003c/button>`:\"\"}\n \u003c/li>`).join(\"\") : '\u003cli>当前范围尚无发布历史。\u003c/li>';\n}\nfunction render(){\n const source=active(scope);\n const dirty=!hostReadOnly&&Object.hasOwn(data.drafts,scope);\n $(\"scope-version\").textContent=inherited(scope)?\"继承全局 · v\"+source.version:\"生效版本 v\"+source.version;\n $(\"draft-chip\").hidden=!dirty;\n $(\"publish\").disabled=!dirty;\n $(\"copy-global\").hidden=hostReadOnly||!inherited(scope)||dirty;\n $(\"inherit-global\").hidden=hostReadOnly||inherited(scope)||scope===\"global\";\n $(\"discard\").hidden=!dirty;\n $(\"business\").value=config().business.join(\"\\n\");\n $(\"excluded\").value=config().excluded.join(\"\\n\");\n for(const id of [\"business\",\"excluded\",\"save-containers\"]) $(id).disabled=!editable();\n $(\"sample\").disabled=scope!==\"global\";\n if(scope!==\"global\") $(\"sample\").value=scope;\n drawRules();\n drawHistory();\n drawPreview();\n tab(currentTab);\n}\nfunction promptConfirm(title,text,label,action){\n $(\"confirm-title\").textContent=title;\n $(\"confirm-text\").textContent=text;\n $(\"confirm-apply\").textContent=label;\n confirmAction=action;\n $(\"confirm\").showModal();\n}\n$(\"confirm-cancel\").addEventListener(\"click\",()=>$(\"confirm\").close());\n$(\"confirm-apply\").addEventListener(\"click\",()=>{\n const action=confirmAction;\n $(\"confirm\").close();\n if(action) action();\n});\n$(\"confirm\").addEventListener(\"close\",()=>{confirmAction=null;});\n$(\"scope\").addEventListener(\"change\",(event)=>{\n scope=event.target.value;\n preview=null;\n render();\n notice(\"\");\n});\nfor(const button of document.querySelectorAll(\"[data-tab]\")) button.addEventListener(\"click\",()=>tab(button.dataset.tab));\n$(\"preview-shortcut\").addEventListener(\"click\",()=>tab(\"preview\"));\n$(\"copy-global\").addEventListener(\"click\",()=>saveDraft(active(\"global\").config,\"已从全局创建独立草稿。\"));\n$(\"discard\").addEventListener(\"click\",()=>promptConfirm(\"放弃草稿\",\"此范围的未发布变更将被清除。\",\"放弃草稿\",()=>{\n delete data.drafts[scope];\n preview=null;persist();render();notice(\"已放弃草稿。\");\n}));\n$(\"factory\").addEventListener(\"click\",()=>promptConfirm(\"恢复出厂默认\",\"将用 5 条默认规则替换当前草稿，并清空草稿中的业务容器名和排除名单。发布后生效。\",\"载入默认\",()=>saveDraft(factory,\"已载入出厂默认规则，请预览后发布。\")));\nfunction publish(next,message){\n const item=record(++data.count,next,message);\n data.active[scope]=item;\n data.history[scope]=[item,...(data.history[scope]??[])];\n delete data.drafts[scope];\n preview=null;persist();render();\n notice(message+\"，当前范围为 \"+scopeNames[scope]+\"。\");\n}\n$(\"inherit-global\").addEventListener(\"click\",()=>promptConfirm(\"恢复继承\",\"当前范围将立即采用全局生效版本，未发布的本地草稿也会清除。可从历史重新载入原配置。\",\"恢复继承\",()=>publish(null,\"已恢复继承\")));\n$(\"publish\").addEventListener(\"click\",()=>{\n const draft=data.drafts[scope];\n if(!draft) return;\n const enabled=draft.rules.filter((r)=>r.enabled).length;\n const sample=scope===\"global\"?$(\"sample\").value:scope;\n const compared=compare(sample);\n const delta=\"。样本 \"+scopeNames[sample]+\" 的候选数 \"+compared.before+\" → \"+compared.after;\n let summary=scopeNames[scope]+\" 将启用 \"+enabled+\" 条规则\"+delta+\"。\";\n if(enabled===0) summary+=\" 发布后，此范围的候选列表将为空。\";\n promptConfirm(\"发布 Java 识别规则\",summary,\"确认发布\",()=>publish(draft,\"已发布 v\"+(data.count+1)));\n});\n$(\"history-list\").addEventListener(\"click\",(event)=>{\n const button=event.target.closest(\"[data-version]\");\n if(!button) return;\n const item=(data.history[scope]??[]).find((entry)=>entry.version===Number(button.dataset.version));\n if(item?.config) promptConfirm(\"载入历史版本\",\"将用 v\"+item.version+\" 替换当前草稿。发布后生成新版本。\",\"载入草稿\",()=>{\n  saveDraft(item.config,\"已载入历史版本 v\"+item.version+\"。\");\n  tab(\"rules\");\n });\n});\n$(\"container-form\").addEventListener(\"submit\",(event)=>{\n event.preventDefault();\n if(!editable()) return;\n const business=list($(\"business\").value),excluded=list($(\"excluded\").value);\n const valid=(name)=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name);\n if(business.length>50||excluded.length>50||![...business,...excluded].every(valid)) {\n  notice(\"每个名单最多 50 项，请填写完整的 Kubernetes 容器名。\",true);\n  return;\n }\n if(business.some((item)=>excluded.includes(item))){\n  notice(\"同一个容器名不能同时出现在业务和排除名单。\",true);\n  return;\n }\n saveDraft({...config(),business,excluded},\"业务容器配置已保存至草稿。\");\n});\n$(\"rule-rows\").addEventListener(\"click\",(event)=>{\n const button=event.target.closest(\"[data-action]\");\n if(!button||!editable()) return;\n const id=button.closest(\"tr\").dataset.rule;\n const next=clone(config());\n const index=next.rules.findIndex((rule)=>rule.id===id);\n const rule=next.rules[index];\n if(!rule) return;\n const action=button.dataset.action;\n if(action===\"edit\"){openEditor(rule);return;}\n if(action===\"delete\"){\n  promptConfirm(\"删除规则\",\"从草稿删除「\"+rule.name+\"」，发布后生效。\",\"删除规则\",()=>{\n   next.rules.splice(index,1);saveDraft(next,\"规则已从草稿删除。\");\n  });\n  return;\n }\n if(action===\"toggle\") rule.enabled=!rule.enabled;\n saveDraft(next,\"规则已保存至草稿。\");\n});\nfunction moveRule(id,target){\n const next=clone(config());\n const index=next.rules.findIndex((rule)=>rule.id===id);\n if(!editable()||index\u003c0||target===index||target\u003c0||target>=next.rules.length) return;\n const [rule]=next.rules.splice(index,1);\n next.rules.splice(target,0,rule);\n saveDraft(next,\"「\"+rule.name+\"」已移到第 \"+(target+1)+\" 位，发布后生效。\");\n const row=$(\"rule-rows\").children[target];\n row.classList.add(\"rule-moved\");\n row.focus({preventScroll:true});\n}\nconst rulesBody=$(\"rule-rows\");\nlet drag=null;\nfunction draggableRow(target){\n if(target.closest(\"button,a,input,select,textarea,label,[contenteditable]\")) return null;\n return target.closest(\"tr[data-sortable]\");\n}\nfunction newDrag(row,device,id,x,y){\n return {row,device,id,x,y,origin:y,started:false};\n}\nfunction numberRows(){\n [...rulesBody.rows].forEach((row,i)=>row.querySelector(\".order-index\").textContent=i+1);\n}\nfunction startDrag(){\n const bodyTop=rulesBody.getBoundingClientRect().top;\n const rect=drag.row.getBoundingClientRect();\n const rows=[...rulesBody.rows];\n drag.target=rows.indexOf(drag.row);\n drag.originalIndex=drag.target;\n drag.originalNext=drag.row.nextElementSibling;\n drag.offset=(rect.top+rect.height/2)-drag.origin;\n drag.slots=rows.filter((row)=>row!==drag.row).map((row)=>{\n  const bounds=row.getBoundingClientRect();\n  return {row,midpoint:bounds.top+bounds.height/2-bodyTop};\n });\n drag.started=true;\n document.body.classList.add(\"rule-dragging\");\n drag.row.classList.add(\"rule-drag-source\");\n drag.frame=requestAnimationFrame(dragScroll);\n}\nfunction previewOrder(){\n const center=drag.y+drag.offset-rulesBody.getBoundingClientRect().top;\n const next=drag.slots.findIndex((slot)=>center\u003cslot.midpoint);\n const target=next\u003c0?drag.slots.length:next;\n if(target===drag.target) return;\n drag.target=target;\n rulesBody.insertBefore(drag.row,drag.slots[target]?.row??null);\n numberRows();\n}\nfunction dragScroll(){\n if(!drag?.started) return;\n if(!rulesBody.contains(drag.row)){finishDrag(false);return;}\n let viewport=window;\n let offset=0;\n try {\n  if(window.frameElement){viewport=window.parent;offset=window.frameElement.getBoundingClientRect().top;}\n } catch {}\n const edge=drag.y+offset;\n const step=edge\u003c48?-8:edge>viewport.innerHeight-48?8:0;\n if(step){\n  const before=viewport.scrollY;\n  viewport.scrollBy(0,step);\n  if(viewport!==window) drag.y+=viewport.scrollY-before;\n  previewOrder();\n }\n drag.frame=requestAnimationFrame(dragScroll);\n}\nfunction finishDrag(commit){\n const completed=drag;\n drag=null;\n clearTimeout(completed.timer);\n cancelAnimationFrame(completed.frame);\n if(!completed.started) return;\n completed.row.classList.remove(\"rule-drag-source\");\n document.body.classList.remove(\"rule-dragging\");\n if(!rulesBody.contains(completed.row)) return;\n if(!commit){\n  rulesBody.insertBefore(completed.row,completed.originalNext);\n  numberRows();\n  return;\n }\n if(completed.target!==completed.originalIndex) moveRule(completed.row.dataset.rule,completed.target);\n}\nrulesBody.addEventListener(\"pointerdown\",(event)=>{\n if(drag||event.pointerType===\"touch\"||!event.isPrimary||event.button!==0||!editable()) return;\n const row=draggableRow(event.target);\n if(!row) return;\n event.preventDefault();\n row.focus({preventScroll:true});\n drag=newDrag(row,\"pointer\",event.pointerId,event.clientX,event.clientY);\n rulesBody.setPointerCapture(event.pointerId);\n});\nrulesBody.addEventListener(\"pointermove\",(event)=>{\n if(drag?.device!==\"pointer\"||drag.id!==event.pointerId) return;\n drag.y=event.clientY;\n if(!drag.started){\n  if(Math.abs(drag.y-drag.origin)\u003c5) return;\n  startDrag();\n }\n previewOrder();\n});\nfor(const [type,commit] of [[\"pointerup\",true],[\"pointercancel\",false],[\"lostpointercapture\",false]]){\n rulesBody.addEventListener(type,(event)=>{\n  if(drag?.device===\"pointer\"&&drag.id===event.pointerId) finishDrag(commit);\n });\n}\nrulesBody.addEventListener(\"touchstart\",(event)=>{\n if(event.touches.length!==1){if(drag?.device===\"touch\")finishDrag(false);return;}\n if(drag||!editable()) return;\n const row=draggableRow(event.target);\n if(!row) return;\n const touch=event.changedTouches[0];\n drag=newDrag(row,\"touch\",touch.identifier,touch.clientX,touch.clientY);\n const pending=drag;\n drag.timer=setTimeout(()=>{if(drag===pending&&rulesBody.contains(drag.row))startDrag();},240);\n},{passive:true});\nrulesBody.addEventListener(\"touchmove\",(event)=>{\n if(drag?.device!==\"touch\") return;\n const touch=[...event.changedTouches].find((item)=>item.identifier===drag.id);\n if(!touch) return;\n if(!drag.started){\n  if(Math.hypot(touch.clientX-drag.x,touch.clientY-drag.origin)>7)finishDrag(false);\n  return;\n }\n if(!event.cancelable){finishDrag(false);return;}\n event.preventDefault();\n drag.y=touch.clientY;\n previewOrder();\n},{passive:false});\nfor(const [type,commit] of [[\"touchend\",true],[\"touchcancel\",false]]){\n rulesBody.addEventListener(type,(event)=>{\n  if(drag?.device===\"touch\"&&[...event.changedTouches].some((item)=>item.identifier===drag.id))finishDrag(commit);\n });\n}\nrulesBody.addEventListener(\"contextmenu\",(event)=>{\n if(drag?.device===\"touch\")event.preventDefault();\n});\ndocument.addEventListener(\"keydown\",(event)=>{\n if(event.key===\"Escape\"&&drag){finishDrag(false);event.preventDefault();}\n});\nlet positionRule=null;\nrulesBody.addEventListener(\"keydown\",(event)=>{\n if(!event.target.matches(\"tr[data-sortable]\")||!editable()||![\"Enter\",\" \"].includes(event.key)) return;\n event.preventDefault();\n positionRule=event.target.dataset.rule;\n const rows=config().rules;\n const index=rows.findIndex((rule)=>rule.id===positionRule);\n $(\"position-title\").textContent=\"移动「\"+rows[index].name+\"」\";\n $(\"position-index\").replaceChildren(...rows.map((_,i)=>new Option(\"第 \"+(i+1)+\" 位\",i)));\n $(\"position-index\").value=index;\n $(\"position-dialog\").showModal();\n});\n$(\"position-form\").addEventListener(\"submit\",(event)=>{\n event.preventDefault();\n const target=Number($(\"position-index\").value);\n $(\"position-dialog\").close();\n if(positionRule) moveRule(positionRule,target);\n});\n$(\"position-cancel\").addEventListener(\"click\",()=>$(\"position-dialog\").close());\n$(\"add-annotation-rule\").addEventListener(\"click\",()=>{\n openEditor();\n const row=$(\"condition-list\").firstElementChild;\n $(\"rule-name\").value=javaAnnotationRule.name;\n const select=row.querySelector(\"[data-field]\");\n select.value=\"annotation\";\n select.dispatchEvent(new Event(\"change\"));\n row.querySelector(\"[data-key]\").value=javaContainersAnnotation;\n row.querySelector(\"[data-values]\").value=\"true\";\n});\nconst option=(value,label)=>`\u003coption value=\"${esc(value)}\">${esc(label)}\u003c/option>`;\nfunction addCondition(entry=condition(\"label\",\"eq\",[])){\n const row=document.createElement(\"div\");\n row.className=\"when\";\n row.innerHTML=`\u003cdiv class=\"when-head\">\u003cspan class=\"condition-number\">条件\u003c/span>\u003cbutton class=\"text-btn danger\" type=\"button\" data-remove>移除条件\u003c/button>\u003c/div>\n  \u003cdiv class=\"form-grid\">\u003clabel class=\"form-field\">字段\u003cselect data-field>${Object.entries(fields).map(([id,field])=>option(id,field.title)).join(\"\")}\u003c/select>\u003c/label>\n  \u003clabel class=\"form-field\">运算符\u003cselect data-op>\u003c/select>\u003c/label>\n  \u003clabel class=\"form-field\" data-key-box>标签或注解键\u003cinput data-key type=\"text\" maxlength=\"253\" placeholder=\"例如 language_type\">\u003c/label>\n  \u003clabel class=\"form-field\" data-values-box>匹配值\u003ctextarea data-values placeholder=\"逗号或换行分隔\">\u003c/textarea>\u003c/label>\u003c/div>`;\n const select=row.querySelector(\"[data-field]\");\n const operation=row.querySelector(\"[data-op]\");\n const key=row.querySelector(\"[data-key]\");\n const values=row.querySelector(\"[data-values]\");\n function sync(showOp){\n  const field=fields[select.value];\n  if(showOp){\n   operation.innerHTML=field.ops.map((item)=>option(item,ops[item])).join(\"\");\n   if(field.ops.includes(showOp)) operation.value=showOp;\n  }\n  row.querySelector(\"[data-key-box]\").hidden=!field.key;\n  row.querySelector(\"[data-values-box]\").hidden=operation.value===\"exists\";\n }\n select.value=entry.field;\n key.value=entry.key;\n values.value=entry.values.join(\"\\n\");\n sync(entry.op);\n select.addEventListener(\"change\",()=>{key.value=\"\";values.value=\"\";sync(fields[select.value].ops[0]);});\n operation.addEventListener(\"change\",()=>sync());\n row.querySelector(\"[data-remove]\").addEventListener(\"click\",()=>{row.remove();conditionButtons();});\n $(\"condition-list\").append(row);\n conditionButtons();\n}\nfunction conditionButtons(){\n const rows=[...$(\"condition-list\").children];\n rows.forEach((row,index)=>{\n  row.querySelector(\".condition-number\").textContent=\"条件 \"+(index+1);\n  row.querySelector(\"[data-remove]\").disabled=rows.length===1;\n });\n $(\"add-condition\").disabled=rows.length>=8;\n}\nfunction openEditor(rule){\n editing=rule?.id??null;\n $(\"editor-title\").textContent=rule?\"编辑规则\":\"新增规则\";\n $(\"rule-name\").value=rule?.name??\"\";\n $(\"rule-mode\").value=rule?.mode??\"all\";\n $(\"editor-error\").hidden=true;\n $(\"condition-list\").replaceChildren();\n if(rule) rule.conditions.forEach(addCondition);\n else addCondition();\n $(\"rule-dialog\").showModal();\n $(\"rule-name\").focus();\n}\n$(\"add-rule\").addEventListener(\"click\",()=>openEditor());\n$(\"add-condition\").addEventListener(\"click\",()=>addCondition());\nfor(const id of [\"close-editor\",\"cancel-editor\"]) $(id).addEventListener(\"click\",()=>$(\"rule-dialog\").close());\n$(\"rule-form\").addEventListener(\"submit\",(event)=>{\n event.preventDefault();\n const name=$(\"rule-name\").value.trim();\n const rows=[...$(\"condition-list\").children];\n const entries=rows.map((row)=>{\n  const field=row.querySelector(\"[data-field]\").value;\n  const op=row.querySelector(\"[data-op]\").value;\n  const key=fields[field].key?row.querySelector(\"[data-key]\").value.trim():\"\";\n  const values=op===\"exists\"?[]:list(row.querySelector(\"[data-values]\").value);\n  return condition(field,op,values,key);\n });\n const next=clone(config());\n const keyOK=(key)=>/^(?:[a-z0-9.-]+\\/)?[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$/.test(key);\n const invalid=entries.find((entry)=>!fields[entry.field].ops.includes(entry.op)||\n  (fields[entry.field].key&&!keyOK(entry.key))||\n  (entry.op!==\"exists\"&&(!entry.values.length||entry.values.length>16||entry.values.some((value)=>value.length>256))));\n function error(message){$(\"editor-error\").textContent=message;$(\"editor-error\").hidden=false;}\n if(!name){error(\"请输入规则名称。\");return;}\n if(next.rules.some((rule)=>rule.name===name&&rule.id!==editing)){error(\"该范围内已有同名规则。\");return;}\n if(invalid){error(\"请检查标签或注解键，以及匹配值。每个条件最多 16 个非空值，每值最多 256 字符。\");return;}\n const index=next.rules.findIndex((rule)=>rule.id===editing);\n const rule={id:editing??(\"custom-\"+Date.now()+\"-\"+Math.random().toString(36).slice(2,7)),name,mode:$(\"rule-mode\").value,enabled:next.rules[index]?.enabled??true,conditions:entries};\n if(index>=0) next.rules[index]=rule;\n else next.rules.push(rule);\n $(\"rule-dialog\").close();\n saveDraft(next,\"规则已保存至草稿：\"+name+\"。\");\n});\nconst app=(name,image,extra={})=>({kind:\"app\",name,image,...extra});\nconst fixtures={\n \"dev-bae\":[\n  {name:\"orders-api-7d8c\",labels:{language_type:\"java\"},annotations:{\"kube-aiops.io/java-containers\":\"orders-api\"},containers:[\n   app(\"orders-api\",\"registry.example.com/bae/orders-api:2.9\"),app(\"log-forwarder\",\"eclipse-temurin:21\"),\n   app(\"schema-init\",\"eclipse-temurin:21\",{kind:\"init\"}),app(\"mesh-bootstrap\",\"openjdk:21\",{kind:\"native\"}),app(\"debugger\",\"eclipse-temurin:21\",{kind:\"ephemeral\"}),\n  ]},\n  {name:\"billing-api-6a12\",labels:{language_type:\"java\"},annotations:{},containers:[\n   app(\"billing-api\",\"registry.example.com/bae/billing-api:3.2\"),app(\"audit-agent\",\"eclipse-temurin:21\"),\n  ]},\n  {name:\"legacy-report-0\",labels:{team:\"reporting\"},annotations:{},containers:[\n   app(\"report-worker\",\"registry.example.com/bae/report-worker:1.8\",{command:[\"/entrypoint.sh\"]}),\n  ]},\n  {name:\"annotation-worker-0\",labels:{},annotations:{[javaContainersAnnotation]:\"true\"},containers:[\n   app(\"annotation-worker\",\"registry.example.com/runtime/task:1.4\"),\n  ]},\n  {name:\"annotation-api-79b4\",labels:{},annotations:{[javaContainersAnnotation]:\"true\",[defaultContainerAnnotation]:\"annotation-api\"},containers:[\n   app(\"annotation-api\",\"registry.example.com/runtime/api:1.4\"),app(\"trace-sidecar\",\"eclipse-temurin:21\"),\n  ]},\n  {name:\"annotation-ambiguous-86d2\",labels:{},annotations:{[javaContainersAnnotation]:\"true\"},containers:[\n   app(\"annotation-unknown\",\"registry.example.com/runtime/worker:1.4\"),app(\"metrics-sidecar\",\"eclipse-temurin:21\"),\n  ]},\n  {name:\"gateway-ui-9d3d\",labels:{},annotations:{},containers:[app(\"gateway-ui\",\"nginx:1.27\")]},\n ],\n \"dev-tools\":[\n  {name:\"job-worker-0\",labels:{},annotations:{},containers:[app(\"job-worker\",\"eclipse-temurin:21\")]},\n  {name:\"batch-worker-547b\",labels:{},annotations:{},containers:[app(\"batch-worker\",\"registry.example.com/tools/batch:2\",{command:[\"/opt/jdk/bin/java\",\"-jar\"]})]},\n  {name:\"metrics-worker-6ed8\",labels:{},annotations:{},containers:[app(\"metrics-worker\",\"registry.example.com/tools/metrics:4\",{env:[\"JAVA_HOME\"]})]},\n ],\n \"prod-payment\":[\n  {name:\"payment-api-5897\",labels:{language_type:\"java\"},annotations:{[defaultContainerAnnotation]:\"payment-api\"},containers:[\n   app(\"payment-api\",\"registry.example.com/prod/payment:3.8\"),app(\"mesh-proxy\",\"sidecar:1.4\"),\n  ]},\n  {name:\"settlement-worker-0\",labels:{},annotations:{[javaContainersAnnotation]:\"true\"},containers:[\n   app(\"settlement-worker\",\"registry.example.com/prod/settlement:2.2\"),\n  ]},\n ],\n \"prod-ops\":[],\n};\nfunction matches(entry,pod,container){\n let actual;\n switch(entry.field){\n  case \"label\": actual=Object.hasOwn(pod.labels,entry.key)?pod.labels[entry.key]:undefined;break;\n  case \"annotation\": actual=Object.hasOwn(pod.annotations,entry.key)?pod.annotations[entry.key]:undefined;break;\n  case \"name\": actual=container.name;break;\n  case \"image\": actual=container.image.toLowerCase();break;\n  case \"command\": actual=(container.command??[]).map((value)=>value.trim().toLowerCase().split(\"/\").at(-1));break;\n  case \"env\": actual=container.env??[];break;\n }\n if(entry.op===\"exists\") return actual!==undefined;\n if(actual===undefined) return false;\n const parts=Array.isArray(actual)?actual:[actual];\n const values=[\"image\",\"command\"].includes(entry.field)?entry.values.map((value)=>value.toLowerCase()):entry.values;\n return parts.some((part)=>values.some((value)=>entry.op===\"contains\"?part.includes(value):entry.op===\"prefix\"?part.startsWith(value):part===value));\n}\nfunction evaluate(pod,container,configuration){\n const structurallyExcluded={init:\"初始化容器\",native:\"原生 sidecar\",ephemeral:\"临时容器\"};\n if(container.kind!==\"app\") return {id:\"excluded-kind\",text:\"已排除 · \"+structurallyExcluded[container.kind]};\n if(configuration.excluded.includes(container.name)) return {id:\"excluded-name\",text:\"已排除 · 普通 sidecar 名单\"};\n const eligible=pod.containers.filter((item)=>item.kind===\"app\"&&!configuration.excluded.includes(item.name));\n const annotations=pod.annotations;\n let selection;\n let explicit=false;\n if(Object.hasOwn(annotations,javaContainersAnnotation)&&annotations[javaContainersAnnotation]!==\"true\"){\n  explicit=true;selection=list(annotations[javaContainersAnnotation]);\n }else if(Object.hasOwn(annotations,defaultContainerAnnotation)){\n  explicit=true;selection=[annotations[defaultContainerAnnotation].trim()];\n }else if(eligible.length===1){\n  selection=[eligible[0].name];\n }else{\n  selection=configuration.business;\n }\n if(!selection.includes(container.name)){\n  if(!eligible.some((item)=>selection.includes(item.name))) return {id:\"needs-role\",text:explicit?\"待配置 · 注解未指定有效业务容器\":\"待配置 · 需要指定业务容器\"};\n  return {id:\"excluded-role\",text:\"已排除 · 并非所选业务容器\"};\n }\n const rule=configuration.rules.find((candidate)=>candidate.enabled&&(candidate.mode===\"all\"\n  ?candidate.conditions.every((entry)=>matches(entry,pod,container))\n  :candidate.conditions.some((entry)=>matches(entry,pod,container))));\n return rule?{id:\"candidate\",text:rule.name,rule:rule.id}:{id:\"miss\",text:\"未命中启用规则\"};\n}\nfunction compare(sample){\n const current=active(sample).config;\n const independent=scope===\"global\"&&!inherited(sample);\n const next=independent?current:config();\n const rows=fixtures[sample].flatMap((pod)=>pod.containers.map((container)=>({\n  pod:pod.name,container:container.name,old:evaluate(pod,container,current),now:evaluate(pod,container,next),\n })));\n const isCandidate=(entry)=>entry.id===\"candidate\";\n const before=rows.filter((row)=>isCandidate(row.old)).length;\n const after=rows.filter((row)=>isCandidate(row.now)).length;\n const added=rows.filter((row)=>!isCandidate(row.old)&&isCandidate(row.now)).length;\n const removed=rows.filter((row)=>isCandidate(row.old)&&!isCandidate(row.now)).length;\n const needs=rows.filter((row)=>row.now.id===\"needs-role\").length;\n return {rows,before,after,added,removed,needs,pods:fixtures[sample].length,independent};\n}\nfunction drawPreview(){\n $(\"preview-output\").hidden=!preview;\n $(\"preview-empty\").hidden=Boolean(preview);\n if(!preview) return;\n const {rows,before,after,added,removed,needs,pods,independent}=preview;\n $(\"preview-counts\").innerHTML=`\u003cspan class=\"chip off\">${pods} 个 Pod · ${rows.length} 个容器\u003c/span>\u003cspan class=\"chip\">候选 ${before} → ${after}\u003c/span>\u003cspan class=\"chip off\">新增 ${added} · 减少 ${removed}\u003c/span>\u003cspan class=\"chip warning\">待定位容器 ${needs}\u003c/span>${independent?'\u003cspan class=\"chip off\">此命名空间已有独立规则\u003c/span>':\"\"}`;\n const renderResult=(result)=>result.id===\"candidate\"?\n  `\u003cspan class=\"chip\">Java 候选\u003c/span>\u003cspan class=\"preview-state break\">${esc(result.text)}\u003c/span>`:\n  `\u003cspan class=\"${result.id===\"needs-role\"?\"attention\":\"hint\"}\">${esc(result.text)}\u003c/span>`;\n $(\"preview-rows\").innerHTML=rows.map((row)=>{\n  const change=row.old.id!==\"candidate\"&&row.now.id===\"candidate\"?\"新增候选\":row.old.id===\"candidate\"&&row.now.id!==\"candidate\"?\"移出候选\":\n   row.old.id!==row.now.id||row.old.rule!==row.now.rule||row.old.text!==row.now.text?\"依据变化\":\"—\";\n  return `\u003ctr data-pod=\"${esc(row.pod)}\" data-container=\"${esc(row.container)}\">\u003ctd>\u003cstrong>${esc(row.container)}\u003c/strong>\u003cspan class=\"preview-state\">${esc(row.pod)}\u003c/span>\u003c/td>\n   \u003ctd class=\"preview-cell\">${renderResult(row.old)}\u003c/td>\u003ctd class=\"preview-cell\">${renderResult(row.now)}\u003c/td>\u003ctd>${change}\u003c/td>\u003c/tr>`;\n }).join(\"\");\n}\n$(\"sample\").addEventListener(\"change\",()=>{preview=null;drawPreview();});\n$(\"preview-form\").addEventListener(\"submit\",(event)=>{\n event.preventDefault();\n preview=compare($(\"sample\").value);\n drawPreview();\n notice(\"预览已完成。\");\n});\nrender();\nlet lastHostScope=\"\";\nfunction sendState(){\n window.parent.postMessage({type:\"jr-rule-state\",state:{active:data.active}},\"*\");\n}\nwindow.addEventListener(\"message\",(event)=>{\n if(event.source!==window.parent||event.data?.type!==\"jr-rule-context\") return;\n const key=event.data.scope;\n const readOnly=Boolean(event.data.readOnly);\n if(Object.hasOwn(scopeNames,key)&&key!==lastHostScope){\n  scope=key;$(\"scope\").value=key;preview=null;lastHostScope=key;\n }\n if(hostReadOnly!==readOnly)preview=null;\n hostReadOnly=readOnly;\n render();sendState();\n});\nconst resize=new ResizeObserver(()=>window.parent.postMessage({type:\"jr-rule-size\",height:Math.ceil(document.querySelector(\"main\").getBoundingClientRect().height)},\"*\"));\nresize.observe(document.querySelector(\"main\"));\nsendState();\n\u003c/script>\n\u003c/body>\n\u003c/html>\n"</script>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
 <script>
-"use strict";
-const $=(id)=>document.getElementById(id);
-const esc=(value)=>String(value??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-const clone=(value)=>JSON.parse(JSON.stringify(value));
-const list=(value)=>[...new Set(value.split(/[,，\n]+/).map((v)=>v.trim()).filter(Boolean))];
-const condition=(field,op,values,key="")=>({field,op,values,key});
-const builtin=(id,name,entry)=>({id,name,mode:"all",enabled:true,conditions:[entry]});
-const javaContainersAnnotation = "kube-aiops.io/java-containers";
-const defaultContainerAnnotation = "kubectl.kubernetes.io/default-container";
-const javaAnnotationRule = builtin("java-annotation","Java 应用注解",condition("annotation","eq",["true"],javaContainersAnnotation));
-const factory = {
- rules:[
-  builtin("language","应用语言标签", condition("label","eq",["java"],"language_type")),
-  javaAnnotationRule,
-  builtin("image","Java 镜像特征", condition("image","contains",["java","openjdk","temurin","corretto","dragonwell","zulu","liberica"])),
-  builtin("command","Java 启动命令", condition("command","basename",["java","javaw"])),
-  builtin("environment","JVM 环境变量名", condition("env","eq",["JAVA_HOME","JRE_HOME","JAVA_TOOL_OPTIONS","JDK_JAVA_OPTIONS"])),
- ],
- business:[], excluded:[],
+'use strict';
+const main = document.querySelector('#main');
+const dialog = document.querySelector('#dialog');
+const toast = document.querySelector('#toast');
+const repository = 'mharbor-cs.cloud.kemai.cn/public/arthas-debug';
+const images = [
+  {id:1,name:'Arthas 4.3.4 · 迭代镜像',digest:'e9484d5bfa9fcf16ae9076e6efc4eb27698a9489ce7edb829ff6e5fe10436bef',ref:repository,meta:'Arthas 4.3.4 / JDK 21.0.3 · amd64'},
+  {id:2,name:'Arthas 4.3.4 · 上一版',digest:'0154e5a4fdde2309f60d8469f733391279cc9ade2e6862c69abe1c82dbf5be81',ref:repository,meta:'Arthas 4.3.4 / JDK 21.0.3 · amd64'},
+  {id:3,name:'Arthas 4.3.4 · 新构建',digest:'8f77291d459d867ca0875d9e6ea0404ebe3c9bc4a6da88ab6cc45c0acfe93652',ref:repository,meta:'Arthas 4.3.4 / JDK 21.0.3 · amd64'}
+];
+const scopes = {
+  ns:{label:'dev / dev-base',source:'命名空间覆盖',parent:'cluster',history:[
+    {v:2,image:1,op:'发布',note:'迭代镜像版本',time:'2026-12-09 15:18:50'},
+    {v:1,image:2,op:'发布',note:'非生产环境镜像',time:'2026-12-07 18:09:09'}]},
+  cluster:{label:'dev · 集群默认',source:'集群默认',parent:'global',history:[
+    {v:1,image:2,op:'发布',note:'开发集群基线',time:'2026-12-07 17:30:00'}]},
+  global:{label:'平台全局默认',source:'平台全局默认',parent:null,history:[
+    {v:1,image:2,op:'发布',note:'平台基线',time:'2026-12-07 17:18:00'}]}
 };
-const app=(name,image,extra={})=>({kind:"app",name,image,...extra});
-const fixtures={
- "dev-bae":[
-  {name:"orders-api-7d8c",labels:{language_type:"java"},annotations:{"kube-aiops.io/java-containers":"orders-api"},containers:[
-   app("orders-api","registry.example.com/bae/orders-api:2.9"),app("log-forwarder","eclipse-temurin:21"),
-   app("schema-init","eclipse-temurin:21",{kind:"init"}),app("mesh-bootstrap","openjdk:21",{kind:"native"}),app("debugger","eclipse-temurin:21",{kind:"ephemeral"}),
-  ]},
-  {name:"billing-api-6a12",labels:{language_type:"java"},annotations:{},containers:[
-   app("billing-api","registry.example.com/bae/billing-api:3.2"),app("audit-agent","eclipse-temurin:21"),
-  ]},
-  {name:"legacy-report-0",labels:{team:"reporting"},annotations:{},containers:[
-   app("report-worker","registry.example.com/bae/report-worker:1.8",{command:["/entrypoint.sh"]}),
-  ]},
-  {name:"annotation-worker-0",labels:{},annotations:{[javaContainersAnnotation]:"true"},containers:[
-   app("annotation-worker","registry.example.com/runtime/task:1.4"),
-  ]},
-  {name:"annotation-api-79b4",labels:{},annotations:{[javaContainersAnnotation]:"true",[defaultContainerAnnotation]:"annotation-api"},containers:[
-   app("annotation-api","registry.example.com/runtime/api:1.4"),app("trace-sidecar","eclipse-temurin:21"),
-  ]},
-  {name:"annotation-ambiguous-86d2",labels:{},annotations:{[javaContainersAnnotation]:"true"},containers:[
-   app("annotation-unknown","registry.example.com/runtime/worker:1.4"),app("metrics-sidecar","eclipse-temurin:21"),
-  ]},
-  {name:"gateway-ui-9d3d",labels:{},annotations:{},containers:[app("gateway-ui","nginx:1.27")]},
- ],
- "dev-tools":[
-  {name:"job-worker-0",labels:{},annotations:{},containers:[app("job-worker","eclipse-temurin:21")]},
-  {name:"batch-worker-547b",labels:{},annotations:{},containers:[app("batch-worker","registry.example.com/tools/batch:2",{command:["/opt/jdk/bin/java","-jar"]})]},
-  {name:"metrics-worker-6ed8",labels:{},annotations:{},containers:[app("metrics-worker","registry.example.com/tools/metrics:4",{env:["JAVA_HOME"]})]},
- ],
- "prod-payment":[
-  {name:"payment-api-5897",labels:{language_type:"java"},annotations:{[defaultContainerAnnotation]:"payment-api"},containers:[
-   app("payment-api","registry.example.com/prod/payment:3.8"),app("mesh-proxy","sidecar:1.4"),
-  ]},
-  {name:"settlement-worker-0",labels:{},annotations:{[javaContainersAnnotation]:"true"},containers:[
-   app("settlement-worker","registry.example.com/prod/settlement:2.2"),
-  ]},
- ],
- "prod-ops":[],
+const groups = {
+  'JVM 概览':['JVM Dashboard','JVM 基础信息'],
+  '线程分析':['热点线程','死锁检查'],
+  '方法分析':['方法耗时'],
+  '类加载':['类加载统计','类查询']
 };
-function matches(entry,pod,container){
- let actual;
- switch(entry.field){
-  case "label": actual=Object.hasOwn(pod.labels,entry.key)?pod.labels[entry.key]:undefined;break;
-  case "annotation": actual=Object.hasOwn(pod.annotations,entry.key)?pod.annotations[entry.key]:undefined;break;
-  case "name": actual=container.name;break;
-  case "image": actual=container.image.toLowerCase();break;
-  case "command": actual=(container.command??[]).map((value)=>value.trim().toLowerCase().split("/").at(-1));break;
-  case "env": actual=container.env??[];break;
- }
- if(entry.op==="exists") return actual!==undefined;
- if(actual===undefined) return false;
- const parts=Array.isArray(actual)?actual:[actual];
- const values=["image","command"].includes(entry.field)?entry.values.map((value)=>value.toLowerCase()):entry.values;
- return parts.some((part)=>values.some((value)=>entry.op==="contains"?part.includes(value):entry.op==="prefix"?part.startsWith(value):part===value));
+const exampleEvidence = [
+  {id:2,title:'JVM Dashboard',time:'15:21:07',selected:true,fields:{'堆使用率':'8.28%','当前线程数':'96','Young GC 次数':'1,332','Java 版本':'21.0.3'},raw:'Memory         used     total    max      usage\nheap           63M      107M     768M     8.28%\nnonheap        140M     155M     704M     19.89%\n\nGC                                   count    time(ms)\ngc.g1_young_generation               1332     7981\ngc.g1_concurrent_gc                  174      503\n\nRuntime\nos.name          Linux\njava.version     21.0.3\nProcessors       2\nProcess ends after 1 time(s).'},
+  {id:1,title:'JVM 基础信息',time:'15:20:42',selected:true,fields:{'当前线程数':'96','死锁线程数':'0','已加载类数':'17,622','可用处理器数':'2'},raw:'jvm\nCURRENT-THREAD-COUNT 96\nDEADLOCK-THREAD-COUNT 0\nLOADED-CLASS-COUNT 17622'}
+];
+const namedPreset = {'方法耗时':'类名与方法名','类查询':'类名'};
+const view = {page:'overview',area:'all',scope:'ns',policyTab:'history',policySection:'ready',role:'运维',session:null,instanceQuery:'',podLabel:'',instanceFilter:'全部状态',sessionFilter:'全部状态',auditQuery:'',auditResult:'全部结果',auditFilter:'全部类型',refreshed:''};
+const $ = (id) => document.getElementById(id);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const imageFor = (id) => images.find(item=>item.id===id);
+const fullRef = (item) => item.ref+'@sha256:'+item.digest;
+const shortRef = (item) => 'sha256:'+item.digest.slice(0,12)+'…'+item.digest.slice(-6);
+const writable = () => view.role==='运维';
+const can = () => writable()?'':' disabled title="当前角色仅可查看"';
+const now = () => new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Shanghai'}).format(new Date());
+const selectedEvidence = () => work()?.evidence.filter(item=>item.selected)??[];
+const pages={overview:'运行总览',instances:'JVM 实例',diagnose:'诊断任务',rules:'识别规则',policy:'运行策略',audit:'JVM 操作记录'};
+const environments={
+  all:'全部工作范围',base:'dev / dev-base',pay:'dev / dev-pay',qa:'test / qa-apps'
+};
+const instances=[
+  {id:1,area:'base',app:'order-service',pod:'order-service-6c8c6f-r2w6q',container:'app',pid:1,jdk:'21.0.3',state:'可诊断',rule:1},
+  {id:2,area:'pay',app:'payment-api',pod:'payment-api-785cd4-m7lk2',container:'app',pid:1,jdk:'21.0.3',state:'可诊断',rule:1},
+  {id:3,area:'base',app:'inventory-sync',pod:'inventory-sync-0',container:'worker',pid:17,jdk:'17.0.12',state:'待识别',rule:null},
+  {id:4,area:'qa',app:'gateway-api',pod:'gateway-api-58b85-vvgtw',container:'app',pid:1,jdk:'21.0.3',state:'可诊断',rule:2},
+  {id:5,area:'base',app:'order-job',pod:'order-job-291430-qtj4k',container:'app',pid:1,jdk:'21.0.3',state:'不可用',rule:1}
+];
+const rules=[
+  {id:1,name:'开发环境 Java 应用',area:'dev',pattern:'language_type=java',on:true},
+  {id:2,name:'测试环境 Java 应用',area:'test',pattern:'language_type=java',on:true},
+  {id:3,name:'开发环境 Java Worker',area:'dev',pattern:'workload_type=java-worker',on:false}
+];
+const podLabels={1:{language_type:'java',app:'order-service'},2:{language_type:'java',app:'payment-api'},3:{workload_type:'java-worker',app:'inventory-sync'},4:{language_type:'java',app:'gateway-api'},5:{language_type:'java',app:'order-job'}};
+let rulesDraft=null,ruleVersion=1;
+const initialPolicy={allow:true,ttl:30,cap:3,executor:'inherit',verified:true};
+const access={
+  ns:{...initialPolicy},pay:{...initialPolicy,ttl:20},qa:{...initialPolicy,allow:false},cluster:{...initialPolicy},test:{...initialPolicy,allow:false},global:{...initialPolicy,executor:'dedicated'}
+};
+scopes.pay={label:environments.pay,source:'命名空间覆盖',parent:'cluster',history:[]};
+scopes.test={label:'test · 集群默认',source:'集群默认',parent:'global',history:[]};
+scopes.qa={label:environments.qa,source:'命名空间覆盖',parent:'test',history:[]};
+const policyKey={base:'ns',pay:'pay',qa:'qa'};
+const sessionList=[
+  {id:'S-1048',target:1,state:'运行中',started:'2026-12-09 15:20:30',image:1,ttl:30,work:newWork(structuredClone(exampleEvidence))},
+  {id:'S-1041',target:2,state:'已结束',started:'2026-12-09 14:22:05',image:2,ttl:20,work:newWork([{...structuredClone(exampleEvidence[1]),id:1,time:'14:23:18'}])}
+];
+const audit=[
+  {id:3,kind:'诊断模板',target:'S-1048',area:'base',state:'成功',text:'执行 JVM Dashboard',time:'2026-12-09 15:21:07',session:'S-1048'},
+  {id:2,kind:'会话',target:'S-1048',area:'base',state:'成功',text:'创建 order-service 诊断会话',time:'2026-12-09 15:20:30',session:'S-1048'},
+  {id:1,kind:'镜像',target:'dev / dev-base',area:'base',state:'成功',text:'发布镜像配置 v2',time:'2026-12-09 15:18:50',scope:'ns'}
+];
+let sessionSerial=1048;
+function newWork(evidence=[]){
+  return {evidence,result:evidence[0]??null,group:'JVM 概览',template:'JVM Dashboard',resultTab:'summary',running:false,aiRunning:false,ai:null,params:{className:'',methodName:''},evidenceRefreshed:''};
 }
-function evaluate(pod,container,configuration){
- const structurallyExcluded={init:"初始化容器",native:"原生 sidecar",ephemeral:"临时容器"};
- if(container.kind!=="app") return {id:"excluded-kind",text:"已排除 · "+structurallyExcluded[container.kind]};
- if(configuration.excluded.includes(container.name)) return {id:"excluded-name",text:"已排除 · 普通 sidecar 名单"};
- const eligible=pod.containers.filter((item)=>item.kind==="app"&&!configuration.excluded.includes(item.name));
- const annotations=pod.annotations;
- let selection;
- let explicit=false;
- if(Object.hasOwn(annotations,javaContainersAnnotation)&&annotations[javaContainersAnnotation]!=="true"){
-  explicit=true;selection=list(annotations[javaContainersAnnotation]);
- }else if(Object.hasOwn(annotations,defaultContainerAnnotation)){
-  explicit=true;selection=[annotations[defaultContainerAnnotation].trim()];
- }else if(eligible.length===1){
-  selection=[eligible[0].name];
- }else{
-  selection=configuration.business;
- }
- if(!selection.includes(container.name)){
-  if(!eligible.some((item)=>selection.includes(item.name))) return {id:"needs-role",text:explicit?"待配置 · 注解未指定有效业务容器":"待配置 · 需要指定业务容器"};
-  return {id:"excluded-role",text:"已排除 · 并非所选业务容器"};
- }
- const rule=configuration.rules.find((candidate)=>candidate.enabled&&(candidate.mode==="all"
-  ?candidate.conditions.every((entry)=>matches(entry,pod,container))
-  :candidate.conditions.some((entry)=>matches(entry,pod,container))));
- return rule?{id:"candidate",text:rule.name,rule:rule.id}:{id:"miss",text:"未命中启用规则"};
+function instance(id){return instances.find(item=>item.id===Number(id));}
+function session(id){return sessionList.find(item=>item.id===id);}
+function activeSession(){return session(view.session);}
+function work(){return activeSession()?.work;}
+function canDiagnose(){return writable()&&activeSession()?.state==='运行中';}
+function available(items,areaOf){
+  return items.filter(item=>view.area==='all'||areaOf(item)===view.area);
+}
+function record(kind,target,text,{area='',session='',scope='',rule=null,state='成功'}={}){
+  audit.unshift({id:(audit[0]?.id??0)+1,kind,target,text,area,session,scope,rule,state,time:now()});
+}
+function shortTime(value){return value.slice(-8);}
+function title(path,name,desc,actions=''){
+  return `<div class="crumb">诊断控制台 / Arthas 工作台 / ${path}</div><div class="page-head"><div><h1>${name}</h1><p>${desc}</p></div>${actions?'<div class="row head-actions">'+actions+'</div>':''}</div>`;
+}
+function contextStrip(extra=''){
+  return `<section class="card contextstrip" aria-label="工作范围"><div class="row"><label for="area">工作范围</label><select id="area">${Object.entries(environments).map(([key,label])=>`<option value="${key}" ${key===view.area?'selected':''}>${label}</option>`).join('')}</select></div><div class="row">${extra}</div></section>`;
+}
+function pill(state){
+  const style=['不可用','待识别','已禁用','失败','待核验','待处理'].includes(state)?'warm':['已结束','已取消','禁用'].includes(state)?'neutral':'';
+  return `<span class="tag ${style}">${state}</span>`;
+}
+function table(label,heads,rows,empty='没有符合条件的记录。'){
+  return rows.length?`<div class="table-wrap"><table class="table" aria-label="${label}"><thead><tr>${heads.map(head=>`<th${typeof head==='object'?' class="mobile-optional"':''}>${typeof head==='object'?head.label:head}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<div class="empty">${empty}</div>`;
+}
+function kpi(label,total,action,verb){
+  return button(`<span>${label}</span><strong>${total}</strong><span class="kpi-link">${verb} →</span>`,action,'kpi');
+}
+function overviewHTML(){
+  const targets=available(instances,item=>item.area);
+  const running=available(sessionList,item=>instance(item.target).area).filter(item=>item.state==='运行中');
+  const pending=targets.filter(item=>item.state==='待识别');
+  const next=running[0];
+  const events=available(audit,item=>item.area).slice(0,4);
+  const showAlert=view.area==='all'||view.area==='base';
+  const readyCount=targets.filter(item=>item.state==='可诊断').length;
+  return `<div class="crumb">诊断控制台 / Arthas 工作台</div>
+  ${contextStrip(button('查看操作记录','go:audit','text-btn small'))}
+  <section class="card hero-dashboard">
+    <div><div class="tags"><span class="tag"><span class="dot"></span> Java 诊断</span><span class="tag neutral">运行总览</span></div>
+    <h1>Arthas 工作台</h1><p>从 JVM 实例发起诊断，在会话内执行模板、查看结果和调查证据。</p>${button('查找 JVM 实例','go:instances','primary')}${button('查看诊断任务','go:diagnose','text-btn')}</div>
+    <div class="work-next"><h2>${next?'继续诊断':'开始诊断'}</h2><p>${next?esc(instance(next.target).app)+' · '+next.id+' · '+environments[instance(next.target).area]:'当前范围暂无运行中的会话。'}</p>
+    ${next?button('进入会话','session:'+next.id,'small'):button('选择目标实例','go:instances','small')}</div>
+  </section>
+  <section class="kpis" aria-label="工作范围统计">${kpi('当前样例实例',targets.length,'filter-instance:all','浏览实例')}${kpi('就绪实例',readyCount,'filter-instance:可诊断','查看实例')}${kpi('运行中会话',running.length,'filter-session:运行中','查看会话')}${kpi('待识别实例',pending.length,'filter-instance:待识别','定位待识别')}</section>
+  <div class="overview-grid"><section class="card"><div class="row spread card-title"><h2>最近操作</h2>${button('全部记录','go:audit','text-btn small')}</div>
+  ${events.length?events.map(item=>`<div class="line-item"><div><strong class="wrap">${esc(item.text)}</strong><p>${shortTime(item.time)} · ${item.kind} · ${esc(item.target)}</p></div>${button('详情','audit-detail:'+item.id,'text-btn small')}</div>`).join(''):'<div class="empty">当前工作范围暂无操作记录。</div>'}</section>
+  <section class="card"><div class="card-title"><h2>配置入口</h2></div>
+  <div class="line-item"><div><strong>识别规则</strong><p>预览规则会匹配哪些实例</p></div>${button('查看规则','go:rules','text-btn small')}</div>
+  <div class="line-item"><div><strong>运行策略</strong><p>查看就绪状态与配置</p></div>${button('查看策略','scoped-policy','text-btn small')}</div>
+  ${showAlert?`<div class="line-item"><div><strong>告警建议</strong><p>order-service · JVM 堆占用上升</p></div>${button('查看建议','alert-suggestion','text-btn small')}</div>`:''}</section></div>`;
+}
+function alertSuggestion(){
+  openDialog('JVM 诊断建议',`<dl class="dl"><dt>来源</dt><dd>Alertmanager 样例告警</dd><dt>告警</dt><dd>order-service JVM 堆占用上升</dd><dt>目标</dt><dd>dev / dev-base · order-service</dd></dl><p class="setup-note">建议核对 JVM 概览与基础信息中的内存、线程和类加载数据。</p>`,
+    {closeLabel:'关闭',extra:button('查看候选实例','alert-instance','primary')});
+}
+function instancesHTML(){
+  const items=visibleInstances();
+  return title('JVM 实例','JVM 实例','按应用、Pod 或 PID 定位 JVM，并从实例直接进入诊断。')+contextStrip(button('识别规则','go:rules','text-btn small'))+
+  `<section class="card"><div class="toolbar"><input type="search" id="instanceQuery" aria-label="搜索 JVM 实例" placeholder="搜索应用、Pod 或 PID" value="${esc(view.instanceQuery)}">
+  <select id="instanceFilter" aria-label="实例状态">${options(['全部状态','可诊断','待识别','不可用'],view.instanceFilter)}</select><input type="search" id="podLabel" aria-label="Pod 标签" placeholder="Pod 标签 key=value" value="${esc(view.podLabel)}"><span class="filter-count end" id="instances-count">${items.length} 个实例 · 识别规则 v${ruleVersion}</span></div><div id="instanceRows">${instanceRows(items)}</div></section>`;
+}
+function options(values,current){
+  return values.map(value=>`<option${value===current?' selected':''}>${esc(value)}</option>`).join('');
+}
+function visibleInstances(){
+  const label=view.podLabel.trim();
+  const [labelKey,labelValue]=label.split('=');
+  const query=view.instanceQuery.trim().toLowerCase();
+  return available(instances,item=>item.area).filter(item=>(!label||(validPattern(label)&&podLabels[item.id][labelKey]===labelValue))&&(view.instanceFilter==='全部状态'||item.state===view.instanceFilter)&&[item.app,item.pod,item.container,String(item.pid)].some(value=>value.toLowerCase().includes(query)));
+}
+function instanceRows(items){
+  return table('JVM 实例',['应用 / Pod','状态',{label:'运行时 / 范围'},'操作'],items.map(item=>{
+    const running=sessionList.find(s=>s.target===item.id&&['运行中','准备中','待选择进程','连接中'].includes(s.state));
+    const action=running?button('继续诊断','session:'+running.id,'small primary'):item.state==='可诊断'?button('发起诊断','create-session:'+item.id,'small',can()):'';
+    return `<tr><td><strong>${item.app}</strong><div class="mono meta muted wrap">${item.pod}</div></td><td>${pill(item.state)}</td><td class="mobile-optional meta">${environments[item.area]}<br>JDK ${item.jdk} · PID ${item.pid}</td><td><div class="row">${button('详情','instance:'+item.id,'text-btn small')}${action}</div></td></tr>`;
+  }));
+}
+function instanceDetail(id){
+  const item=instance(id);
+  const running=sessionList.find(s=>s.target===id&&['运行中','准备中','待选择进程','连接中'].includes(s.state));
+  const rule=rules.find(r=>r.id===item.rule);
+  openDialog('JVM 实例 · '+item.app,`<dl class="dl"><dt>范围</dt><dd>${environments[item.area]}</dd><dt>Pod</dt><dd>${item.pod}</dd><dt>容器 / PID</dt><dd>${item.container} / ${item.pid}</dd><dt>版本</dt><dd>JDK ${item.jdk}</dd><dt>状态</dt><dd>${pill(item.state)}</dd><dt>识别规则</dt><dd>${rule?esc(rule.name)+' · v'+ruleVersion:'暂无匹配规则'}</dd><dt>Pod 标签</dt><dd class="wrap"><code>${esc(Object.entries(podLabels[item.id]).map(([key,value])=>key+'='+value).join('，'))}</code></dd></dl>`,
+    {closeLabel:'关闭',extra:running?button('进入会话','session:'+running.id,'primary'):item.state==='可诊断'?button('发起诊断','create-session:'+id,'primary',can()):item.state==='待识别'?button('查看识别规则','go:rules','primary'):''});
+}
+function sessionRows(items){
+  return table('诊断任务',['会话 / 目标','状态',{label:'启动时间 / 范围'},'操作'],items.map(s=>{
+    const item=instance(s.target);
+    return `<tr><td><strong>${item.app}</strong><div class="muted meta">${s.id} · PID ${item.pid}</div></td><td>${pill(s.state)}</td><td class="mobile-optional meta">${s.started}<br>${environments[item.area]}</td><td>${button(['运行中','准备中','待选择进程','连接中'].includes(s.state)?'继续诊断':'查看结果','session:'+s.id,s.state==='运行中'?'primary small':'small')}</td></tr>`;
+  }),'当前筛选下没有诊断会话。');
+}
+function sessionsHTML(){
+  const list=available(sessionList,item=>instance(item.target).area).filter(s=>view.sessionFilter==='全部状态'||view.sessionFilter===s.state);
+  return title('诊断任务','诊断任务','继续运行中的会话，或查阅已结束会话的结果与证据。',button('选择 JVM 实例','go:instances','primary'))+contextStrip()+
+   `<section class="card"><div class="toolbar"><label for="sessionFilter">会话状态</label><select id="sessionFilter">${options(['全部状态','运行中','准备中','待选择进程','连接中','已结束','已取消'],view.sessionFilter)}</select><span class="filter-count end">${list.length} 个会话</span></div>${sessionRows(list)}</section>`;
+}
+function createSession(id){
+  if(!writable()) return;
+  const item=instance(id),running=sessionList.find(s=>s.target===id&&['运行中','准备中','待选择进程','连接中'].includes(s.state));
+  if(running){ openSession(running.id); return; }
+  if(item.state!=='可诊断') return;
+  const key=policyKey[item.area], ruleset=access[key], image=effective(key).image;
+  const validate=()=>{
+    if(!ruleset.allow) return '该命名空间当前关闭诊断。';
+    if(!ruleset.verified) return '该范围的诊断执行器待核验。';
+    if(sessionList.filter(s=>!['已结束','已取消','失败'].includes(s.state)&&instance(s.target).area===item.area).length>=ruleset.cap) return '该范围已达到运行中会话上限。';
+    return '';
+  };
+  const block=validate();
+  const body=`<dl class="dl"><dt>范围</dt><dd>${environments[item.area]}</dd><dt>目标 JVM</dt><dd class="mono">${item.pod} / ${item.container} / PID ${item.pid}</dd><dt>启动镜像</dt><dd>${esc(image.name)} · <code>${shortRef(image)}</code></dd><dt>会话时限</dt><dd>${ruleset.ttl} 分钟</dd></dl>`;
+  if(block){
+    openDialog('当前无法发起诊断',body+`<p class="callout">${block}</p>`,{closeLabel:'关闭',extra:button('查看运行策略','instance-policy:'+id,'text-btn')});
+    return;
+  }
+  openDialog('发起诊断 · '+item.app,body,{submitLabel:'创建会话',submit:()=>{
+    const issue=validate();
+    if(issue) return issue;
+    const s={id:'S-'+(++sessionSerial),target:id,state:'准备中',started:now(),image:image.id,ttl:ruleset.ttl,work:newWork()};
+    sessionList.unshift(s);
+    record('会话',s.id,'创建 '+item.app+' 诊断会话',{area:item.area,session:s.id});
+    openSession(s.id);
+    notify('诊断会话已创建');
+    simulatePhase(s,'准备中','待选择进程');
+  }});
+}
+function openSession(id){
+  if(!session(id)) return;
+  navigate('diagnose/'+id);
+}
+function endSession(){
+  const s=activeSession();
+  if(!canDiagnose()||s.work.running||s.work.aiRunning) return;
+  const item=instance(s.target);
+  openDialog('结束诊断会话',`<p>结束 ${s.id} · ${item.app} 后，仍可从诊断任务查看结果、证据与历史调查。</p>`,{submitLabel:'确认结束',submit:()=>{
+    s.state='已结束';
+    record('会话',s.id,'结束诊断会话',{area:item.area,session:s.id});
+    dialog.close();render();notify('会话已结束');
+  }});
+}
+function navigate(path){
+  if(dialog.open) dialog.close();
+  const hash='#'+path;
+  if(location.hash===hash){render();window.scrollTo(0,0);}
+  else location.hash=hash;
+}
+function ruleCovers(rule,item){
+  const cluster=environments[item.area].split(' / ')[0];
+  const [key,value]=rule.pattern.split('=');
+  return (rule.area==='全部集群'||rule.area===cluster)&&podLabels[item.id][key]===value;
+}
+function applyRecognition(){
+  for(const item of instances){
+    const match=rules.find(rule=>rule.on&&ruleCovers(rule,item));
+    item.rule=match?.id??null;
+    if(item.state!=='不可用') item.state=match?'可诊断':'待识别';
+  }
+}
+function rulesHTML(){
+  const editing=rulesDraft??rules;
+  const enabled=rules.filter(item=>item.on).length;
+  const matching=instances.filter(item=>rules.some(rule=>rule.on&&ruleCovers(rule,item))).length;
+  const actions=button('新建规则','rule:new','',can())+(rulesDraft?button('发布规则','publish-rules','primary',can()):'');
+  return title('识别规则','识别规则','预览适用范围和命中结果，保存草稿后统一发布。',actions)+
+  `<div class="module-split"><section class="card"><div class="row spread card-title"><h2>发现规则</h2><span class="muted meta">生效 v${ruleVersion} · ${enabled} 条启用 · ${matching} 个匹配实例 ${rulesDraft?'· 有待发布草稿':''}</span></div>
+  ${table('发现规则',['优先级 / 规则','状态',{label:'匹配实例'},'操作'],editing.map((rule,index)=>`<tr><td><strong class="wrap">${index+1}. ${esc(rule.name)}</strong><div class="meta muted">${rule.area} · <code>${esc(rule.pattern)}</code></div></td><td>${pill(rule.on?'已启用':'禁用')}</td><td class="mobile-optional">${instances.filter(item=>ruleCovers(rule,item)).length}</td><td><div class="row">${button('预览','rule-detail:'+rule.id,'text-btn small')}${button('编辑','rule:'+rule.id,'small',can())}${index>0?button('上移','rule-up:'+rule.id,'text-btn small',can()):''}</div></td></tr>`))}</section>
+  <section class="card aside-content"><h2>发现结果</h2><p>按顺序应用首条启用且命中的规则。草稿可预览，发布后才更新实例识别结果。</p><div class="row">${button('查看待识别实例','filter-instance:待识别','text-btn small')}</div>${rulesDraft?button('放弃草稿','discard-rules','text-btn small',can()):''}</section></div>`;
+}
+function matchedRules(rule){
+  const matches=instances.filter(item=>ruleCovers(rule,item));
+  return matches.length?`<p>匹配 ${matches.length} 个示例实例</p><ul>${matches.map(item=>`<li>${item.app} · ${environments[item.area]}</li>`).join('')}</ul>`:'<p>当前条件未匹配到示例实例。</p>';
+}
+function ruleDetail(id){
+  const rule=(rulesDraft??rules).find(item=>item.id===id);
+  if(!rule) return;
+  openDialog('规则预览 · '+esc(rule.name),`<p class="muted">${rule.area} · ${esc(rule.pattern)} · ${rule.on?'已启用':'禁用'}</p>${matchedRules(rule)}`,{closeLabel:'关闭',extra:button('编辑规则','rule:'+id,'text-btn',can())});
+}
+function editRule(id){
+  if(!writable()) return;
+  const old=(rulesDraft??rules).find(item=>item.id===id);
+  const rule=old??{id:0,name:'',area:'dev',pattern:'language_type=java',on:true};
+  const body=`<label>规则名称<input name="name" maxlength="60" value="${esc(rule.name)}" required autofocus></label>
+  <label>适用集群<select name="area">${options(['全部集群','dev','test'],rule.area)}</select></label>
+  <label>Pod 标签等值条件<input name="pattern" value="${esc(rule.pattern)}" placeholder="例如 language_type=java" maxlength="220" required></label>
+  <label><input type="checkbox" name="on" ${rule.on?'checked':''}> 启用规则</label>
+  <div class="rules-form-test">${button('预览匹配','rule-preview','small')}<div id="match-preview" aria-live="polite">预览基于原型中的示例实例。</div></div>`;
+  openDialog(old?'编辑识别规则':'新建识别规则',body,{extra:old?button('移出草稿','rule-remove:'+id,'text-btn warn'):'',submitLabel:'保存草稿',submit:data=>{
+    const name=String(data.get('name')).trim(),pattern=String(data.get('pattern')).trim();
+    if(!name||!validPattern(pattern)) return '填写规则名称和单条标签等值条件，例如 language_type=java。';
+    const draft=ensureDraft();
+    const updated={id:old?.id??Math.max(0,...draft.map(item=>item.id),...rules.map(item=>item.id))+1,name,area:data.get('area'),pattern,on:data.has('on')};
+    if(old) Object.assign(draft.find(item=>item.id===id),updated); else draft.push(updated);
+    dialog.close();render();notify('规则已保存到草稿');
+  }});
+}
+function validPattern(pattern){return /^(?:[a-z0-9.-]+\/)?[A-Za-z0-9][A-Za-z0-9_.-]*=[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(pattern);}
+function ensureDraft(){if(!rulesDraft) rulesDraft=structuredClone(rules);return rulesDraft;}
+function changeDraft(action,id){
+  if(!writable()) return;
+  const draft=ensureDraft(),index=draft.findIndex(item=>item.id===id);
+  if(index<0) return;
+  if(action==='rule-remove') draft.splice(index,1);
+  else if(index>0) [draft[index-1],draft[index]]=[draft[index],draft[index-1]];
+  if(dialog.open) dialog.close();
+  render();notify(action==='rule-remove'?'已移出草稿 · 发布后生效':'已调整草稿规则优先级');
+}
+function publishRules(){
+  if(!writable()||!rulesDraft) return;
+  const changed=instances.filter(item=>(rulesDraft.find(rule=>rule.on&&ruleCovers(rule,item))?.id??null)!==item.rule);
+  openDialog('发布识别规则 v'+(ruleVersion+1),`<p>按草稿顺序发布 ${rulesDraft.length} 条规则。预计更新 ${changed.length} 个实例的识别结果。</p>${changed.length?`<ul>${changed.map(item=>`<li>${item.app} · ${environments[item.area]}</li>`).join('')}</ul>`:''}`,
+  {submitLabel:'确认发布规则',submit:()=>{
+    rules.splice(0,rules.length,...rulesDraft);
+    rulesDraft=null;ruleVersion++;applyRecognition();
+    record('识别规则','规则 v'+ruleVersion,'发布识别规则');
+    dialog.close();render();notify('规则 v'+ruleVersion+' 已生效');
+  }});
+}
+function previewRule(){
+  const form=new FormData(dialog.querySelector('form'));
+  const pattern=String(form.get('pattern')).trim();
+  $('match-preview').innerHTML=validPattern(pattern)?matchedRules({area:form.get('area'),pattern}):'<p class="error">请输入有效的 Pod 标签等值条件。</p>';
+}
+function simulatePhase(s,previous,next){
+  setTimeout(()=>{
+    if(s.state!==previous) return;
+    s.state=next;
+    if(next==='运行中') record('会话',s.id,'已连接目标 JVM',{area:instance(s.target).area,session:s.id});
+    if(view.page==='diagnose'&&(!activeSession()||activeSession()===s)) render();
+  },600);
+}
+function chooseProcess(){
+  const s=activeSession();
+  if(!writable()||s.state!=='待选择进程') return;
+  s.state='连接中';render();simulatePhase(s,'连接中','运行中');
+}
+function cancelSetup(){
+  const s=activeSession();
+  if(!writable()||!['准备中','待选择进程','连接中'].includes(s.state)) return;
+  s.state='已取消';
+  record('会话',s.id,'取消诊断准备',{area:instance(s.target).area,session:s.id});
+  render();notify('诊断准备已取消');
+}
+function setupSessionHTML(s,item){
+  return title('诊断任务 / '+s.id,'会话准备 · '+item.app,'会话 '+s.id+' · '+environments[item.area],button('返回诊断任务','go:diagnose','text-btn'))+
+    `<section class="card workspace-section"><div class="row spread"><h2>选择目标进程</h2>${pill(s.state)}</div>
+    <dl class="dl"><dt>Pod / 容器</dt><dd>${item.pod} / ${item.container}</dd><dt>启动镜像</dt><dd><code>${shortRef(imageFor(s.image))}</code></dd></dl>
+    ${s.state==='待选择进程'?`<label for="process-id" class="field-title">发现的 JVM</label><select id="process-id"><option>PID ${item.pid} · ${item.app} · JDK ${item.jdk}</option></select><div class="row" style="margin-top:12px">${button('连接 JVM','choose-process','primary',can())}${button('取消准备','cancel-setup','text-btn',can())}</div>`:
+    `<p class="muted">${s.state==='连接中'?'正在核对目标身份并连接 JVM。':s.state==='已取消'?'本次准备已取消，可返回实例重新发起。':'正在准备会话并发现 JVM。'}</p>${s.state==='已取消'?button('返回 JVM 实例','go:instances','small'):button('取消准备','cancel-setup','text-btn',can())}`}</section>`;
+}
+function scopeSelector(){
+  return `<div class="card scopebar row spread"><div class="row"><label for="scope">配置范围</label><select id="scope">${['ns','pay','cluster','qa','test','global'].map(key=>`<option value="${key}" ${key===view.scope?'selected':''}>${scopes[key].label}</option>`).join('')}</select></div><div class="row">${view.refreshed?`<span class="muted meta">更新于 ${view.refreshed}</span>`:''}${button('刷新状态','refresh-policy','text-btn small')}</div></div>`;
+}
+function policyNav(){
+  return `<div class="card" style="margin-bottom:13px"><div class="tabs" role="group" aria-label="运行策略配置">${tab('范围就绪','policy-section:ready',view.policySection==='ready')}${tab('诊断访问','policy-section:access',view.policySection==='access')}${tab('诊断执行器','policy-section:executor',view.policySection==='executor')}${tab('Arthas 调试镜像','policy-section:image',view.policySection==='image')}${tab('变更记录','policy-section:changes',view.policySection==='changes')}</div></div>`;
+}
+function policyOverview(){
+  const key=view.scope,item=access[key],image=effective(key);
+  const policies=audit.filter(row=>row.scope===key);
+  const header=title('运行策略','运行策略','查看当前配置范围的新建会话条件与变更记录。')+scopeSelector()+policyNav();
+  if(view.policySection==='changes') return header+`<section class="card"><div class="card-title"><h2>当前范围变更</h2></div>${auditRows(policies)}</section>`;
+  const ready=item.allow&&item.verified;
+  return header+`<section class="card"><div class="card-title row spread"><div><h2>范围就绪状态</h2><p class="muted meta">${scopes[key].label} · 按当前样例配置判断</p></div>${pill(ready?'可新建会话':'待处理')}</div>
+  <div class="line-item"><div><strong>诊断访问</strong><p>${item.allow?'允许新建会话':'暂停新建会话'} · ${item.ttl} 分钟 · 并发上限 ${item.cap}</p></div>${button('查看访问策略','policy-section:access','text-btn small')}</div>
+  <div class="line-item"><div><strong>诊断执行器</strong><p>${item.executor==='inherit'?'继承集群连接身份':'专用执行身份'} · ${item.verified?'已核验':'待核验'}</p></div>${button('查看执行器','policy-section:executor','text-btn small')}</div>
+  <div class="line-item"><div><strong>Arthas 调试镜像</strong><p>${esc(image.image.name)} · ${image.scope.label} / v${image.revision.v}</p></div>${button('查看镜像','policy-section:image','text-btn small')}</div>
+  <div class="line-item"><div><strong>Java 证据调查</strong><p>按范围复用 AI 服务中的 Holmes 绑定</p></div>${button('查看绑定路径','ai-binding','text-btn small')}</div></section>`;
+}
+function bindingInfo(){
+  openDialog('Java 证据调查绑定',`<p>配置范围：${scopes[view.scope].label}</p><p class="setup-note">项目入口为「AI 服务 → AI 服务配置 → 范围绑定 → Java 证据调查」。在对应集群和命名空间配置 Holmes 服务与模型，保存时校验证据隔离。</p>`,{closeLabel:'关闭'});
+}
+function operationHTML(){
+  const item=access[view.scope];
+  if(view.policySection==='image') return imagePolicyHTML();
+  if(view.policySection==='ready'||view.policySection==='changes') return policyOverview();
+
+  const tools= view.policySection==='executor';
+  const header=title('运行策略','运行策略','按范围管理诊断访问、执行身份和启动镜像。');
+  const key=view.scope;
+  return header+scopeSelector()+policyNav()+(tools?
+    `<section class="card aside-content"><div class="row spread"><div><h2>诊断执行器</h2><p>核对所选身份在当前配置范围的可用状态。</p></div>${pill(item.verified?'已核验':'待核验')}</div>
+    <dl class="dl"><dt>身份模式</dt><dd>${item.executor==='inherit'?'继承集群连接身份':'专用执行身份'}</dd><dt>核验范围</dt><dd>${scopes[key].label}</dd><dt>会话创建</dt><dd>${item.verified?'执行器已就绪':'待重新核验'}</dd></dl>
+    <div class="row">${button('配置执行器','edit-executor','primary',can())}${button('重新核验','verify-executor','',can())}</div></section>`:
+    `<section class="card aside-content"><div class="row spread"><div><h2>诊断访问</h2><p>配置供此范围内新建会话使用。</p></div>${pill(item.allow?'已启用':'已禁用')}</div>
+    <dl class="dl"><dt>新建会话</dt><dd>${item.allow?'允许':'暂停'}</dd><dt>会话时限</dt><dd>${item.ttl} 分钟</dd><dt>并发上限</dt><dd>${item.cap} 个运行中会话</dd></dl>
+    <div class="row">${button('编辑访问策略','edit-access','primary',can())}</div></section>`);
+}
+function auditScope(key){return Object.entries(policyKey).find(([,value])=>value===key)?.[0]??'';}
+function editAccess(){
+  if(!writable()) return;
+  const key=view.scope,item=access[key];
+  openDialog('编辑访问策略 · '+scopes[key].label,`<label><input name="allow" type="checkbox" ${item.allow?'checked':''}> 允许新建诊断会话</label><label>会话时限（分钟）<input name="ttl" type="number" min="5" max="120" value="${item.ttl}" required></label><label>并发上限<input name="cap" type="number" min="1" max="10" value="${item.cap}" required></label><p class="setup-note">已启动会话继续使用启动时的时限。降低并发上限后，现有会话可继续运行。</p>`,
+    {submitLabel:'保存策略',submit:data=>{
+      const ttl=Number(data.get('ttl')),cap=Number(data.get('cap'));
+      if(!Number.isInteger(ttl)||ttl<5||ttl>120||!Number.isInteger(cap)||cap<1||cap>10) return '请检查时限和并发上限。';
+      Object.assign(item,{ttl,cap,allow:data.has('allow')});
+      record('运行策略',scopes[key].label,'更新诊断访问策略',{scope:key,area:auditScope(key)});
+      dialog.close();render();notify('访问策略已保存');
+    }});
+}
+function editExecutor(){
+  if(!writable()) return;
+  const key=view.scope,item=access[key];
+  openDialog('配置诊断执行器 · '+scopes[key].label,`<label>执行身份<select name="executor"><option value="inherit" ${item.executor==='inherit'?'selected':''}>继承集群连接身份</option><option value="dedicated" ${item.executor==='dedicated'?'selected':''}>专用执行身份</option></select></label><p class="setup-note">身份发生变更时，新建会话须等待重新核验。</p>`,
+    {submitLabel:'保存执行器',submit:data=>{
+      const executor=data.get('executor');
+      if(item.executor!==executor){
+        Object.assign(item,{executor,verified:false});
+        record('运行策略',scopes[key].label,'变更诊断执行器身份',{scope:key,area:auditScope(key)});
+        notify('身份已更新 · 请重新核验');
+      }else notify('执行器身份已确认');
+      dialog.close();render();
+    }});
+}
+function verifyExecutor(){
+  if(!writable()) return;
+  const key=view.scope;
+  access[key].verified=true;
+  record('运行策略',scopes[key].label,'模拟核验执行器身份',{scope:key,area:auditScope(key)});
+  render();notify('模拟核验成功');
+}
+function auditHTML(){
+  const list=visibleAudit();
+  return title('JVM 操作记录','JVM 操作记录','按用户操作追溯会话、模板、调查与配置变更。')+contextStrip()+
+    `<section class="card"><div class="toolbar"><input id="auditQuery" type="search" aria-label="搜索操作记录" placeholder="搜索会话 ID、应用或操作" value="${esc(view.auditQuery)}"><select id="auditFilter" aria-label="操作类型">${options(['全部类型','会话','诊断模板','AI 调查','识别规则','运行策略','镜像'],view.auditFilter)}</select><select id="auditResult" aria-label="操作结果">${options(['全部结果','成功','失败'],view.auditResult)}</select><span class="filter-count end" id="audit-count">${list.length} 条记录</span></div><div id="auditRows">${auditRows(list)}</div></section>`;
+}
+function visibleAudit(){
+  const query=view.auditQuery.trim().toLowerCase();
+  return available(audit,item=>item.area).filter(item=>(view.auditResult==='全部结果'||view.auditResult===item.state)&&(view.auditFilter==='全部类型'||item.kind===view.auditFilter)&&[item.text,item.target,item.kind].some(value=>value.toLowerCase().includes(query)));
+}
+function auditRows(items){
+  return table('JVM 操作记录',['操作 / 目标','结果',{label:'时间 / 操作人'},'操作'],items.map(item=>`<tr><td><strong class="wrap">${esc(item.text)}</strong><div class="muted meta">${item.kind} · ${esc(item.target)}</div></td><td>${pill(item.state)}</td><td class="mobile-optional meta">${item.time}<br>local:admin</td><td>${button('详情','audit-detail:'+item.id,'text-btn small')}</td></tr>`));
+}
+function auditDetail(id){
+  const item=audit.find(row=>row.id===id);
+  if(!item) return;
+  const extra=item.session?button('查看关联会话','session:'+item.session,'primary'):item.scope?button('查看对应策略','audit-policy:'+id,'primary'):item.rule?button('查看规则预览','rule-detail:'+item.rule,'primary'):'';
+  openDialog('操作记录详情',`<dl class="dl"><dt>操作</dt><dd>${esc(item.text)}</dd><dt>目标</dt><dd>${esc(item.target)}</dd><dt>操作人</dt><dd>local:admin</dd><dt>时间（UTC+8）</dt><dd>${item.time}</dd><dt>结果</dt><dd>${pill(item.state)}</dd></dl>`,{closeLabel:'关闭',extra});
 }
 
-const routeBase="#/diagnostics/java-runtime";
-const viewNames={overview:"运行时总览",instances:"JVM 实例",tasks:"诊断任务",workbench:"诊断工作台",rules:"识别规则",policy:"运行策略"};
-const roles={viewer:"只读观察者",operator:"值班工程师",admin:"平台管理员"};
-const scopes={
- "dev-bae":{env:"研发",cluster:"dev",ns:"dev-bae"},
- "dev-tools":{env:"研发",cluster:"dev",ns:"dev-tools"},
- "prod-payment":{env:"生产",cluster:"prod",ns:"payment"},
- "prod-ops":{env:"生产",cluster:"prod-edge",ns:"ops"},
-};
-const devTargets={
- "orders-api-7d8c/orders-api":{name:"订单服务",node:"worker-dev-02",pids:[127,491],restarts:0},
- "legacy-report-0/report-worker":{name:"报表任务",node:"worker-dev-03",pids:[64],restarts:1},
- "annotation-worker-0/annotation-worker":{name:"批处理服务",node:"worker-dev-02",pids:[18],restarts:0},
- "annotation-api-79b4/annotation-api":{name:"内部 API",node:"worker-dev-01",pids:[1],restarts:0},
- "batch-worker-547b/batch-worker":{name:"构建任务",node:"worker-dev-05",pids:[19],restarts:0,wait:true},
- "metrics-worker-6ed8/metrics-worker":{name:"指标聚合",node:"worker-dev-04",pids:[35],restarts:3,nouid:true},
- "payment-api-5897/payment-api":{name:"支付 API",node:"worker-prod-06",pids:[8],restarts:0},
-};
-const capPolicy={
- "dev-bae":{discover:true,execute:true,healthy:true,ai:true,ttl:15,max:2,dynamic:false},
- "dev-tools":{discover:true,execute:false,healthy:true,ai:false,ttl:15,max:1,dynamic:false},
- "prod-payment":{discover:true,execute:true,healthy:true,ai:false,ttl:10,max:1,dynamic:false},
- "prod-ops":{discover:false,execute:false,healthy:false,ai:false,ttl:10,max:1,dynamic:false},
-};
-const stateLabels={SELECT:"待选择 JVM",ATTACHING:"连接中",ACTIVE:"诊断中",STOPPING:"清理中",STOPPED:"已停止",FAILED:"失败",STALE:"目标已变化",CANCELED:"已取消",TIMED_OUT:"已超时"};
-const stateTone={SELECT:"warn",ATTACHING:"warn",ACTIVE:"",STOPPING:"warn",STOPPED:"neutral",FAILED:"bad",STALE:"bad",CANCELED:"neutral",TIMED_OUT:"bad"};
-const activeStates=new Set(["SELECT","ATTACHING","ACTIVE","STOPPING"]);
-const templates={
- jvm:{title:"JVM 基础信息",tab:"summary",id:"jvm.info"},
- dashboard:{title:"JVM 即时概况",tab:"summary",id:"jvm.dashboard"},
- threads:{title:"高 CPU 线程",tab:"threads",id:"thread.top"},
- stack:{title:"指定线程堆栈",tab:"threads",id:"thread.stack"},
- methods:{title:"查询已加载方法",tab:"methods",id:"method.search"},
- classes:{title:"查询已加载类",tab:"classes",id:"class.search"},
-};
-const state={scope:"dev-bae",role:"admin",scenario:"normal",page:1,query:"",mode:"all",taskState:"all",taskQuery:"",tab:"summary",policy:clone(capPolicy),rules:{active:{global:{version:1,config:factory}}},alertActive:true};
-try {
- const savedRules=JSON.parse(localStorage.getItem("kube-aiops-java-runtime-workspace-v1")??"null");
- if(savedRules?.active?.global?.config)state.rules={active:savedRules.active};
-} catch {}
-const sessions=[];
-let selectedSession="";
-let sequence=1048;
+function effective(key){
+  const scope = scopes[key];
+  const revision = scope.history[0];
+  return revision?.image ? {key,scope,revision,image:imageFor(revision.image)} : effective(scope.parent);
+}
 let toastTimer;
-let rulesMounted=false;
-let modalReturn=null;
-let reopenToken=0;
-const dateFull=(value)=>new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Shanghai"}).format(value);
-const chip=(text,tone="",dot=false)=>'<span class="chip '+tone+(dot?" dot":"")+'">'+esc(text)+'</span>';
-const button=(text,action,options={})=>'<button type="button" class="button'+(options.primary?" primary":"")+(options.small?" small":"")+(options.critical?" critical":"")+'" data-action="'+esc(action)+'"'+(options.id?' data-id="'+esc(options.id)+'"':"")+(options.disabled?" disabled":"")+'>'+esc(text)+'</button>';
-const linkBtn=(text,action,id="")=>'<button type="button" class="linkbtn" data-action="'+action+'"'+(id?' data-id="'+esc(id)+'"':"")+'>'+esc(text)+'</button>';
-const option=(value,label,selected)=>'<option value="'+esc(value)+'"'+(String(value)===String(selected)?" selected":"")+'>'+esc(label)+'</option>';
-const pageHead=(name,desc,actions="")=>'<header class="page-head"><div><h1>'+esc(name)+'</h1><p>'+esc(desc)+'</p></div><div class="actions">'+actions+'</div></header>';
-const panel=(title,desc,body,actions="")=>'<section class="panel"><header class="cardhead"><div><h2>'+esc(title)+'</h2>'+(desc?'<p class="muted smalltext">'+esc(desc)+'</p>':"")+'</div><div class="actions">'+actions+'</div></header>'+body+'</section>';
-const dl=(entries)=>'<dl class="detail-list">'+entries.map(([key,value])=>'<dt>'+esc(key)+'</dt><dd>'+esc(value)+'</dd>').join("")+'</dl>';
-function toast(message){$("toast").textContent=message;$("toast").hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").hidden=true,3500);}
-function showModal(title,body,actions="",wide=false){
- const modal=$("modal");
- if(!modal.open) modalReturn=document.activeElement;
- modal.classList.toggle("wide",wide);
- $("modal-title").textContent=title;
- $("modal-body").innerHTML=body;
- $("modal-actions").innerHTML=actions;
- $("modal-actions").hidden=!actions;
- if(!modal.open) modal.showModal();
+function notify(message){
+  toast.textContent=message; toast.hidden=false;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{toast.hidden=true},3400);
 }
-function closeModal(){
- if($("modal").open) $("modal").close();
- if(modalReturn?.isConnected) modalReturn.focus({preventScroll:true});
+function button(label,act,style='',extra=''){
+  return '<button type="button" class="'+style+'" data-action="'+act+'"'+extra+'>'+label+'</button>';
 }
-function go(view,query={}){
- const params=new URLSearchParams(query);
- const hash=routeBase+"/"+view+(params.size?"?"+params:"");
- if(location.hash===hash) render();
- else location.hash=hash;
+function tab(label,act,active){
+  return button(label,act,active?'active':'',' aria-pressed="'+active+'"');
 }
-function route(){
- const [path,raw]=location.hash.split("?");
- const query=new URLSearchParams(raw);
- let view=path===routeBase?"":path.startsWith(routeBase+"/")?path.slice(routeBase.length+1):"";
- if(view==="history") view="tasks";
- if(!view) view=query.has("session")?"workbench":query.has("namespace")?"instances":"overview";
- if(!Object.hasOwn(viewNames,view)) view="overview";
- return {view,query};
-}
-function scopeLabel(key=state.scope){
- const s=scopes[key];
- return s.cluster+" / "+s.ns;
-}
-function ruleState(key){
- const active=state.rules.active;
- return active[key]?.config?active[key]:active.global??{version:1,config:factory};
-}
-function podItems(key=state.scope){
- return fixtures[key]??[];
-}
-function inventory(key=state.scope){
- const rule=ruleState(key);
- return podItems(key).flatMap((pod)=>pod.containers.map((container)=>{
-  const id=pod.name+"/"+container.name;
-  const info=devTargets[id]??{name:container.name,node:"worker-03",pids:[1],restarts:0};
-  const result=evaluate(pod,container,rule.config);
-  return {...info,resultKind:result.id,text:result.text,matchedRule:result.rule,id,scope:key,pod:pod.name,name:info.name,container:container.name,image:container.image,ruleVersion:rule.version,
-   podUid:"pod-"+pod.name,containerId:"containerd://"+container.name+"-a93d"};
- }));
-}
-function statusOf(item){
- if(!state.policy[item.scope].discover) return "发现不可用";
- if(item.wait) return "容器尚未运行";
- if(item.nouid) return "运行身份待核对";
- if(!state.policy[item.scope].healthy||state.scenario==="executor") return "执行器不可用";
- if(!state.policy[item.scope].execute) return "未启用会话执行";
- if(state.role==="viewer") return "仅查看";
- const existing=sessions.find((s)=>s.scope===item.scope&&s.target.id===item.id&&activeStates.has(s.status));
- if(existing) return "已有活动会话";
- const used=sessions.filter((s)=>s.scope===item.scope&&activeStates.has(s.status)).length;
- if(used>=state.policy[item.scope].max) return "达到并发上限";
- return "可发起";
-}
-function candidateById(id){
- return inventory().find((i)=>i.id===id&&i.resultKind==="candidate");
-}
-function screenScope(view){
- if(["workbench","rules"].includes(view)) return "";
- const s=scopes[state.scope];
- const keys=Object.keys(scopes);
- const clusters=[...new Set(keys.filter((key)=>scopes[key].env===s.env).map((key)=>scopes[key].cluster))];
- const active=state.policy[state.scope];
- return '<section class="scopebar" aria-label="工作范围"><div class="scope-fields">'+
-  '<label class="field">环境<select id="scope-env">'+["研发","生产"].map((e)=>option(e,e,s.env)).join("")+'</select></label>'+
-  '<label class="field">集群<select id="scope-cluster">'+clusters.map((c)=>option(c,c,s.cluster)).join("")+'</select></label>'+
-  '<label class="field">Namespace<select id="scope-ns">'+keys.filter((key)=>scopes[key].cluster===s.cluster).map((key)=>option(key,scopes[key].ns,state.scope)).join("")+'</select></label></div>'+
-  '<div class="row">'+chip(active.discover?"实例发现可用":"实例发现不可用",active.discover?"":"warn",true)+
-  '<span class="smalltext muted">当前工作范围</span></div></section>';
-}
-function syncScope(key){
- if(!scopes[key]||key===state.scope)return;
- state.scope=key;state.page=1;state.query="";state.mode="all";state.taskQuery="";state.taskState="all";
- render();
-}
-function sessionFor(id){return sessions.find((s)=>s.id===id);}
-function addEvent(session,label,detail){
- session.events.push({at:Date.now(),label,detail});
-}
-function snapshot(session){
- return {id:"EV-"+session.id.slice(3)+"-"+String(session.evidence.length+1).padStart(2,"0"),at:Date.now(),threads:42,loaded:3681,cpu:4,
-  podUid:session.target.podUid,containerId:session.target.containerId,pid:session.pid,
-  source:"jvm.info",retentionDays:7};
-}
-function seedSession(id,scope,target,status,ageMinutes){
- const now=Date.now()-ageMinutes*60000;
- const item=inventory(scope).find((i)=>i.id===target);
- if(!item)return;
- const s={id,scope,target:item,status,ttl:15,created:now,expires:now+900000,pid:status==="SELECT"?null:item.pids[0],evidence:[],results:{},events:[],preset:"jvm",reason:""};
- s.events.push({at:now,label:"任务创建",detail:"核对目标与操作许可"});
- if(status==="STOPPED"){
-  s.events.push({at:now+180000,label:"已停止",detail:"Arthas 退出已确认，调试容器退出记录仍保留"});
-  s.evidence.push({...snapshot(s),at:now+70000});
- }
- if(status==="STALE"){
-  s.reason="TARGET_IDENTITY_CHANGED";
-  s.events.push({at:now+20000,label:"目标已变化",detail:"Pod UID 与提交时记录不同"});
- }
- if(status==="FAILED"){
-  s.reason="ARTHAS_ATTACH_FAILED";
-  s.events.push({at:now+20000,label:"连接失败",detail:"Arthas 就绪检查未通过，清理已确认"});
- }
- sessions.push(s);
-}
-seedSession("JR-1048","dev-bae","orders-api-7d8c/orders-api","STOPPED",32);
-seedSession("JR-1047","dev-bae","annotation-api-79b4/annotation-api","STALE",61);
-seedSession("JR-1046","dev-bae","annotation-worker-0/annotation-worker","FAILED",115);
-seedSession("JR-1045","prod-payment","payment-api-5897/payment-api","STOPPED",140);
-function stateChip(session){return chip(stateLabels[session.status],stateTone[session.status],true);}
-function recentTaskItems(items){
- if(!items.length)return '<li>当前范围暂无诊断任务。</li>';
- return items.map((s)=>'<li><div class="list-text"><strong>'+esc(s.target.name)+'</strong><div class="muted smalltext">'+esc(s.id+" · "+dateFull(s.created))+'</div></div><div class="row">'+stateChip(s)+linkBtn("打开","work",s.id)+'</div></li>').join("");
-}
-function overview(){
- const available=state.policy[state.scope].discover;
- const all=available?inventory():[];
- const candidates=all.filter((i)=>i.resultKind==="candidate");
- const needs=all.filter((i)=>i.resultKind==="needs-role");
- const visible=sessions.filter((s)=>s.scope===state.scope);
- const recent=visible.filter((s)=>Date.now()-s.created<86400000);
- const live=visible.filter((s)=>activeStates.has(s.status));
- const stat=(label,value,hint,action)=>'<article class="panel metric"><span class="muted smalltext">'+esc(label)+'</span><strong>'+esc(value)+'</strong><span class="muted smalltext">'+esc(hint)+'</span>'+action+'</article>';
- const runtime=state.policy[state.scope];
- const insight=state.scope==="dev-bae"&&state.alertActive
-  ?'<div class="notice warn"><strong>订单服务 JVM 线程数异常</strong><p>Alertmanager · 当前告警 · orders-api</p></div><div class="inlineform" style="margin-top:9px">'+button("核对告警目标","alert",{primary:true,small:true})+'</div>'
-  :'<div class="notice">当前范围暂无待核对的示例 JVM 告警。</div>';
- return pageHead("运行时总览","查看 Java 候选、诊断进度和当前范围的阻塞。",button("查看 JVM 实例","nav-instances",{primary:true}))+
- '<section class="statgrid" aria-label="范围统计">'+
- stat("Java 候选",available?candidates.length:"—","当前范围的演示 Pod 样本",linkBtn("查看候选","nav-instances"))+
- stat("业务容器待定位",available?needs.length:"—","普通容器，缺少明确的角色配置",linkBtn("查看待定位","pending"))+
- stat("进行中的任务",live.length,"当前用户 · 包含等待与清理",linkBtn("查看任务","nav-tasks"))+
- stat("近 24 小时任务",recent.length,"当前用户 · 当前范围",linkBtn("查看记录","nav-tasks"))+
- '</section><section class="twocol">'+
- panel("近期诊断任务","任务入口在实例发现失败时仍可用。",'<ul class="pad cleanlist">'+recentTaskItems(visible.slice(0,4))+'</ul>',button("全部任务","nav-tasks",{small:true}))+
- panel("告警与范围能力","先核对目标身份，再决定是否启动诊断。",'<div class="pad">'+insight+
- '<ul class="cleanlist" style="margin-top:8px"><li>Pod 发现 '+chip(available?"可用":"不可用",available?"":"warn")+'</li><li>会话执行 '+chip(runtime.execute&&runtime.healthy?"已启用":!runtime.healthy?"执行器不可用":"未启用",runtime.execute&&runtime.healthy?"":"warn")+'</li><li>证据调查 '+chip(runtime.ai?"已绑定":"未绑定",runtime.ai?"":"warn")+'</li></ul></div>',button("运行策略","nav-policy",{small:true}))+'</section>';
-}
-function instances(){
- const cap=state.policy[state.scope];
- const header=pageHead("JVM 实例","按当前授权范围发现和核对目标。选中实例后可以查看识别依据与诊断条件。",button("刷新发现","refresh",{primary:true}));
- if(!cap.discover)return header+panel("实例发现不可用","当前集群未提供可用的直接读取链路。",'<div class="pad"><div class="notice warn"><strong>集群未接通实时 Pod 读取</strong><p>保留当前范围，可查看历史诊断任务，或在运行策略中核对能力。</p></div></div>',button("查看运行策略","nav-policy",{small:true}));
- const pods=podItems();
- const pageSize=5;
- const pages=Math.max(1,Math.ceil(pods.length/pageSize));
- state.page=Math.min(pages,state.page);
- const names=new Set(pods.slice((state.page-1)*pageSize,state.page*pageSize).map((p)=>p.name));
- const all=inventory().filter((item)=>names.has(item.pod));
- const relevant=all.filter((item)=>["candidate","needs-role","miss"].includes(item.resultKind));
- const query=state.query.toLowerCase();
- const matches=relevant.filter((i)=>(state.mode==="all"?i.resultKind==="candidate":i.resultKind===state.mode)&&
-  (!query||[i.name,i.container,i.pod,i.image].some((v)=>v.toLowerCase().includes(query))));
- const blank=state.query?"当前 Pod 页没有匹配的结果。":state.mode==="needs-role"?"当前 Pod 页没有待定位容器。":state.mode==="miss"?"当前 Pod 页没有未识别容器。":"当前 Pod 页未发现 Java 候选。可切换到「待定位」查看原因。";
- const count=all.filter(i=>i.resultKind==="candidate").length;
- const rows=matches.map((i)=>{
-  const availability=i.resultKind==="candidate"?statusOf(i):i.resultKind==="needs-role"?"待定位":"未识别";
-  const statusTone=availability==="可发起"?"":"warn";
-  return '<tr><td>'+linkBtn(i.name,"instance-detail",i.id)+'<div class="muted smalltext">'+esc(i.pod)+'</div></td><td>'+esc(i.container)+'</td><td>'+chip(availability,statusTone)+'</td><td>'+esc(i.text)+'</td><td>'+
-   (availability==="可发起"?button("发起诊断","start",{id:i.id,small:true,primary:true}):button("查看依据","instance-detail",{id:i.id,small:true}))+'</td></tr>';
- }).join("");
- const filter='<div class="pad"><form class="inlineform" id="instance-filter"><label class="field">当前页搜索<input id="instance-search" type="search" value="'+esc(state.query)+'" placeholder="服务、Pod、容器或镜像"></label>'+
-  '<label class="field">发现结果<select id="instance-mode">'+[["all","Java 候选"],["needs-role","待定位"],["miss","未识别"]].map(([i,n])=>option(i,n,state.mode)).join("")+'</select></label>'+
-  '<button type="submit" class="button small" style="align-self:flex-end">筛选</button>'+(state.query?button("清空搜索","clear-search",{small:true}):"")+'</form></div>';
- return header+panel("容器发现结果","从 Pod 元数据识别候选，诊断会话中再确认实际 JVM。当前规则 v"+ruleState(state.scope).version+"。",
-  filter+'<div class="data-wrap" role="region" aria-label="实例表格" tabindex="0"><table><thead><tr><th>服务 / Pod</th><th>容器</th><th>诊断条件</th><th>识别依据</th><th>操作</th></tr></thead><tbody>'+
-  (rows||'<tr><td colspan="5" class="empty">'+esc(blank)+'</td></tr>')+'</tbody></table></div><div class="table-note"><span>当前扫描 '+names.size+' 个 Pod · '+count+' 个候选 · 第 '+state.page+' / '+pages+' 页</span><div class="row">'+button("上一页","prev",{disabled:state.page<=1,small:true})+button("下一页","next",{disabled:state.page>=pages,small:true})+'</div></div>',
-  button("查看识别规则","nav-rules",{small:true}));
-}
-function tasks(){
- const all=sessions.filter((s)=>s.scope===state.scope);
- const wanted=state.taskQuery.toLowerCase();
- const items=all.filter((s)=>(state.taskState==="all"||(state.taskState==="active"?activeStates.has(s.status):s.status===state.taskState))&&
-  (!wanted||[s.id,s.target.name,s.target.pod].some((v)=>v.toLowerCase().includes(wanted))));
- const rows=items.map((s)=>'<tr><td>'+linkBtn(s.id,"work",s.id)+'<div class="muted smalltext">'+esc(s.target.name)+'</div></td><td>'+stateChip(s)+'</td><td>'+esc(dateFull(s.created))+'</td><td>'+s.evidence.length+' 份</td><td>'+esc(s.reason?reasonText[s.reason]??s.reason: s.status==="STOPPED"?"已确认清理":"—")+'</td><td>'+button(s.status==="ACTIVE"?"继续诊断":"查看任务","work",{id:s.id,small:true})+'</td></tr>').join("");
- return pageHead("诊断任务","查看本人在当前授权范围内的诊断进度、失败原因和证据。",button("选择新目标","nav-instances",{primary:true}))+
- panel("任务记录",all.length+" 条演示任务",(state.scenario==="executor"?'<div class="pad"><div class="notice warn">诊断执行服务不可用。可以继续查看已有任务及证据。</div></div>':"")+'<div class="pad"><form class="inlineform" id="task-filter"><label class="field">任务或服务<input id="task-search" type="search" value="'+esc(state.taskQuery)+'" placeholder="任务 ID、服务或 Pod"></label>'+
-  '<label class="field">状态<select id="task-state">'+[["all","全部状态"],["active","进行中"],["STOPPED","已停止"],["FAILED","失败"],["STALE","目标已变化"],["CANCELED","已取消"]].map(([i,n])=>option(i,n,state.taskState)).join("")+'</select></label><button class="button small" type="submit" style="align-self:flex-end">筛选</button></form></div>'+
-  '<div class="data-wrap" role="region" aria-label="诊断任务表格" tabindex="0"><table><thead><tr><th>任务 / 服务</th><th>状态</th><th>发起时间</th><th>证据</th><th>结果 / 阻塞</th><th>操作</th></tr></thead><tbody>'+
-  (rows||'<tr><td colspan="6" class="empty">当前筛选下暂无任务。</td></tr>')+'</tbody></table></div>');
-}
-const reasonText={TARGET_IDENTITY_CHANGED:"目标身份已变化",ARTHAS_ATTACH_FAILED:"Arthas 连接失败",CLEANUP_UNCONFIRMED:"清理待确认",HOLMES_SCOPE_UNCONFIGURED:"此范围未配置 Java 证据调查"};
-function instanceDetail(item){
- if(!item)return;
- const availability=statusOf(item);
- const duplicate=sessions.find((s)=>s.scope===state.scope&&s.target.id===item.id&&activeStates.has(s.status));
- const actions=item.resultKind==="candidate"?(availability==="可发起"?button("发起诊断","start",{id:item.id,primary:true}):duplicate?button("继续诊断","work",{id:duplicate.id,primary:true}):button("查看运行策略","nav-policy")):button("调整识别规则","nav-rules");
- showModal(item.name+' · 实例详情',
-  '<div class="notice"><strong>'+esc(item.resultKind==="candidate"?"Java 候选 · "+item.text:item.text)+'</strong><p>规则 v'+item.ruleVersion+' · '+esc(scopeLabel())+'</p></div>'+
-  dl([["Pod",item.pod],["容器",item.container],["镜像",item.image],["节点",item.node],["重启次数",item.restarts],["Pod UID",item.podUid],["Container ID",item.containerId]])+
-  '<div class="notice '+(availability==="可发起"?"":"warn")+'"><strong>'+esc(item.resultKind==="candidate"?availability:"识别条件待核对")+'</strong><p>开始会话前，系统会重新核对 Pod UID、容器 ID、权限与执行能力。</p></div>',actions);
-}
-function startDialog(item,fromAlert=false){
- if(!item||item.resultKind!=="candidate")return;
- const availability=statusOf(item);
- if(availability!=="可发起"){
-  instanceDetail(item);
-  return;
- }
- const settings=state.policy[item.scope];
- showModal("核对诊断目标",
-  '<div class="notice"><strong>'+esc(item.name)+'</strong><p>'+esc(scopeLabel(item.scope)+" / "+item.pod+" / "+item.container)+'</p></div>'+
-  dl([["Pod UID",item.podUid],["Container ID",item.containerId],["识别依据",item.text],["默认有效期",settings.ttl+" 分钟"]])+
-  '<form id="start-form" data-id="'+esc(item.id)+'" data-alert="'+String(fromAlert)+'" class="workspace">'+
-  '<label class="field">首个诊断模板<select id="preset">'+Object.entries(templates).map(([id,t])=>option(id,t.title,"jvm")).join("")+'</select></label>'+
-  '<div class="notice warn">确认后会启动受控临时调试容器。请选择目标 JVM 后再连接。模板由你手动执行，会话结束后会核对清理结果。</div>'+
-  '<label class="check"><input required type="checkbox" id="accept-impact">我已核对目标并确认诊断影响。</label></form>',
-  button("取消","close-modal")+'<button type="submit" class="button primary" form="start-form">创建会话</button>');
-}
-function createSession(form){
- const item=candidateById(form.dataset.id);
- if(!item){toast("候选结果已变化，请刷新实例。");return;}
- if(statusOf(item)!=="可发起"){instanceDetail(item);return;}
- if(form.dataset.alert==="true"&&!state.alertActive){
-  showModal("告警已恢复",'<div class="notice warn">本次建议已失效。可从 JVM 实例重新核对目标。</div>',button("打开 JVM 实例","nav-instances",{primary:true}));
-  return;
- }
- const now=Date.now();
- const ttl=state.policy[item.scope].ttl;
- const status=state.scenario==="stale"?"STALE":"SELECT";
- const s={id:"JR-"+(++sequence),scope:item.scope,target:item,status,ttl,created:now,expires:now+ttl*60000,pid:null,evidence:[],results:{},events:[],reason:status==="STALE"?"TARGET_IDENTITY_CHANGED":"",preset:$("preset").value,scenario:state.scenario,
- source:form.dataset.alert==="true"?"Alertmanager · 订单服务 JVM 线程数异常":"JVM 实例"};
- addEvent(s,"任务创建","核对当前权限、范围与目标");
- if(status==="STALE") addEvent(s,"目标身份变化","Pod UID 与确认时不同，请重新发现目标");
- else addEvent(s,"已发现候选 JVM","等待手动选择本次发现的 PID");
- sessions.unshift(s);
- closeModal();
- openWorkbench(s.id);
-}
-const tabs={summary:"JVM 概览",threads:"线程",methods:"方法",classes:"类加载",evidence:"证据与调查",timeline:"时间线"};
-function openWorkbench(id){
- const s=sessionFor(id);
- if(!s){go("tasks");return;}
- selectedSession=id;state.tab=templates[s.preset]?.tab??"summary";
- if(!s.variant)s.variant=s.preset;
- closeModal();go("workbench",{session:id});
-}
-function timeLeft(s){
- return Math.max(0,Math.ceil((s.expires-Date.now())/1000));
-}
-function elapsedLabel(s){
- const left=timeLeft(s);
- return Math.floor(left/60)+" 分 "+String(left%60).padStart(2,"0")+" 秒";
-}
-function stageRail(session){
- const stages=["目标核对","选择 JVM","采集与分析","清理与复盘"];
- const step={SELECT:1,ATTACHING:2,ACTIVE:2,STOPPING:3,STOPPED:3,FAILED:3,STALE:0,CANCELED:3,TIMED_OUT:3}[session.status];
- return '<div class="rail" aria-label="诊断阶段">'+stages.map((name,i)=>'<div class="stage '+(i<step?"done":i===step?"now":"")+'"'+(i===step?' aria-current="step"':"")+'>'+esc(name)+'</div>').join("")+'</div>';
-}
-function sessionBanner(s){
- switch(s.status){
-  case "SELECT":return '<div class="notice warn"><strong>等待选择 JVM</strong><p>下面的 PID 属于本次检测结果。请选择目标后再确认连接。</p></div>';
-  case "ATTACHING":return '<div class="notice"><strong>正在核对 JVM 身份并连接</strong><p>页面可以离开，返回任务后可继续查看。</p></div>';
-  case "ACTIVE":return '<div class="notice"><strong>诊断已就绪</strong><p>PID '+esc(s.pid)+' · 剩余 <span data-countdown="'+esc(s.id)+'">'+elapsedLabel(s)+'</span>。选择一个诊断模板运行。</p></div>';
-  case "STOPPING":return '<div class="notice warn"><strong>清理进行中</strong><p>'+esc(s.reason==="CLEANUP_UNCONFIRMED"?"Agent 退出尚未确认，目标锁仍保留。":"正在核对 Agent 与调试容器的退出状态。")+'</p></div>';
-  case "STALE":return '<div class="notice bad"><strong>目标身份已变化</strong><p>当前 Pod 或容器与会话记录不同。请回到实例重新核对目标。</p></div>';
-  case "FAILED":return '<div class="notice bad"><strong>Arthas 连接失败</strong><p>本次会话已结束。可在时间线查看失败阶段和清理结果。</p></div>';
-  default:return '<div class="notice"><strong>'+stateLabels[s.status]+'</strong><p>可继续查看证据和操作时间线。Pod 会保留临时调试容器的退出记录。</p></div>';
- }
-}
-function sessionBlock(s){
- if(s.status!=="SELECT")return "";
- const readonly=state.role==="viewer";
- const choices=s.target.pids.map((pid,index)=>'<label class="check"><input type="radio" name="pid" value="'+pid+'" required '+(readonly?"disabled":"")+'>PID '+pid+'<span class="muted smalltext">'+(index?"辅助 JVM · 同次快照":"业务 JVM 候选 · 同次快照")+'</span></label>').join("");
- return panel("选择目标 JVM","核对进程身份，避免把诊断发给同 Pod 的其他 JVM。",'<div class="pad"><form id="pid-form" class="workspace">'+choices+'<div><button class="button primary" type="submit" '+(readonly?"disabled":"")+'>确认并连接 JVM</button></div></form></div>');
-}
-function timeline(s){
- return panel("操作时间线","按任务发展的顺序记录状态、审计动作和清理结果。",'<div class="pad"><ol class="timeline">'+s.events.map((e)=>'<li><span class="when">'+esc(dateFull(e.at))+'</span><strong>'+esc(e.label)+'</strong><div class="muted">'+esc(e.detail)+'</div></li>').join("")+'</ol></div>');
-}
-function evidence(s){
- const p=state.policy[s.scope];
- const selected=s.checked??[];
- const list=s.evidence.filter((e)=>Date.now()-e.at<e.retentionDays*86400000);
- const entries=list.map((e)=>'<li><label class="check list-text"><input type="checkbox" data-evidence="'+esc(e.id)+'" '+(selected.includes(e.id)?"checked":"")+'><span><strong>'+esc(e.id)+'</strong><br><span class="muted smalltext">'+esc(e.source+" · "+dateFull(e.at)+" · 保留 "+e.retentionDays+" 天")+'</span></span></label>'+button("查看快照","evidence-detail",{id:e.id,small:true})+'</li>').join("");
- const message=state.role==="viewer"?"当前角色只能读取和导出授权证据。":!p.ai?"该范围未绑定 Java 证据调查服务。":"只将你选中的结构化快照用于调查，结论会标出引用与证据缺口。";
- return panel("证据与调查",message,
-  '<div class="pad">'+(entries?'<ul class="cleanlist">'+entries+'</ul>':'<p class="muted">暂无可用快照。运行 JVM 基础信息模板后，可以回到这里查看采集结果。</p>')+
-  '<div class="row" style="margin-top:10px">'+button("导出证据 JSON","export",{disabled:!entries,small:true})+
-  button("调查所选证据","investigate",{disabled:!entries||!selected.length||!p.ai||state.role==="viewer",primary:true,small:true})+
-  (!p.ai?button("查看调查能力","policy-for-session",{small:true}):"")+'</div>'+
-  (s.investigation?'<div class="notice" style="margin-top:12px"><strong>调查结论 · 演示</strong><p>'+esc(s.investigation.text)+'</p><p>引用 '+esc(s.investigation.ids.join("、"))+'</p><p>证据缺口 缺少同时间窗的 CPU 与调用链指标，需要人工复核。</p></div>':"")+'</div>');
-}
-function commandContent(s){
- const key=state.tab;
- const info={summary:["jvm","查看线程、已加载类和可用处理器。结果会生成结构化快照。"],threads:["threads","识别当前高 CPU 线程，优先关联应用指标与请求时间窗。"],methods:["methods","按类和方法精确查找已加载方法。"],classes:["classes","按全限定类名查看类加载来源。"]}[key];
- if(!info)return "";
- const [defaultTemplate,hint]=info;
- const extras=key==="summary"?["jvm","dashboard"]:key==="threads"?["threads","stack"]:[];
- const template=extras.includes(s.variant)?s.variant:defaultTemplate;
- const ready=s.status==="ACTIVE"&&state.role!=="viewer";
- const fields=template==="threads"?'<label class="field">线程条数<select name="top">'+[3,5,10].map((n)=>option(n,n,5)).join("")+'</select></label>':
-  template==="stack"?'<label class="field">线程 ID<input name="thread" type="number" min="1" required placeholder="28"></label>':
-  ["methods","classes"].includes(template)?'<label class="field">类名<input name="className" type="text" required placeholder="com.example.order.OrderService"></label>'+(template==="methods"?'<label class="field">方法名<input name="method" type="text" required placeholder="submitOrder"></label>':""):"";
- return panel(templates[template].title,hint, '<div class="pad"><form id="command-form" data-template="'+template+'" class="inlineform">'+
-  (extras.length?'<label class="field">诊断模板<select id="command-variant">'+extras.map((id)=>option(id,templates[id].title,template)).join("")+'</select></label>':"")+fields+
-  '<button type="submit" class="button primary" style="align-self:flex-end" '+(ready?"":"disabled")+'>执行模板</button></form>'+
-  (!ready?'<p class="muted smalltext">连接成功且具备模板执行权限后可运行。历史证据可在「证据与调查」中查看。</p>':"")+
-  (s.results[template]?'<pre class="output">'+esc(s.results[template])+'</pre>':"")+'</div>');
-}
-function workbench(s){
- if(!s)return pageHead("诊断工作台","当前任务不存在，或该链接已失效。",button("返回任务列表","nav-tasks",{primary:true}));
- const canTouch=state.role!=="viewer";
- const action=s.status==="SELECT"||s.status==="ATTACHING"?button("取消任务","end",{critical:true,disabled:!canTouch}):
-  s.status==="ACTIVE"?button("停止诊断","end",{critical:true,disabled:!canTouch}):
-  s.status==="STOPPING"&&s.reason==="CLEANUP_UNCONFIRMED"?button("重试核对清理","retry-cleanup",{disabled:!canTouch}):
-  s.status==="STALE"?button("重新查找目标","instances-for-session",{primary:true}):"";
- return pageHead("诊断工作台",s.id+" · "+s.target.name+" · "+scopeLabel(s.scope),button("返回任务","tasks-for-session")+action)+
-  '<section class="panel padall workspace">'+stageRail(s)+sessionBanner(s)+'<div class="row">'+chip(s.target.pod,"neutral")+chip(s.target.container,"neutral")+(s.source?chip(s.source,"neutral"):"")+'</div></section>'+
-  sessionBlock(s)+'<nav class="tabs" aria-label="工作台功能">'+Object.entries(tabs).map(([i,n])=>'<button type="button" class="tab" data-action="tab" data-id="'+i+'" aria-pressed="'+String(state.tab===i)+'">'+n+(i==="evidence"&&s.evidence.length?" "+s.evidence.length:"")+'</button>').join("")+'</nav>'+
-  (state.tab==="evidence"?evidence(s):state.tab==="timeline"?timeline(s):commandContent(s));
-}
-function choosePid(form){
- const s=sessionFor(selectedSession);
- if(!s||s.status!=="SELECT"||state.role==="viewer")return;
- const pid=Number(new FormData(form).get("pid"));
- if(!s.target.pids.includes(pid))return;
- if(!timeLeft(s)){beginCleanup(s,"TIMED_OUT");return;}
- s.pid=pid;s.status="ATTACHING";
- addEvent(s,"确认目标 PID","本次发现快照中的 PID "+pid);
- render();
- const token=++reopenToken;
- setTimeout(()=>{
-  if(s.status!=="ATTACHING"||s.connectToken!==token)return;
-  if(s.scenario==="attach-fail"){
-   s.status="FAILED";s.reason="ARTHAS_ATTACH_FAILED";
-   addEvent(s,"连接失败","Arthas 就绪验证未通过，清理已确认");
-  }else{
-   s.status="ACTIVE";addEvent(s,"Arthas 就绪","已比对目标容器与 JVM 身份");
-  }
-  render();
- },750);
- s.connectToken=token;
-}
-function runTemplate(form){
- const s=sessionFor(selectedSession);
- if(!s||s.status!=="ACTIVE"||state.role==="viewer")return;
- if(!timeLeft(s)){beginCleanup(s,"TIMED_OUT");return;}
- const template=form.dataset.template;
- if(!templates[template])return;
- const formData=new FormData(form);
- const className=String(formData.get("className")??"").trim();
- const method=String(formData.get("method")??"").trim();
- const javaName=/^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/;
- if(["classes","methods"].includes(template)&&!javaName.test(className)){toast("请输入完整 Java 类名。");return;}
- if(template==="methods"&&!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(method)){toast("请输入有效的方法名。");return;}
- const outputs={dashboard:"JVM 即时概况\n线程 42 · 堆使用 312 MiB · 可用处理器 4",stack:"线程 "+(formData.get("thread")??28)+" · 模拟堆栈\ncom.example.order.OrderService.submitOrder(OrderService.java:42)",jvm:"当前线程数  42\n已加载类    3681\n可用处理器  4",threads:"采样线程上限 "+(formData.get("top")??5)+"\nhttp-worker-28   RUNNABLE   29%\nKafkaConsumer-1  RUNNABLE   13%\nscheduler-2      WAITING     1%",methods:className+"#"+method+"\n方法存在于当前类加载器中。",classes:className+"\n类加载器  AppClassLoader\n来源  应用镜像内 JAR"};
- s.results[template]=outputs[template];
- addEvent(s,"模板执行",templates[template].title+" · 返回脱敏示例结果");
- if(template==="jvm"){
-  s.evidence.push(snapshot(s));
-  addEvent(s,"保存快照",s.evidence.at(-1).id);
- }
- toast(template==="jvm"?"模板已完成，证据已保存。":"模板已完成。");
- render();
-}
-function beginCleanup(s,terminal,force=false){
- if(s.status==="STOPPING"&&!force)return;
- s.status="STOPPING";s.pendingTerminal=terminal;
- addEvent(s,force?"重试清理核对":"开始清理","检查并停止当前会话的 Arthas 与调试进程");
- if(force)s.reason="";
- render();
- setTimeout(()=>{
-  if(s.status!=="STOPPING")return;
-  if(!force&&s.scenario==="cleanup"){
-   s.reason="CLEANUP_UNCONFIRMED";
-   addEvent(s,"清理待确认","保留目标锁。待执行器恢复后重试核对");
-  }else{
-   s.reason="";s.status=terminal;
-   addEvent(s,"清理已确认","已确认 Agent 和调试进程退出，释放目标锁");
-  }
-  render();
- },650);
-}
-function imageSettings(){
- return panel("Arthas 调试镜像","配置新建会话使用的镜像。",'<div class="pad"><a class="button secondary" href="arthas-image-policy.html">打开镜像清单、发布配置与版本历史</a></div>');
-}
-function namespacePermissionLink(){
- return '<a class="button secondary" href="jvm-namespace-permissions.html">命名空间权限与审计</a>';
-}
-const demoExecutor = {};
-const demoExecutorHistory = {};
-function executorDialog(checked=false){
- const configured=demoExecutor[state.scope], scope=scopeLabel();
- const form='<label class="field">独立诊断 ServiceAccount Token<input type="password" id="demo-executor-token" placeholder="输入演示凭据"></label>';
- showModal("诊断执行器",dl([["当前范围",scope],["连接来源","Kubernetes 集群管理 / 命名空间归属"],["状态",configured?"已核验":"待核验"]])+
-  (checked?'<p class="notice">演示权限核验通过。可保存配置。</p>':form),
-  button("关闭","close-modal")+(checked?button("核验并启用","executor-enable",{primary:true}):button("测试连接","executor-test"))+
-  (configured?button("停用配置","executor-disable"):""));
-}
-function saveDemoExecutor(enabled){
- demoExecutor[state.scope]=enabled;
- (demoExecutorHistory[state.scope]??=[]).unshift(["演示管理员",enabled?"核验并启用":"停用配置",new Date().toLocaleString()]);
- closeModal();render();toast(enabled?"已保存演示执行器。":"已停用演示配置。");
-}
-function demoHolmesDialog(checked=false){
- showModal("Java 证据调查",dl([["当前范围",scopeLabel()],["Agent","现有 Holmes Agent"],["模型","准确档"],["工具","本次会话的 JVM 证据"]])+
-  (checked?'<p class="notice">已发现演示模型。保存绑定时校验证据隔离。</p>':""),
-  button("关闭","close-modal")+(checked?button("保存绑定","holmes-save",{primary:true}):button("发现模型","holmes-test")));
-}
-function policy(){
- const p=state.policy[state.scope],editable=state.role==="admin";
- return pageHead("运行策略","查看当前范围的发现、执行和调查能力。策略设置影响新会话。",button("回到实例","nav-instances")+namespacePermissionLink()+'<a class="button secondary" href="java-runtime-policy.html">新版运行策略原型</a>')+
- '<div class="sections">'+panel("范围能力","服务端能力会直接反映到实例和工作台的操作入口。",'<div class="pad"><ul class="cleanlist">'+
-  [["Pod 只读发现",p.discover?"可用":"不可用"],["诊断执行器",demoExecutor[state.scope]?"已核验":p.healthy&&state.scenario!=="executor"?"健康":"不可用"],["会话执行",p.execute?"已启用":"未启用"],["证据调查绑定",p.ai?"已绑定 · 共享 Holmes":"待绑定 · 共享 Holmes"]].map(([k,v])=>'<li>'+esc(k)+chip(v,["不可用","待配置","未启用"].includes(v)?"warn":"")+'</li>').join("")+
-  '</ul><div class="row" style="margin-top:10px">'+button("重新核对能力","capability-check",{small:true})+(editable?
-   button("诊断执行器","executor-open")+button("Java 证据调查","holmes-open")+button("配置记录","executor-history"):"")+'</div></div>')+
- panel("诊断会话策略","示例设置以当前集群 / Namespace 为范围。",'<div class="pad"><form id="policy-form" class="workspace">'+
-  '<label class="check"><input type="checkbox" name="execute" '+(p.execute?"checked ":"")+(!editable?"disabled":"")+'>允许发起诊断会话</label>'+
-  '<div class="sections"><label class="field">默认有效期（分钟）<input type="number" name="ttl" min="1" max="30" value="'+p.ttl+'" required '+(!editable?"disabled":"")+'></label>'+
-  '<label class="field">活动会话上限<input type="number" name="max" min="1" max="8" value="'+p.max+'" required '+(!editable?"disabled":"")+'></label></div>'+
-  '<div><button class="button primary" type="submit" '+(!editable?"disabled":"")+'>核对并保存</button></div></form></div>')+'</div>'+
- imageSettings()+panel("操作边界","策略和角色共同决定实例发现、会话操作与证据读取。",'<div class="pad"><div class="notice">当前模板为预定义的基础诊断模板。方法动态增强和数据源凭据由服务端策略独立管理。</div></div>');
-}
-function alertDialog(){
- const item=candidateById("orders-api-7d8c/orders-api");
- if(!state.alertActive){
-  showModal("告警已恢复",'<div class="notice warn">告警诊断建议已过期，可从 JVM 实例手动核对目标。</div>',button("查看 JVM 实例","nav-instances",{primary:true}));
-  return;
- }
- if(!item||!state.policy[state.scope].discover){
-  showModal("目标待核对",'<div class="notice warn">当前范围或识别规则无法匹配这个告警目标。</div>',button("查看 JVM 实例","nav-instances",{primary:true}));
-  return;
- }
- const reason=statusOf(item);
- showModal("核对告警诊断目标",'<div class="notice warn"><strong>订单服务 JVM 线程数异常</strong><p>Alertmanager · 线程数超过应用阈值</p></div>'+
-  dl([["当前范围",scopeLabel()],["Pod",item.pod],["业务容器",item.container],["匹配依据",item.text],["诊断条件",reason]]),
-  button("关闭","close-modal")+button("核对并发起","alert-start",{id:item.id,primary:true,disabled:reason!=="可发起"}));
-}
-const designSections={
- product:{title:"产品 · 操作路径",body:[
-  ["发现","总览的候选和待定位计数可直接跳到实例。实例详情复用已选范围与身份。"],
-  ["诊断","发起时在同一弹窗核对目标、时限和影响。服务端发现 PID 后再由用户确认，默认模板只预选。"],
-  ["复盘","任务始终可查，失败、超时、目标变化与清理进度分开。快照和调查从同一会话进入。"],
- ]},
- frontend:{title:"前端 · 交互与布局",body:[
-  ["共同范围","共享环境、集群和 Namespace。切换上游清空下游筛选。历史工作台绑定会话目标。"],
-  ["列表与操作","按条件显示主按钮。实例表保留识别依据。鼠标直接拖动规则行，触屏长按后拖动，键盘聚焦行后可用 Enter 选择位置。"],
-  ["响应式与反馈","窄屏导航和表格各自可滚动，正文保持在屏幕内。操作反馈使用状态栏，关键动作面板保留目标上下文。"],
- ]},
- technical:{title:"技术 · API 与兼容",body:[
-  ["实例与分页","现行 GET /api/v1/diagnostics/java/instances。扩展评估原因、规则版本和覆盖口径，范围与规则版本绑定分页游标。"],
-  ["会话与证据","沿用 /sessions、/status、/select、/commands、/evidence、/investigate、/cancel、/stop。状态由服务端权威返回，按权限和动作处理失败。"],
-  ["规则与策略","建议独立版本快照，预览与正式发现共用求值器。发布按版本校验并记录审计。兼容旧 Java Runtime URL 和会话直链。"],
-  ["后续扩展","执行能力、模板和证据分别由能力字段、稳定模板 ID 和版本化结构定义。旧客户端可以降级到可读摘要。"],
- ]},
- operations:{title:"运维 · 诊断和风险",body:[
-  ["能力分层","先核对 Pod 读取、身份、执行器、授权和并发。范围配置变化不混入既有会话的目标。"],
-  ["执行与清理","执行前核对 Pod UID、Container ID 和 JVM。临时调试容器、Arthas 退出与释放锁按阶段记录，清理异常保留目标锁。"],
-  ["治理与留存","全局与 Namespace 规则快照可预览、发布与恢复。模板参数受约束，原始参数不回显，证据可按授权导出与调查。"],
- ]},
-};
-function design(key="product"){
- const d=designSections[key];
- showModal("设计对照",'<div class="tabs" aria-label="设计视角">'+Object.entries(designSections).map(([id,item])=>'<button type="button" class="tab" data-action="design-tab" data-id="'+id+'" aria-pressed="'+(id===key)+'">'+esc(item.title)+'</button>').join("")+'</div>'+
-  '<div class="notice">当前 HTML 为交互原型。数据、角色、发布和运行时操作全部为本地演示。</div>'+
-  '<ul class="cleanlist">'+d.body.map(([label,content])=>'<li><div><strong>'+esc(label)+'</strong><div class="muted">'+esc(content)+'</div></div></li>').join("")+'</ul>'+
-  '<p class="muted smalltext">设计基线 <a href="https://github.com/abchw517/kube-aiops/blob/ded0915e7ab5465ac8c63a791cd50baae3b9e87c/docx/diagnosis-console/design.md" target="_blank" rel="noreferrer noopener">Java 运行时模块</a> · <a href="https://chatgpt.com/library?file_id=libfile_09b7441fa344819192082bdcce4d9f90&account_id=personal" target="_blank" rel="noreferrer noopener">识别规则设计</a></p>',
-  button("返回原型","close-modal",{primary:true}),true);
-}
-function scenarioDialog(){
- showModal("选择演示场景",'<form id="scenario-form" class="workspace"><label class="field">当前角色<select name="role">'+Object.entries(roles).map(([id,label])=>option(id,label,state.role)).join("")+'</select></label>'+
-  '<label class="field">新任务场景<select name="scenario">'+[["normal","正常诊断"],["stale","Pod 重建导致目标变化"],["executor","执行器不可用"],["attach-fail","Arthas 连接失败"],["cleanup","清理待确认"]].map(([id,n])=>option(id,n,state.scenario)).join("")+'</select></label>'+
-  '<label class="check"><input type="checkbox" name="alert" '+(state.alertActive?"checked":"")+'>订单服务告警仍处于活跃状态</label>'+
-  '<div class="notice">修改只影响当前原型的演示状态。已创建任务保留各自的状态和证据。</div></form>',
-  '<button type="submit" form="scenario-form" class="button primary">应用场景</button>');
-}
-function modalEvidence(s,id){
- const e=s?.evidence.find((entry)=>entry.id===id);
- if(!e)return;
- showModal("查看证据快照",
-  dl([["证据 ID",e.id],["来源模板",e.source],["采集时间",dateFull(e.at)],["Pod UID",e.podUid],["容器 ID",e.containerId],["JVM PID",e.pid],["当前线程数",e.threads],["已加载类",e.loaded],["可用处理器",e.cpu],["留存",e.retentionDays+" 天"]]),
-  button("返回证据","close-modal",{primary:true}));
-}
-function exportEvidence(s){
- if(!s?.evidence.length)return;
- const url=URL.createObjectURL(new Blob([JSON.stringify({sessionId:s.id,scope:scopeLabel(s.scope),evidence:s.evidence},null,2)],{type:"application/json"}));
- const a=document.createElement("a");a.href=url;a.download=s.id+"-evidence.json";a.click();
- setTimeout(()=>URL.revokeObjectURL(url),5000);
- toast("已导出当前会话证据。");
-}
-function sessionJump(view){
- const s=sessionFor(selectedSession);
- if(s) syncScope(s.scope);
- go(view);
-}
-function mountRules(){
- if(rulesMounted)return;
- rulesMounted=true;
- const frame=$("rule-frame");
- frame.addEventListener("load",()=>syncRuleFrame());
- frame.srcdoc=JSON.parse($("rules-src").textContent);
-}
-function syncRuleFrame(){
- if(!rulesMounted)return;
- const host=$("rule-frame").contentWindow;
- host?.postMessage({type:"jr-rule-context",scope:state.scope,readOnly:state.role!=="admin"},"*");
-}
-window.addEventListener("message",(event)=>{
- if(event.source!==$("rule-frame").contentWindow)return;
- if(event.data?.type==="jr-rule-size"){
-  $("rule-frame").style.height=Math.max(560,Math.min(2600,event.data.height+10))+"px";
- }
- if(event.data?.type==="jr-rule-state"&&event.data?.state?.active?.global?.config){
-  state.rules=event.data.state;
-  if(route().view!=="rules")render();
- }
-});
-let renderedHash="";
 function render(){
- const current=route();
- const {view,query}=current;
- if(renderedHash!==location.hash){
-  renderedHash=location.hash;
-  const key=Object.keys(scopes).find((id)=>scopes[id].cluster===query.get("cluster")&&scopes[id].ns===query.get("namespace"));
-  if(key&&["overview","instances","tasks"].includes(view))state.scope=key;
-  if(view==="workbench"){
-   const id=query.get("session")??selectedSession;
-   if(id!==selectedSession){selectedSession=id;state.tab="summary";}
-   const template=Object.entries(templates).find(([,t])=>t.id===query.get("template"));
-   if(template){state.tab=template[1].tab;const s=sessionFor(id);if(s)s.variant=template[0];}
-  }
- }
- $("scope-region").innerHTML=screenScope(view);
- $("role-chip").textContent=roles[state.role];
- $("crumb").textContent="诊断控制台 / Java 运行时 / "+viewNames[view];
- document.title=viewNames[view]+" · kube-aiops";
- for(const link of document.querySelectorAll("[data-nav]")){
-  if(link.dataset.nav===(view==="workbench"?"tasks":view)) link.setAttribute("aria-current","page");
-  else link.removeAttribute("aria-current");
- }
- $("rules-region").hidden=view!=="rules";
- $("screen").hidden=view==="rules";
- if(view==="rules"){
-  mountRules();syncRuleFrame();return;
- }
- const renderers={overview,instances,tasks,policy,workbench:()=>workbench(sessionFor(selectedSession))};
- $("screen").innerHTML=renderers[view]();
+  document.querySelectorAll('[data-page]').forEach(node=>{
+    const active=node.dataset.page===view.page;
+    node.classList.toggle('active',active);
+    if(active) node.setAttribute('aria-current','page'); else node.removeAttribute('aria-current');
+  });
+  $('role').textContent='角色：'+view.role;
+  $('role').setAttribute('aria-pressed',String(!writable()));
+  const renderPage={overview:overviewHTML,instances:instancesHTML,diagnose:()=>activeSession()?diagnoseHTML():sessionsHTML(),rules:rulesHTML,policy:operationHTML,audit:auditHTML};
+  main.innerHTML=renderPage[view.page]();
+  if($('select-all')) syncChecks();
 }
-window.addEventListener("hashchange",()=>{render();window.scrollTo(0,0);});
-document.addEventListener("click",(event)=>{
- const control=event.target.closest("button[data-action]");
- if(!control||control.disabled)return;
- const {action,id}=control.dataset;
- const session=sessionFor(selectedSession);
- if(action.startsWith("nav-")){
-  const view=action.slice(4);
-  if(view==="instances")state.mode="all";
-  closeModal();go(view);return;
- }
- switch(action){
-  case "close-modal":closeModal();break;
-  case "scenarios":scenarioDialog();break;
-  case "design":design();break;
-  case "design-tab":design(id);break;
-  case "pending":state.mode="needs-role";go("instances");break;
-  case "refresh":state.page=1;render();toast("已刷新当前范围的演示发现结果。");break;
-  case "prev":state.page--;render();break;
-  case "next":state.page++;render();break;
-  case "clear-search":state.query="";render();break;
-  case "instance-detail":instanceDetail(inventory().find((i)=>i.id===id));break;
-  case "start":startDialog(candidateById(id));break;
-  case "work":openWorkbench(id);break;
-  case "tab":state.tab=id;render();break;
-  case "end":
-   if(!session||state.role==="viewer"||!["SELECT","ATTACHING","ACTIVE"].includes(session.status))break;
-   {
-    const ending=session.status==="ACTIVE"?"STOPPED":"CANCELED";
-    showModal(ending==="STOPPED"?"停止当前诊断":"取消当前任务",
-    '<div class="notice warn">任务 '+esc(session.id)+' 将进入清理。请以最终清理结果确认目标锁已释放。</div>',
-    button("返回","close-modal")+button(ending==="STOPPED"?"确认停止":"确认取消","perform-end",{id:ending,primary:true}));
-   }
-   break;
-  case "perform-end":
-   if(session&&state.role!=="viewer"&&["SELECT","ATTACHING","ACTIVE"].includes(session.status)){closeModal();beginCleanup(session,id);}
-   break;
-  case "retry-cleanup":
-   if(session?.reason==="CLEANUP_UNCONFIRMED"&&state.role!=="viewer")beginCleanup(session,session.pendingTerminal,true);
-   break;
-  case "tasks-for-session":sessionJump("tasks");break;
-  case "instances-for-session":sessionJump("instances");break;
-  case "policy-for-session":sessionJump("policy");break;
-  case "evidence-detail":modalEvidence(session,id);break;
-  case "export":exportEvidence(session);break;
-  case "investigate":
-   if(session&&state.role!=="viewer"&&state.policy[session.scope].ai&&session.checked?.length){
-    session.investigation={ids:[...session.checked],text:"快照显示线程数为 42。单次采样无法判断持续增长，建议结合时序指标确认。"};
-    addEvent(session,"证据调查","引用已授权的 "+session.checked.length+" 份演示快照");
-    render();toast("演示调查已完成。");
-   }
-   break;
-  case "alert":alertDialog();break;
-  case "alert-start":startDialog(candidateById(id),true);break;
-  case "capability-check":toast(state.policy[state.scope].discover?"当前范围的演示能力已重新核对。":"当前集群的 Pod 读取能力不可用。");break;
-  case "executor-open":executorDialog();break;
-  case "executor-test":
-   if($("demo-executor-token")?.value.trim())executorDialog(true);
-   else toast("请输入演示凭据。");
-   break;
-  case "executor-enable":saveDemoExecutor(true);break;
-  case "executor-disable":saveDemoExecutor(false);break;
-  case "executor-history":
-   showModal("配置记录",(demoExecutorHistory[state.scope]??[]).map(row=>dl([["操作人",row[0]],["动作",row[1]],["时间",row[2]]])).join("")||
-    '<p>当前没有配置记录。</p>',button("关闭","close-modal"));
-   break;
-  case "holmes-open":demoHolmesDialog();break;
-  case "holmes-test":demoHolmesDialog(true);break;
-  case "holmes-save":state.policy[state.scope].ai=true;closeModal();render();toast("演示绑定已保存。");break;
-  case "save-policy":
-   if(control.dataset.scope===state.scope&&state.role==="admin"&&state.policyDraft){
-    state.policy[state.scope]=state.policyDraft;state.policyDraft=null;closeModal();render();toast("当前范围的演示策略已保存。");
-   }
-   break;
- }
+function imagePolicyHTML(){
+  const scope=scopes[view.scope], active=effective(view.scope);
+  const last=scope.history.find(rev=>rev.image && rev.image!==active.image.id);
+  const source=active.key===view.scope?scope.source:'继承 · '+active.scope.source;
+  const displayVersion=active.key===view.scope?'v'+active.revision.v:active.scope.label+' / v'+active.revision.v;
+  return title('运行策略','运行策略','按范围管理诊断访问、执行身份和启动镜像。')+scopeSelector()+policyNav()+`
+  <section class="card hero" aria-label="当前生效镜像"><h2 style="margin-bottom:8px">Arthas 调试镜像</h2>
+    <div class="row spread"><div class="row"><span class="tag"><span class="dot"></span> 当前生效</span><span class="tag neutral">${esc(source)}</span></div>${scope.parent && scope.history[0]?.image?button('恢复继承','inherit','text-btn small',can()):''}</div>
+    <div class="hero-title">${esc(displayVersion)} · ${esc(active.image.name.split(' · ')[1] || active.image.name)}</div>
+    <div class="meta muted">${esc(active.image.meta)} · 来源 ${esc(active.scope.label)}</div>
+    <div class="row spread image-ref">
+      <div class="row"><code class="meta wrap">${shortRef(active.image)}</code>${button('详情','image:'+active.image.id,'text-btn small')}${button('复制地址','copy-image:'+active.image.id,'text-btn small')}</div>
+      <div class="row">${last?button('回滚到 v'+last.v,'rollback:'+last.v,'',can()):''}${button('发布镜像','publish','primary',can())}</div>
+    </div>
+    <div class="note">生效顺序：命名空间覆盖 → 集群默认 → 平台全局默认。变更用于新建会话，运行中的会话继续使用启动时的镜像。</div>
+  </section>
+  <section class="card"><div class="tabs" role="group" aria-label="镜像管理视图">${tab('版本历史','policy:history',view.policyTab==='history')}${tab('镜像清单','policy:images',view.policyTab==='images')}</div>
+  ${view.policyTab==='history'?historyHTML(scope,active):imagesHTML()}</section>`;
+}
+function historyHTML(scope,active){
+  return `<div class="row spread section-head"><div><strong>${scope.label}</strong> <span class="muted meta">· ${scope.history.length} 个配置版本</span></div><span class="muted meta">最新变更优先</span></div>
+  ${scope.history.length?`<div class="table-wrap"><table class="table" aria-label="配置版本历史"><thead><tr><th>版本 / 操作</th><th>镜像 / 说明</th><th>操作人 / 时间</th><th>操作</th></tr></thead><tbody>${scope.history.map((rev,index)=>{
+    const item=imageFor(rev.image), current=index===0, isSame=item?.id===active.image.id;
+    return `<tr class="${current?'current':''}"><td><div class="row"><strong>v${rev.v}</strong>${current?`<span class="tag">${rev.image?'当前生效':'当前配置 · 继承'}</span>`:''}</div><div class="muted meta">${rev.op}</div></td><td>${item?`<code class="wrap">${shortRef(item)}</code>`:'沿用上级范围配置'}<div class="muted meta wrap">${esc(rev.note)}</div></td><td class="stamp">local:admin<br><span class="muted">${rev.time}</span></td><td><div class="row" style="justify-content:flex-end">${button('详情','revision:'+rev.v,'text-btn small')}${!current&&item&&!isSame?button('回滚','rollback:'+rev.v,'small',can()):''}</div></td></tr>`;
+  }).join('')}</tbody></table></div>`:'<div class="empty">该范围尚无变更记录，当前使用上级配置。</div>'}`;
+}
+function imagesHTML(){
+  return `<div class="section-head row spread"><span class="muted meta">已登记 ${images.length} 个镜像 · 使用 SHA-256 digest 固定版本</span>${button('登记镜像','register','primary small',can())}</div>
+  <div class="table-wrap"><table class="table" aria-label="已登记镜像"><thead><tr><th>镜像名称</th><th>Digest</th><th>运行时</th><th>操作</th></tr></thead><tbody>${images.map(item=>`<tr><td class="wrap">${esc(item.name)}</td><td><code class="wrap">${shortRef(item)}</code></td><td class="meta muted">${esc(item.meta)}</td><td><div class="row" style="justify-content:flex-end">${button('详情','image:'+item.id,'text-btn small')}${button('使用此镜像','publish:'+item.id,'small',can())}</div></td></tr>`).join('')}</tbody></table></div>`;
+}
+function diagnoseHTML(){
+  const s=activeSession(),w=s.work,item=instance(s.target);
+  if(['准备中','待选择进程','连接中','已取消'].includes(s.state)) return setupSessionHTML(s,item);
+  const {evidence}=w;
+  const r=w.result;
+  const entries=Object.entries(r?.fields??{});
+  const selected=selectedEvidence().length;
+  return title('诊断任务 / '+s.id,'会话诊断 · '+item.app,'会话 '+s.id+' · 在当前会话内执行模板和调查证据。',button('返回诊断任务','go:diagnose','text-btn')+(s.state==='运行中'?button('结束会话','end-session','',!canDiagnose()||w.running||w.aiRunning?' disabled':''):''))+`
+  <section class="card target session-target row spread" aria-label="会话目标"><div class="row session-identity">${pill(s.state)}<strong class="mono wrap">${item.pod}</strong></div><div class="row muted meta"><span>${environments[item.area]}</span><span>· ${item.container}</span><span>· PID ${item.pid}</span><span>· JDK ${item.jdk}</span><span>· ${s.ttl} 分钟</span>${button('启动镜像','image:'+s.image,'text-btn small')}</div></section>
+  <div class="workgrid"><div>
+    <section class="card workspace-section templates"><h2>诊断模板</h2><div class="seg" role="group" aria-label="诊断类别">${Object.keys(groups).map(name=>tab(name,'group:'+name,w.group===name)).join('')}</div>
+    <div class="execute">
+      ${namedPreset[w.template]?`<div class="params"><label><span class="field-title">类名</span><input id="className" placeholder="com.example.OrderService" value="${esc(w.params.className)}" ${canDiagnose()?'':'disabled'}></label>${w.template==='方法耗时'?`<label><span class="field-title">方法名</span><input id="methodName" placeholder="queryOrder" value="${esc(w.params.methodName)}" ${canDiagnose()?'':'disabled'}></label>`:''}</div>`:''}
+      <label for="template"><span class="field-title">当前模板</span><select id="template">${groups[w.group].map(name=>`<option ${name===w.template?'selected':''}>${name}</option>`).join('')}</select></label>
+      ${button(w.running?'执行中…':'执行模板','run','primary',w.running||!canDiagnose()?' disabled':'')}
+    </div><p id="runError" class="error" role="alert" hidden></p></section>
+    <section class="card" aria-busy="${w.running}">
+      <div class="section-head row spread"><div><h2>执行结果</h2><div class="muted meta">${r?esc(r.title)+' · '+r.time:'尚无执行记录'}</div></div><span class="tag ${w.running?'warm':''}">${w.running?'执行中':r?'执行成功':'待执行'}</span></div>
+      <div class="tabs" role="group" aria-label="结果视图">${tab('结果摘要','result:summary',w.resultTab==='summary')}${tab('原始输出','result:raw',w.resultTab==='raw')}</div>
+      <div class="result-body">${!r?'<p class="placeholder">执行模板后，这里会展示摘要和原始输出。</p>':w.resultTab==='summary'?`<div class="metrics">${entries.slice(0,3).map(([key,value])=>`<div class="metric"><span>${esc(key)}</span><strong>${esc(value)}</strong></div>`).join('')}</div><dl class="dl">${entries.slice(3).map(([key,value])=>`<dt>${esc(key)}</dt><dd class="wrap">${esc(value)}</dd>`).join('')}</dl><div class="meta muted">本次输出已形成证据，可在证据列表中核对。</div>`:`<div class="row" style="justify-content:flex-end;margin-bottom:7px">${button('复制输出','copy-raw','text-btn small')}</div><pre tabindex="0">${esc(r.raw)}</pre>`}</div>
+    </section></div>
+    <section class="card evidence-card" aria-label="证据与 AI">
+      <div class="section-head row spread"><div><h2>证据与 AI</h2><div class="muted meta">共 ${evidence.length} 条 · 已选 <span id="selected-count">${selected}</span> 条</div></div><div class="row">${button('刷新','refresh-evidence','text-btn small')}${button('导出','export','small',' id="export-btn"'+(selected?'':' disabled'))}</div></div>
+      <div class="section-head row spread" style="min-height:0;padding-block:7px"><label class="row meta"><input id="select-all" type="checkbox" ${evidence.length===0?'disabled':selected===evidence.length?'checked':''}>全选证据</label><span class="muted meta">${w.evidenceRefreshed?'已刷新 '+w.evidenceRefreshed:'最新采集优先'}</span></div>
+      <div class="evidence-list">${!evidence.length?'<div class="placeholder">当前会话暂无证据。</div>':''}${evidence.map(item=>`<article class="ev"><div class="ev-line"><input type="checkbox" data-evidence="${item.id}" aria-label="选择${esc(item.title)} ${item.time}" ${item.selected?'checked':''}><details data-detail="${item.id}" ${item.open?'open':''}><summary><strong>${esc(item.title)}</strong> <span class="muted meta">${item.time}</span></summary><dl>${Object.entries(item.fields).map(([key,val])=>`<dt>${esc(key)}</dt><dd class="wrap">${esc(val)}</dd>`).join('')}</dl></details></div></article>`).join('')}</div>
+      <div class="evidence-foot"><div class="row spread"><span class="muted meta">调查读取所选证据</span>${button(w.aiRunning?'调查中…':'发起 AI 调查','ai','primary',' id="ai-btn"'+(w.aiRunning||!selected||!canDiagnose()?' disabled':''))}</div>
+      ${w.ai?`<div class="ai-result" role="status"><strong>模拟调查结果 · ${w.ai.time}</strong><p class="muted">提交了 ${w.ai.items.length} 条证据</p><ol>${w.ai.items.map(i=>`<li>${esc(i.title)} · ${i.time}：${esc(Object.entries(i.fields).slice(0,2).map(([k,v])=>k+' '+v).join('，'))}</li>`).join('')}</ol><p class="muted">以上为所选证据的样例摘要，单次采样无法确认根因。</p></div>`:''}</div>
+    </section></div>`;
+}
+function openDialog(title,body,{submit=null,submitLabel='确认',extra='',closeLabel='取消'}={}){
+  dialog.innerHTML=`<form><header><h2 id="dialog-title">${title}</h2><button type="button" class="text-btn small" data-close aria-label="关闭">✕</button></header>
+  <div class="dialogbody">${body}${submit?'<p class="error" id="dialog-error" role="alert" hidden></p>':''}</div>
+  <footer>${extra}<button type="button" data-close>${closeLabel}</button>${submit?`<button class="primary" type="submit">${submitLabel}</button>`:''}</footer></form>`;
+  dialog.querySelector('form').onsubmit=(event)=>{
+    event.preventDefault();
+    if(!submit || !writable()) return;
+    const error=submit(new FormData(event.currentTarget));
+    if(error){
+      $('dialog-error').textContent=error;
+      $('dialog-error').hidden=false;
+    }
+  };
+  if(!dialog.open) dialog.showModal();
+  const focus=dialog.querySelector('[autofocus]') || dialog.querySelector('[data-close]');
+  focus?.focus();
+}
+function changeVersion(key,image,op,note){
+  const list=scopes[key].history;
+  const v=(list[0]?.v??0)+1;
+  list.unshift({v,image,op,note,time:now()});
+  record('镜像',scopes[key].label,op+'镜像配置 v'+v,{scope:key,area:auditScope(key)});
+  view.policyTab='history';
+  dialog.close();
+  render();
+  $('nav-policy').focus();
+  notify(op+'成功 · 已生成 v'+v);
+}
+function publish(picked){
+  if(!writable()) return;
+  const key=view.scope, scope=scopes[key], active=effective(key);
+  const options=images.filter(item=>item.id!==scope.history[0]?.image);
+  const previous=new Set(scope.history.map(row=>row.image));
+  const suggested=options.find(item=>!previous.has(item.id)&&item.id!==active.image.id);
+  const choice=options.some(item=>item.id===picked)?picked:suggested?.id;
+  const body=`<p class="muted meta">配置范围 <strong>${scope.label}</strong> · 当前 ${esc(active.image.name)}</p>
+    <label style="margin-top:10px">目标镜像<select name="image" id="publish-image" required autofocus><option value="">选择已登记镜像</option>${options.map(item=>`<option value="${item.id}" ${item.id===choice?'selected':''}>${esc(item.name)} · ${shortRef(item)}</option>`).join('')}</select></label>
+    <label>操作说明（选填）<textarea name="note" maxlength="200" rows="2" placeholder="例如：更新开发环境调试镜像"></textarea></label>
+    <p class="details-note">提交后生成 v${(scope.history[0]?.v??0)+1}，供该配置范围内匹配的新建会话使用。</p>`;
+  openDialog('发布 Arthas 镜像',body,{extra:button('登记新镜像','register-from-publish','text-btn'),submitLabel:'确认发布',submit:data=>{
+    const item=imageFor(Number(data.get('image')));
+    if(!item || item.id===scope.history[0]?.image) return '请选择一个可发布的已登记镜像。';
+    changeVersion(key,item.id,'发布',String(data.get('note')).trim() || '发布镜像');
+  }});
+}
+function register(fromPublish){
+  if(!writable()) return;
+  const priorSelection=fromPublish?Number($('publish-image')?.value):null;
+  const priorNote=fromPublish?dialog.querySelector('[name="note"]')?.value:'';
+  const body=`<label>显示名称<input name="name" maxlength="60" placeholder="例如：Arthas 4.3.4 · hotfix" required autofocus></label>
+    <label>镜像地址<input name="ref" maxlength="512" placeholder="registry.example.com/ops/arthas-debug@sha256:…" required></label>
+    <label>运行时信息（选填）<input name="meta" maxlength="80" placeholder="Arthas 4.3.4 / JDK 21.0.3 · amd64"></label>
+    <p class="details-note">登记后可在发布时选择该镜像。登记操作本身无需复核审批。</p>`;
+  openDialog('登记镜像',body,{submitLabel:fromPublish?'登记并选中':'保存登记',extra:fromPublish?button('返回发布','resume-publish','text-btn'):'',submit:data=>{
+    const match=String(data.get('ref')).trim().match(/^([a-z0-9][a-z0-9.-]*(?::\d+)?(?:\/[a-z0-9]+(?:[._-]+[a-z0-9]+)*)+)@sha256:([a-fA-F0-9]{64})$/);
+    if(!match) return '请输入仓库路径及完整的 @sha256: 地址（64 位十六进制）。';
+    const digest=match[2].toLowerCase();
+    if(images.some(item=>item.ref===match[1] && item.digest===digest)) return '该镜像地址已登记，请从清单选择。';
+    const name=String(data.get('name')).trim();
+    if(!name) return '请输入显示名称。';
+    const id=Math.max(...images.map(item=>item.id))+1;
+    images.push({id,name,digest,ref:match[1],meta:String(data.get('meta')).trim()||'运行时信息待补充'});
+    record('镜像',name,'登记镜像');
+    if(fromPublish){ publish(id); dialog.querySelector('[name="note"]').value=priorNote; }
+    else{ dialog.close(); render(); main.querySelector('[data-action="register"]')?.focus(); }
+    notify('镜像已登记');
+  }});
+  const back=dialog.querySelector('[data-action="resume-publish"]');
+  if(back) back.onclick=()=>{publish(priorSelection);dialog.querySelector('[name="note"]').value=priorNote};
+}
+function rollback(version){
+  if(!writable()) return;
+  const key=view.scope, scope=scopes[key], active=effective(key);
+  const rev=scope.history.find(row=>row.v===version);
+  if(!rev?.image || rev.image===active.image.id) return;
+  const item=imageFor(rev.image);
+  openDialog('回滚 Arthas 镜像',`<dl class="dl">
+  <dt>配置范围</dt><dd>${scope.label}</dd><dt>当前镜像</dt><dd>${esc(active.image.name)} · <code>${shortRef(active.image)}</code></dd>
+  <dt>目标版本</dt><dd>v${version} · ${esc(item.name)} · <code>${shortRef(item)}</code></dd>
+  <dt>新配置版本</dt><dd>v${scope.history[0].v+1}</dd></dl><p class="details-note">回滚会新增记录。新建会话使用回滚目标镜像，运行中的会话继续使用启动时的镜像。</p>`,
+  {submitLabel:'确认回滚',submit:()=>changeVersion(key,item.id,'回滚','回滚到 v'+version)});
+}
+function inherit(){
+  if(!writable()) return;
+  const key=view.scope, scope=scopes[key];
+  if(!scope.parent || !scope.history[0]?.image) return;
+  const current=effective(key), parent=effective(scope.parent);
+  openDialog('恢复上级镜像配置',`<dl class="dl"><dt>配置范围</dt><dd>${scope.label}</dd><dt>当前镜像</dt><dd>${esc(current.image.name)} · <code>${shortRef(current.image)}</code></dd>
+  <dt>继承来源</dt><dd>${parent.scope.label} / v${parent.revision.v}</dd><dt>继承后镜像</dt><dd>${esc(parent.image.name)} · <code>${shortRef(parent.image)}</code></dd></dl>
+  <p class="details-note">恢复继承会新增 v${scope.history[0].v+1}。此范围的新建会话将跟随上级镜像配置。</p>`,
+  {submitLabel:'确认恢复',submit:()=>changeVersion(key,null,'恢复继承','恢复上级配置')});
+}
+function imageDetails(id){
+  const item=imageFor(id);
+  openDialog('镜像详情',`<dl class="dl"><dt>名称</dt><dd class="wrap">${esc(item.name)}</dd><dt>运行时</dt><dd class="wrap">${esc(item.meta)}</dd><dt>完整地址</dt><dd><code class="wrap">${esc(fullRef(item))}</code></dd></dl>`,
+    {extra:button('复制完整地址','copy-image:'+id,'text-btn'),closeLabel:'关闭'});
+}
+function revisionDetails(version){
+  const scope=scopes[view.scope], rev=scope.history.find(row=>row.v===version);
+  const item=imageFor(rev.image);
+  openDialog('版本 v'+version+' 详情',`<dl class="dl"><dt>配置范围</dt><dd>${scope.label}</dd><dt>操作</dt><dd>${rev.op}</dd>
+    <dt>操作说明</dt><dd class="wrap">${esc(rev.note)}</dd><dt>操作人</dt><dd>local:admin</dd><dt>时间（UTC+8）</dt><dd>${rev.time}</dd>
+    <dt>镜像</dt><dd>${item?'<code class="wrap">'+esc(fullRef(item))+'</code>':'沿用上级范围配置'}</dd></dl>`,
+    {extra:item?button('复制完整地址','copy-image:'+item.id,'text-btn'):'',closeLabel:'关闭'});
+}
+function designReview(){
+  openDialog('设计说明与走查路径',`<div class="review"><p>原型覆盖从 Java Runtime 更名后的 Arthas 工作台全部六个菜单。演示数据和权限按浏览器标签页保存，重新加载会恢复样例。</p>
+  <h3>五个视角</h3><ul>
+  <li><strong>产品</strong>：运行总览直达待识别实例和进行中会话；工作台内完成发现、取证、调查和审计回看。</li>
+  <li><strong>前端</strong>：工作范围和筛选条件跨页面保留；会话详情有专属路由，配置范围独立展示；窄屏下按操作顺序排版。</li>
+  <li><strong>用户体验</strong>：实例行内发起诊断并确认目标，发现进程后进入连接。进行中的任务一步恢复。执行模板后自动生成可取消选择的证据。</li>
+  <li><strong>UI</strong>：柔绿标记正常和选中，暖色标记需关注；高频操作使用实色按钮，审计字段和完整镜像地址通过详情查看。</li>
+  <li><strong>技术</strong>：生产实现按范围与操作点授权，按会话绑定目标 JVM、启动镜像及证据 ID。配置提交须校验当前版本和范围，记录操作审计；执行器身份变更需要重新核验。菜单更名映射到现有权限点和接口。生产实例发现、授权和状态处理沿用项目现有契约。</li></ul>
+  <h3>原型走查</h3><ol>
+  <li>总览 → 待识别实例 → 识别规则 → 启用 Java Worker 样例规则 → 保存草稿并发布 → 查看 inventory-sync 变为可诊断。</li>
+  <li>JVM 实例 → 发起诊断 → 创建会话 → 连接 JVM → 执行模板 → 选证据发起 AI 调查 → 结束会话 → 查看关联操作记录。</li>
+  <li>运行策略 → 切换范围 → 诊断访问 / 诊断执行器 / 调试镜像。回滚需要打开确认再提交，共两步。</li>
+  <li>切换「只读」角色，核对浏览、复制、导出与变更的权限差异。</li></ol>
+  <p class="muted meta">原型通过模拟数据演示，不会联系集群、启动 Arthas 或调用模型。设计基线见 <a class="text-link" href="https://github.com/abchw517/kube-aiops/blob/main/docx/diagnosis-console/00-prd.md" target="_blank" rel="noopener">诊断控制台 PRD</a> 与 <a class="text-link" href="https://github.com/abchw517/kube-aiops/blob/main/docx/diagnosis-console/design.md" target="_blank" rel="noopener">设计文档</a>。</p></div>`,{closeLabel:'关闭'});
+}
+async function copyText(value){
+  try{ await navigator.clipboard.writeText(value); }
+  catch{
+    const field=document.createElement('textarea');
+    const originalFocus=document.activeElement;
+    field.value=value;
+    field.setAttribute('readonly','');
+    field.style.cssText='position:fixed;left:-9999px;top:0';
+    (dialog.open?dialog:document.body).append(field);
+    field.select();
+    const copied=document.execCommand('copy');
+    field.remove();
+    originalFocus?.focus();
+    if(!copied){notify('复制失败，请在详情或原始输出中手动复制。');return;}
+  }
+  notify('已复制');
+}
+function capture(template,params){
+  switch(template){
+    case 'JVM Dashboard': return {fields:exampleEvidence.find(i=>i.title==='JVM Dashboard').fields,raw:exampleEvidence.find(i=>i.title==='JVM Dashboard').raw};
+    case 'JVM 基础信息': return {fields:exampleEvidence.find(i=>i.title==='JVM 基础信息').fields,raw:exampleEvidence.find(i=>i.title==='JVM 基础信息').raw};
+    case '热点线程': return {fields:{'最高 CPU':'2.4%','线程 ID':'24','线程状态':'RUNNABLE','线程名称':'http-nio-9053-exec-2'},raw:'thread -n 3\nID   NAME                      CPU%   STATE\n24   http-nio-9053-exec-2      2.4    RUNNABLE\n18   VM Thread                 0.5    RUNNABLE\n31   kafka-consumer-network    0.2    TIMED_WAITING'};
+    case '死锁检查': return {fields:{'死锁线程数':'0','线程快照':'96','检查状态':'已完成'},raw:'thread -b\nNo most blocking thread found.\nDeadlocked threads: 0 (mock summary)'};
+    case '方法耗时': return {fields:{'平均耗时':'12.6 ms','样本数':'5','最大耗时':'17.4 ms','方法':params.className+'.'+params.methodName},raw:'[模拟方法采样] '+params.className+'.'+params.methodName+'\nsamples: 5   avg: 12.6ms   max: 17.4ms'};
+    case '类查询': return {fields:{'匹配类数':'1','类加载器':'AppClassLoader','类名':params.className},raw:'[模拟类查询]\nclass-info  '+params.className+'\nclass-loader  AppClassLoader'};
+    default: return {fields:{'已加载类':'17,622','类加载器':'5','卸载类':'14'},raw:'classloader\nclass-loader                         loaded\nAppClassLoader                       12538\nPlatformClassLoader                   2702\nBootstrapClassLoader                  1643\nOther                                  739'};
+  }
+}
+function runTemplate(){
+  const s=activeSession(),w=work();
+  if(!canDiagnose()||w.running) return;
+  const template=w.template,params={...w.params};
+  params.className=params.className.trim();params.methodName=params.methodName.trim();
+  const classPattern=/^[$A-Za-z_][$\w]*(?:\.[$A-Za-z_][$\w]*)*$/;
+  const methodPattern=/^[$A-Za-z_][$\w]*$/;
+  const invalid=namedPreset[template]&&(!classPattern.test(params.className)||(template==='方法耗时'&&!methodPattern.test(params.methodName)));
+  if(invalid){
+    $('runError').hidden=false;
+    $('runError').textContent='请输入有效的'+namedPreset[template]+'，例如 com.example.OrderService'+(template==='方法耗时'?' 和 queryOrder':'')+'。';
+    return;
+  }
+  w.running=true;render();
+  setTimeout(()=>{
+    const sample=capture(template,params),jdk=instance(s.target).jdk;
+    const fields={...sample.fields};
+    if(fields['Java 版本']) fields['Java 版本']=jdk;
+    const result={id:(w.evidence[0]?.id??0)+1,title:template,time:shortTime(now()),selected:true,fields,raw:sample.raw.replace(/(java\.version\s+)21\.0\.3/,(_,prefix)=>prefix+jdk)};
+    w.evidence.unshift(result);
+    Object.assign(w,{result,resultTab:'summary',running:false});
+    record('诊断模板',s.id,'执行 '+template,{area:instance(s.target).area,session:s.id});
+    if(activeSession()===s){render();notify('模板执行成功 · 已选中新证据');}
+  },420);
+}
+function syncChecks(){
+  const w=work(),selected=selectedEvidence().length,all=$('select-all');
+  all.checked=selected>0&&selected===w.evidence.length;
+  all.indeterminate=selected>0&&selected<w.evidence.length;
+  $('selected-count').textContent=selected;
+  $('export-btn').disabled=!selected;
+  $('ai-btn').disabled=!selected||!canDiagnose()||w.aiRunning;
+}
+function investigate(){
+  const s=activeSession(),w=work(),items=selectedEvidence();
+  if(!items.length||!canDiagnose()||w.aiRunning) return;
+  w.aiRunning=true;render();
+  setTimeout(()=>{
+    w.ai={items,time:shortTime(now())};
+    w.aiRunning=false;
+    record('AI 调查',s.id,'使用 '+items.length+' 条证据发起调查',{area:instance(s.target).area,session:s.id});
+    if(activeSession()===s){render();notify('模拟调查已完成');}
+  },550);
+}
+function exportEvidence(){
+  const items=selectedEvidence();
+  if(!items.length) return;
+  const s=activeSession(),item=instance(s.target);
+  const data={mode:'prototype',session:s.id,scope:environments[item.area],pod:item.pod,pid:item.pid,exportedAt:now(),timeZone:'Asia/Shanghai',
+    evidence:items.map(({id,title,time,fields})=>({id,title,time,fields}))};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url; link.download='arthas-evidence.json';
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  notify('已导出 '+items.length+' 条证据');
+}
+function setPage(){
+  const [page,id]=location.hash.slice(1).split('/');
+  view.page=Object.hasOwn(pages,page)?page:'overview';
+  view.session=view.page==='diagnose'&&session(id)?id:null;
+  render();
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',setPage);
+document.addEventListener('click',event=>{
+  const target=event.target.closest('button');
+  if(!target) return;
+  if(target.hasAttribute('data-close')){dialog.close();return;}
+  if(target.id==='role'){
+    view.role=writable()?'只读':'运维';
+    render();
+    notify(view.role==='只读'?'只读角色可浏览、复制与导出':'已切换到运维角色');
+    return;
+  }
+  if(target.id==='review'){designReview();return;}
+  if(target.dataset.page){
+    navigate(target.dataset.page);
+    return;
+  }
+  if(!target.dataset.action) return;
+  const action=target.dataset.action;
+  const [name,arg]=action.split(':');
+  switch(name){
+    case 'go': navigate(arg); return;
+    case 'filter-instance': view.instanceFilter=arg==='all'?'全部状态':arg; view.instanceQuery='';view.podLabel=''; navigate('instances'); return;
+    case 'filter-session': view.sessionFilter=arg; navigate('diagnose'); return;
+    case 'scoped-policy': if(policyKey[view.area]) view.scope=policyKey[view.area]; view.policySection='ready'; navigate('policy'); return;
+    case 'instance-policy': view.scope=policyKey[instance(arg).area]; view.policySection='access'; navigate('policy'); return;
+    case 'alert-suggestion': alertSuggestion(); return;
+    case 'alert-instance': view.area='base';view.instanceQuery='order-service';view.instanceFilter='全部状态';view.podLabel='';navigate('instances');return;
+    case 'ai-binding': bindingInfo(); return;
+    case 'instance': instanceDetail(Number(arg)); return;
+    case 'session': openSession(arg); return;
+    case 'create-session': createSession(Number(arg)); return;
+    case 'end-session': endSession(); return;
+    case 'choose-process': chooseProcess(); return;
+    case 'cancel-setup': cancelSetup(); return;
+    case 'rule': editRule(Number(arg)); return;
+    case 'rule-detail': ruleDetail(Number(arg)); return;
+    case 'rule-preview': previewRule(); return;
+    case 'rule-up':
+    case 'rule-remove': changeDraft(name,Number(arg)); return;
+    case 'publish-rules': publishRules(); return;
+    case 'discard-rules':
+      if(writable()) openDialog('放弃识别规则草稿','<p>将丢弃尚未发布的编辑。当前生效规则仍可使用。</p>',{submitLabel:'放弃草稿',submit:()=>{rulesDraft=null;dialog.close();render();}});
+      return;
+    case 'edit-access': editAccess(); return;
+    case 'edit-executor': editExecutor(); return;
+    case 'verify-executor': verifyExecutor(); return;
+    case 'audit-detail': auditDetail(Number(arg)); return;
+    case 'audit-policy': {
+      const entry=audit.find(item=>item.id===Number(arg));
+      view.scope=entry.scope;
+      view.policySection=entry.kind==='镜像'?'image':entry.text.includes('执行器')?'executor':'access';
+      navigate('policy'); return;
+    }
+    case 'policy-section': view.policySection=arg; break;
+    case 'policy': view.policyTab=arg; break;
+    case 'result': work().resultTab=arg; break;
+    case 'group': work().group=arg; work().template=groups[arg][0]; break;
+    case 'refresh-policy': view.refreshed=now().slice(-8); notify('已刷新当前范围'); break;
+    case 'refresh-evidence': work().evidenceRefreshed=now().slice(-8); notify('已刷新会话证据'); break;
+    case 'publish': publish(Number(arg)); return;
+    case 'register': register(false); return;
+    case 'register-from-publish': register(true); return;
+    case 'rollback': rollback(Number(arg)); return;
+    case 'inherit': inherit(); return;
+    case 'image': imageDetails(Number(arg)); return;
+    case 'revision': revisionDetails(Number(arg)); return;
+    case 'copy-image': copyText(fullRef(imageFor(Number(arg)))); return;
+    case 'copy-raw': copyText(work().result.raw); return;
+    case 'run': runTemplate(); return;
+    case 'ai': investigate(); return;
+    case 'export': exportEvidence(); return;
+    default: return;
+  }
+  render();
+  [...main.querySelectorAll('[data-action]')].find(btn=>btn.dataset.action===action)?.focus({preventScroll:true});
 });
-document.addEventListener("submit",(event)=>{
- const form=event.target;
- const name=form.id;
- if(!["instance-filter","task-filter","start-form","pid-form","command-form","scenario-form","policy-form"].includes(name))return;
- event.preventDefault();
- const data=new FormData(form);
- switch(name){
-  case "instance-filter":state.query=$("instance-search").value.trim();state.mode=$("instance-mode").value;render();break;
-  case "task-filter":state.taskQuery=$("task-search").value.trim();state.taskState=$("task-state").value;render();break;
-  case "start-form":createSession(form);break;
-  case "pid-form":choosePid(form);break;
-  case "command-form":runTemplate(form);break;
-  case "scenario-form":
-   state.role=String(data.get("role"));state.scenario=String(data.get("scenario"));state.alertActive=data.has("alert");closeModal();render();break;
-  case "policy-form":
-   if(state.role!=="admin")return;
-   {
-    const current=state.policy[state.scope];
-    const next={...current,execute:data.has("execute"),ttl:Number(data.get("ttl")),max:Number(data.get("max"))};
-    state.policyDraft=next;
-    showModal("确认范围策略",dl([["工作范围",scopeLabel()],["执行",next.execute?"允许":"关闭"],["有效期",next.ttl+" 分钟"],["最大并发",next.max]])+
-     '<div class="notice">保存后，新任务使用所选范围的策略。</div>',button("取消","close-modal")+'<button type="button" class="button primary" data-action="save-policy" data-scope="'+esc(state.scope)+'">确认保存</button>');
-   }
-   break;
- }
+main.addEventListener('change',event=>{
+  const target=event.target;
+  const changed={scope:'scope',area:'area',instanceFilter:'instanceFilter',sessionFilter:'sessionFilter',auditFilter:'auditFilter',auditResult:'auditResult'};
+  if(Object.hasOwn(changed,target.id)){
+    view[changed[target.id]]=target.value;
+    if(target.id==='scope') view.refreshed='';
+    render();$(target.id)?.focus();
+  }else if(target.id==='template'){
+    work().template=target.value;render();$('template').focus();
+  }else if(target.id==='select-all'){
+    work().evidence.forEach(item=>{item.selected=target.checked});
+    main.querySelectorAll('[data-evidence]').forEach(input=>{input.checked=target.checked});
+    syncChecks();
+  }else if(target.dataset.evidence){
+    work().evidence.find(item=>item.id===Number(target.dataset.evidence)).selected=target.checked;
+    syncChecks();
+  }
 });
-document.addEventListener("change",(event)=>{
- const el=event.target;
- if(el.id==="scope-env")syncScope(Object.keys(scopes).find((id)=>scopes[id].env===el.value));
- if(el.id==="scope-cluster")syncScope(Object.keys(scopes).find((id)=>scopes[id].cluster===el.value));
- if(el.id==="scope-ns")syncScope(el.value);
- if(el.id==="command-variant"){const s=sessionFor(selectedSession);if(s){s.variant=el.value;render();$("command-variant")?.focus();}}
- if(el.id==="instance-mode"){state.mode=el.value;state.query=$("instance-search").value.trim();render();}
- if(el.id==="task-state"){state.taskState=el.value;state.taskQuery=$("task-search").value.trim();render();}
- if(el.dataset.evidence){
-  const s=sessionFor(selectedSession);
-  if(!s)return;
-  const selected=new Set(s.checked??[]);
-  if(el.checked)selected.add(el.dataset.evidence);else selected.delete(el.dataset.evidence);
-  s.checked=[...selected];render();
-  document.querySelector('[data-evidence="'+el.dataset.evidence+'"]')?.focus({preventScroll:true});
- }
+main.addEventListener('input',event=>{
+  const target=event.target;
+  if(target.id==='instanceQuery'||target.id==='podLabel'){
+    view[target.id]=target.value;
+    const list=visibleInstances();
+    $('instanceRows').innerHTML=instanceRows(list);
+    $('instances-count').textContent=(view.podLabel.trim()&&!validPattern(view.podLabel.trim()))?'标签格式为 key=value':list.length+' 个实例 · 识别规则 v'+ruleVersion;
+  }else if(target.id==='auditQuery'){
+    view.auditQuery=target.value;
+    const list=visibleAudit();
+    $('auditRows').innerHTML=auditRows(list);
+    $('audit-count').textContent=list.length+' 条记录';
+  }else if(work()&&Object.hasOwn(work().params,target.id)) work().params[target.id]=target.value;
 });
-setInterval(()=>{
- for(const session of sessions){
-  if(["SELECT","ATTACHING","ACTIVE"].includes(session.status)&&!timeLeft(session))beginCleanup(session,"TIMED_OUT");
- }
- for(const node of document.querySelectorAll("[data-countdown]")){
-  const session=sessionFor(node.dataset.countdown);
-  if(session)node.textContent=elapsedLabel(session);
- }
-},1000);
-if(!location.hash)history.replaceState(null,"",routeBase+"/overview");
-render();
+main.addEventListener('toggle',event=>{
+  if(event.target.dataset.detail&&event.target.isConnected) work().evidence.find(item=>item.id===Number(event.target.dataset.detail)).open=event.target.open;
+},true);
+setPage();
 </script>
 </body>
 </html>

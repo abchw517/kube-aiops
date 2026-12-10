@@ -2782,7 +2782,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
   await fetch(`${base}/test/java-runtime`);
   const scopedOverview = `${base}/${path}/overview?cluster=local&namespace=default`;
-  await assertPage(cdp, scopedOverview, (text) => text.includes("运行时总览") && text.includes("近期诊断任务") &&
+  await assertPage(cdp, scopedOverview, (text) => text.includes("运行总览") && text.includes("近期诊断任务") &&
     text.includes("业务容器待定位") && text.includes("近 24 小时任务") && text.includes("订单服务 JVM 线程数异常") &&
     !text.includes("其他范围告警"), "Java Runtime overview did not load the current scope");
   await assertDOM(cdp, 'document.querySelector("#java-inventory-panel, [data-java-runtime-next]") === null', "Overview duplicated the JVM instance list");
@@ -2849,16 +2849,14 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click("[data-java-instance-open]");
   await assertText(cdp, (text) => text.includes("java-pod-a") && text.includes("containerd://ordersfixture") &&
     text.includes("Pod 标签 language_type=java"), "Instance detail lacks target identity or label detection");
-  await click("[data-java-session-create]");
-  await click("[data-wizard-next]");
+  await click("[data-java-instance-detail] form button");
+  await click("[data-java-instance] [data-java-session-create]");
+  await assertDOM(cdp, 'document.querySelector("[data-session-confirm]")?.open && document.querySelector("[data-wizard-target]")?.disabled', "Instance row did not open the target-specific confirmation");
   await run('document.querySelector("[data-wizard-template]").value = "thread.top"');
   await click("[data-wizard-next]");
-  await click("[data-wizard-next]");
-  await assertText(cdp, (text) => text.includes("请先确认诊断影响"), "Wizard skipped acknowledgement");
-  if ((await (await fetch(`${base}/test/java-runtime`)).json()).posts !== 0) throw new Error("Wizard posted a session early");
+  await assertText(cdp, (text) => text.includes("请先确认诊断影响"), "Confirmation skipped acknowledgement");
+  if ((await (await fetch(`${base}/test/java-runtime`)).json()).posts !== 0) throw new Error("Confirmation posted a session early");
   await click("[data-wizard-ack]");
-  await click("[data-wizard-next]");
-  await assertText(cdp, (text) => text.includes("繁忙线程") && text.includes("确认创建"), "Wizard confirmation omitted template");
   await click("[data-wizard-next]");
   await assertDOM(cdp, 'document.querySelector("[data-session-template]")?.value === "thread.top"', "Workbench did not retain first template");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
@@ -2871,8 +2869,32 @@ async function assertJavaRuntimeWorkspace(cdp) {
     form.requestSubmit();
   })()`);
   await assertText(cdp, (text) => text.includes("线程夹具 · PID 42"), "Workbench did not execute read-only thread template");
+  await click("[data-command-group='0']");
+  await click("[data-session-action='command']");
+  await assertDOM(cdp, `document.querySelector("[data-session-summary]")?.innerText.includes("42") &&
+    document.querySelector("[data-session-output]")?.hidden &&
+    document.querySelector("[data-evidence-count]")?.textContent.includes("共 2 条 · 已选 1 条")`,
+    "Workbench did not show the saved snapshot summary and select only the newest snapshot");
+  await click("[data-result-tab='output']");
+  await assertText(cdp, text => text.includes("JVM fixture · 42 threads"), "Raw output tab did not show the executed result");
+  await click("[data-session-action='evidence']");
+  await assertDOM(cdp, `document.querySelector("[data-evidence-id='snapshot-2']")?.checked === true &&
+    document.querySelector("[data-evidence-id='snapshot-1']")?.checked === false &&
+    !document.querySelector("[data-session-action=evidence]")?.disabled`, "Refresh reset the evidence selection");
+  await run(`(() => {
+    const create = URL.createObjectURL;
+    URL.createObjectURL = blob => { void blob.text().then(text => { window.arthasEvidenceExport = JSON.parse(text); }); return create.call(URL, blob); };
+    document.querySelector("[data-session-action='export']").click();
+    URL.createObjectURL = create;
+  })()`);
+  await assertDOM(cdp, `(() => {
+    const evidence = window.arthasEvidenceExport;
+    return evidence?.length === 1 && evidence[0].id === "snapshot-2" && !("output" in evidence[0]);
+  })()`, "Evidence export included an unselected snapshot or raw output");
+  await click("[data-session-action='investigate']");
+  await assertText(cdp, text => text.includes("所选快照包含 42 个线程"), "Investigation did not submit only the selected snapshot");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
-  await assertPage(cdp, `${base}/${path}/rules`, text => text.includes("Java 识别规则"), "Rules workspace unavailable");
+  await assertPage(cdp, `${base}/${path}/rules`, text => text.includes("识别规则"), "Rules workspace unavailable");
   await assertDOM(cdp, `(() => {
     const cluster = document.querySelector("[data-rule-scope] select[name=cluster]");
     return !cluster?.disabled && Boolean([...cluster.options].find(option => option.value === "test-k8s" && option.text.includes("测试实例")));
@@ -2901,6 +2923,11 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertText(cdp, text => text.includes("test-k8s / sandbox"), "Rules did not load the explicitly selected scope");
   await run(`location.hash = "${path}/rules?cluster=local&namespace=default"`);
   await assertText(cdp, (text) => text.includes("local / default") && text.includes("Java 镜像特征") && text.includes("发布规则"), "Discovery rules did not restore the linked scope");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await assertDOM(cdp, `document.documentElement.scrollWidth <= innerWidth &&
+    document.querySelector(".java-rules-table")?.scrollWidth > document.querySelector(".java-rules-table")?.clientWidth`,
+    "Discovery rules overflowed the page instead of scrolling within the table");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1360, height: 1000, deviceScaleFactor: 1, mobile: false });
   await run('document.querySelector("[data-rule-rows]").scrollIntoView({block:"center",behavior:"instant"})');
   const geometry = (await run(`(() => {
@@ -2952,6 +2979,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
     text => text.includes("JVM 操作记录") && text.includes("thread 42"), "Command audit not visible");
   await click("[data-operation-id]");
   await assertText(cdp, text => text.includes("PID 123") && text.includes("Pod UID"), "Audit detail omitted process identity");
+  await assertDOM(cdp, 'document.querySelector("[data-operation-session]")?.href.includes("/workbench?session=")', "Audit drawer did not expose the authorized session route");
   await run('document.querySelector("[data-operation-detail]").close()');
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
   await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "JVM audit overflows on mobile");
@@ -3016,15 +3044,16 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const imageA = `registry.example/arthas@sha256:${"b".repeat(64)}`;
   const imageB = `registry.example/arthas@sha256:${"c".repeat(64)}`;
   await registerImage(`docker pull ${imageA}`, "4.3.4");
-  await assertText(cdp, text => text.includes("镜像已登记") && text.includes(imageA), "Registered digest not shown");
+  await assertText(cdp, text => text.includes("镜像已登记") && text.includes("sha256:bbbbbbbbbbbb"), "Registered digest not shown");
   await registerImage(imageB, "4.3.5");
-  await assertText(cdp, text => text.includes("镜像已登记") && text.includes(imageB), "Second digest not shown");
+  await assertText(cdp, text => text.includes("镜像已登记") && text.includes("sha256:cccccccccccc"), "Second digest not shown");
   await fetch(`${base}/test/java-runtime?mode=image-publisher`);
   await reloadPolicy();
   await openImages();
+  await click("[data-image-open-publish]");
   await assertDOM(cdp, 'document.querySelector("[data-image-form]") !== null && document.querySelector("[data-image-action=register-publish]") === null', "Publisher received combined registration controls");
   await click('[data-image-tab="catalog"]');
-  await assertText(cdp, text => text.includes(imageB) && !text.includes("登记镜像"), "Publisher cannot read the catalog without registration controls");
+  await assertText(cdp, text => text.includes("sha256:cccccccccccc") && !text.includes("登记镜像"), "Publisher cannot read the catalog without registration controls");
   const publishImage = async (image, note) => {
     await click('[data-image-tab="publish"]');
     await run(`(() => {
@@ -3049,6 +3078,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await fetch(`${base}/test/java-runtime?mode=write`);
   await reloadPolicy();
   await openImages();
+  await click("[data-image-open-publish]");
   await click('[data-image-action="register-publish"]');
   const combinedImage = `registry.example/arthas@sha256:${"d".repeat(64)}`;
   await run(`(() => {
@@ -3060,19 +3090,21 @@ async function assertJavaRuntimeWorkspace(cdp) {
     form.elements.note.value = "OPS-4 一次发布";
     form.requestSubmit();
   })()`);
-  await assertText(cdp, text => text.includes("登记与发布已完成") && text.includes("OPS-4 一次发布") && text.includes(combinedImage), "Combined publication did not activate the release");
+  await assertText(cdp, text => text.includes("登记与发布已完成") && text.includes("OPS-4 一次发布") && text.includes("sha256:dddddddddddd"), "Combined publication did not activate the release");
   await fetch(`${base}/test/java-runtime?mode=old-api`);
   await reloadPolicy();
   await openImages();
   await assertText(cdp, text => text.includes("Arthas 调试镜像") && text.includes("镜像配置接口未启用"), "Mixed deployment silently hid image settings");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await run('sessionStorage.removeItem("kube-aiops.java-runtime.last-success")');
-  await assertPage(cdp, `${base}/${path}/policy`, text => text.includes("选择授权的命名空间后查看诊断能力") && text.includes("Arthas 镜像"), "Read-only unscoped policy hid the image tab");
+  await assertPage(cdp, `${base}/${path}/policy`, text => text.includes("选择授权的命名空间后查看诊断能力") && text.includes("Arthas 调试镜像"), "Read-only unscoped policy hid the image tab");
   await openImages();
   await assertText(cdp, text => text.includes("选择授权的命名空间后查看生效镜像"), "Unscoped image state lacked guidance");
   await assertPage(cdp, policyURL, text => text.includes("诊断会话策略") && text.includes("当前诊断能力 · local / default"), "Read-only scoped policy overview was unavailable");
   await openImages();
-  await assertText(cdp, text => text.includes(combinedImage) && !text.includes("登记并发布"), "Read-only scoped policy exposed registration controls");
+  await assertDOM(cdp, `document.querySelector("[data-image-effective]")?.textContent.includes(${JSON.stringify(combinedImage)}) &&
+    !document.querySelector("[data-image-open-publish], [data-image-action='register'], [data-image-action='register-publish'], [data-image-action='rollback']")`,
+    "Read-only scoped policy hid the effective digest or exposed mutation controls");
   await fetch(`${base}/test/java-runtime?mode=readonly`);
   await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default&limit=20`,
     (text) => text.includes("orders-java"), "Read-only user could not see authorized instances");
@@ -3086,7 +3118,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
     "Revoked scope was still shown or retained in the cache");
   await fetch(`${base}/test/java-runtime?mode=denied`);
   await cdp.send("Page.navigate", { url: `${base}/${path}/tasks` });
-  await assertDOM(cdp, 'Boolean(document.querySelector("[data-testid=authorization-denied-state]")) && !document.body.innerText.includes("Java Runtime")', "Denied user can see Java Runtime");
+  await assertDOM(cdp, 'Boolean(document.querySelector("[data-testid=authorization-denied-state]")) && !document.body.innerText.includes("Arthas 工作台")', "Denied user can see Java Runtime");
 }
 
 async function assertPage(cdp, url, predicate, failureMessage) {

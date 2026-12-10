@@ -110,6 +110,7 @@ const catalogs = {
 
 let javaRuntimeMode = "";
 let javaSessionPosts = 0;
+let javaEvidenceCollected = false;
 const javaImageCatalog = [];
 const javaImageHistory = [];
 const javaTarget = { cluster: "local", namespace: "default", pod: "orders-java-0", podUid: "java-pod-a",
@@ -268,13 +269,30 @@ async function javaRuntime(request, response, url) {
     return json(response, 200, { items: javaSessionPosts ? [mockJavaSession, ...mockJavaHistory] : mockJavaHistory });
   }
   if (path === `sessions/${javaSessionID}/status`) {
-    return json(response, 200, { session: mockJavaSession, candidates: [], canCommand: true, canEnd: false, canInvestigate: false });
+    return json(response, 200, { session: mockJavaSession, candidates: [], canCommand: true, canEnd: false, canInvestigate: javaRuntimeMode === "write" });
   }
-  if (/^sessions\/[0-9a-f]{32}\/evidence$/.test(path)) return json(response, 200, { items: [] });
+  if (/^sessions\/[0-9a-f]{32}\/evidence$/.test(path)) {
+    const items = path === `sessions/${javaSessionID}/evidence` && javaEvidenceCollected
+      ? [2, 1].map(id => ({ id: `snapshot-${id}`, sessionId: javaSessionID, template: "jvm.info", source: javaTarget,
+        pid: 123, metrics: { threads: id === 2 ? 42 : 40 }, collectedAt: new Date(Date.now() - (2 - id) * 60_000).toISOString(),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(), digest: "a".repeat(64) })) : [];
+    return json(response, 200, { items });
+  }
+  if (path === `sessions/${javaSessionID}/investigate` && request.method === "POST") {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { evidenceIds } = JSON.parse(Buffer.concat(chunks).toString());
+    if (javaRuntimeMode !== "write" || JSON.stringify(evidenceIds) !== '["snapshot-2"]') return json(response, 400, {});
+    return json(response, 200, { state: "supported", judgment: "所选快照包含 42 个线程", references: evidenceIds });
+  }
   if (path === `sessions/${javaSessionID}/commands` && request.method === "POST") {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const command = JSON.parse(Buffer.concat(chunks).toString());
+    if (command.template === "jvm.info") {
+      javaEvidenceCollected = true;
+      return json(response, 200, { output: "JVM fixture · 42 threads", evidenceStatus: "saved", evidenceId: "snapshot-2" });
+    }
     if (command.template !== "thread.stack" || command.threadId !== 42) return json(response, 400, {});
     return json(response, 200, { output: "线程夹具 · PID 42" });
   }
