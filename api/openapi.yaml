@@ -3119,6 +3119,226 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /api/v1/diagnostics/java/heap-path:
+    parameters:
+      - name: cluster
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: namespace
+        in: query
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Incidents
+      operationId: getJavaHeapPath
+      summary: Read namespace heap snapshot path
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Read namespace heap snapshot path
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaHeapPath'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Session, snapshot or policy state conflict
+    post:
+      tags:
+        - Incidents
+      operationId: saveJavaHeapPath
+      summary: Save namespace heap snapshot path
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Save namespace heap snapshot path
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaHeapPath'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Session, snapshot or policy state conflict
+        '415':
+          description: Request body must be JSON
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaHeapPathUpdate'
+  /api/v1/diagnostics/java/sessions/{id}/heap-snapshots:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Incidents
+      operationId: listJavaHeaps
+      summary: List session heap snapshots and capabilities
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: List session heap snapshots and capabilities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaHeapList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Session, snapshot or policy state conflict
+    post:
+      tags:
+        - Incidents
+      operationId: createJavaHeap
+      summary: Start an asynchronous heap snapshot
+      security:
+        - PortalSession: []
+      responses:
+        '202':
+          description: Start an asynchronous heap snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaHeap'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Session, snapshot or policy state conflict
+        '415':
+          description: Request body must be JSON
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaHeapCreate'
+  /api/v1/diagnostics/java/sessions/{id}/heap-snapshots/{snapshot}/download:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: snapshot
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - Incidents
+      operationId: downloadJavaHeap
+      summary: Download the verified heap snapshot bytes
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Download the verified heap snapshot bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Session, snapshot or policy state conflict
+      x-portal-client: false
+  /api/v1/diagnostics/java/sessions/{id}/console:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Incidents
+      operationId: runJavaConsole
+      summary: Run a bounded allowed Arthas diagnostic command
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Run a bounded allowed Arthas diagnostic command
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaConsoleOutput'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Session, snapshot or policy state conflict
+        '415':
+          description: Request body must be JSON
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaConsoleInput'
 components:
   securitySchemes:
     DiagnosticIngress:
@@ -3274,6 +3494,119 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    JavaHeapPath:
+      type: object
+      required:
+        - path
+        - revision
+        - canEdit
+      properties:
+        path:
+          type: string
+          maxLength: 240
+          example: /tmp/dump.hprof
+        revision:
+          type: integer
+          minimum: 0
+        canEdit:
+          type: boolean
+    JavaHeapPathUpdate:
+      type: object
+      required:
+        - path
+        - revision
+      properties:
+        path:
+          type: string
+          maxLength: 240
+          example: /tmp/dump.hprof
+        revision:
+          type: integer
+          minimum: 0
+    JavaHeapCreate:
+      type: object
+      required:
+        - path
+        - live
+        - confirmed
+      properties:
+        path:
+          type: string
+          maxLength: 240
+          example: /tmp/dump.hprof
+        live:
+          type: boolean
+        confirmed:
+          type: boolean
+    JavaHeap:
+      type: object
+      required:
+        - id
+        - path
+        - live
+        - state
+        - createdAt
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+          maxLength: 240
+          example: /tmp/dump.hprof
+        live:
+          type: boolean
+        state:
+          type: string
+          enum:
+            - collecting
+            - ready
+            - failed
+        createdAt:
+          type: string
+          format: date-time
+        size:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: string
+    JavaHeapList:
+      type: object
+      required:
+        - items
+        - defaultPath
+        - canCreate
+        - canDownload
+        - canConsole
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaHeap'
+        defaultPath:
+          type: string
+          maxLength: 240
+          example: /tmp/dump.hprof
+        canCreate:
+          type: boolean
+        canDownload:
+          type: boolean
+        canConsole:
+          type: boolean
+    JavaConsoleInput:
+      type: object
+      required:
+        - command
+      properties:
+        command:
+          type: string
+          maxLength: 128
+    JavaConsoleOutput:
+      type: object
+      required:
+        - output
+      properties:
+        output:
+          type: string
     ObservabilityScope:
       type: object
       additionalProperties: false

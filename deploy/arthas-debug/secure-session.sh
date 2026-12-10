@@ -17,7 +17,7 @@ case "${1:-}" in
   command)
     [ "$#" -eq 4 ] && [ -s "$password" ] || exit 2
     case "$2" in 3[0-9][0-9][0-9][0-9]) ;; *) exit 2 ;; esac
-    case "$3" in [1-9]|[12][0-9]|30) ;; *) exit 2 ;; esac
+    case "$3" in [1-9]|[12][0-9]|30) ;; 120) case "$4" in "heapdump "*) ;; *) exit 2 ;; esac ;; *) exit 2 ;; esac
     work=$(mktemp -d "$root/command.XXXXXXXX")
     trap 'rm -rf "$work"' EXIT
     { printf 'auth --username kube-aiops '; cat "$password"; printf '\n%s\n' "$4"; } > "$work/batch"

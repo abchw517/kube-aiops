@@ -259,52 +259,60 @@ func (o *Orchestrator) Execute(ctx context.Context, id, actor string, request Co
 	if err := ValidateCommand(request, false); err != nil {
 		return CommandResult{}, err
 	}
+	var result CommandResult
+	err := o.withActiveCommand(ctx, id, actor, 35*time.Second, func(ctx context.Context, session Session, worker *sessionWorker, selected JVMCandidate) error {
+		output, err := worker.runtime.Execute(ctx, session, selected, request)
+		if err != nil {
+			return err
+		}
+		result = CommandResult{Output: output}
+		if request.Template != JVMInfoTemplate {
+			return nil
+		}
+		evidence, err := newJVMInfoEvidence(session, selected.PID, output, time.Now())
+		switch {
+		case err != nil:
+			result.EvidenceStatus = "unavailable"
+		case evidence.ID == "":
+			result.EvidenceStatus = "no_observations"
+		case o.repository.SaveJavaRuntimeEvidence(ctx, actor, evidence) != nil:
+			result.EvidenceStatus = "unavailable"
+		default:
+			result.EvidenceID, result.EvidenceStatus = evidence.ID, "saved"
+		}
+		return nil
+	})
+	return result, err
+}
+
+func (o *Orchestrator) withActiveCommand(ctx context.Context, id, actor string, limit time.Duration, run func(context.Context, Session, *sessionWorker, JVMCandidate) error) error {
 	session, err := o.Get(ctx, id, actor)
 	if err != nil {
-		return CommandResult{}, err
+		return err
 	}
 	worker := o.worker(id)
 	if session.State != StateActive || !session.ExpiresAt.After(time.Now()) || worker == nil || worker.runtime == nil {
-		return CommandResult{}, ErrInvalidTransition
+		return ErrInvalidTransition
 	}
 	if !o.executorCurrent(ctx, session) {
 		worker.cancel(errStopped)
-		return CommandResult{}, ErrInvalidTransition
+		return ErrInvalidTransition
 	}
 	if !worker.command.TryLock() {
-		return CommandResult{}, ErrSessionBusy
+		return ErrSessionBusy
 	}
 	defer worker.command.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, min(time.Until(session.ExpiresAt), 35*time.Second))
+	ctx, cancel := context.WithTimeout(ctx, min(time.Until(session.ExpiresAt), limit))
 	defer cancel()
 	unregister := context.AfterFunc(worker.ctx, cancel)
 	defer unregister()
 	if worker.ctx.Err() != nil {
-		return CommandResult{}, ErrInvalidTransition
+		return ErrInvalidTransition
 	}
 	worker.mu.Lock()
 	selected := worker.selected
 	worker.mu.Unlock()
-	output, err := worker.runtime.Execute(ctx, session, selected, request)
-	if err != nil {
-		return CommandResult{}, err
-	}
-	result := CommandResult{Output: output}
-	if request.Template != JVMInfoTemplate {
-		return result, nil
-	}
-	evidence, err := newJVMInfoEvidence(session, selected.PID, output, time.Now())
-	switch {
-	case err != nil:
-		result.EvidenceStatus = "unavailable"
-	case evidence.ID == "":
-		result.EvidenceStatus = "no_observations"
-	case o.repository.SaveJavaRuntimeEvidence(ctx, actor, evidence) != nil:
-		result.EvidenceStatus = "unavailable"
-	default:
-		result.EvidenceID, result.EvidenceStatus = evidence.ID, "saved"
-	}
-	return result, nil
+	return run(ctx, session, worker, selected)
 }
 
 func (o *Orchestrator) run(session Session, worker *sessionWorker, authorize func(context.Context) error) {

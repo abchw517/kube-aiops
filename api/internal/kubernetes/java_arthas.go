@@ -163,7 +163,7 @@ func (c *Client) RunSecureArthas(ctx context.Context, namespace, pod, debugConta
 	port int, command string, timeoutSeconds int, stdout, stderr io.Writer) error {
 	if !validJavaAttachTarget(namespace, pod, debugContainer, 1, port) ||
 		strings.TrimSpace(command) == "" || len(command) > 2048 || strings.ContainsAny(command, "\r\n\x00") ||
-		timeoutSeconds < 1 || timeoutSeconds > 30 {
+		timeoutSeconds < 1 || (timeoutSeconds > 30 && (timeoutSeconds != 120 || !strings.HasPrefix(command, "heapdump "))) {
 		return errors.New("invalid secure Arthas command parameters")
 	}
 	args := []string{"/opt/kube-aiops/secure-session.sh", "command", strconv.Itoa(port), strconv.Itoa(timeoutSeconds), command}

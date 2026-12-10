@@ -108,6 +108,8 @@ const catalogs = {
   "business-lines": [{ id: "yunfan", name: "云帆" }, { id: "platform", name: "平台" }],
 };
 
+let javaHeapPath = { path: "/tmp/dump.hprof", revision: 0 };
+let javaHeap;
 let javaRuntimeMode = "";
 let javaSessionPosts = 0;
 let javaEvidenceCollected = false;
@@ -270,6 +272,33 @@ async function javaRuntime(request, response, url) {
   }
   if (path === `sessions/${javaSessionID}/status`) {
     return json(response, 200, { session: mockJavaSession, candidates: [], canCommand: true, canEnd: false, canInvestigate: javaRuntimeMode === "write" });
+  }
+  if (path === "heap-path") {
+    if (request.method === "POST") {
+      if (javaRuntimeMode !== "write") return json(response, 403, {});
+      const input = await readIncidentBody(request);
+      if (input.revision !== javaHeapPath.revision) return json(response, 409, {});
+      javaHeapPath = { path: input.path, revision: input.revision + 1 };
+    }
+    return json(response, 200, { ...javaHeapPath, canEdit: javaRuntimeMode === "write" });
+  }
+  if (path === `sessions/${javaSessionID}/heap-snapshots`) {
+    const allowed = javaRuntimeMode === "write";
+    if (request.method === "POST") {
+      const body = await readIncidentBody(request);
+      if (!allowed || body.path !== "/tmp/browser.hprof" || !body.confirmed || !body.live) return json(response, 400, {});
+      javaHeap = { id: "e".repeat(32), path: body.path, live: true, createdAt: new Date().toISOString(), state: "collecting" };
+      setTimeout(() => { javaHeap.state = "ready"; javaHeap.size = 26; }, 175);
+      return json(response, 202, javaHeap);
+    }
+    return json(response, 200, {
+      items: javaHeap ? [javaHeap] : [], defaultPath: javaHeapPath.path, canCreate: allowed, canDownload: allowed, canConsole: allowed,
+    });
+  }
+  if (path === `sessions/${javaSessionID}/console` && request.method === "POST") {
+    const body = await readIncidentBody(request);
+    if (javaRuntimeMode !== "write" || body.command !== "memory") return json(response, 400, {});
+    return json(response, 200, { output: "Arthas memory fixture" });
   }
   if (/^sessions\/[0-9a-f]{32}\/evidence$/.test(path)) {
     const items = path === `sessions/${javaSessionID}/evidence` && javaEvidenceCollected

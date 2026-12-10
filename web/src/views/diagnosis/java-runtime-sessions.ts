@@ -1,3 +1,4 @@
+import { bindHeapWorkspace, renderHeapWorkspace } from "./java-heap-workbench.ts";
 import type { JavaRuntimeCommand, JavaRuntimeInvestigation, JavaRuntimeEvidence, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimeSession, JavaRuntimeSessionStatus, JavaRuntimeTarget } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePaths, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
@@ -166,6 +167,7 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench", defaultT
     <div class="java-session-grid">
       <div class="java-session-main">
         <section class="panel java-session-card" data-session-tools hidden></section>
+        ${renderHeapWorkspace()}
         <section class="panel java-session-card" data-session-result hidden>
           <h3>执行结果</h3>
           <div class="java-runtime-tabs" role="group" aria-label="结果视图">
@@ -298,6 +300,7 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
   if (discovery) { bindCreation(root, panel, discovery); return; }
   if (!initialSessionID) return;
   const selectedID = initialSessionID;
+  void bindHeapWorkspace(panel, selectedID);
   const { apiClient } = await import("../../api/client.ts");
   const notice = panel.querySelector<HTMLElement>("[data-session-notice]");
   const phase = panel.querySelector<HTMLElement>("[data-session-phase]");

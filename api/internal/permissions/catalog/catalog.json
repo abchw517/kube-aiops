@@ -1674,6 +1674,46 @@
           "risk": "敏感",
           "rule": "本人会话、证据读取权限与授权集群和命名空间",
           "status": "新增路由"
+        },
+        {
+          "action": "C",
+          "code": "diagnosis.java-runtime.heap.create",
+          "label": "生成 JVM 堆快照",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/sessions/{id}/heap-snapshots",
+          "risk": "敏感",
+          "rule": "授权集群与命名空间",
+          "status": "新增路由"
+        },
+        {
+          "action": "R",
+          "code": "diagnosis.java-runtime.heap.download",
+          "label": "下载 JVM 堆快照",
+          "method": "GET",
+          "path": "/api/v1/diagnostics/java/sessions/{id}/heap-snapshots/{snapshot}/download",
+          "risk": "敏感",
+          "rule": "授权集群与命名空间",
+          "status": "新增路由"
+        },
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.heap.path.manage",
+          "label": "管理默认堆快照路径",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/heap-path",
+          "risk": "敏感",
+          "rule": "授权集群与命名空间",
+          "status": "新增路由"
+        },
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.console.execute",
+          "label": "执行 Arthas 控制窗口命令",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/sessions/{id}/console",
+          "risk": "敏感",
+          "rule": "授权集群与命名空间",
+          "status": "新增路由"
         }
       ]
     }

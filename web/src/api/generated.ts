@@ -1,5 +1,48 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 1b98a499 4cacca1e 4ee1b1d0 7043a335 bb2b5169 b1124bfc 8853b982 35442408
+// Contract source SHA-256 groups: 02c80b00 475a6072 32873d8d ee01d645 c6d07ec0 db69f90f e7970dd8 50775567
+
+export interface JavaHeapPath {
+  "path": string;
+  "revision": number;
+  "canEdit": boolean;
+}
+
+export interface JavaHeapPathUpdate {
+  "path": string;
+  "revision": number;
+}
+
+export interface JavaHeapCreate {
+  "path": string;
+  "live": boolean;
+  "confirmed": boolean;
+}
+
+export interface JavaHeap {
+  "id": string;
+  "path": string;
+  "live": boolean;
+  "state": "collecting" | "ready" | "failed";
+  "createdAt": string;
+  "size"?: number;
+  "errorCode"?: string;
+}
+
+export interface JavaHeapList {
+  "items": Array<JavaHeap>;
+  "defaultPath": string;
+  "canCreate": boolean;
+  "canDownload": boolean;
+  "canConsole": boolean;
+}
+
+export interface JavaConsoleInput {
+  "command": string;
+}
+
+export interface JavaConsoleOutput {
+  "output": string;
+}
 
 export interface ObservabilityScope {
   "environmentId": string;
@@ -1515,6 +1558,31 @@ export interface StopJavaRuntimeSessionParams {
   "id": string;
 }
 
+export interface GetJavaHeapPathParams {
+  "cluster": string;
+  "namespace": string;
+}
+
+export interface SaveJavaHeapPathParams {
+  "cluster": string;
+  "namespace": string;
+  "body": JavaHeapPathUpdate;
+}
+
+export interface ListJavaHeapsParams {
+  "id": string;
+}
+
+export interface CreateJavaHeapParams {
+  "id": string;
+  "body": JavaHeapCreate;
+}
+
+export interface RunJavaConsoleParams {
+  "id": string;
+  "body": JavaConsoleInput;
+}
+
 export interface ApiClientOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
@@ -2230,6 +2298,47 @@ export class KubeAIOpsApiClient {
     let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/stop`;
     const headers: Record<string, string> = {};
     return this.request<void>(path, { method: "POST", headers });
+  }
+
+  async getJavaHeapPath(params: GetJavaHeapPathParams): Promise<JavaHeapPath> {
+    let path = `/api/v1/diagnostics/java/heap-path`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaHeapPath>(path);
+  }
+
+  async saveJavaHeapPath(params: SaveJavaHeapPathParams): Promise<JavaHeapPath> {
+    let path = `/api/v1/diagnostics/java/heap-path`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaHeapPath>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async listJavaHeaps(params: ListJavaHeapsParams): Promise<JavaHeapList> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/heap-snapshots`;
+    return this.request<JavaHeapList>(path);
+  }
+
+  async createJavaHeap(params: CreateJavaHeapParams): Promise<JavaHeap> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/heap-snapshots`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaHeap>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async runJavaConsole(params: RunJavaConsoleParams): Promise<JavaConsoleOutput> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/console`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaConsoleOutput>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
 }

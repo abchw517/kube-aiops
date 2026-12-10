@@ -459,3 +459,33 @@
   .java-evidence-list { max-height: none; }
   .java-session-card[data-session-evidence] > .java-session-heading { display: grid; justify-content: start; gap: 7px; }
 }
+
+[data-java-heap] form, [data-java-console] form {
+  display: grid;
+  gap: 0.75rem;
+}
+[data-java-heap] label, [data-java-console] label {
+  display: grid;
+  gap: 0.35rem;
+}
+[data-java-heap] .java-create-ack {
+  display: flex;
+  align-items: center;
+}
+.java-heap-item {
+  padding-block: 0.85rem;
+  border-top: 1px solid var(--line, #d8e2da);
+}
+.java-heap-item code, [data-heap-command] {
+  overflow-wrap: anywhere;
+}
+.java-console-output {
+  padding: 0.9rem;
+  max-height: 22rem;
+  overflow: auto;
+  border-radius: 0.65rem;
+  background: #142a23;
+  color: #ebf6ec;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

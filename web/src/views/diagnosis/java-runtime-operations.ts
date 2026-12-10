@@ -4,7 +4,7 @@ import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { javaSessionDate } from "./java-runtime-sessions.ts";
 import type { JavaRuntimePage } from "./java-runtime.ts";
 
-const actions = ["发起诊断", "选择 JVM", "执行命令", "结束会话", "取消会话", "会话结束", "证据调查"];
+const actions = ["发起诊断", "选择 JVM", "执行命令", "结束会话", "取消会话", "会话结束", "证据调查", "创建堆快照", "下载堆快照", "修改默认快照路径", "执行控制窗口命令"];
 const outcomes = ["成功", "失败", "拒绝", "已受理", "处理中"];
 function options(values: string[]): string {
   return values.map((value) => `<option value="${h(value)}">${h(value)}</option>`).join("");

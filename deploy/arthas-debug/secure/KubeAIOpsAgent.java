@@ -17,7 +17,7 @@ import java.util.TimerTask;
 public final class KubeAIOpsAgent {
     private static final String CORE = "com.taobao.arthas.core.";
     private static final String DISABLED =
-        "ognl,redefine,retransform,mc,heapdump,dump,vmtool,profiler,watch,tt,trace,monitor,sysprop,sysenv,options";
+        "ognl,redefine,retransform,mc,dump,vmtool,profiler,watch,tt,trace,monitor,sysprop,sysenv,options";
 
     private KubeAIOpsAgent() {}
 

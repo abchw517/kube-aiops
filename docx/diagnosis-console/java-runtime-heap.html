@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arthas 工作台 · JVM 堆快照与控制窗口</title>
+<style>
+:root{--bg:#f1f4ee;--surface:#fffefa;--ink:#192f28;--muted:#50665b;--line:#d9e4da;--accent:#205745;--accent-dark:#174537;--soft:#e4f1e7;--warm:#f9eedb;--warn:#77501d;--bad:#933d35;--shadow:0 10px 26px #2446330d}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}button,input,select,textarea{font:inherit;color:inherit}button,a,summary,select{cursor:pointer}button{padding:7px 12px;min-height:36px;border:1px solid #cbdad0;border-radius:10px;background:var(--surface);font-weight:650;white-space:nowrap}button:hover:not(:disabled){background:#edf5eb}button:disabled{cursor:default;color:#687d72;background:#f4f5ef}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,pre:focus-visible{outline:3px solid #398066;outline-offset:2px}input[type=checkbox]{accent-color:var(--accent)}input:not([type=checkbox]),select{border:1px solid #c2d3c7;border-radius:8px;padding:7px 9px;background:var(--surface);min-width:0;max-width:100%}.primary{background:var(--accent);border-color:var(--accent);color:#fff}.primary:hover:not(:disabled){background:var(--accent-dark)}.ghost{border-color:transparent;background:transparent;color:var(--accent)}.small{min-height:31px;padding:4px 8px;font-size:13px}.mono,code,pre{font-family:Consolas,"SFMono-Regular",monospace}.wrap{overflow-wrap:anywhere}.muted{color:var(--muted)}.meta{font-size:12px}.warn{color:var(--warn)}.error{color:var(--bad);font-weight:650}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.between{justify-content:space-between}.tag{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;color:var(--accent-dark);background:#d9eddf;white-space:nowrap;font-size:12px;font-weight:750}.tag.neutral{background:#e9eee7;color:var(--muted)}.tag.warn{background:var(--warm);color:var(--warn)}.tag.bad{background:#f9e9e5;color:var(--bad)}h1,h2,h3,p{margin:0}h1{font-size:33px;letter-spacing:-.035em;line-height:1.15}h2{font-size:19px;letter-spacing:-.02em}h3{font-size:15px}.top{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 22px;min-height:62px;border-bottom:1px solid var(--line);background:var(--surface)}.brand{font-size:18px;font-weight:820;letter-spacing:-.02em;white-space:nowrap}.brand b{display:inline-grid;place-items:center;margin-right:8px;width:33px;height:33px;border-radius:10px;color:white;background:var(--accent)}.top .sector{border-left:1px solid var(--line);padding-left:12px}.top label{font-size:12px;font-weight:700}.shell{display:grid;grid-template-columns:188px minmax(0,1fr);min-height:calc(100vh - 62px)}aside{border-right:1px solid var(--line);padding:23px 12px;background:#eff3eb}aside nav{position:sticky;top:86px;display:grid;gap:5px}aside nav p{margin:0 9px 6px;font-weight:780;color:var(--muted)}aside nav button{text-align:left;background:transparent;border-color:transparent;color:var(--muted)}aside nav button.active{background:#dcece0;color:var(--accent-dark);border-color:#d3e6d7}main{width:100%;max-width:1450px;margin:0 auto;padding:21px 26px 40px;min-width:0}.crumb{color:var(--muted);font-size:12px;margin-bottom:10px}.head{margin-bottom:15px}.head p{margin-top:6px;color:var(--muted)}.card{min-width:0;border:1px solid var(--line);border-radius:17px;background:var(--surface);box-shadow:var(--shadow)}.target{margin-bottom:15px;padding:13px 16px;background:linear-gradient(110deg,#e1efe4,#f2f8ed)}.target .name{font-size:19px;font-weight:800;margin:5px 0}.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(295px,1fr);gap:14px;align-items:start}.stack{display:grid;gap:13px;min-width:0}.pad{padding:13px 16px}.title-row{padding:12px 15px;border-bottom:1px solid var(--line)}.tabs{display:flex;gap:13px;overflow:auto;padding:0 13px;border-bottom:1px solid var(--line)}.tabs button{background:none;color:var(--muted);border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 4px}.tabs>.tag{align-self:center}.tabs button.active{color:var(--accent-dark);border-bottom-color:var(--accent)}.preset{margin:9px 0}.preset button[aria-pressed=true]{background:var(--soft);border-color:#abc9b6;color:var(--accent-dark)}.field{display:grid;gap:3px;font-weight:650}.field span{font-size:12px;color:var(--muted)}.field input,.field select{width:100%}.template-form{align-items:end}.template-form .field{flex:1;min-width:130px}.note{padding:8px 10px;background:#f0f6ec;border-radius:9px;margin:8px 0;font-size:13px}.note.warn{background:var(--warm)}.terminal{background:#172c25;color:#e8f6ed;border-radius:12px;margin-top:11px;overflow:hidden;border:1px solid #223e31}.terminal-top{padding:8px 10px;border-bottom:1px solid #3c5649;background:#233c32}.terminal-top .muted{color:#c2dcd0}.terminal-top button{color:#e8f6ed;background:#284739;border-color:#506c5e}.terminal pre{padding:11px 12px;margin:0;min-height:130px;max-height:290px;overflow:auto;line-height:1.65;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}.prompt{display:flex;align-items:center;gap:8px;padding:9px 10px;border-top:1px solid #3c5649}.prompt input{flex:1;min-width:0;background:#213b30;color:#eefbf2;border-color:#516e5f}.prompt span{font-size:12px;color:#aee2bc}.terminal .primary{background:#38735b;border-color:#5b957b}.commands{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}.file{padding:10px 0;border-bottom:1px solid var(--line)}.file:last-child{border-bottom:0}.file strong{display:block;overflow-wrap:anywhere}.file .row{margin-top:5px}.file summary{font-weight:630}.file-list{max-height:422px;overflow:auto}.kv{margin:8px 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 10px}.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}.policy-card{max-width:920px}.storage-form{display:grid;gap:9px;margin-top:10px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 11px}.form-grid .full{grid-column:1/-1}.form-grid p{margin-bottom:4px}.foot{margin-top:10px}.audit{max-width:920px}.audit-event{display:grid;grid-template-columns:86px minmax(0,1fr) max-content;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line)}.audit-event:last-child{border:0}.audit-event code{overflow-wrap:anywhere}dialog{width:min(560px,calc(100% - 18px));max-height:87vh;overflow:auto;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink);padding:0;box-shadow:0 23px 70px #1e352d44}dialog::backdrop{background:#17302655}dialog header,dialog footer{display:flex;align-items:center;justify-content:space-between;gap:7px;position:sticky;background:var(--surface);padding:10px 14px}dialog header{top:0;border-bottom:1px solid var(--line)}dialog footer{bottom:0;border-top:1px solid var(--line);justify-content:flex-end;flex-wrap:wrap}.dialog-content{padding:12px 14px}.toast{position:fixed;bottom:15px;right:15px;z-index:6;color:white;background:#214f40;border-radius:9px;padding:8px 12px;max-width:calc(100% - 30px);box-shadow:var(--shadow)}[hidden]{display:none!important}
+@media(max-width:1000px){.shell{grid-template-columns:154px minmax(0,1fr)}main{padding-inline:15px}}@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.file-list{max-height:none}}@media(max-width:640px){.top{padding:7px 9px}.top .sector,.top .tag{display:none}.top label span{display:none}.top select{font-size:12px;padding:5px}.brand{font-size:15px}.brand b{width:25px;height:25px}.shell{display:block}aside{padding:5px 8px;border-bottom:1px solid var(--line)}aside nav{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}aside nav p{display:none}aside nav button{font-size:12px;text-align:center;padding-inline:4px}main{padding:12px 8px 30px}h1{font-size:26px}.target,.pad,.title-row{padding:10px 11px}.target .name{font-size:16px}.form-grid{grid-template-columns:minmax(0,1fr)}.prompt{flex-wrap:wrap}.prompt input{min-width:110px}.audit-event{grid-template-columns:62px minmax(0,1fr) max-content}.tab-action{gap:3px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="row"><div class="brand"><b aria-hidden="true">K</b>kube-aiops</div><span class="sector muted">诊断控制台 / Arthas 工作台</span></div>
+<div class="row"><span class="tag neutral">原型 · 模拟数据</span><label for="role"><span>演示角色 </span><select id="role" aria-label="演示角色"><option value="diagnoser" selected>诊断运维</option><option value="executor">控制窗口执行员</option><option value="admin">存储管理员</option><option value="viewer">会话查看者</option></select></label><button id="design" class="small">设计说明</button></div></header>
+<div class="shell"><aside><nav aria-label="Arthas 工作台"><p>Arthas 工作台</p><button data-nav="session">诊断任务</button><button data-nav="storage">运行策略</button><button data-nav="audit">JVM 操作记录</button></nav></aside><main id="main"></main></div>
+<dialog id="modal" aria-labelledby="modal-title"></dialog><div id="toast" class="toast" role="status" hidden></div>
+<script>
+"use strict";
+const main=document.querySelector('#main'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast');
+const scope='dev / dev-base', pod='kalala-data-purge-service-868bd9849b-k4ndt', container='kalala-data-purge-service', pid=1, sessionId='demo-ce90d3d1';
+const modes={live:'仅存活对象',all:'全部对象'};
+const roles={diagnoser:{name:'诊断运维',capture:true,download:true},executor:{name:'控制窗口执行员',capture:true,download:true,execute:true},admin:{name:'存储管理员',manage:true},viewer:{name:'会话查看者'}};
+const state={page:'session',role:'diagnoser',active:true,tool:'template',group:'JVM 概览',preset:'JVM 基础信息',rail:'evidence',evidence:false,selected:false,ai:false,templateResult:'',files:[],terminal:[],audits:[],sequence:0,command:null,storage:{path:'/tmp/dump.hprof',revision:1},draft:null,lastFailure:false};
+const groups={'JVM 概览':['JVM 基础信息','JVM Dashboard'],'线程分析':['繁忙线程','线程堆栈'],'方法分析':['已加载方法查询'],'类加载':['类加载查询']};
+const samples={
+ 'jvm':'RUNTIME\n JAVA_VERSION  21.0.3\n VM_NAME       OpenJDK 64-Bit Server VM\n\nTHREAD\n COUNT         96\n DAEMON        92\n DEADLOCK      0\nAffect(row-cnt: 1) cost in 18 ms.',
+ 'dashboard -n 1':'ID    NAME             STATE         CPU%\n21    http-worker-1    RUNNABLE      2.1\n37    scheduler-1      TIMED_WAITING 0.2\n\nMemory  used  committed  max\nheap    63M   107M       768M\nProcess ends after 1 time(s).',
+ 'thread -n 3':'ID    NAME             STATE         CPU%\n21    http-worker-1    RUNNABLE      2.1\n37    scheduler-1      TIMED_WAITING 0.2\n16    GC Thread#0      RUNNABLE      0.1',
+ 'memory':'Memory   used  committed  max\nheap     63M   107M       768M\nnonheap  140M  155M       704M'
+};
+const $=id=>document.getElementById(id);
+const h=value=>String(value??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
+const button=(label,act,css='',attrs='')=>`<button type="button" class="${css}" data-act="${act}" ${attrs}>${label}</button>`;
+const pill=(label,kind='')=>`<span class="tag ${kind}">${label}</span>`;
+const has=permission=>Boolean(roles[state.role][permission]);
+const can=permission=>has(permission)&&state.active;
+const disabled=(value,reason='')=>value?`disabled${reason?' title="'+h(reason)+'"':''}`:'';
+const timeFormat=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Shanghai'});
+const now=()=>timeFormat.format(new Date());
+const collecting=()=>state.files.some(file=>file.state==='collecting');
+const snapshotAccess=()=>can('capture')&&!collecting()&&!state.command;
+const heapCommand=(mode,path)=>'heapdump '+(mode==='all'?'':'--live ')+path;
+const fileName=file=>file.path.split('/').at(-1);
+const validPath=path=>/^\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.hprof$/.test(path);
+const tab=(label,key,selected)=>button(label,key,selected?'active':'',`aria-pressed="${selected}"`);
+const targetText=()=>state.active?'诊断进行中':'会话已结束';
+let timer,commandDraft='';
+function notify(message){toast.textContent=message;toast.hidden=false;clearTimeout(timer);timer=setTimeout(()=>toast.hidden=true,3500);}
+function audit(action,status,detail,actor=roles[state.role].name){state.audits.unshift({action,status,detail,time:now(),actor});}
+function title(section,name,summary,actions=''){return `<div class="crumb">诊断控制台 / Arthas 工作台 / ${section}</div><header class="head row between"><div><h1>${name}</h1><p>${summary}</p></div><div class="row">${actions}</div></header>`;}
+function render(){
+  for(const button of document.querySelectorAll('[data-nav]')){const selected=button.dataset.nav===state.page;button.classList.toggle('active',selected);if(selected)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}
+  main.innerHTML={session:sessionHTML,storage:storageHTML,audit:auditHTML}[state.page]();
+  const output=$('terminal-output');if(output)output.scrollTop=output.scrollHeight;
+}
+function go(page){if(modal.open)modal.close();state.page=page;render();window.scrollTo(0,0);}
+function sessionHTML(){
+ return title('诊断任务','会话诊断','执行诊断模板、导出 JVM 堆快照，或在授权后使用 Arthas 控制窗口。',button('操作记录','nav:audit','small'))+
+ `<section class="card target" aria-label="会话目标"><div class="row between"><div class="row">${pill(targetText(),state.active?'':'neutral')}${pill('PID '+pid,'neutral')}</div>${button('停止诊断','stop','small',disabled(!state.active||!has('capture')||collecting(),'采集阶段结束后可停止诊断'))}</div>
+ <div class="name wrap">${pod} / ${container}</div><div class="muted meta">${scope} · 会话 ${sessionId} · Arthas 4.3.4 · 启动镜像 v2</div>${collecting()?'<p class="meta warn">JVM 正在生成堆快照。采集完成后可停止诊断。</p>':''}</section>
+ <div class="grid"><div class="stack">
+ <section class="card"><div class="title-row row between"><h2>JVM 诊断</h2><div class="row tab-action">${button('快照','snapshot','primary',disabled(!snapshotAccess(),'需要快照创建权限、活动会话且当前无采集任务'))}${button('路径配置','nav:storage','ghost small')}</div></div>
+ <div class="tabs" role="group" aria-label="JVM 诊断模式">${tab('诊断模板','tool:template',state.tool==='template')}${tab('Arthas 控制窗口','tool:console',state.tool==='console')}${has('execute')?'':pill('需执行权限','neutral')}</div>
+ <div class="pad">${state.tool==='template'?templateHTML():consoleHTML()}</div></section>
+ ${state.templateResult&&state.tool==='template'?`<section class="card pad"><h2>模板结果</h2><div class="note">${h(state.templateResult)}</div></section>`:''}
+ </div><section class="card"><div class="tabs" role="group" aria-label="诊断资料">${tab('证据与 AI','rail:evidence',state.rail==='evidence')}${tab('快照文件 · '+state.files.length,'rail:files',state.rail==='files')}</div>
+ <div class="pad">${state.rail==='evidence'?evidenceHTML():filesHTML()}</div></section></div>`;
+}
+function templateHTML(){
+ return `<div class="row preset">${Object.keys(groups).map(group=>button(group,'group:'+group,'small',`aria-pressed="${state.group===group}"`)).join('')}</div>
+ <div class="row template-form"><label class="field"><span>诊断模板</span><select id="preset" aria-label="诊断模板">${groups[state.group].map(p=>`<option ${p===state.preset?'selected':''}>${p}</option>`).join('')}</select></label>
+ ${button('执行模板','template','primary',disabled(!can('capture')))}</div>
+ <div class="note muted">堆快照用于分析 Java 堆中的对象，生成后在「快照文件」下载 .hprof。</div>`;
+}
+function consoleHTML(){
+ const allowed=can('execute'),busy=Boolean(state.command),paused=collecting();
+ const info=!state.active?'会话已结束，历史输出仍可查看。':!has('execute')?'需要当前范围的 Arthas 命令执行权限。可切换顶部演示角色查看执行效果。':paused?'正在采集堆快照，采集完成后可执行其他命令。':'输入已放行的 Arthas 命令并按回车。';
+ const text=has('execute')&&state.terminal.length?state.terminal.map(entry=>`[arthas@${pid}]$ ${entry.command}\n${entry.output}`).join('\n\n'):'Arthas 控制窗口 · 等待命令';
+ return `<div class="row between"><div class="row"><h3>Arthas 会话</h3>${pill(allowed?'可执行':state.active?'未授权':'已关闭',allowed?'':'warn')}</div>
+ ${button('命令范围','command-help','ghost small')}</div><p class="muted meta">${info}</p>
+ <div class="terminal"><div class="terminal-top row between"><span class="mono">arthas@${pid} <span class="muted">· ${scope}</span></span>
+ ${button('停止当前命令','stop-command','small',disabled(!allowed||!busy))}</div>
+ <pre id="terminal-output" tabindex="0" aria-label="Arthas 输出" aria-live="polite">${h(text)}</pre>
+ <form id="command-form" class="prompt"><span class="mono" aria-hidden="true">[arthas@${pid}]$</span>
+ <input id="command" class="mono" aria-label="Arthas 命令" placeholder="输入 Arthas 命令" spellcheck="false" autocomplete="off" maxlength="200" value="${allowed?h(commandDraft):''}" ${disabled(!allowed||busy||paused)}>
+ <button class="primary" type="submit" ${disabled(!allowed||busy||paused)}>${busy?'执行中…':'执行'}</button></form></div>
+ <div class="commands" aria-label="常用命令">${Object.keys(samples).map(command=>button(`<code>${command}</code>`,'pick:'+command,'small',disabled(!allowed||busy||paused))).join('')}</div>`;
+}
+function evidenceHTML(){return `<div class="row between"><h2>结构化证据</h2>${pill((state.evidence?'1':'0')+' 条','neutral')}</div>
+ ${state.evidence?`<div class="file row"><input id="evidence-check" type="checkbox" aria-label="选择 JVM 基础信息" ${state.selected?'checked':''}><details><summary>JVM 基础信息</summary><p class="muted meta">当前线程数 96 · 死锁数 0 · PID 1</p></details></div>`:'<p class="note muted">暂无 JVM 基础信息证据。可执行诊断模板采集。</p>'}
+ <div class="row foot">${button('调查所选证据','ai','primary small',disabled(!state.selected||!can('capture')))}</div>
+ ${state.ai?'<p class="note" role="status">模拟调查已完成。当前快照记录 96 个线程和 0 个死锁。</p>':''}`;}
+function fileState(file){return file.state==='ready'?pill('可下载'):file.state==='failed'?pill('生成失败','bad'):pill('采集中','warn');}
+function filesHTML(){return `<div class="row between"><h2>JVM 堆快照</h2>${button('快照','snapshot','ghost small',disabled(!snapshotAccess()))}</div>
+ <p class="muted meta">与当前会话绑定 · ${state.files.length} 个文件任务</p>
+ ${state.files.length?`<div class="file-list" aria-live="polite">${state.files.map(file=>`<article class="file" data-file="${file.id}"><div class="row between"><strong class="mono">${h(fileName(file))}</strong>${fileState(file)}</div>
+ <p class="muted meta">${modes[file.mode]} · ${h(file.created)}</p>
+ <p class="muted meta mono wrap">${h(file.path)}</p><div class="row">${button('详情','file:'+file.id,'small')}${file.state==='ready'?button('下载 HPROF','download:'+file.id,'primary small',disabled(!state.active||!has('download'),'需要堆快照下载权限')):file.state==='failed'?button('重新生成','retry:'+file.id,'small',disabled(!snapshotAccess())):''}</div></article>`).join('')}</div>`:'<p class="note muted">暂无堆快照。填写目标容器中的输出路径，生成完成即可下载。</p>'}`;}
+function storageHTML(){
+ const current=state.storage;
+ return title('运行策略 / 快照路径','快照路径','为当前命名空间配置目标 JVM 容器内的默认 HPROF 文件路径。',button('返回会话','nav:session','small'))+
+ `<section class="card policy-card"><div class="title-row row between"><h2>默认输出路径</h2><div class="row">${pill(scope,'neutral')}${pill('生效 v'+current.revision)}</div></div><div class="pad">
+ <div class="wrap"><div class="meta muted">当前生效路径</div><code>${h(current.path)}</code></div>
+ ${has('manage')?`<form id="storage-form" class="storage-form">
+ <label class="field"><span>默认文件路径</span><input name="path" value="${h(state.draft??current.path)}" placeholder="/tmp/dump.hprof" required maxlength="240"></label>
+ <div class="row"><button type="submit" class="primary">保存默认路径</button></div><p id="storage-msg" class="error meta" role="alert" hidden></p></form>`
+ :'<p class="note muted">当前角色可查看默认路径。修改需要快照路径管理权限。</p>'}
+ <p class="note muted">创建快照时可为本次采集修改路径。历史记录会保留实际写入的文件路径。</p>
+ </div></section>`;
+}
+function auditHTML(){return title('JVM 操作记录','JVM 操作记录','查看快照创建、下载、路径变更和 Arthas 命令的操作结果。',button('返回会话','nav:session','small'))+
+ `<section class="card audit pad"><div class="row between"><h2>操作记录</h2>${pill(scope,'neutral')}</div>
+ ${state.audits.length?state.audits.map(entry=>`<div class="audit-event"><small class="muted">${entry.time.slice(-8)}</small><div class="wrap"><strong>${h(entry.action)}</strong><div class="muted meta">${h(entry.actor)} · ${h(entry.detail)}</div></div>${pill(h(entry.status),entry.status==='成功'?'':'warn')}</div>`).join(''):'<p class="note muted">当前演示还没有操作记录。</p>'}</section>`;}
+</script>
+<script>
+"use strict";
+function dialog(title,body,{submit='',handler=null,close='取消'}={}){
+ modal.innerHTML=`<form><header><h2 id="modal-title">${title}</h2><button type="button" data-close class="ghost small" aria-label="关闭">✕</button></header><div class="dialog-content">${body}<p id="modal-error" class="error meta" role="alert" hidden></p></div><footer><button type="button" data-close>${close}</button>${submit?`<button type="submit" class="primary">${submit}</button>`:''}</footer></form>`;
+ modal.querySelector('form').onsubmit=event=>{event.preventDefault();const error=handler?.(new FormData(event.currentTarget));if(error){$('modal-error').textContent=error;$('modal-error').hidden=false;}};
+ if(!modal.open)modal.showModal();
+}
+function snapshotDialog(file){
+ if(!snapshotAccess())return;
+ const mode=file?.mode??'live',path=file?.path??state.storage.path;
+ dialog('生成 JVM 堆快照',`<dl class="kv"><dt>目标 JVM</dt><dd>${scope} · ${container} · PID ${pid}</dd></dl>
+ <div class="storage-form"><label class="field"><span>采集范围</span><select name="heapMode" id="heap-mode">
+ ${Object.entries(modes).map(([key,label])=>`<option value="${key}" ${key===mode?'selected':''}>${label}${key==='live'?'（--live）':''}</option>`).join('')}</select></label>
+ <label class="field"><span>目标容器内的输出路径</span><input name="heapPath" id="heap-path" value="${h(path)}" placeholder="/tmp/dump.hprof" required maxlength="240" autofocus></label>
+ <p class="muted meta">请输入带 .hprof 文件名的绝对路径。父目录须已存在且可写。</p>
+ <div class="note"><span class="meta muted">Arthas 命令预览</span><br><code id="heap-command-preview" class="wrap">${heapCommand(mode,h(path))}</code></div>
+ <div class="note warn">堆采集可能触发 GC、导致 JVM 停顿，并占用目标容器磁盘空间。HPROF 可能包含业务数据或凭据。</div>
+ <label class="row"><input name="ack" type="checkbox"> 我已了解堆快照对目标 JVM 的影响</label></div>`,
+ {submit:'确认生成快照',handler:data=>{
+   if(!snapshotAccess())return '当前会话无法开始采集，请先查看进行中的操作。';
+   if(!data.has('ack'))return '请先确认已了解采集影响。';
+   const mode=data.get('heapMode'),path=String(data.get('heapPath')).trim();
+   if(!Object.hasOwn(modes,mode))return '请选择堆采集范围。';
+   if(!validPath(path))return '请输入有效的 .hprof 绝对文件路径，例如 /tmp/dump.hprof。';
+   if(state.files.some(item=>item.path===path&&item.state==='ready'))return '此路径已有快照，请换一个文件名。';
+   const id='HEAP-'+String(++state.sequence).padStart(3,'0');
+   const file={id,mode,path,state:'collecting',created:now(),actor:roles[state.role].name};
+   state.files.unshift(file);
+   const fail=state.lastFailure;state.lastFailure=false;
+   audit('创建堆快照','已提交',id+' · '+modes[mode]+' · '+path+' · PID '+pid);
+   modal.close();state.rail='files';render();
+   setTimeout(()=>{
+     file.state=fail?'failed':'ready';
+     audit('生成堆快照',fail?'失败':'成功',id+' · '+path+(fail?' · 模拟路径不可写':''),file.actor);
+     if(state.page==='session'){render();notify(fail?'目标路径不可写。请检查路径后重试。':'堆快照已可下载');}
+   },1050);
+ }});
+}
+function fileDetails(file){
+ dialog('堆快照详情 · '+file.id,`<dl class="kv"><dt>状态</dt><dd>${fileState(file)}</dd><dt>容器路径</dt><dd><code>${h(file.path)}</code></dd>
+ <dt>采集范围</dt><dd>${modes[file.mode]}</dd><dt>目标会话</dt><dd>${sessionId} · PID ${pid}</dd><dt>创建时间</dt><dd>${file.created}（UTC+8）</dd><dt>操作人</dt><dd>${h(file.actor)}</dd></dl>
+ ${file.state==='failed'?'<p class="note warn">模拟写入失败。请确认父目录已存在且目标 JVM 有写入权限。</p>':''}
+ ${file.state==='ready'?`<p class="note muted">会话仍有效且源文件可访问时，可在页面下载。演示下载为空的 HPROF 文件。</p>${button('下载 HPROF','download:'+file.id,'primary',disabled(!state.active||!has('download')))}`:''}`,{close:'关闭'});
+}
+function sampleHprof(){
+ const magic=new TextEncoder().encode('JAVA PROFILE 1.0.2\0');
+ const bytes=new Uint8Array(magic.length+12+18);
+ bytes.set(magic);
+ const view=new DataView(bytes.buffer);
+ view.setUint32(magic.length,8);
+ view.setBigUint64(magic.length+4,BigInt(Date.now()));
+ // An empty heap segment and its end marker carry no heap objects.
+ bytes[magic.length+12]=0x1c;
+ bytes[magic.length+21]=0x2c;
+ return new Blob([bytes],{type:'application/octet-stream'});
+}
+function download(file){
+ if(!file||file.state!=='ready'||!state.active||!has('download'))return;
+ const url=URL.createObjectURL(sampleHprof());
+ const link=document.createElement('a');
+ link.href=url;link.download=fileName(file);link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),5000);
+ audit('下载堆快照','成功',file.id+' · '+file.path);notify('已下载空的 HPROF 示例');
+}
+function commandHelp(){
+ dialog('Arthas 命令执行范围',`<dl class="kv"><dt>执行权限</dt><dd>Arthas 控制窗口执行 · 当前集群及命名空间</dd><dt>会话状态</dt><dd>${targetText()} · PID ${pid}</dd><dt>原型命令</dt><dd>${Object.keys(samples).map(cmd=>`<code>${cmd}</code>`).join('、')}</dd><dt>结果</dt><dd>显示 Arthas 命令及其输出、成功、停止或拒绝状态。</dd></dl><p class="note muted">服务端按命令及参数白名单处理。heapdump 由「快照」入口发起，使用独立的创建与下载权限。</p>`,{close:'关闭'});
+}
+function submitCommand(val){
+ if(!can('execute')||state.command||collecting())return;
+ const command=val.trim().replace(/\s+/g,' ');
+ if(!command)return;
+ commandDraft='';
+ if(!Object.hasOwn(samples,command)){
+  const message=/^heapdump(?: |$)/.test(command)?'请使用「快照」入口指定输出路径并生成 HPROF。':'拒绝：此命令或参数未获放行。';
+  state.terminal.push({command,output:message});audit('Arthas 命令','拒绝','不匹配允许命令 · '+sessionId);render();$('command')?.focus();return;
+ }
+ const entry={command,output:'正在执行…',actor:roles[state.role].name};
+ state.command=entry;state.terminal.push(entry);render();
+ setTimeout(()=>{
+  if(state.command!==entry)return;
+  entry.output=samples[command];state.command=null;audit('Arthas 命令','成功',command+' · PID '+pid,entry.actor);
+  if(state.page==='session'&&state.tool==='console'){render();$('command')?.focus();}
+ },820);
+}
+function cancelCommand(reason){
+ if(!state.command)return;
+ const entry=state.command;
+ entry.output=reason;state.command=null;audit('Arthas 命令','已停止',entry.command+' · '+reason,entry.actor);
+}
+function saveDefaultPath(form){
+ if(!has('manage'))return;
+ const path=String(new FormData(form).get('path')).trim();
+ if(!validPath(path)){
+   $('storage-msg').textContent='请输入有效的 .hprof 绝对文件路径，例如 /tmp/dump.hprof。';
+   $('storage-msg').hidden=false;return;
+ }
+ state.storage={path,revision:state.storage.revision+1};state.draft=null;
+ audit('修改默认快照路径','成功',path+' · v'+state.storage.revision);render();notify('默认路径已保存');
+}
+function stopSession(){
+ if(!can('capture')||collecting())return;
+ dialog('停止诊断',`<p>停止 ${sessionId} 后，控制窗口将关闭执行。会话结束后保留快照记录，文件需要在结束前下载。</p>`,{submit:'确认停止',handler:()=>{
+  if(!can('capture')||collecting())return '当前会话暂时无法停止。';
+  cancelCommand('会话结束，命令已停止。');state.active=false;
+  audit('停止诊断','成功',sessionId);modal.close();render();notify('诊断已停止');
+ }});
+}
+function design(){
+ dialog('设计说明',`<h3>HPROF 堆快照</h3><p>用户为单次 <a href="https://arthas.aliyun.com/doc/heapdump.html" target="_blank" rel="noopener">heapdump</a> 指定目标 JVM 容器内的输出文件，默认 <code>/tmp/dump.hprof</code>。服务端核对目标 JVM 和路径，拒绝已有文件。写入权限与可用空间由实际采集结果确认。默认采集存活对象。</p>
+ <h3 style="margin-top:10px">页面下载</h3><p>授权用户在快照列表按记录下载 .hprof。服务端从记录绑定的源容器读取对应文件，下载时再次核验范围、文件位置与可读性。下载需要活动会话。容器删除或文件清理后无法下载。原型只下载空的 HPROF 示例。</p>
+ <h3 style="margin-top:10px">控制窗口与授权</h3><p>控制窗口绑定当前会话。创建快照、下载、修改默认路径与执行控制窗口命令分别授权，并记录操作者、会话和结果。</p>
+ <p class="note muted">演示入口：切换顶部角色。浏览器中的状态随重载恢复。所有动作均为模拟。</p>
+ ${button('模拟下一次路径不可写','simulate-failure','small',disabled(!can('capture')))}`,{close:'关闭'});
+}
+document.addEventListener('click',event=>{
+ const node=event.target.closest('button');if(!node||node.disabled)return;
+ if(node.hasAttribute('data-close')){modal.close();return;}
+ if(node.id==='design'){design();return;}
+ if(node.dataset.nav){go(node.dataset.nav);return;}
+ if(!node.dataset.act)return;
+ const [action,arg]=node.dataset.act.split(':');
+ const file=state.files.find(item=>item.id===arg);
+ switch(action){
+ case 'nav':go(arg);break;
+ case 'tool':state.tool=arg;render();main.querySelector(`[data-act="tool:${arg}"]`)?.focus();break;
+ case 'rail':state.rail=arg;render();main.querySelector(`[data-act="rail:${arg}"]`)?.focus();break;
+ case 'group':state.group=arg;state.preset=groups[arg][0];render();main.querySelector(`[data-act="group:${arg}"]`)?.focus();break;
+ case 'template':
+  if(can('capture')){state.templateResult='已执行 '+state.preset+' · 模拟结果';if(state.preset==='JVM 基础信息'){state.evidence=true;state.selected=true;state.rail='evidence';}render();}break;
+ case 'ai':if(can('capture')&&state.selected){state.ai=true;render();}break;
+ case 'snapshot':snapshotDialog();break;
+ case 'retry':snapshotDialog(file);break;
+ case 'file':if(file)fileDetails(file);break;
+ case 'download':download(file);break;
+ case 'command-help':commandHelp();break;
+ case 'pick':if(can('execute')&&!state.command){commandDraft=arg;$('command').value=arg;$('command').focus();}break;
+ case 'stop-command':if(can('execute')){cancelCommand('操作者已停止当前命令。');render();$('command')?.focus();}break;
+ case 'stop':stopSession();break;
+ case 'simulate-failure':state.lastFailure=true;modal.close();notify('下一次快照将模拟目标路径不可写');break;
+ }
+});
+document.addEventListener('submit',event=>{
+ const id=event.target.id;
+ if(id==='command-form'){event.preventDefault();submitCommand($('command').value);}
+ if(id==='storage-form'){event.preventDefault();saveDefaultPath(event.target);}
+});
+function updateCommandPreview(){
+ const path=$('heap-path').value.trim();
+ $('heap-command-preview').textContent=validPath(path)?heapCommand($('heap-mode').value,path):'请输入有效的 .hprof 绝对文件路径';
+ $('modal-error').hidden=true;
+}
+document.addEventListener('input',event=>{
+ if(event.target.id==='command')commandDraft=event.target.value;
+ if(event.target.id==='heap-path')updateCommandPreview();
+ if(event.target.closest('#storage-form')){state.draft=event.target.value;$('storage-msg').hidden=true;}
+});
+document.addEventListener('change',event=>{
+ const input=event.target;
+ if(input.id==='role'){
+   if(state.command&&!roles[input.value].execute)cancelCommand('执行权限已撤销，命令已停止。');
+   state.role=input.value;state.draft=null;commandDraft='';
+   if(modal.open)modal.close();
+   render();
+ }else if(input.id==='heap-mode')updateCommandPreview();
+ else if(input.name==='ack'&&input.checked&&modal.contains(input))$('modal-error').hidden=true;
+ else if(input.id==='preset')state.preset=input.value;
+ else if(input.id==='evidence-check'){state.selected=input.checked;render();$('evidence-check')?.focus();}
+});
+render();
+</script>
+</body>
+</html>
