@@ -12,8 +12,8 @@ export function renderJavaRuntimePolicy(scope: Scope): string {
       <h2>当前诊断能力</h2><p>${scope.namespace ? "正在核对范围能力…" : "选择授权的命名空间后查看诊断能力。"}</p>
     </section>
     <nav class="java-runtime-tabs" aria-label="运行策略视图">
-      <button type="button" data-policy-tab="overview" aria-pressed="true">能力与策略</button>
-      <button type="button" data-policy-tab="images" aria-pressed="false">Arthas 镜像</button>
+      <button type="button" data-policy-tab="overview" aria-pressed="true">范围就绪</button>
+      <button type="button" data-policy-tab="images" aria-pressed="false">Arthas 调试镜像</button>
       <button type="button" data-policy-tab="changes" aria-pressed="false">变更记录</button>
     </nav>
     <p role="status" data-java-policy-notice hidden></p>

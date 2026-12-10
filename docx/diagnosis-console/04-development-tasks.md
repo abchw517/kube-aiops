@@ -312,9 +312,9 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 **当前边界：** 以上完成的是固定 JVM 发现命令的 Kubernetes Streaming Transport 与安全身份适配，不等于 Arthas Attach、Terminal、PortForward、命令工作台或停止清理已完成。仍需在 Kubernetes v1.36.4 + containerd 的真实集群验证 Ephemeral Container targetContainerName、跨 PID/Mount Namespace、Java 8/21 Attach、网络策略和 PSA/SELinux；随后才能继续实现 Attach/Ready/PortForward。
 
-### DC-JR-T12 Java Runtime 原型对齐
+### DC-JR-T12 Arthas 工作台原型对齐
 
-- 在 `page-registry.ts` 注册 Java Runtime 分组，在 `diagnostic-routes.ts` 解析三个入口、工作台和旧链接。
+- 在 `page-registry.ts` 注册 Arthas 工作台分组，在 `diagnostic-routes.ts` 解析六个入口、会话诊断和旧链接。
 - 在 `java-runtime.ts` 拆分范围发现、总览统计、实例详情、分组筛选与任务历史。在 `java-runtime-sessions.ts` 实现创建向导、会话状态、只读模板及证据操作。
 - 验收使用前端测试、浏览器 API 夹具，以及真实 Go Portal API 配合本地运行时、Alertmanager 与 Holmes 夹具。对应 DC-JR-UT12。
 
@@ -388,7 +388,7 @@ DC-JR-T10 使用授权 Alertmanager 快照、单 Pod 只读匹配、人工确认
 - 在 `web/src/views/diagnosis/java-runtime-images.ts` 对齐运行策略三页签，在 OpenAPI 和客户端同步请求响应。将旧版已发布记录保留在版本历史，保留现有会话镜像快照。
 - 按 [测试用例](05-unit-test-cases.md#arthas-调试镜像平台配置) 验证权限隔离、并发版本保护和回滚。
 
-### Java Runtime 运行策略与工作区校准
+### Arthas 工作台运行策略与工作区校准
 
 Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号与并发写一致性，普通和告警入口共用范围策略。页面通过独立请求挂载策略卡片和镜像卡片，并通过任务证据接口渲染侧滑详情。
 
@@ -407,3 +407,7 @@ Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号�
 ### Arthas 控制台统一配置
 
 更新镜像管理路由、运行资格解析、执行器和前端。保留旧请求字段的解码兼容与历史会话回收路径。
+
+### Arthas 工作台布局迭代
+
+**DC-JR-T20**。在页面注册表统一名称，改造 JVM 发现、诊断会话、运行策略镜像和审计视图，复用现有 API、权限和运行状态。同步归属模块原型及文档。完成条件见 [DC-JR-UT20](05-unit-test-cases.md#dc-jr-ut20-arthas-工作台布局迭代)。

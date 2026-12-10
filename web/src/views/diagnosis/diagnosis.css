@@ -400,3 +400,62 @@
 }
 
 .observability-dashboards { padding: 10px 13px; }
+
+/* Arthas 工作台 */
+.java-rules-scope-line { background: var(--accent-soft); }
+.java-rules-workspace .java-rule-row-actions { flex-wrap: wrap; }
+.java-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.java-workspace-hero { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: center; gap: 18px; padding: 19px; background: var(--accent-soft); }
+.java-workspace-hero h2, .java-workspace-next h3, .java-session-card h3 { margin: 0 0 6px; }
+.java-workspace-hero h2 { font-size: clamp(1.55rem, 3vw, 2.2rem); }
+.java-workspace-hero p, .java-workspace-next p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.java-workspace-next { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); }
+.java-runtime-table td .java-row-actions { min-width: max-content; }
+.java-create-form { display: grid; gap: 11px; }
+.java-create-form h2, .java-create-form p { margin: 0; }
+.java-create-form label:not(.java-create-ack) { display: grid; gap: 4px; }
+.java-create-ack, .java-evidence-all { display: flex; align-items: center; gap: 7px; }
+.java-impact-note { background: var(--accent-soft); padding: 10px 12px; border-radius: var(--control-radius); }
+.java-session-workspace { display: grid; gap: 12px; padding: 0; }
+.java-session-target, .java-session-card { min-width: 0; padding: 14px 16px; overflow-wrap: anywhere; }
+.java-session-target { background: var(--accent-soft); }
+.java-session-target h2, .java-session-target p { margin: 7px 0 0; }
+.java-session-target:empty, .java-session-grid:not(:has(.java-session-card:not([hidden]))), .java-session-notice:empty { display: none; }
+.java-session-notice { margin: 0; }
+.java-session-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr); align-items: start; gap: 14px; }
+.java-session-main { display: grid; min-width: 0; gap: 14px; }
+.java-session-main:not(:has(.java-session-card:not([hidden]))) { display: none; }
+.java-session-grid:has(.java-session-main:not(:has(.java-session-card:not([hidden])))) { grid-template-columns: minmax(0, 1fr); }
+.java-session-card .java-runtime-command { margin-top: 0; }
+.java-session-workspace [data-session-evidence] { margin-top: 0; }
+.java-session-card .java-runtime-tabs { padding-inline: 0; }
+.java-session-card [data-session-summary], .java-session-card pre { margin: 12px 0 0; }
+.java-session-card pre { background: #20352d; color: #edf5ef; border-radius: var(--control-radius); padding: 10px; white-space: pre; }
+.java-session-card [data-evidence-count] { margin: 0; }
+.java-evidence-all { padding-block: 9px; }
+.java-evidence-list { max-height: 24rem; overflow: auto; }
+.java-evidence-row { display: flex; align-items: start; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; }
+.java-evidence-row details { flex: 1; min-width: 0; }
+.java-evidence-row input { margin-top: 4px; }
+.java-evidence-actions { border-top: 1px solid var(--line); padding-top: 10px; }
+.java-evidence-actions p { margin: 5px 0 0; }
+.java-image-effective { margin-block: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--accent-soft); }
+.java-image-effective h3 { margin: 6px 0 0; }
+.java-image-effective p { margin: 7px 0; }
+.java-image-reference { min-width: 0; overflow-wrap: anywhere; }
+.java-image-reference summary { cursor: pointer; }
+.java-image-current td { background: var(--accent-soft); }
+.java-image-policy td:last-child button { white-space: nowrap; }
+.java-policy-workspace .java-runtime-tabs { overflow-x: auto; }
+.java-policy-workspace .java-runtime-tabs button { white-space: nowrap; }
+
+@media (max-width: 980px) {
+  .java-session-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .java-workspace-hero { grid-template-columns: minmax(0, 1fr); }
+  .java-session-target, .java-session-card { padding-inline: 12px; }
+  .java-runtime-table td .java-row-actions { min-width: 0; }
+  .java-evidence-list { max-height: none; }
+  .java-session-card[data-session-evidence] > .java-session-heading { display: grid; justify-content: start; gap: 7px; }
+}

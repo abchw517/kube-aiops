@@ -30,6 +30,7 @@ export function renderJavaRuntimeOverview(page: JavaRuntimePage, link: OverviewL
     ["进行中的任务", countsAvailable ? tasks.filter(({ state }) => !isTerminalSession(state)).length : undefined, `含等待、执行与清理 · ${taskHint}`, "查看进行中", "history", "active"],
     ["近 24 小时任务", countsAvailable ? tasks.filter(task => isRecentJavaTask(task, page.taskCheckedAt ?? Date.now())).length : undefined, taskHint, "查看近 24 小时", "history", "day"],
   ] as const;
+  const currentTask = tasks.find(({ state }) => !isTerminalSession(state));
   const alert = page.overviewAlert;
   const policy = page.overviewPolicy;
   const execution = policy?.executionReason ?? discovery?.executionReason;
@@ -42,6 +43,17 @@ export function renderJavaRuntimeOverview(page: JavaRuntimePage, link: OverviewL
   ] as const;
   const policyHref = h(link("policy"));
   return `<div class="java-overview-content" data-java-overview-content>
+    <section class="panel java-workspace-hero">
+      <div><h2>Arthas 工作台</h2><p class="muted">从 JVM 实例发起诊断，或继续当前范围内的任务。</p>
+        <div class="java-row-actions"><a class="button" data-java-overview-primary href="${h(link("instances", "all"))}">查看 JVM 实例</a>
+          <a class="button secondary" href="${h(link("history"))}">查看诊断任务</a></div></div>
+      <div class="java-workspace-next">
+        ${currentTask ? `<h3>继续诊断</h3><p>${h(currentTask.target.pod)} / ${h(currentTask.target.container)}</p>
+          <a class="button secondary" href="${h(javaWorkbenchLink(currentTask.id))}">进入会话</a>`
+          : `<h3>当前范围</h3><p>${h(page.namespace ? `${page.cluster} / ${page.namespace}` : "请选择命名空间")}</p>
+             <a class="button secondary" href="${policyHref}">查看运行策略</a>`}
+      </div>
+    </section>
     <section class="summary-grid java-runtime-metrics" aria-label="范围统计">${cards.map(([title, value, hint, label, view, filter]) =>
       `<article class="metric-card"><span>${title}</span><strong>${value ?? "—"}</strong><small>${hint}</small>
         <a class="java-overview-link" href="${h(link(view, filter))}">${label}</a></article>`).join("")}</section>
@@ -52,7 +64,7 @@ export function renderJavaRuntimeOverview(page: JavaRuntimePage, link: OverviewL
           ? `<ul class="java-overview-list">${tasks.slice(0, 4).map(task => `<li>
               <div><strong>${h(task.target.pod)}</strong><small class="muted">${h(task.id.slice(0, 12))} · ${h(javaSessionDate(task.createdAt))}</small></div>
               <div class="java-overview-task-action"><span class="status-pill ${task.state === "FAILED" || task.state === "STALE" ? "danger" : isTerminalSession(task.state) ? "" : "warning"}">${javaSessionLabels[task.state]}</span>
-                <button type="button" class="button secondary" data-java-task-detail="${h(task.id)}">查看任务</button></div>
+                <a class="button secondary" href="${h(javaWorkbenchLink(task.id))}">${isTerminalSession(task.state) ? "查看结果" : "继续诊断"}</a></div>
             </li>`).join("")}</ul>`
           : '<p class="muted">当前范围暂无诊断任务。</p>'}
       </section>
