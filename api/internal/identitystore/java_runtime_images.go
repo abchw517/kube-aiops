@@ -13,6 +13,8 @@ func migrateJavaImageRevisions(db *sql.DB) error {
 		{"java_runtime_image_revisions", "note", "ALTER TABLE java_runtime_image_revisions ADD COLUMN note TEXT NOT NULL DEFAULT ''"},
 		{"java_runtime_image_revisions", "rollback_from", "ALTER TABLE java_runtime_image_revisions ADD COLUMN rollback_from INTEGER NOT NULL DEFAULT 0"},
 		{"java_runtime_image_revisions", "operation", "ALTER TABLE java_runtime_image_revisions ADD COLUMN operation TEXT NOT NULL DEFAULT ''"},
+		{"java_runtime_image_revisions", "deleted_at", "ALTER TABLE java_runtime_image_revisions ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0"},
+		{"java_runtime_image_revisions", "deleted_by", "ALTER TABLE java_runtime_image_revisions ADD COLUMN deleted_by TEXT NOT NULL DEFAULT ''"},
 		{"java_runtime_image_catalog", "name", "ALTER TABLE java_runtime_image_catalog ADD COLUMN name TEXT NOT NULL DEFAULT ''"},
 	} {
 		var exists bool

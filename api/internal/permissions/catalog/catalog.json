@@ -1534,6 +1534,16 @@
           "risk": "敏感",
           "rule": "控制全局默认配置的回滚权限",
           "status": "现有路由"
+        },
+        {
+          "action": "D",
+          "code": "diagnosis.java-runtime.image.global.delete",
+          "label": "删除 Arthas 历史版本（全局默认）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "仅可软删除同范围内的非当前版本，并保留删除留痕",
+          "status": "现有路由"
         }
       ]
     },
@@ -1564,6 +1574,16 @@
           "risk": "敏感",
           "rule": "控制集群默认配置的回滚权限",
           "status": "现有路由"
+        },
+        {
+          "action": "D",
+          "code": "diagnosis.java-runtime.image.cluster.delete",
+          "label": "删除 Arthas 历史版本（集群默认）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "仅可软删除同范围内的非当前版本，并保留删除留痕",
+          "status": "现有路由"
         }
       ]
     },
@@ -1593,6 +1613,16 @@
           "path": "/api/v1/diagnostics/java/runtime-images",
           "risk": "敏感",
           "rule": "授权命名空间可回滚至同范围历史版本",
+          "status": "现有路由"
+        },
+        {
+          "action": "D",
+          "code": "diagnosis.java-runtime.image.delete",
+          "label": "删除 Arthas 历史版本（命名空间）",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/runtime-images",
+          "risk": "敏感",
+          "rule": "仅可软删除同范围内的非当前版本，并保留删除留痕",
           "status": "现有路由"
         }
       ]

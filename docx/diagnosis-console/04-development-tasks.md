@@ -388,6 +388,8 @@ DC-JR-T10 使用授权 Alertmanager 快照、单 Pod 只读匹配、人工确认
 - 在 `web/src/views/diagnosis/java-runtime-images.ts` 对齐运行策略三页签，在 OpenAPI 和客户端同步请求响应。将旧版已发布记录保留在版本历史，保留现有会话镜像快照。
 - 按 [测试用例](05-unit-test-cases.md#arthas-调试镜像平台配置) 验证权限隔离、并发版本保护和回滚。
 
+- 版本历史使用 `web/src/views/diagnosis/java-runtime-image-history.ts` 渲染。接口返回删除权限、已删除历史和继承预览，沿用 SQLite 版本检查及操作审计。自动回归覆盖越权、旧版本冲突、当前版本保护、删除留痕和浏览器操作。
+
 ### Arthas 工作台运行策略与工作区校准
 
 Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号与并发写一致性，普通和告警入口共用范围策略。页面通过独立请求挂载策略卡片和镜像卡片，并通过任务证据接口渲染侧滑详情。

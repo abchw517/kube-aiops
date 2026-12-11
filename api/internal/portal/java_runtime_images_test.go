@@ -19,6 +19,16 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
 
+type javaImageWriterBeforeExec struct {
+	javaImageWriter
+	beforeExec func()
+}
+
+func (store javaImageWriterBeforeExec) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	store.beforeExec()
+	return store.javaImageWriter.ExecContext(ctx, query, args...)
+}
+
 func TestJavaImageRevisionSelection(t *testing.T) {
 	const repo = "registry.example.test/kube-aiops/arthas@sha256:"
 	deployment, global, scoped := repo+strings.Repeat("1", 64), repo+strings.Repeat("2", 64), repo+strings.Repeat("3", 64)
@@ -134,6 +144,24 @@ func TestJavaImageRevisionSelection(t *testing.T) {
 	if err := store.CreateJavaApproval(ctx, approval, now); err != nil {
 		t.Fatalf("obsolete approval blocked new request: %v", err)
 	}
+
+	// Simulate a concurrent delete after rollback has read its target, but before it inserts the new revision.
+	racingStore := javaImageWriterBeforeExec{javaImageWriter: store, beforeExec: func() {
+		response := httptest.NewRecorder()
+		if !deleteJavaImageVersion(response, ctx, store, "local", "orders", "local:deleter",
+			javaImageChange{Version: &after.Revision, Target: inherit}) {
+			t.Fatalf("competing delete failed: %s", response.Body)
+		}
+	}}
+	response := httptest.NewRecorder()
+	if publishJavaImage(response, ctx, racingStore, "local", "orders", "local:publisher",
+		javaImageChange{Action: "rollback", Version: &after.Revision, Target: inherit, Note: "OPS-6"}) ||
+		response.Code != http.StatusConflict {
+		t.Fatalf("rollback used a target deleted during its write: %d %s", response.Code, response.Body)
+	}
+	if effective := current("local", "orders", global, "namespace"); effective.Revision != after.Revision {
+		t.Fatalf("competing delete changed the current revision: %+v", effective)
+	}
 }
 
 func TestJavaImageRoutesRequireActionAndScopeGrants(t *testing.T) {
@@ -167,11 +195,13 @@ func TestJavaImageRoutesRequireActionAndScopeGrants(t *testing.T) {
 			"ldap:registrar":{"id":"ldap:registrar","kind":"ldap","generation":"fixture","roles":["register"]},
 			"ldap:combined":{"id":"ldap:combined","kind":"ldap","generation":"fixture","roles":["read","register","publish"]},
 			"ldap:publisher":{"id":"ldap:publisher","kind":"ldap","generation":"fixture","roles":["read","publish"]},
-			"ldap:rollback":{"id":"ldap:rollback","kind":"ldap","generation":"fixture","roles":["read","rollback"]}
+			"ldap:rollback":{"id":"ldap:rollback","kind":"ldap","generation":"fixture","roles":["read","rollback"]},
+			"ldap:deleter":{"id":"ldap:deleter","kind":"ldap","generation":"fixture","roles":["read","delete"]}
 		},
 		"roles": {
 			"read":{"id":"read","grants":[{"code":"diagnosis.java-runtime.read","scope":{"environment":"development","cluster":"dev","namespace":"orders"}}]},
 			"register":{"id":"register","grants":[{"code":"diagnosis.java-runtime.image.register","scope":{}}]},
+			"delete":{"id":"delete","grants":[{"code":"diagnosis.java-runtime.image.delete","scope":{"environment":"development","cluster":"dev","namespace":"orders"}}]},
 			"publish":{"id":"publish","grants":[
 				{"code":"diagnosis.java-runtime.image.publish","scope":{"environment":"development","cluster":"dev","namespace":"orders"}},
 				{"code":"diagnosis.java-runtime.image.cluster.publish","scope":{"environment":"development","cluster":"dev"}}
@@ -239,12 +269,15 @@ func TestJavaImageRoutesRequireActionAndScopeGrants(t *testing.T) {
 	request(http.MethodPost, scope, publish(imageA, 0), publisher, http.StatusNoContent)
 
 	type imageView struct {
-		Effective   *javaEffectiveImage `json:"effective"`
-		History     []javaImageRow      `json:"history"`
-		Version     int64               `json:"version"`
-		CanRegister bool                `json:"canRegister"`
-		CanPublish  bool                `json:"canPublish"`
-		CanRollback bool                `json:"canRollback"`
+		Effective      *javaEffectiveImage `json:"effective"`
+		History        []javaImageRow      `json:"history"`
+		Version        int64               `json:"version"`
+		CanRegister    bool                `json:"canRegister"`
+		CanPublish     bool                `json:"canPublish"`
+		CanRollback    bool                `json:"canRollback"`
+		CanDelete      bool                `json:"canDelete"`
+		DeletedHistory []javaImageRow      `json:"deletedHistory"`
+		Inherited      *javaEffectiveImage `json:"inherited"`
 	}
 	read := func(url string, actor *http.Cookie) imageView {
 		t.Helper()
@@ -258,7 +291,7 @@ func TestJavaImageRoutesRequireActionAndScopeGrants(t *testing.T) {
 		t.Fatalf("registrar received global scope access: %+v", view)
 	}
 	previous := read(scope, reader)
-	if previous.Effective == nil || previous.Effective.Image != imageA || previous.CanPublish || previous.CanRollback ||
+	if previous.Effective == nil || previous.Effective.Image != imageA || previous.CanPublish || previous.CanRollback || previous.CanDelete ||
 		previous.CanRegister || len(previous.History) != 1 {
 		t.Fatalf("read-only scope view failed: %+v", previous)
 	}
@@ -291,4 +324,36 @@ func TestJavaImageRoutesRequireActionAndScopeGrants(t *testing.T) {
 		t.Fatalf("atomic registration and publication did not go live: %+v", view)
 	}
 	request(http.MethodPost, scope, combinedBody(view.Version), combined, http.StatusConflict)
+	deleter := login("deleter")
+	if scoped := read(scope, deleter); !scoped.CanDelete || scoped.CanRollback || scoped.CanPublish {
+		t.Fatalf("delete grant should be independent: %+v", scoped)
+	}
+	deleteBody := func(version, target int64) string {
+		return fmt.Sprintf(`{"action":"delete","version":%d,"target":%d}`, version, target)
+	}
+	request(http.MethodPost, scope, deleteBody(view.Version, newVersion), rollback, http.StatusForbidden)
+	request(http.MethodPost, scope, deleteBody(view.Version, newVersion), publisher, http.StatusForbidden)
+	request(http.MethodPost, cluster, deleteBody(view.Version, newVersion), deleter, http.StatusForbidden)
+	request(http.MethodPost, scope, deleteBody(view.Version, view.Version), deleter, http.StatusConflict)
+	request(http.MethodPost, scope, deleteBody(newVersion, previous.Version), deleter, http.StatusConflict)
+	clusterTarget := read(cluster, publisher).Version
+	request(http.MethodPost, scope, deleteBody(view.Version, clusterTarget), deleter, http.StatusConflict)
+	request(http.MethodPost, scope, deleteBody(view.Version, newVersion), deleter, http.StatusNoContent)
+	request(http.MethodPost, scope, deleteBody(view.Version, newVersion), deleter, http.StatusConflict)
+	request(http.MethodPost, scope, fmt.Sprintf(`{"action":"rollback","version":%d,"target":%d,"note":"OPS-4"}`, view.Version, newVersion), rollback, http.StatusConflict)
+	deleted := read(scope, reader)
+	if deleted.Version != view.Version || deleted.Effective.Image != imageC || len(deleted.History) != len(view.History)-1 ||
+		len(deleted.DeletedHistory) != 1 || deleted.DeletedHistory[0].ID != newVersion || deleted.DeletedHistory[0].DeletedBy != "ldap:deleter" ||
+		deleted.DeletedHistory[0].DeletedAt <= 0 || deleted.DeletedHistory[0].Image != imageB || deleted.DeletedHistory[0].Author != "ldap:publisher" {
+		t.Fatalf("unexpected deleted history or effective selection: %+v", deleted)
+	}
+	if registered, err := javaImageCatalogEntry(ctx, store, imageB); err != nil || !registered {
+		t.Fatalf("deletion altered the shared catalog: registered=%t error=%v", registered, err)
+	}
+	request(http.MethodPost, scope, fmt.Sprintf(`{"action":"inherit","version":%d,"note":"OPS-5"}`, view.Version), publisher, http.StatusNoContent)
+	if inherited := read(scope, reader); inherited.Inherited == nil || inherited.Inherited.Source != "cluster" ||
+		inherited.Inherited.Image != imageA || inherited.Effective.Image != inherited.Inherited.Image {
+		t.Fatalf("missing inherited scope preview: %+v", inherited)
+	}
+
 }

@@ -5729,6 +5729,8 @@ components:
         createdAt: {type: integer}
         note: {type: string}
         rollbackFrom: {type: integer, description: Target revision of a rollback. Zero for other changes.}
+        deletedAt: {type: integer, description: Deletion time in Unix milliseconds.}
+        deletedBy: {type: string}
         operation: {type: string, enum: [publish, register-publish, inherit, rollback]}
     JavaRuntimeCatalogImage:
       type: object
@@ -5750,11 +5752,18 @@ components:
       properties:
         effective:
           $ref: '#/components/schemas/JavaRuntimeImageEffective'
+        inherited:
+          $ref: '#/components/schemas/JavaRuntimeImageEffective'
         version: {type: integer}
+        canDelete: {type: boolean}
         canRegister: {type: boolean}
         canPublish: {type: boolean}
         canRollback: {type: boolean}
         history:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaRuntimeImageRevision'
+        deletedHistory:
           type: array
           items:
             $ref: '#/components/schemas/JavaRuntimeImageRevision'
@@ -5767,11 +5776,11 @@ components:
       additionalProperties: false
       required: [action]
       properties:
-        action: {type: string, enum: [register, register-publish, publish, inherit, rollback]}
+        action: {type: string, enum: [register, register-publish, publish, inherit, rollback, delete]}
         version: {type: integer, minimum: 0, description: Required current local version for scope changes.}
-        target: {type: integer, minimum: 1, description: Required target version for rollbacks.}
+        target: {type: integer, minimum: 1, description: Required target version for rollback and deletion.}
         image: {type: string, maxLength: 512, description: Required digest-pinned reference for registration and publication.}
-        note: {type: string, maxLength: 240, description: Required for scope changes.}
+        note: {type: string, maxLength: 240, description: Required for publication, rollback and inheritance changes.}
         arthasVersion: {type: string, maxLength: 40, description: Required for registration.}
         jdk: {type: string, maxLength: 40, description: Required for registration.}
         name: {type: string, maxLength: 60}
