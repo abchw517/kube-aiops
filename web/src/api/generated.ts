@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 02c80b00 475a6072 32873d8d ee01d645 c6d07ec0 db69f90f e7970dd8 50775567
+// Contract source SHA-256 groups: 556d0069 ffe762f1 97e2fd99 9e6e5434 d32f9d66 507d18fa 00c3c0b5 19abab7e
 
 export interface JavaHeapPath {
   "path": string;
@@ -971,6 +971,8 @@ export interface JavaRuntimeImageRevision {
   "createdAt": number;
   "note": string;
   "rollbackFrom": number;
+  "deletedAt"?: number;
+  "deletedBy"?: string;
   "operation"?: "publish" | "register-publish" | "inherit" | "rollback";
 }
 
@@ -987,16 +989,19 @@ export interface JavaRuntimeCatalogImage {
 
 export interface JavaRuntimeImages {
   "effective"?: JavaRuntimeImageEffective;
+  "inherited"?: JavaRuntimeImageEffective;
   "version": number;
+  "canDelete"?: boolean;
   "canRegister": boolean;
   "canPublish": boolean;
   "canRollback": boolean;
   "history": Array<JavaRuntimeImageRevision>;
+  "deletedHistory"?: Array<JavaRuntimeImageRevision>;
   "catalog": Array<JavaRuntimeCatalogImage>;
 }
 
 export interface JavaRuntimeImageChange {
-  "action": "register" | "register-publish" | "publish" | "inherit" | "rollback";
+  "action": "register" | "register-publish" | "publish" | "inherit" | "rollback" | "delete";
   "version"?: number;
   "target"?: number;
   "image"?: string;

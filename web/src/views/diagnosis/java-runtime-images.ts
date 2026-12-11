@@ -1,22 +1,21 @@
 import type { JavaRuntimeImageChange, JavaRuntimeImages } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
-import { javaSessionDate } from "./java-runtime-sessions.ts";
+import { imageDate, imageSources, renderHistory, renderHistoryResults, renderRollbackComparison, renderVersionDetails, rollbackAvailable, shortImage } from "./java-runtime-image-history.ts";
+import type { HistoryView } from "./java-runtime-image-history.ts";
 
-export const imageSources = { deployment: "部署环境变量", global: "全局默认", cluster: "集群默认", namespace: "命名空间覆盖" };
+export { imageSources } from "./java-runtime-image-history.ts";
 const tabs = { publish: "发布配置", catalog: "镜像清单", history: "版本历史" };
 type Tab = keyof typeof tabs;
 type Scope = { cluster?: string; namespace?: string };
 
 export function renderJavaRuntimeImages(scope: Scope): string {
   return `<section class="panel java-image-policy" data-java-images>
-    <div class="java-session-heading"><div><h2>Arthas 调试镜像</h2><p class="muted">发布或回滚后，新建会话使用生效镜像。运行中的会话继续使用启动时的镜像。</p></div>
-      <button type="button" class="button secondary" data-image-refresh>刷新镜像状态</button></div>
-    <p class="muted">生效顺序：命名空间覆盖 › 集群默认 › 平台全局默认</p>
-    <label>发布范围<select data-image-scope>
+    <div class="java-session-heading java-image-header"><h2>Arthas 调试镜像</h2>
+      <div class="java-row-actions"><label>发布范围<select data-image-scope>
       ${scope.cluster && scope.namespace ? `<option value="namespace">${h(scope.cluster)} / ${h(scope.namespace)}</option>` : ""}
       ${scope.cluster ? `<option value="cluster">${h(scope.cluster)} · 集群默认</option>` : ""}
       <option value="global" ${scope.namespace ? "" : "selected"}>全局默认</option>
-    </select></label>
+    </select></label><button type="button" class="button secondary" data-image-refresh>刷新镜像状态</button></div></div>
     <p role="status" data-image-feedback></p>
     <section class="java-image-effective" data-image-effective aria-label="当前生效镜像" hidden></section>
     <div class="java-runtime-tabs" aria-label="镜像配置视图" data-image-tabs hidden>
@@ -35,6 +34,7 @@ function imageError(error: unknown): string {
   if (code === "IMAGE_NOT_REGISTERED") return "该镜像尚未登记，请先在镜像清单中登记。";
   if (code === "INVALID_IMAGE_METADATA") return "请检查 Arthas 版本、JDK、架构和备注。";
   if (code === "INVALID_IMAGE_CHANGE") return "请检查版本和操作说明。";
+  if (code === "IMAGE_DELETE_UNAVAILABLE") return "该版本已删除、当前生效或配置已变化，请关闭弹窗并刷新。";
   if (status === 401) return "登录会话已过期，请重新登录。";
   if (status === 403) return "当前账号无权操作此范围的镜像配置。";
   if (status === 404) return "镜像配置接口未启用，请核对 Web 和 API 的发布版本。";
@@ -44,31 +44,28 @@ function imageError(error: unknown): string {
 
 function imageReference(image: string): string {
   if (!image) return "继承上级";
-  const digest = image.split("@sha256:")[1];
-  const short = digest?.length === 64 ? `sha256:${digest.slice(0, 12)}…${digest.slice(-6)}` : image;
-  return `<details class="java-image-reference"><summary><code>${h(short)}</code></summary><div class="java-row-actions"><code>${h(image)}</code><button type="button" class="button secondary" data-image-copy>复制完整地址</button></div></details>`;
+  return `<details class="java-image-reference"><summary><code>${h(shortImage(image))}</code></summary><div class="java-row-actions"><code>${h(image)}</code><button type="button" class="button secondary" data-image-copy>复制完整地址</button></div></details>`;
 }
 
 function imageOverview(data: JavaRuntimeImages, scope: string): string {
   const active = data.effective;
   if (!active) return "";
   const entry = data.catalog.find(({ image }) => image === active.image);
-  const previous = data.history.find(row => row.id !== data.version && row.image && row.image !== active.image);
+  const previous = data.history.find(row => rollbackAvailable(data, row));
   const canInherit = data.canPublish && scope !== "global" && data.version > 0 && Boolean(data.history[0]?.image);
   return `<div class="java-session-heading">
-      <div><span class="status-pill ${active.image ? "success" : "warning"}">${active.image ? "当前生效" : "待发布"}</span>
-      <h3>${h(entry?.name || (active.image ? "Arthas 调试镜像" : "暂无生效镜像"))}</h3></div>
+      <div><div class="java-image-version"><span class="status-pill ${active.image ? "success" : "warning"}">${active.image ? "当前生效" : "待发布"}</span>
+      <h3>${h(entry?.name || (active.image ? "Arthas 调试镜像" : "暂无生效镜像"))}${active.revision ? ` · v${active.revision}` : ""}</h3></div>
+      ${active.image ? `<p class="muted">${imageSources[active.source]}
+      ${data.version && data.version !== active.revision ? ` · 本范围配置 v${data.version} 继承上级` : ""}
+      ${entry ? ` · Arthas ${h(entry.arthasVersion)} / ${h(entry.jdk)} · ${h(entry.architectures.join("、"))}` : ""}</p>
+      <code>${h(shortImage(active.image))}</code><code hidden data-image-copy-reference>${h(active.image)}</code>` : ""}</div>
       <div class="java-row-actions">
-        ${previous && data.canRollback ? `<button type="button" class="button secondary" data-image-action="rollback" data-image-id="${previous.id}">回滚到 v${previous.id}</button>` : ""}
+        ${active.image ? '<button type="button" class="button secondary" data-image-copy data-image-copy-current>复制镜像地址</button>' : ""}
+        ${previous ? `<button type="button" class="button secondary" data-image-action="rollback" data-image-id="${previous.id}">回滚到 v${previous.id}</button>` : ""}
         ${data.canPublish ? '<button type="button" class="button" data-image-open-publish>发布镜像</button>' : ""}
         ${canInherit ? '<button type="button" class="button secondary" data-image-action="inherit">恢复继承</button>' : ""}
-      </div></div>
-      ${active.image ? `<p class="muted">${h(imageSources[active.source])} · ${active.revision ? `v${active.revision}` : "部署默认"}
-      ${entry ? ` · Arthas ${h(entry.arthasVersion)} / ${h(entry.jdk)} · ${h(entry.architectures.join("、"))}` : ""}</p>${imageReference(active.image)}` : ""}`;
-}
-
-function imageDate(timestamp: number): string {
-  return timestamp > 0 ? javaSessionDate(new Date(timestamp).toISOString()) : "—";
+      </div></div>`;
 }
 
 function imageCatalog(data: JavaRuntimeImages): string {
@@ -93,16 +90,6 @@ function imagePublish(data: JavaRuntimeImages, scope: string, label: string): st
     ${canInherit ? '<button type="button" class="button secondary" data-image-action="inherit">恢复继承</button>' : ""}</div>`;
 }
 
-function imageHistory(data: JavaRuntimeImages, label: string): string {
-  return `<p class="muted">${h(label)} · 每次发布、恢复继承和回滚都会创建新版本。</p>
-    ${data.history.length ? `<div class="table-wrap"><table aria-label="镜像配置版本"><thead><tr><th>版本 / 操作</th><th>镜像 / 操作说明</th><th>操作人 / 时间</th><th>操作</th></tr></thead>
-      <tbody>${data.history.map((row) => `<tr${row.id === data.version ? ' class="java-image-current"' : ""}><td><strong>v${row.id}</strong> ${row.id === data.version ? `<span class="status-pill success">${row.image ? "当前生效" : "当前配置"}</span>` : ""}
-      <br><small>${row.rollbackFrom ? `回滚到 v${row.rollbackFrom}` : row.operation === "register-publish" ? "登记并发布" : row.image ? "发布" : "恢复继承"}</small></td>
-      <td>${imageReference(row.image || "")}<small>${h(row.note || "—")}</small></td><td>${h(row.author)}<br><small>${imageDate(row.createdAt)}</small></td>
-      <td>${data.canRollback && row.id !== data.version && row.image !== data.history[0]?.image ? `<button type="button" class="button secondary" data-image-action="rollback" data-image-id="${row.id}">回滚</button>` : "—"}</td></tr>`).join("")}</tbody></table></div>`
-    : '<p class="muted">当前范围暂无版本记录。</p>'}`;
-}
-
 const registrationFields = `<label>镜像地址与 digest<input name="image" required maxlength="512" placeholder="registry/repository@sha256:…"></label>
   <small class="muted">在 Harbor 制品详情复制 Digest 引用。可直接粘贴带有 digest 的 docker pull 命令。</small>
   <label>镜像名称<input name="name" required maxlength="60"></label>
@@ -124,6 +111,9 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
   let data: JavaRuntimeImages | undefined;
   let tab: Tab = "history";
   let busy = false;
+  let historyView: HistoryView = "available";
+  let query = "";
+  let dialogOpener: HTMLElement | undefined;
 
   const label = () => scope.selectedOptions[0]?.textContent ?? "";
   const selectedScope = (): Scope => {
@@ -140,7 +130,7 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
     for (const button of nav.querySelectorAll<HTMLButtonElement>("[data-image-tab]")) {
       button.setAttribute("aria-pressed", String(button.dataset.imageTab === tab));
     }
-    content.innerHTML = tab === "catalog" ? imageCatalog(data) : tab === "publish" ? imagePublish(data, scope.value, label()) : imageHistory(data, label());
+    content.innerHTML = tab === "catalog" ? imageCatalog(data) : tab === "publish" ? imagePublish(data, scope.value, label()) : renderHistory(data, historyView, query);
   };
 
   const load = async (message = ""): Promise<void> => {
@@ -181,18 +171,34 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
     }
     if (dialog.open) dialog.close();
     tab = body.action === "register" ? "catalog" : "history";
+    historyView = "available";
+    query = "";
     await load(success);
+    feedback.tabIndex = -1;
+    feedback.focus();
     onChange?.();
   };
 
-  const showDialog = (title: string, fields: string, action: string, submitLabel: string, id = 0): void => {
+  const showDialog = (title: string, fields: string, action: string, submitLabel: string, id = 0, opener?: HTMLElement): void => {
+    dialogOpener = opener;
     dialog.innerHTML = `<form data-image-dialog-form data-image-dialog-action="${action}" data-image-id="${id}"><h2 id="image-confirm-title">${title}</h2>
       ${fields}<p role="alert" data-image-form-error></p>
-      <div class="java-session-actions"><button type="button" class="button secondary" data-image-cancel>取消</button><button type="submit" class="button">${submitLabel}</button></div></form>`;
+      <div class="java-session-actions"><button type="button" class="button secondary" data-image-cancel${action === "delete" ? " autofocus" : ""}>${submitLabel ? "取消" : "关闭"}</button>
+      ${submitLabel ? `<button type="submit" class="button${action === "delete" ? " java-image-danger-button" : ""}">${submitLabel}</button>` : ""}</div></form>`;
     dialog.showModal();
   };
 
-  scope.addEventListener("change", () => { void load(); });
+  scope.addEventListener("change", () => { query = ""; void load(); });
+  const renderHistoryRows = (): void => {
+    const results = content.querySelector("[data-image-history-results]");
+    if (data && results) results.innerHTML = renderHistoryResults(data, historyView, query);
+  };
+  content.addEventListener("input", event => {
+    if (event.target instanceof HTMLInputElement && event.target.matches("[data-image-history-search]")) {
+      query = event.target.value;
+      renderHistoryRows();
+    }
+  });
   panel.querySelector("[data-image-refresh]")?.addEventListener("click", () => { void load(); });
   nav.addEventListener("click", (event) => {
     const key = (event.target as Element).closest<HTMLButtonElement>("[data-image-tab]")?.dataset.imageTab as Tab | undefined;
@@ -206,6 +212,20 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
   });
   panel.addEventListener("click", (event) => {
     if (!(event.target instanceof Element) || !data || busy) return;
+    const historyTab = event.target.closest<HTMLButtonElement>("button[data-image-history-view]");
+    if (historyTab) {
+      historyView = historyTab.dataset.imageHistoryView === "deleted" ? "deleted" : "available";
+      for (const button of content.querySelectorAll("button[data-image-history-view]")) {
+        button.setAttribute("aria-pressed", String(button === historyTab));
+      }
+      renderHistoryRows();
+      feedback.textContent = "";
+      return;
+    }
+    const more = event.target.closest<HTMLDetailsElement>("[data-image-more]");
+    for (const menu of content.querySelectorAll<HTMLDetailsElement>("[data-image-more][open]")) {
+      if (menu !== more) menu.open = false;
+    }
     if (event.target.closest("[data-image-open-publish]") && data.canPublish) {
       tab = "publish";
       render();
@@ -214,18 +234,20 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
     }
     const copy = event.target.closest("[data-image-copy]");
     if (copy) {
-      const reference = copy.parentElement?.querySelector("code");
+      const reference = copy.hasAttribute("data-image-copy-current") ? overview.querySelector<HTMLElement>("[data-image-copy-reference]") : copy.parentElement?.querySelector("code");
+      const notice = dialog.open ? dialog.querySelector("[data-image-form-error]") ?? feedback : feedback;
       if (reference?.textContent) {
         void (async () => {
           try {
             await navigator.clipboard.writeText(reference.textContent ?? "");
-            feedback.textContent = "已复制镜像地址。";
+            notice.textContent = "已复制镜像地址。";
           } catch {
+            reference.hidden = false;
             const range = document.createRange();
             range.selectNodeContents(reference);
             document.getSelection()?.removeAllRanges();
             document.getSelection()?.addRange(range);
-            feedback.textContent = "已选中镜像地址，请手动复制。";
+            notice.textContent = "已选中镜像地址，请手动复制。";
           }
         })();
       }
@@ -234,6 +256,8 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
     const control = event.target.closest<HTMLButtonElement>("button[data-image-action]");
     if (!control) return;
     const action = control.dataset.imageAction;
+    const opener = more?.querySelector<HTMLElement>("summary") ?? control;
+    if (more) more.open = false;
     if ((action === "register" || action === "register-publish") && data.canRegister &&
         (action === "register" || data.canPublish)) {
       const publish = action === "register-publish";
@@ -242,15 +266,36 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
       showDialog(publish ? "登记并发布镜像" : "登记 Arthas 镜像", fields, action, publish ? "登记并立即发布" : "保存镜像");
       return;
     }
-    const row = data.history.find(({ id }) => id === Number(control.dataset.imageId));
-    if (action === "rollback" && data.canRollback && row) {
-      showDialog(`回滚到 v${row.id}`, `<p>${h(label())} · 当前配置 v${data.version}</p>${imageReference(row.image || "")}
-        <p class="java-impact-note">回滚将生成新版本，只影响新建会话。</p>
-        <label>回滚原因<textarea name="note" required maxlength="240"></textarea></label>`, action, "确认回滚", row.id);
+    const target = Number(control.dataset.imageId);
+    const row = data.history.find(({ id }) => id === target);
+    const details = row ?? data.deletedHistory?.find(({ id }) => id === target);
+    if (action === "details" && details) {
+      showDialog(`版本 v${details.id}`, `<p class="muted">${h(label())}</p>${renderVersionDetails(details)}
+        ${imageReference(details.image)}`, action, "", details.id, opener);
+    } else if (action === "rollback" && row && rollbackAvailable(data, row)) {
+      showDialog(`回滚到 v${row.id}`, `<p class="muted">${h(label())}</p>${renderRollbackComparison(data, row)}
+        <p class="java-impact-note">${row.image ? "" : "此操作恢复继承策略，采用上级范围届时生效的镜像。"}回滚会生成新版本，仅新建会话使用。</p>
+        <label>回滚原因<textarea name="note" required maxlength="240" placeholder="填写原因或关联工单"></textarea></label>`, action, "确认回滚", row.id, opener);
+    } else if (action === "delete" && data.canDelete && row && row.id !== data.version) {
+      showDialog(`删除版本 v${row.id}？`, `<p class="muted">${h(label())}</p><p>${h(row.image ? shortImage(row.image) : "继承上级镜像")}</p>
+        <p class="java-impact-note java-image-delete-impact">该版本将退出可回滚列表。「已删除」保留操作留痕，当前生效配置和仓库制品继续可用。</p>`, action, "确认删除", row.id, opener);
     } else if (action === "inherit" && data.canPublish) {
       showDialog("恢复继承", `<p>${h(label())} · 恢复后，新会话使用上级范围的镜像。</p>
         <label>操作说明<textarea name="note" required maxlength="240"></textarea></label>`, action, "确认恢复");
     }
+  });
+  content.addEventListener("keydown", event => {
+    const open = content.querySelector<HTMLDetailsElement>("[data-image-more][open]");
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      open.open = false;
+      open.querySelector("summary")?.focus();
+    }
+  });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    if (document.activeElement === document.body || dialog.contains(document.activeElement)) dialogOpener?.focus();
+    dialogOpener = undefined;
   });
   dialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
   dialog.addEventListener("click", (event) => {
@@ -271,6 +316,9 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
         architectures: value("architectures").split(",").filter((arch) => arch === "amd64" || arch === "arm64"),
         version: action === "register-publish" ? data.version : undefined, note: value("note"),
       }, form, action === "register-publish" ? "登记与发布已完成，新会话立即使用。" : "镜像已登记，可在发布配置中选用。");
+    } else if (action === "delete" && data.canDelete) {
+      const target = Number(form.dataset.imageId);
+      void mutate({ action, version: data.version, target }, form, `已删除 v${target}，可在「已删除」查看操作记录。`);
     } else if (action === "rollback" && data.canRollback) {
       void mutate({ action, version: data.version, target: Number(form.dataset.imageId), note: value("note") }, form, "回滚已生效，已生成新版本。");
     } else if (action === "inherit" && data.canPublish) {

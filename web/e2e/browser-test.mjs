@@ -3148,6 +3148,33 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const combinedImage = `registry.example/arthas@sha256:${"d".repeat(64)}`;
   await fillRegistration(combinedImage, "4.3.4", "标准制品", "OPS-4 一次发布");
   await assertText(cdp, text => text.includes("登记与发布已完成") && text.includes("OPS-4 一次发布") && text.includes("sha256:dddddddddddd"), "Combined publication did not activate the release");
+  await assertDOM(cdp, 'document.querySelector(".java-image-current [data-image-action=delete]") === null',
+    "Effective revision exposed delete");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "Image history overflowed on mobile");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await pointerClick("[data-image-history-search]");
+  await cdp.send("Input.insertText", { text: "OPS-2" });
+  await assertDOM(cdp, 'document.querySelectorAll("[data-image-history-results] tbody tr").length === 1',
+    "Image history search did not isolate the matching version");
+  await pointerClick('.java-image-history-table [data-image-more] summary');
+  await pointerClick('.java-image-history-table [data-image-action="delete"][data-image-id="2"]');
+  await assertDOM(cdp, 'document.querySelector("[data-image-confirm][open]").textContent.includes("退出可回滚列表")',
+    "Delete confirmation omitted its impact");
+  await pointerClick(dialogControl("[data-image-cancel]"));
+  await assertDOM(cdp, `!document.querySelector("[data-image-confirm]").open && Boolean(document.querySelector('[data-image-action=rollback][data-image-id="2"]'))`,
+    "Cancelling deletion removed the rollback target");
+  await pointerClick('.java-image-history-table [data-image-more] summary');
+  await pointerClick('.java-image-history-table [data-image-action="delete"][data-image-id="2"]');
+  await pointerClick(dialogControl('button[type="submit"]'));
+  await assertText(cdp, text => text.includes("已删除 v2"), "Deletion did not finish");
+  await assertDOM(cdp, `!document.querySelector('[data-image-action=rollback][data-image-id="2"]') && document.querySelector("[data-image-effective]").textContent.includes("sha256:dddddddddddd")`,
+    "Deleted revision remained a rollback target or changed the effective image");
+  await pointerClick('[data-image-history-view="deleted"]');
+  await pointerClick('.java-image-version-link[data-image-id="2"]');
+  await assertText(cdp, text => text.includes("删除时间") && text.includes("操作时间") && text.includes("OPS-2"),
+    "Deleted history lost the original change or deletion audit");
+  await pointerClick(dialogControl("[data-image-cancel]"));
   await fetch(`${base}/test/java-runtime?mode=old-api`);
   await reloadPolicy();
   await openImages();

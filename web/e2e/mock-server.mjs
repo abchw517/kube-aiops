@@ -197,7 +197,10 @@ async function javaRuntime(request, response, url) {
     const registrar = javaRuntimeMode === "image-registrar";
     const canRegister = !readOnly && !publisher;
     const canPublish = !readOnly && !registrar && (!publisher || scope === "local/default");
-    const history = javaImageHistory.filter((row) => row.scope === scope);
+    const canDelete = canPublish && !publisher;
+    const scopedHistory = javaImageHistory.filter((row) => row.scope === scope);
+    const history = scopedHistory.filter((row) => !row.deletedAt);
+    const deletedHistory = scopedHistory.filter((row) => row.deletedAt);
     const current = history[0];
     if (request.method === "GET") {
       if ((readOnly || publisher || registrar) && scope !== "local/default" && !(registrar && scope === "/")) return reject(403, "FORBIDDEN");
@@ -205,7 +208,7 @@ async function javaRuntime(request, response, url) {
         effective: registrar && scope === "/" ? undefined : {
           image: current?.image ?? "", revision: current?.id ?? 0, source: current ? "namespace" : "deployment",
         },
-        version: current?.id ?? 0, canRegister, canPublish, canRollback: canPublish, history, catalog: javaImageCatalog,
+        version: current?.id ?? 0, canRegister, canPublish, canRollback: canPublish, canDelete, history, deletedHistory, catalog: javaImageCatalog,
       });
     }
     const chunks = [];
@@ -215,6 +218,14 @@ async function javaRuntime(request, response, url) {
     const publishing = action !== "register";
     if ((registering && (!canRegister || (!publishing && scope !== "/"))) || (publishing && !canPublish)) return reject(403, "FORBIDDEN");
     if (publishing && version !== (current?.id ?? 0)) return reject(409, "IMAGE_CHANGE_UNAVAILABLE");
+    if (action === "delete") {
+      if (!canDelete) return reject(403, "FORBIDDEN");
+      const entry = history.find((revision) => revision.id === target && revision.id !== current?.id);
+      if (!entry) return reject(409, "IMAGE_DELETE_UNAVAILABLE");
+      entry.deletedAt = Date.now();
+      entry.deletedBy = "local:fixture";
+      return response.writeHead(204).end();
+    }
     if (registering) {
       if (!/@sha256:[0-9a-f]{64}$/.test(image)) return reject(422, "INVALID_IMAGE_DIGEST");
       if (javaImageCatalog.some((entry) => entry.image === image)) return reject(409, "IMAGE_ALREADY_REGISTERED");

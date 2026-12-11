@@ -1,0 +1,54 @@
+.java-image-policy .java-image-header { margin-bottom: 12px; }
+.java-image-policy .java-image-header label { display: flex; align-items: center; white-space: nowrap; }
+.java-image-policy .java-image-header select { width: auto; min-width: 9rem; max-width: 100%; }
+.java-image-effective h3, .java-image-effective p, .java-image-history h3 { margin: 0; }
+.java-image-effective .java-session-heading { align-items: center; }
+.java-image-effective .java-session-heading > :first-child { min-width: 0; }
+.java-image-effective [data-image-copy-reference]:not([hidden]) { display: block; margin-top: 4px; }
+.java-image-history { border: 1px solid var(--line); border-radius: 14px; }
+.java-image-history > .java-session-heading, .java-image-history-toolbar { padding: 12px 14px; }
+.java-image-history-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 0; }
+.java-image-history-toolbar .java-runtime-tabs { margin: 0; border: 0; }
+.java-image-history-toolbar input { width: min(100%, 17rem); }
+.java-image-history-empty { padding: 12px 14px; }
+.java-image-history-table { min-width: 0; table-layout: fixed; }
+.java-image-history-table th:first-child { width: 21%; }
+.java-image-history-table th:nth-child(3) { width: 21%; }
+.java-image-history-table th:last-child { width: 17%; text-align: end; }
+.java-image-history-table td { vertical-align: middle; }
+.java-image-history-table td > small { display: block; margin-top: 3px; }
+.java-image-history-table .java-image-current td { background: var(--accent-soft); }
+.java-image-history-table .java-image-current td:first-child { box-shadow: inset 3px 0 var(--accent); }
+.java-image-history-ref, .java-image-version, .java-image-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.java-image-history-ref code { color: var(--muted); }
+.java-image-history-actions { justify-content: flex-end; flex-wrap: nowrap; }
+.java-image-version-link { color: var(--accent); background: transparent; border: 0; padding: 4px 0; font-weight: 750; }
+.java-image-version-link:hover { text-decoration: underline; }
+.java-image-more { position: relative; }
+.java-image-more > summary { list-style: none; display: grid; place-content: center; min-width: 38px; min-height: 38px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.java-image-more > summary::-webkit-details-marker { display: none; }
+.java-image-more > div { position: absolute; z-index: 2; inset: calc(100% + 4px) 0 auto auto; width: max-content; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: var(--dialog-shadow); }
+.java-image-more > div button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); text-align: start; }
+.java-image-more > div button + button { margin: 0; }
+.java-image-more > div button:hover { background: var(--surface-soft); }
+.java-image-more > div .java-image-danger-text { color: var(--critical-ink); }
+.java-image-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.java-image-compare section { border: 1px solid var(--line); border-radius: 9px; padding: 9px; }
+.java-image-compare section:last-child { background: var(--accent-soft); }
+.java-image-compare :is(small, code) { display: block; margin-top: 4px; }
+.java-image-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; }
+.java-image-facts dt { color: var(--muted); }
+.java-image-facts dd { margin: 0; overflow-wrap: anywhere; }
+.java-image-policy .java-image-danger-button { background: var(--critical-ink); border-color: var(--critical-ink); color: white; }
+.java-image-policy .java-image-delete-impact { background: var(--critical-surface); color: var(--critical-ink); }
+
+@media (max-width: 820px) {
+  .java-image-history-table, .java-image-history-table tbody { display: block; }
+  .java-image-history-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .java-image-history-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .java-image-history-table td { padding: 0; border: 0; }
+  .java-image-history-table td:nth-child(2), .java-image-history-table td:nth-child(3) { grid-column: 1 / -1; }
+  .java-image-history-table td:last-child { grid-area: 1 / 2; }
+  .java-image-history-table .java-image-current { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+  .java-image-history-table .java-image-current td:first-child { box-shadow: none; }
+}

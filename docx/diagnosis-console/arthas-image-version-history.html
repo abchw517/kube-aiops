@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arthas 调试镜像 · 版本历史</title>
+<style>
+:root{--bg:#f4f6f1;--paper:#fffefa;--ink:#20342b;--muted:#52655b;--line:#dce5dc;--green:#245a47;--soft:#eaf3e9;--danger:#a22e38;--danger-soft:#faeeee;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+h1,h2,h3,p,dl,dd{margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+[hidden]{display:none!important}
+code{font:12px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+header.top{background:var(--paper);border-bottom:1px solid var(--line)}
+.frame{max-width:1220px;margin:auto;padding-inline:28px}
+.top .frame{height:62px;display:flex;align-items:center;gap:18px}
+.brand{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:17px;font-weight:780}
+.logo{display:grid;place-items:center;background:var(--green);color:#fff;width:29px;height:29px;border-radius:8px;font-size:16px}
+.breadcrumb{color:var(--muted);border-left:1px solid var(--line);padding-left:18px;font-size:13px}
+main.frame{padding-block:27px 48px}
+.heading{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:18px}
+h1{font-size:clamp(24px,4vw,32px);letter-spacing:-.04em}
+h2{font-size:18px;letter-spacing:-.02em}
+.scope{display:flex;align-items:center;gap:10px;color:var(--muted);white-space:nowrap}
+select,input[type=search],textarea,.copy-fallback{background:var(--paper);border:1px solid #b9cbbd;border-radius:9px;padding:8px 10px}
+select{min-height:40px;color:var(--ink);min-width:178px}
+.effective{border:1px solid #d8e6d9;background:var(--soft);border-radius:var(--radius);padding:16px 19px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.effective-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:5px}
+.effective-line strong{font-size:17px}
+.tag{display:inline-flex;align-items:center;white-space:nowrap;padding:2px 7px;font-size:12px;border-radius:6px;font-weight:620;background:#edf0eb;color:#445b4f}
+.tag.active{background:#d5e8d9;color:#23533e}
+.tag.archived{background:#f1eae5;color:#694d3f}
+.tag.rollback{background:#e8edf5;color:#3a5171}
+.tag.inherit{background:#f5efe0;color:#755c22}
+.meta{color:var(--muted);font-size:12px}
+.meta + .meta{margin-top:3px}
+.effective-actions,.actions,.dialog-actions{display:flex;align-items:center;gap:8px}
+button{min-height:36px;padding:6px 11px;border:1px solid var(--line);border-radius:9px;background:var(--paper);font-weight:650;white-space:nowrap}
+button:hover{background:var(--soft);border-color:#9db8a6}
+button.primary,button.danger{background:var(--green);border-color:var(--green);color:#fff}
+button.danger{background:var(--danger);border-color:var(--danger)}
+button.primary:hover,button.danger:hover{filter:brightness(.9)}
+button.quiet{background:transparent;border-color:transparent;color:var(--green)}
+button.quiet:hover{background:var(--soft)}
+button.more{width:38px;padding:0 0 3px;font-size:17px;line-height:1}
+.panel{margin-top:20px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);box-shadow:0 6px 24px #273f2b0b}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 19px 9px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 19px 11px}
+.segments{display:inline-flex;padding:3px;gap:2px;border-radius:10px;background:#eff3ed}
+.segments button{background:transparent;border-color:transparent;min-height:33px}
+.segments button[aria-pressed=true]{background:var(--paper);border-color:var(--line);color:var(--green);box-shadow:0 1px 3px #25372d12}
+.segments span{color:var(--muted);font-size:12px;margin-left:4px;font-weight:500}
+#query{width:min(100%,265px);min-height:38px}
+.status:not(:empty){display:block;color:var(--green);padding:8px 12px;margin:0 19px 12px;background:var(--soft);border-radius:8px}
+.status:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+th,td{text-align:left;padding:12px 16px;overflow-wrap:anywhere;vertical-align:middle}
+th{background:#f1f4ef;color:#455e50;font-size:12px;padding-block:9px}
+td{border-top:1px solid var(--line)}
+td:first-child,th:first-child{padding-left:19px}
+td:last-child,th:last-child{padding-right:19px;text-align:right}
+tbody tr:last-child td:first-child{border-bottom-left-radius:var(--radius)}
+tbody tr:last-child td:last-child{border-bottom-right-radius:var(--radius)}
+tr.current td{background:#f1f7ef}
+tr.current td:first-child{box-shadow:inset 3px 0 #67a281}
+.version-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:4px}
+.version-link{font-size:16px;font-weight:760;background:none;border:0;color:var(--green);padding:0;min-height:28px;border-radius:4px}
+.version-link:hover{text-decoration:underline;text-underline-offset:3px}
+.image-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;margin-bottom:3px}
+.image-line b{font-weight:620}
+.image-line code{color:var(--muted)}
+.actions{justify-content:end}
+.menu-wrap{position:relative}
+.menu{position:absolute;z-index:1;right:0;top:calc(100% + 5px);width:max-content;min-width:126px;padding:4px;border-radius:9px;border:1px solid var(--line);background:var(--paper);box-shadow:0 6px 20px #26362b22}
+.menu button{display:block;width:100%;text-align:left;border:0}
+.menu button.delete{color:var(--danger)}
+.menu button.delete:hover{background:var(--danger-soft)}
+td.empty{text-align:center!important;padding:25px;color:var(--muted)}
+dialog{border:1px solid var(--line);padding:0;border-radius:var(--radius);color:var(--ink);background:var(--paper);box-shadow:0 18px 75px #1c33284d;width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:#152f255a}
+.d-head{padding:17px 20px 13px;border-bottom:1px solid var(--line);display:flex;align-items:start;justify-content:space-between;gap:12px}
+.d-head p{margin-top:4px;color:var(--muted)}
+.d-body{padding:16px 20px}
+.dialog-actions{justify-content:end;padding:12px 20px;border-top:1px solid var(--line)}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.compare section{min-width:0;padding:11px;border:1px solid var(--line);border-radius:10px}
+.compare section:last-child{background:var(--soft)}
+.compare h3{font-size:14px;margin-bottom:5px}
+.impact{padding:9px 11px;background:var(--soft);border-radius:8px;font-size:13px;margin-top:12px}
+.impact.delete{color:#762b30;background:var(--danger-soft)}
+.note{display:grid;gap:4px;margin-top:14px}
+textarea{width:100%;min-height:76px;resize:vertical}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin-bottom:12px}
+.facts dt{color:var(--muted)}
+.reference-block{background:#eff3ed;padding:10px 11px;border-radius:8px;margin:7px 0}
+.copy-status{color:var(--green);font-size:12px}
+.copy-fallback{display:block;width:100%;min-width:0;margin-top:8px}
+.effective .copy-fallback{grid-column:1/-1;margin:0}
+@media(max-width:720px){
+  .frame{padding-inline:14px}.top .frame{height:53px;gap:10px}.breadcrumb{padding-left:10px;font-size:12px}
+  main.frame{padding-top:19px}.heading{align-items:start;flex-direction:column;gap:10px}
+  .scope{width:100%}.scope select{flex:1;min-width:0}
+  .effective{grid-template-columns:1fr;padding:13px 14px}.effective-actions{justify-content:flex-start;flex-wrap:wrap}
+  .panel-head,.toolbar{padding-inline:13px}
+  .toolbar{flex-wrap:wrap}#query{width:100%}.status:not(:empty){margin-inline:13px}
+  table,tbody{display:block}
+  colgroup,thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:11px 13px;border-top:1px solid var(--line)}
+  td,td:first-child,td:last-child{padding:0;border:0}
+  tr.current{background:#f1f7ef;box-shadow:inset 3px 0 #67a281}
+  tr.current td:first-child{box-shadow:none}
+  td:nth-child(2),td:nth-child(3),td.empty{grid-column:1/-1}
+  td:last-child:not(.empty){grid-column:2;grid-row:1}
+  td:nth-child(3) .meta{display:inline;margin-left:5px}
+  button{min-height:40px}
+  .d-head,.d-body,.dialog-actions{padding-inline:14px}
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="frame"><span class="brand"><span class="logo">K</span>Kube-AIOps</span><span class="breadcrumb">Arthas 工作台 / 运行策略</span></div></header>
+<main class="frame">
+  <div class="heading">
+    <h1>Arthas 调试镜像</h1>
+    <label class="scope">发布范围<select id="scope"><option value="namespace">dev / dev-base</option><option value="cluster">dev · 集群默认</option><option value="global">平台全局默认</option></select></label>
+  </div>
+  <section id="effective" class="effective" aria-label="当前生效镜像"></section>
+  <section class="panel" aria-labelledby="history-title">
+    <div class="panel-head"><h2 id="history-title" tabindex="-1">版本历史</h2><span class="meta">时间为 UTC+8</span></div>
+    <div class="toolbar">
+      <div class="segments" role="group" aria-label="版本状态">
+        <button type="button" data-view="available" aria-pressed="true">版本记录<span id="available-count"></span></button>
+        <button type="button" data-view="deleted" aria-pressed="false">已删除<span id="deleted-count"></span></button>
+      </div>
+      <input type="search" id="query" aria-label="搜索版本、摘要或变更说明" placeholder="搜索版本、摘要或说明">
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <table aria-labelledby="history-title" role="table">
+      <colgroup><col style="width:20%"><col style="width:40%"><col style="width:22%"><col style="width:18%"></colgroup>
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">版本 / 变更来源</th><th role="columnheader" scope="col">镜像 / 说明</th><th role="columnheader" scope="col">操作人 / 时间</th><th role="columnheader" scope="col">操作</th></tr></thead>
+      <tbody id="history" role="rowgroup"></tbody>
+    </table>
+  </section>
+</main>
+<dialog id="details" aria-labelledby="details-title">
+  <div class="d-head"><div><h2 id="details-title"></h2><p id="details-scope"></p></div><form method="dialog"><button type="submit">关闭</button></form></div>
+  <div class="d-body" id="details-body"></div>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form id="confirm-form">
+    <div class="d-head"><div><h2 id="confirm-title"></h2><p id="confirm-scope"></p></div></div>
+    <div class="d-body">
+      <div id="confirm-summary"></div>
+      <p id="impact" class="impact"></p>
+      <label class="note" id="note-label">回滚原因（必填）<textarea id="note" maxlength="240" placeholder="填写原因或关联工单"></textarea></label>
+    </div>
+    <div class="dialog-actions"><button type="button" id="cancel" autofocus>取消</button><button type="submit" id="submit"></button></div>
+  </form>
+</dialog>
+<script>
+const byId = id => document.getElementById(id);
+const text = value => String(value).replace(/[&<>"']/g,char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const scopes = {namespace:"dev / dev-base",cluster:"dev · 集群默认",global:"平台全局默认"};
+const scopeSource = {namespace:"命名空间覆盖",cluster:"集群默认",global:"全局默认"};
+const parentScope = {namespace:"cluster",cluster:"global"};
+const actor = "local:admin";
+const images = {
+  modern: {digest:"e9484d5bfa9f"+"1".repeat(46)+"436bef",arthas:"4.3.4",jdk:"21.0.3"},
+  legacy: {digest:"0154e5a4fdde2309f60d8469f733391279cc9ade2e6862c69abe1c82dbf5be81",arthas:"4.3.4",jdk:"21.0.3"},
+  cluster: {digest:"41c73aa96c0a"+"3".repeat(46)+"9fb730",arthas:"4.3.4",jdk:"21.0.3"}
+};
+const row = (id,image,type,note,time,from) => ({id,image,type,note,time,from,actor});
+const history = {
+  namespace:[
+    row(4,images.modern,"publish","更新会话调试镜像","2026/12/09 15:18:50"),
+    row(3,images.legacy,"rollback","恢复已通过验证的镜像","2026/12/08 17:25:13",1),
+    row(2,null,"inherit","临时沿用集群默认镜像","2026/12/08 11:42:05"),
+    row(1,images.legacy,"publish","非生产环境首次发布","2026/12/07 18:09:09")
+  ],
+  cluster:[row(6,images.cluster,"publish","更新集群默认镜像","2026/12/10 10:23:17"),row(5,images.legacy,"publish","集群首次登记并发布","2026/12/06 11:15:00")],
+  global:[row(7,images.cluster,"publish","设置平台全局默认镜像","2026/12/10 16:20:50")]
+};
+const clock = new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+const short = image => "sha256:"+image.digest.slice(0,12)+"…"+image.digest.slice(-6);
+const full = image => "harbor.example.com/public/arthas-debug@sha256:"+image.digest;
+const typeName = {publish:"发布",rollback:"回滚",inherit:"恢复继承"};
+const scope = () => byId("scope").value;
+const rows = () => history[scope()];
+const current = () => rows()[0];
+const get = id => rows().find(record=>record.id===Number(id));
+const resolve = (config,scopeKey) => config.image ? {record:config,scopeKey} :
+  resolve(history[parentScope[scopeKey]][0],parentScope[scopeKey]);
+const canDelete = record => Boolean(record && !record.deleted && record!==current());
+const canRollback = record => canDelete(record) && record.image?.digest!==current().image?.digest;
+let nextVersion=8;
+let view="available";
+let menu;
+let pending;
+let detailsOpener;
+
+function closeMenu(focus=false){
+  if(!menu)return;
+  const {button,panel}=menu;
+  panel.hidden=true;
+  button.setAttribute("aria-expanded","false");
+  menu=undefined;
+  if(focus)button.focus();
+}
+
+function renderEffective(){
+  const config=current(), effective=resolve(config,scope()), image=effective.record.image;
+  const previous=rows().find(canRollback);
+  byId("effective").innerHTML=`<div>
+    <div class="effective-line"><span class="tag active">当前生效</span><strong>arthas-debug · v${effective.record.id}</strong></div>
+    <p class="meta">${scopeSource[effective.scopeKey]}${config.image ? "" : " · 本范围配置 v"+config.id+" 继承上级"} · Arthas ${image.arthas} / JDK ${image.jdk} · amd64</p>
+    <code>${short(image)}</code>
+    </div><div class="effective-actions"><button type="button" data-action="copy-current">复制镜像地址</button>
+    ${previous ? `<button type="button" class="primary" data-action="rollback" data-id="${previous.id}">回滚到 v${previous.id}</button>` : ""}</div>`;
+}
+
+function renderHistory(){
+  closeMenu();
+  const query=byId("query").value.trim().toLowerCase();
+  const deletedCount=rows().filter(record=>record.deleted).length;
+  byId("available-count").textContent=rows().length-deletedCount;
+  byId("deleted-count").textContent=deletedCount;
+  const shown=rows().filter(record=>{
+    const sameView=Boolean(record.deleted)===(view==="deleted");
+    const searchable=["v"+record.id,record.image?.digest,record.note,record.image?"arthas-debug":"继承上级镜像",typeName[record.type]].join(" ").toLowerCase();
+    return sameView && searchable.includes(query);
+  });
+  byId("history").innerHTML=shown.map(renderRow).join("") ||
+    `<tr role="row"><td role="cell" colspan="4" class="empty">${query ? "未找到匹配的版本" : "当前范围没有已删除版本"}</td></tr>`;
+}
+
+function renderRow(record){
+  const {id,image,type,from,note,time,deleted}=record;
+  const selected=record===current();
+  const status=deleted ? '<span class="tag archived">已删除</span>' :
+    selected ? `<span class="tag active">${image ? "当前生效" : "当前配置"}</span>` : "";
+  const detailButton=`<button type="button" data-action="details" data-id="${id}">查看详情</button>`;
+  const actions=canDelete(record) ? `${canRollback(record) ? `<button type="button" class="quiet" data-action="rollback" data-id="${id}" aria-label="回滚至 v${id}">回滚</button>` : ""}
+    <div class="menu-wrap"><button type="button" class="more" data-action="more" data-id="${id}" aria-label="v${id} 更多操作" aria-expanded="false" aria-controls="menu-${id}">⋯</button>
+    <div class="menu" id="menu-${id}" hidden>${detailButton}<button type="button" class="delete" data-action="delete" data-id="${id}">删除版本</button></div></div>` :
+    `<button type="button" class="quiet" data-action="details" data-id="${id}" aria-label="查看 v${id} 详情">详情</button>`;
+  return `<tr role="row" class="${selected?"current":""}">
+    <td role="cell"><div class="version-line"><button type="button" class="version-link" data-action="details" data-id="${id}" aria-label="查看 v${id} 详情">v${id}</button>${status}</div>
+    <span class="tag ${type}">${typeName[type]}${from ? "至 v"+from : ""}</span></td>
+    <td role="cell"><div class="image-line"><b>${image ? "arthas-debug" : "继承上级镜像"}</b>${image ? `<code>${short(image)}</code>` : ""}</div><div class="meta">${text(note)}</div></td>
+    <td role="cell">${text(deleted?.actor??record.actor)}<div class="meta">${text(deleted?.time??time)}${deleted ? " 删除" : ""}</div></td>
+    <td role="cell"><div class="actions">${actions}</div></td></tr>`;
+}
+
+function openDetails(record,opener){
+  detailsOpener=opener;
+  byId("details-title").textContent="版本 v"+record.id;
+  byId("details-scope").textContent=scopes[scope()];
+  const facts=[["变更来源",typeName[record.type]+(record.from ? "至 v"+record.from : "")],["操作人",record.actor],["操作时间",record.time],["变更说明",record.note]];
+  if(record.deleted)facts.push(["删除人",record.deleted.actor],["删除时间",record.deleted.time]);
+  byId("details-body").innerHTML=`<dl class="facts">${facts.map(([key,value])=>`<dt>${key}</dt><dd>${text(value)}</dd>`).join("")}</dl>
+    ${record.image ? `<h3>镜像地址</h3><p class="reference-block"><code id="detail-reference">${full(record.image)}</code></p>
+      <button data-action="copy-detail" data-id="${record.id}" type="button">复制镜像地址</button> <span class="copy-status" id="copy-status" role="status"></span>` :
+      "<p>该版本保存的是继承策略。重新生效时读取上级范围的当前镜像。</p>"}`;
+  byId("details").showModal();
+}
+
+function configCard(title,record){
+  const effective=resolve(record,scope());
+  const caption=record.image ? "arthas-debug" : "继承"+scopeSource[effective.scopeKey]+" · v"+effective.record.id;
+  return `<section><h3>${title}</h3><p>${caption}</p><code>${short(effective.record.image)}</code></section>`;
+}
+
+function openConfirm(action,record,opener){
+  const deleting=action==="delete";
+  pending={action,id:record.id,scope:scope(),base:current().id,opener};
+  byId("confirm-title").textContent=(deleting?"删除版本 v":"回滚到 v")+record.id+"？";
+  byId("confirm-scope").textContent=scopes[scope()];
+  byId("confirm-summary").innerHTML=deleting ?
+    `<dl class="facts"><dt>目标版本</dt><dd>v${record.id} · ${typeName[record.type]}</dd><dt>镜像配置</dt><dd>${record.image ? `<code>${short(record.image)}</code>` : "继承上级镜像"}</dd></dl>` :
+    `<div class="compare">${configCard("当前配置 · v"+current().id,current())}${configCard("回滚目标 · v"+record.id,record)}</div>`;
+  byId("impact").textContent=deleting ?
+    "该版本将从版本记录中移除，并退出可回滚列表。「已删除」保留操作留痕，镜像仓库中的制品和当前生效配置继续可用。" :
+    (record.image ? "" : "此操作恢复继承策略，使用上级范围届时生效的镜像。")+
+    "确认后生成新版本，仅新建会话使用。运行中的会话继续使用启动时的镜像。";
+  byId("impact").classList.toggle("delete",deleting);
+  byId("note-label").hidden=deleting;
+  byId("note").required=!deleting;
+  byId("note").value="";
+  byId("note").setCustomValidity("");
+  byId("submit").className=deleting?"danger":"primary";
+  byId("submit").textContent=deleting?"确认删除":"确认回滚";
+  byId("confirm").showModal();
+}
+
+async function copy(image,status,container){
+  const address=full(image);
+  try{
+    await navigator.clipboard.writeText(address);
+    status.textContent="已复制完整镜像地址。";
+  }catch{
+    let reference=container.querySelector(".copy-fallback");
+    if(!reference){
+      reference=document.createElement("input");
+      reference.className="copy-fallback";
+      reference.type="text";
+      reference.readOnly=true;
+      reference.setAttribute("aria-label","完整镜像地址");
+      container.append(reference);
+    }
+    reference.value=address;
+    status.textContent="请选择并复制完整镜像地址。";
+    reference.focus();
+    reference.select();
+  }
+}
+
+document.addEventListener("click",event=>{
+  const button=event.target.closest("button[data-action]");
+  const action=button?.dataset.action;
+  const record=get(button?.dataset.id);
+  const previous=menu?.button;
+  if(action!=="more")closeMenu();
+  switch(action){
+    case "more":{
+      closeMenu();
+      if(previous===button)return;
+      const panel=byId(button.getAttribute("aria-controls"));
+      menu={button,panel};
+      panel.hidden=false;
+      button.setAttribute("aria-expanded","true");
+      panel.querySelector("button").focus();
+      break;
+    }
+    case "details": openDetails(record,previous??button); break;
+    case "rollback": if(canRollback(record))openConfirm(action,record,button); break;
+    case "delete": if(canDelete(record))openConfirm(action,record,previous??button); break;
+    case "copy-current": copy(resolve(current(),scope()).record.image,byId("status"),byId("effective")); break;
+    case "copy-detail": copy(record.image,byId("copy-status"),byId("details-body")); break;
+  }
+});
+
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape" && menu){event.preventDefault();closeMenu(true);}
+});
+byId("query").addEventListener("input",renderHistory);
+byId("scope").addEventListener("change",()=>{
+  byId("status").textContent="";
+  byId("query").value="";
+  renderEffective();
+  renderHistory();
+});
+document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{
+  view=button.dataset.view;
+  document.querySelectorAll("[data-view]").forEach(option=>option.setAttribute("aria-pressed",String(option===button)));
+  byId("query").value="";
+  byId("status").textContent="";
+  renderHistory();
+}));
+
+function restoreFocus(dialog,opener){
+  if(dialog.open || (document.activeElement!==document.body && !dialog.contains(document.activeElement)))return;
+  if(opener?.isConnected)opener.focus();
+  else byId("history-title").focus();
+}
+byId("details").addEventListener("close",event=>restoreFocus(event.currentTarget,detailsOpener));
+byId("cancel").addEventListener("click",()=>byId("confirm").close());
+byId("note").addEventListener("input",()=>byId("note").setCustomValidity(""));
+byId("confirm").addEventListener("close",event=>{
+  if(event.currentTarget.open)return;
+  restoreFocus(event.currentTarget,pending?.opener);
+  pending=undefined;
+});
+byId("confirm-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  const record=get(pending?.id);
+  const time=clock.format(new Date());
+  if(!pending || pending.scope!==scope() || pending.base!==current().id){
+    byId("status").textContent="范围或当前版本已变化，请重新核对。";
+  }else if(pending.action==="delete" && canDelete(record)){
+    record.deleted={actor,time};
+    byId("status").textContent="已删除 v"+record.id+"，可在「已删除」查看操作记录。";
+  }else if(pending.action==="rollback" && canRollback(record)){
+    const note=byId("note").value.trim();
+    if(!note){
+      byId("note").setCustomValidity("请填写回滚原因");
+      byId("note").reportValidity();
+      return;
+    }
+    const version=nextVersion++;
+    rows().unshift(row(version,record.image,"rollback",note,time,record.id));
+    byId("query").value="";
+    byId("status").textContent="回滚完成，v"+version+" 已生效。";
+  }else{
+    byId("status").textContent="目标版本已不可操作，请重新选择。";
+  }
+  byId("confirm").close();
+  renderEffective();
+  renderHistory();
+});
+
+renderEffective();
+renderHistory();
+</script>
+</body>
+</html>

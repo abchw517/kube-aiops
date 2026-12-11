@@ -43,7 +43,7 @@ const changeLabels: Record<string, string> = {
   "executor:enable": "核验并启用执行器", "executor:disable": "停用执行器",
   "executor:unassign": "解除执行器范围归属",
   "Java 调试镜像 register": "登记镜像", "Java 调试镜像 register-publish": "登记并发布镜像", "Java 调试镜像 publish": "发布镜像",
-  "Java 调试镜像 rollback": "回滚镜像", "Java 调试镜像 inherit": "恢复镜像继承",
+  "Java 调试镜像 rollback": "回滚镜像", "Java 调试镜像 delete": "删除镜像历史版本", "Java 调试镜像 inherit": "恢复镜像继承",
 };
 
 function policyError(error: unknown): string {

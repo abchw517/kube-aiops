@@ -111,6 +111,8 @@ type javaImageRow struct {
 	Note         string `json:"note"`
 	RollbackFrom int64  `json:"rollbackFrom"`
 	Operation    string `json:"operation,omitempty"`
+	DeletedAt    int64  `json:"deletedAt,omitempty"`
+	DeletedBy    string `json:"deletedBy,omitempty"`
 }
 
 type javaEffectiveImage struct {
@@ -166,6 +168,7 @@ type javaImageAccess struct {
 	Register bool
 	Publish  bool
 	Rollback bool
+	Delete   bool
 }
 
 func javaImagePermissions(ctx context.Context, admin *permissions.Admin, p identity.Principal, cluster, namespace string) (access javaImageAccess, err error) {
@@ -174,17 +177,17 @@ func javaImagePermissions(ctx context.Context, admin *permissions.Admin, p ident
 		return access, err
 	}
 	if permissions.IsAdministrator(p) {
-		access.Read, access.Publish, access.Rollback = true, true, true
+		access.Read, access.Publish, access.Rollback, access.Delete = true, true, true, true
 		return access, nil
 	}
 	scope := authorization.NamespaceScope(cluster, namespace)
-	publish, rollback := catalog.JavaImagePublish, catalog.JavaImageRollback
+	publish, rollback, deleteVersion := catalog.JavaImagePublish, catalog.JavaImageRollback, catalog.JavaImageDelete
 	switch {
 	case cluster == "":
 		scope = authorization.GlobalScope()
-		publish, rollback = catalog.JavaImageGlobalPublish, catalog.JavaImageGlobalRollback
+		publish, rollback, deleteVersion = catalog.JavaImageGlobalPublish, catalog.JavaImageGlobalRollback, catalog.JavaImageGlobalDelete
 	case namespace == "":
-		publish, rollback = catalog.JavaImageClusterPublish, catalog.JavaImageClusterRollback
+		publish, rollback, deleteVersion = catalog.JavaImageClusterPublish, catalog.JavaImageClusterRollback, catalog.JavaImageClusterDelete
 	default:
 		access.Read, err = admin.AuthorizeOperation(ctx, p, catalog.JavaRuntimeRead, authorization.CapabilityResourcesRead, scope, false)
 		if err != nil || !access.Read {
@@ -196,7 +199,11 @@ func javaImagePermissions(ctx context.Context, admin *permissions.Admin, p ident
 		return access, err
 	}
 	access.Rollback, err = admin.AuthorizeOperation(ctx, p, rollback, "", scope, false)
-	access.Read = access.Read || access.Publish || access.Rollback
+	if err != nil {
+		return access, err
+	}
+	access.Delete, err = admin.AuthorizeOperation(ctx, p, deleteVersion, "", scope, false)
+	access.Read = access.Read || access.Publish || access.Rollback || access.Delete
 	return access, err
 }
 
@@ -251,6 +258,8 @@ func registerJavaImageRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 			allowed = access.Register && access.Publish
 		case "rollback":
 			allowed = access.Rollback
+		case "delete":
+			allowed = access.Delete
 		default:
 			writeJavaSessionError(w, http.StatusBadRequest, "INVALID_IMAGE_ACTION")
 			return
@@ -279,13 +288,17 @@ func registerJavaImageRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 				respondJavaSessionError(w, err)
 				return
 			}
+		case "delete":
+			if !deleteJavaImageVersion(w, ctx, store, cluster, namespace, p.Subject, input) {
+				return
+			}
 		default:
 			if !publishJavaImage(w, ctx, store, cluster, namespace, p.Subject, input) {
 				return
 			}
 		}
 		reference := input.Image
-		if input.Action == "rollback" {
+		if input.Action == "rollback" || input.Action == "delete" {
 			reference = "v" + strconv.FormatInt(input.Target, 10)
 		}
 		admin.RecordOperation(ctx, p.Subject, "Java 调试镜像 "+input.Action, "高", cluster+"/"+namespace+" · "+reference)
@@ -374,10 +387,27 @@ func publishJavaImage(w http.ResponseWriter, ctx context.Context, store javaImag
 	result, err := store.ExecContext(ctx, `INSERT INTO java_runtime_image_revisions(cluster,namespace,image,base_version,author,state,created_at,note,rollback_from,operation)
 		SELECT ?,?,?,?,?,'PUBLISHED',?,?,?,? WHERE ?=(SELECT COALESCE(MAX(id),0)
 			FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? AND state='PUBLISHED')
-		AND NOT EXISTS(SELECT 1 FROM java_runtime_image_revisions WHERE id=? AND image=?)`,
+		AND NOT EXISTS(SELECT 1 FROM java_runtime_image_revisions WHERE id=? AND image=?)
+		AND (?=0 OR EXISTS(SELECT 1 FROM java_runtime_image_revisions
+			WHERE id=? AND cluster=? AND namespace=? AND state='PUBLISHED'))`,
 		cluster, namespace, image, *input.Version, author, time.Now().UnixMilli(), input.Note, rollbackFrom, input.Action,
-		*input.Version, cluster, namespace, *input.Version, image)
+		*input.Version, cluster, namespace, *input.Version, image, rollbackFrom, rollbackFrom, cluster, namespace)
 	return javaImageMutation(w, result, err, "IMAGE_CHANGE_UNAVAILABLE")
+}
+
+func deleteJavaImageVersion(w http.ResponseWriter, ctx context.Context, store javaImageWriter, cluster, namespace, author string, input javaImageChange) bool {
+	if input.Version == nil || *input.Version < 1 || input.Target < 1 {
+		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_IMAGE_CHANGE")
+		return false
+	}
+	// Keep the immutable revision and its references, while excluding it from published
+	// selections even when an older API binary reads the same database.
+	result, err := store.ExecContext(ctx, `UPDATE java_runtime_image_revisions
+		SET state='REJECTED', deleted_at=?, deleted_by=?
+		WHERE id=? AND cluster=? AND namespace=? AND state='PUBLISHED' AND id<?
+		AND ?=(SELECT MAX(id) FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? AND state='PUBLISHED')`,
+		time.Now().UnixMilli(), author, input.Target, cluster, namespace, *input.Version, *input.Version, cluster, namespace)
+	return javaImageMutation(w, result, err, "IMAGE_DELETE_UNAVAILABLE")
 }
 
 func viewJavaImages(w http.ResponseWriter, r *http.Request, store *identitystore.Store, cluster, namespace string, access javaImageAccess) {
@@ -394,8 +424,8 @@ func viewJavaImages(w http.ResponseWriter, r *http.Request, store *identitystore
 		return
 	}
 	var version int64
-	var effective *javaEffectiveImage
-	history := []javaImageRow{}
+	var effective, inherited *javaEffectiveImage
+	history, deletedHistory := []javaImageRow{}, []javaImageRow{}
 	if access.Read {
 		image, err := resolveJavaImage(ctx, tx, cluster, namespace)
 		if err != nil {
@@ -403,21 +433,43 @@ func viewJavaImages(w http.ResponseWriter, r *http.Request, store *identitystore
 			return
 		}
 		effective = &image
-		history, err = listJavaImageHistory(ctx, tx, cluster, namespace)
+		revisions, err := listJavaImageHistory(ctx, tx, cluster, namespace)
 		if err != nil {
 			respondJavaSessionError(w, err)
 			return
+		}
+		for _, revision := range revisions {
+			if revision.DeletedAt != 0 {
+				deletedHistory = append(deletedHistory, revision)
+			} else {
+				history = append(history, revision)
+			}
+		}
+		if cluster != "" && slices.ContainsFunc(history, func(revision javaImageRow) bool { return revision.Image == "" }) {
+			parentCluster := ""
+			if namespace != "" {
+				parentCluster = cluster
+			}
+			parent, err := resolveJavaImage(ctx, tx, parentCluster, "")
+			if err != nil {
+				respondJavaSessionError(w, err)
+				return
+			}
+			inherited = &parent
 		}
 		if len(history) > 0 {
 			version = history[0].ID
 		}
 	}
 	view := map[string]any{
-		"version": version, "history": history, "catalog": entries,
-		"canRegister": access.Register, "canPublish": access.Publish, "canRollback": access.Rollback,
+		"version": version, "history": history, "deletedHistory": deletedHistory, "catalog": entries,
+		"canRegister": access.Register, "canPublish": access.Publish, "canRollback": access.Rollback, "canDelete": access.Delete,
 	}
 	if effective != nil {
 		view["effective"] = effective
+	}
+	if inherited != nil {
+		view["inherited"] = inherited
 	}
 	if err := tx.Commit(); err != nil {
 		respondJavaSessionError(w, err)
@@ -449,8 +501,8 @@ func listJavaCatalogImages(ctx context.Context, db javaRuleQuery) ([]javaCatalog
 }
 
 func listJavaImageHistory(ctx context.Context, db javaRuleQuery, cluster, namespace string) ([]javaImageRow, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id,image,base_version,author,created_at,note,rollback_from,operation
-		FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? AND state='PUBLISHED' ORDER BY id DESC`, cluster, namespace)
+	rows, err := db.QueryContext(ctx, `SELECT id,image,base_version,author,created_at,note,rollback_from,operation,deleted_at,deleted_by
+		FROM java_runtime_image_revisions WHERE cluster=? AND namespace=? AND (state='PUBLISHED' OR deleted_at>0) ORDER BY id DESC`, cluster, namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -458,7 +510,7 @@ func listJavaImageHistory(ctx context.Context, db javaRuleQuery, cluster, namesp
 	history := []javaImageRow{}
 	for rows.Next() {
 		var row javaImageRow
-		if err := rows.Scan(&row.ID, &row.Image, &row.BaseVersion, &row.Author, &row.CreatedAt, &row.Note, &row.RollbackFrom, &row.Operation); err != nil {
+		if err := rows.Scan(&row.ID, &row.Image, &row.BaseVersion, &row.Author, &row.CreatedAt, &row.Note, &row.RollbackFrom, &row.Operation, &row.DeletedAt, &row.DeletedBy); err != nil {
 			return nil, err
 		}
 		history = append(history, row)
