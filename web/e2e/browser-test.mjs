@@ -3045,16 +3045,45 @@ async function assertJavaRuntimeWorkspace(cdp) {
     await cdp.send("Page.reload");
     await assertDOM(cdp, '!window.previousPolicyDocument && Boolean(document.querySelector("[data-java-policy]"))', "Policy did not reload");
   };
-  const registerImage = async (image, version) => {
-    await click('[data-image-action="register"]');
-    await run(`(() => {
-      const form = document.querySelector("[data-image-dialog-form]");
-      form.elements.image.value = ${JSON.stringify(image)};
-      form.elements.arthasVersion.value = ${JSON.stringify(version)};
-      form.elements.name.value = "Arthas 标准镜像";
-      form.elements.jdk.value = "21";
-      form.requestSubmit();
+  const dialogControl = (selector) => `[data-image-confirm][open] ${selector}`;
+  const pointerClick = async (selector) => {
+    const { result: { value: position } } = await run(`(() => {
+      const control = document.querySelector(${JSON.stringify(selector)});
+      control.scrollIntoView({ block: "center" });
+      const rect = control.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await cdp.send("Input.dispatchMouseEvent", { type, ...position, button: "left", clickCount: 1 });
+    }
+  };
+  const fillDialogField = async (name, text) => {
+    const selector = `[name="${name}"]`;
+    await pointerClick(dialogControl(selector));
+    await cdp.send("Input.insertText", { text });
+    await assertDOM(cdp, `document.querySelector(${JSON.stringify(dialogControl(selector))})?.value === ${JSON.stringify(text)}`,
+      `Could not fill Arthas image field ${name}`);
+  };
+  const pressKey = async (key, keyCode) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await cdp.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: keyCode });
+    }
+  };
+  const fillRegistration = async (image, version, name, note) => {
+    await fillDialogField("image", image);
+    await fillDialogField("name", name);
+    await fillDialogField("arthasVersion", version);
+    await fillDialogField("jdk", "21");
+    await pressKey("Tab", 9);
+    await pressKey("ArrowDown", 40);
+    await assertDOM(cdp, 'document.activeElement.matches("[data-image-dialog-form] [name=architectures]") && document.activeElement.value === "arm64"',
+      "Could not select the Arthas image architecture");
+    await fillDialogField("note", note);
+    await pointerClick(dialogControl('button[type="submit"]'));
+  };
+  const registerImage = async (image, version) => {
+    await pointerClick('[data-image-action="register"]');
+    await fillRegistration(image, version, "Arthas 标准镜像", "登记验证");
   };
   await fetch(`${base}/test/java-runtime?mode=image-registrar`);
   await reloadPolicy();
@@ -3066,11 +3095,21 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click('[data-image-tab="catalog"]');
   await registerImage("registry.example/arthas:latest", "4.3.4");
   await assertText(cdp, text => text.includes("请粘贴 Harbor 制品中的完整摘要引用"), "Tag-only image was not rejected");
-  await click('[data-image-cancel]');
+  await assertDOM(cdp, 'document.querySelector("[data-image-dialog-form] [name=image]")?.value === "registry.example/arthas:latest"',
+    "Failed registration lost the entered image");
+  await pointerClick(dialogControl("[data-image-cancel]"));
+  await assertDOM(cdp, '!document.querySelector("[data-image-confirm]").open && document.activeElement.matches("[data-image-action=register]")',
+    "Cancel did not close the registration dialog and return focus");
+  await pointerClick('[data-image-action="register"]');
+  await assertDOM(cdp, 'document.querySelector("[data-image-confirm][open] [name=image]")?.value === ""',
+    "Reopening after cancel retained the abandoned draft");
+  await pressKey("Escape", 27);
+  await assertDOM(cdp, '!document.querySelector("[data-image-confirm]").open', "Escape did not close image registration");
   const imageA = `registry.example/arthas@sha256:${"b".repeat(64)}`;
   const imageB = `registry.example/arthas@sha256:${"c".repeat(64)}`;
   await registerImage(`docker pull ${imageA}`, "4.3.4");
-  await assertText(cdp, text => text.includes("镜像已登记") && text.includes("sha256:bbbbbbbbbbbb"), "Registered digest not shown");
+  await assertText(cdp, text => ["镜像已登记", "sha256:bbbbbbbbbbbb", "arm64", "登记验证"].every(value => text.includes(value)),
+    "Registered digest and metadata were not shown");
   await registerImage(imageB, "4.3.5");
   await assertText(cdp, text => text.includes("镜像已登记") && text.includes("sha256:cccccccccccc"), "Second digest not shown");
   await fetch(`${base}/test/java-runtime?mode=image-publisher`);
@@ -3105,17 +3144,9 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await reloadPolicy();
   await openImages();
   await click("[data-image-open-publish]");
-  await click('[data-image-action="register-publish"]');
+  await pointerClick('[data-image-action="register-publish"]');
   const combinedImage = `registry.example/arthas@sha256:${"d".repeat(64)}`;
-  await run(`(() => {
-    const form = document.querySelector("[data-image-dialog-form]");
-    form.elements.image.value = ${JSON.stringify(combinedImage)};
-    form.elements.name.value = "标准制品";
-    form.elements.arthasVersion.value = "4.3.4";
-    form.elements.jdk.value = "21";
-    form.elements.note.value = "OPS-4 一次发布";
-    form.requestSubmit();
-  })()`);
+  await fillRegistration(combinedImage, "4.3.4", "标准制品", "OPS-4 一次发布");
   await assertText(cdp, text => text.includes("登记与发布已完成") && text.includes("OPS-4 一次发布") && text.includes("sha256:dddddddddddd"), "Combined publication did not activate the release");
   await fetch(`${base}/test/java-runtime?mode=old-api`);
   await reloadPolicy();

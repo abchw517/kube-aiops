@@ -186,7 +186,7 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
   };
 
   const showDialog = (title: string, fields: string, action: string, submitLabel: string, id = 0): void => {
-    dialog.innerHTML = `<form data-image-dialog-form data-image-action="${action}" data-image-id="${id}"><h2 id="image-confirm-title">${title}</h2>
+    dialog.innerHTML = `<form data-image-dialog-form data-image-dialog-action="${action}" data-image-id="${id}"><h2 id="image-confirm-title">${title}</h2>
       ${fields}<p role="alert" data-image-form-error></p>
       <div class="java-session-actions"><button type="button" class="button secondary" data-image-cancel>取消</button><button type="submit" class="button">${submitLabel}</button></div></form>`;
     dialog.showModal();
@@ -231,8 +231,8 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
       }
       return;
     }
-    const control = event.target.closest<HTMLButtonElement>("[data-image-action]");
-    if (!data || !control || busy) return;
+    const control = event.target.closest<HTMLButtonElement>("button[data-image-action]");
+    if (!control) return;
     const action = control.dataset.imageAction;
     if ((action === "register" || action === "register-publish") && data.canRegister &&
         (action === "register" || data.canPublish)) {
@@ -262,7 +262,7 @@ export async function bindJavaRuntimeImages(root: HTMLElement, range: Scope, onC
     const form = event.target;
     const fields = new FormData(form);
     const value = (name: string) => String(fields.get(name) ?? "").trim();
-    const action = form.dataset.imageAction;
+    const action = form.dataset.imageDialogAction;
     if ((action === "register" || action === "register-publish") && data.canRegister &&
         (action === "register" || data.canPublish)) {
       void mutate({
