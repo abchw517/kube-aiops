@@ -3013,6 +3013,50 @@ async function assertJavaRuntimeWorkspace(cdp) {
   const policyURL = `${base}/${path}/policy?cluster=local&namespace=default`;
   await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("诊断会话策略"), "Policy overview unavailable");
   await assertText(cdp, text => text.includes("当前诊断能力") && text.includes("活动会话上限"), "Policy cards do not match the prototype");
+  await click('[data-policy-tab="ttl"]');
+  await assertDOM(cdp, 'document.querySelector("[data-ttl-default]")?.textContent === "15 分钟"', "TTL settings did not load");
+  await click("[data-ttl-global]");
+  await run('document.querySelector("[data-ttl-editor] [name=minutes]").value = "18"');
+  await click('[data-ttl-editor] [type=submit]');
+  await assertDOM(cdp, 'document.querySelector("[data-ttl-default]")?.textContent === "18 分钟"', "Global TTL did not save");
+  await click("[data-ttl-add]");
+  await run(`(() => {
+    const form = document.querySelector("[data-ttl-editor]");
+    form.elements.level.value = "cluster";
+    form.elements.level.dispatchEvent(new Event("change"));
+    form.elements.cluster.value = "local";
+    form.elements.minutes.value = "25";
+  })()`);
+  await click('[data-ttl-editor] [type=submit]');
+  await assertDOM(cdp, 'document.querySelector("[data-ttl-preview-result] strong")?.textContent === "25 分钟"', "Cluster override did not win preview");
+  await click("[data-ttl-remove]");
+  await click('[data-ttl-editor] [type=submit]');
+  await assertDOM(cdp, 'document.querySelector("[data-ttl-preview-result] strong")?.textContent === "18 分钟"', "Removing override did not restore inheritance");
+  await click("[data-ttl-add]");
+  await run('document.querySelector("[data-ttl-editor] [name=minutes]").value = "21"');
+  await click('[data-ttl-editor] [type=submit]');
+  await assertDOM(cdp, 'document.querySelector("[data-ttl-preview-result] strong")?.textContent === "21 分钟"', "Environment override did not win preview");
+  await click("[data-ttl-add]");
+  await run(`(() => {
+    const form = document.querySelector("[data-ttl-editor]");
+    form.elements.level.value = "application";
+    form.elements.level.dispatchEvent(new Event("change"));
+  })()`);
+  await assertDOM(cdp, 'document.querySelector("[data-ttl-editor] [name=namespace]")?.value === "default"', "App editor did not load scoped namespaces");
+  await run(`(() => {
+    const form = document.querySelector("[data-ttl-editor]");
+    form.elements.application.value = "orders-java";
+    form.elements.minutes.value = "29";
+  })()`);
+  await click('[data-ttl-editor] [type=submit]');
+  await assertText(cdp, text => text.includes("local / default / orders-java"), "App rule did not save");
+  await run(`(() => {
+    const form = document.querySelector("[data-ttl-preview]");
+    form.elements.application.value = "orders-java";
+    form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, 'document.querySelector("[data-ttl-preview-result] strong")?.textContent === "29 分钟"', "App override did not win preview");
+  await click('[data-policy-tab="overview"]');
   await click('[data-policy-edit]');
   await run(`(() => {
     const form = document.querySelector("[data-java-policy-form]");

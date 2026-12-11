@@ -1,3 +1,4 @@
+import { javaSessionTTLLabel, javaSessionTTLMinutes } from "./java-session-ttl.ts";
 import type { Cluster, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimePolicyStatus, JavaRuntimeSession, JavaRuntimeSessions, ObservabilityAlert } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
 import { javaRuntimePaths, javaRuntimeView, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
@@ -369,6 +370,15 @@ function instanceDetails(page: JavaRuntimePage, result: JavaRuntimeInstances): s
   }).join("");
 }
 
+function hTTLPolicy(page: JavaRuntimePage): string {
+  const params = new URLSearchParams({ tab: "ttl" });
+  if (page.taskScope && page.namespace) {
+    params.set("cluster", page.cluster);
+    params.set("namespace", page.namespace);
+  }
+  return escapeHtml(`${javaRuntimePaths.policy}?${params}`);
+}
+
 function renderTasks(page: JavaRuntimePage): string {
   const scoped = page.taskScope && Boolean(page.namespace);
   const tasks = javaTasksInScope(page);
@@ -380,7 +390,7 @@ function renderTasks(page: JavaRuntimePage): string {
       : "";
   return `<section class="panel table-panel java-runtime-table java-task-table">
     <div class="panel-heading java-session-heading"><h2>我的诊断任务</h2>
-      <a class="button secondary" href="${escapeHtml(scoped ? scopedLink(page, "history", undefined, page.taskFilter) : javaRuntimePaths.history)}" data-java-refresh>刷新列表</a></div>
+      <div class="java-row-actions"><a class="button secondary" href="${hTTLPolicy(page)}">会话有效期</a><a class="button secondary" href="${escapeHtml(scoped ? scopedLink(page, "history", undefined, page.taskFilter) : javaRuntimePaths.history)}" data-java-refresh>刷新列表</a></div></div>
     ${scoped ? `<p class="muted java-runtime-message">当前范围 · ${escapeHtml(page.cluster)} / ${escapeHtml(page.namespace)} · <a href="${javaRuntimePaths.history}">查看全部范围</a></p>` : ""}
     ${executionNotice ? `<p class="muted java-runtime-message">${executionNotice}</p>` : ""}
     ${page.taskError ? `<p role="status" class="java-runtime-message">${escapeHtml(page.taskError)}</p>` : !tasks?.length
@@ -390,11 +400,11 @@ function renderTasks(page: JavaRuntimePage): string {
         <label>集群<select data-task-cluster>${options(clusters, "", "全部集群")}</select></label>
         <label>搜索<input type="search" data-task-search placeholder="任务 ID / Pod / 容器"></label></div>
         <div class="table-wrap"><table aria-label="Java 诊断任务">
-          <thead><tr><th>任务 ID</th><th>目标 JVM</th><th>开始时间</th><th>耗时</th><th>状态</th><th>操作</th></tr></thead>
+          <thead><tr><th>任务 ID</th><th>目标 JVM</th><th>开始时间</th><th>实际耗时</th><th>会话有效期</th><th>到期时间</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>${tasks.map((task) => `<tr data-java-task data-recent="${isRecentJavaTask(task, page.taskCheckedAt ?? Date.now())}" data-state="${task.state}" data-cluster="${escapeHtml(task.target.cluster)}" data-search="${escapeHtml(`${task.id} ${task.target.pod} ${task.target.container} ${task.target.cluster} ${task.target.namespace}`.toLowerCase())}">
             <td><code title="${escapeHtml(task.id)}">${escapeHtml(task.id.slice(0, 12))}</code></td>
             <td><strong>${escapeHtml(task.target.pod)} / ${escapeHtml(task.target.container)}</strong><br><span class="muted">${escapeHtml(task.target.cluster)} / ${escapeHtml(task.target.namespace)}</span></td>
-            <td>${javaSessionDate(task.createdAt)}</td><td>${javaSessionDuration(task)}</td><td><span class="status-pill ${task.state === "FAILED" ? "danger" : isTerminalSession(task.state) ? "" : "warning"}">${javaSessionLabels[task.state]}</span></td>
+            <td>${javaSessionDate(task.createdAt)}</td><td>${javaSessionDuration(task)}</td><td>${javaSessionTTLMinutes(task)}</td><td>${javaSessionDate(task.expiresAt)}</td><td><span class="status-pill ${task.state === "FAILED" ? "danger" : isTerminalSession(task.state) ? "" : "warning"}">${javaSessionLabels[task.state]}</span></td>
             <td><div class="java-row-actions"><a class="button ${isTerminalSession(task.state) ? "secondary" : ""}" href="${escapeHtml(javaWorkbenchLink(task.id))}">${isTerminalSession(task.state) ? "查看结果" : "继续诊断"}</a>
               <button class="button secondary" type="button" data-java-task-detail="${escapeHtml(task.id)}">${task.state === "FAILED" ? "错误详情" : "详情"}</button></div></td>
           </tr>`).join("")}</tbody>
@@ -467,7 +477,7 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
         </section>
         ${page.result && !pending ? instanceDetails(page, page.result) : ""}
         ${page.result && (pending || mixed) ? unresolvedDetails(page, page.result, pending ? 0 : page.result.items.length) : ""}
-        ${canChoose ? renderJavaRuntimeSessions("create", page.result?.defaultTTLMinutes) : ""}`}`}
+        ${canChoose ? renderJavaRuntimeSessions("create") : ""}`}`}
     ${page.tasks?.length ? `<dialog class="java-runtime-dialog java-runtime-drawer" data-java-task-drawer aria-labelledby="java-task-title">
       <div class="java-session-heading"><h2 id="java-task-title">诊断任务详情</h2><form method="dialog"><button class="button secondary">关闭</button></form></div>
       <div data-java-task-info></div><h3>已有证据</h3><div data-java-task-evidence role="status"></div></dialog>` : ""}
@@ -488,6 +498,8 @@ function bindTaskDetails(root: HTMLElement, tasks: JavaRuntimeSession[]): void {
       info.innerHTML = `<dl class="java-runtime-details"><dt>目标</dt><dd>${escapeHtml(task.target.pod)} / ${escapeHtml(task.target.container)}</dd>
         <dt>范围</dt><dd>${escapeHtml(task.target.cluster)} / ${escapeHtml(task.target.namespace)}</dd>
         <dt>状态</dt><dd>${javaSessionLabels[task.state]}</dd>
+        <dt>实际耗时</dt><dd>${javaSessionDuration(task)}</dd><dt>会话有效期</dt><dd>${javaSessionTTLMinutes(task)}</dd>
+        <dt>配置来源</dt><dd>${escapeHtml(javaSessionTTLLabel(task.ttlPolicy))}</dd><dt>到期时间</dt><dd>${javaSessionDate(task.expiresAt)}</dd>
         ${task.debugImage ? `<dt>固定镜像</dt><dd>v${task.debugImage.revision} · ${escapeHtml(task.debugImage.image)}</dd>` : ""}
         ${task.errorCode ? `<dt>失败原因</dt><dd>${escapeHtml(javaSessionError({ body: { error: { code: task.errorCode } } }))}</dd>` : ""}</dl>
         <a class="button secondary" href="${escapeHtml(javaWorkbenchLink(task.id))}">打开工作台</a>`;

@@ -1,3 +1,4 @@
+import { bindJavaSessionTTL, renderJavaSessionTTL } from "./java-session-ttl.ts";
 import { bindHeapPath } from "./java-heap-workbench.ts";
 import type { JavaRuntimeImages, JavaRuntimePolicyStatus } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
@@ -15,12 +16,14 @@ export function renderJavaRuntimePolicy(scope: Scope): string {
     <nav class="java-runtime-tabs" aria-label="运行策略视图">
       <button type="button" data-policy-tab="overview" aria-pressed="true">范围就绪</button>
       <button type="button" data-policy-tab="images" aria-pressed="false">Arthas 调试镜像</button>
+      <button type="button" data-policy-tab="ttl" aria-pressed="false">会话有效期</button>
       <button type="button" data-policy-tab="heap" aria-pressed="false">快照路径</button>
       <button type="button" data-policy-tab="changes" aria-pressed="false">变更记录</button>
     </nav>
     <p role="status" data-java-policy-notice hidden></p>
     <div data-policy-view="overview" class="java-policy-grid"></div>
     <div data-policy-view="images" hidden>${renderJavaRuntimeImages(scope)}</div>
+    <div data-policy-view="ttl" hidden>${renderJavaSessionTTL()}</div>
     <section data-policy-view="heap" class="panel java-policy-card" hidden>
       <h2>默认堆快照路径</h2><p class="muted">目标 JVM 容器内的绝对文件路径。生成时可调整本次路径。</p>
       <div data-heap-path-editor></div><p data-heap-path-status role="status"></p>
@@ -88,7 +91,7 @@ function overview(data: JavaRuntimePolicyStatus, scope: Scope, images?: JavaRunt
       ["执行身份", data.executor?.subject || "待核验"],
     ]), data.canConfigureExecutor ? '<button type="button" class="button secondary" data-java-executor-open="configure">配置执行器</button>' : ""),
     card("诊断会话策略", data.policy.enabled ? "策略允许新建" : "已暂停", data.policy.enabled, facts([
-      ["默认有效期", `${data.policy.defaultTTLMinutes} 分钟`], ["活动会话上限", `${data.policy.maxActive} 个`],
+      ["旧命名空间回退时长", `${data.policy.defaultTTLMinutes} 分钟`], ["活动会话上限", `${data.policy.maxActive} 个`],
     ]), data.canEdit ? '<button type="button" class="button secondary" data-policy-edit>编辑会话策略</button>' : ""),
     card("Java 证据调查", data.investigationBound ? "已绑定" : "待绑定", data.investigationBound,
       "<p>使用现有 Holmes。保存绑定与发起调查时核验证据隔离。</p>",
@@ -106,7 +109,7 @@ function settingsFields({ policy }: JavaRuntimePolicyStatus): string {
   return `<form data-java-policy-form>
     <label class="java-policy-check"><input name="enabled" type="checkbox" ${policy.enabled ? "checked" : ""}>允许发起新的诊断会话</label>
     <div class="java-policy-fields">
-      <label>默认有效期（分钟）<input required type="number" name="defaultTTLMinutes" min="1" max="30" value="${policy.defaultTTLMinutes}"></label>
+      <label>旧命名空间回退时长（分钟）<input required type="number" name="defaultTTLMinutes" min="1" max="30" value="${policy.defaultTTLMinutes}"></label>
       <label>活动会话上限<input required type="number" name="maxActive" min="1" max="16" value="${policy.maxActive}"></label>
     </div>
     <div class="java-session-actions">
@@ -167,11 +170,13 @@ export async function bindJavaRuntimePolicy(root: HTMLElement, scope: Scope): Pr
       imageBound = true;
       void bindJavaRuntimeImages(panel, scope, () => { void load(); });
     }
+    if (tab === "ttl") void bindJavaSessionTTL(panel, scope);
     if (tab === "changes") void load();
     if (tab === "heap") void bindHeapPath(panel, scope);
   };
   const params = new URLSearchParams(window.location.hash.split("?", 2)[1]);
-  if (params.get("tab") === "heap") showTab("heap");
+  const section = params.get("tab");
+  if (section === "heap" || section === "ttl") showTab(section);
   panel.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>("button");

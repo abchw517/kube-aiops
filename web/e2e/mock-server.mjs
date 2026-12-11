@@ -111,6 +111,8 @@ const catalogs = {
 let javaHeapPath = { path: "/tmp/dump.hprof", revision: 0 };
 let javaHeap;
 let javaRuntimeMode = "";
+let javaTTLRevision = 0;
+let javaTTLRules = [];
 let javaSessionPosts = 0;
 let javaEvidenceCollected = false;
 const javaImageCatalog = [];
@@ -171,6 +173,29 @@ async function javaRuntime(request, response, url) {
       executorChanges.unshift({ revision: revision + 1, action, at, actor: "local:admin" });
     }
     return json(response, 200, { subject });
+  }
+  if (path === "session-ttl") {
+    if (javaRuntimeMode === "readonly") return json(response, 403, {});
+    if (request.method === "POST") {
+      const { rule, remove } = await readIncidentBody(request);
+      const key = ({ level, cluster, environment, namespace, application }) => [level, cluster, environment, namespace, application].join("/");
+      const existing = javaTTLRules.find(item => key(item) === key(rule));
+      if ((existing?.revision ?? 0) !== rule.revision) return json(response, 409, {});
+      javaTTLRules = javaTTLRules.filter(item => key(item) !== key(rule));
+      if (!remove) javaTTLRules.push({ ...rule, revision: ++javaTTLRevision });
+    }
+    return json(response, 200, { items: javaTTLRules, environments: [{ id: "development", name: "研发" }] });
+  }
+  if (path === "session-ttl/preview") {
+    const fallback = { level: "default", minutes: 15, revision: 0 };
+    const cluster = javaTTLRules.find(rule => rule.level === "cluster" && rule.cluster === url.searchParams.get("cluster"));
+    const app = javaTTLRules.find(rule => rule.level === "application" &&
+      rule.cluster === url.searchParams.get("cluster") && rule.namespace === url.searchParams.get("namespace") &&
+      rule.application === url.searchParams.get("application"));
+    const environment = javaTTLRules.find(rule => rule.level === "environment" && rule.environment === "development");
+    const global = javaTTLRules.find(rule => rule.level === "global");
+    const matches = [app, cluster, environment, global, fallback].filter(Boolean);
+    return json(response, 200, { environment: "development", effective: matches[0], matches });
   }
   if (path === "runtime-policy") {
     if (request.method === "POST") {

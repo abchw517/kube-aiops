@@ -149,7 +149,13 @@ func registerJavaAlertRoutes(mux *http.ServeMux, admin *permissions.Admin, sessi
 			return nil
 		}
 		ctx := javaruntime.WithSessionBusinessScope(r.Context(), bindings)
-		session, err := a.orchestrator.Create(ctx, target, actor.Subject, time.Duration(policy.DefaultTTLMinutes)*time.Minute, authorize)
+		ctx, ttl, err := a.resolveTTLAdmission(ctx, target, 0)
+		if err != nil {
+			a.finishOperation(r.Context(), entry, "", "失败")
+			respondJavaSessionError(w, err)
+			return
+		}
+		session, err := a.orchestrator.Create(ctx, target, actor.Subject, ttl, authorize)
 		if err != nil {
 			a.finishOperation(r.Context(), entry, "", "失败")
 			respondJavaSessionError(w, err)

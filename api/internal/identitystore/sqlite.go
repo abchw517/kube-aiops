@@ -357,6 +357,13 @@ func Open(path string) (*Store, error) {
 
         CREATE UNIQUE INDEX IF NOT EXISTS java_runtime_sessions_approval ON java_runtime_sessions(json_extract(document, '$.approvalId'))
             WHERE json_extract(document, '$.approvalId') IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS java_session_ttl (
+            level TEXT NOT NULL, environment TEXT NOT NULL, cluster TEXT NOT NULL, namespace TEXT NOT NULL,
+            application TEXT NOT NULL, minutes INTEGER NOT NULL CHECK(minutes BETWEEN 1 AND 30), revision INTEGER NOT NULL,
+            PRIMARY KEY(level,environment,cluster,namespace,application)
+        );
+        CREATE TABLE IF NOT EXISTS java_session_ttl_version (id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
+        INSERT OR IGNORE INTO java_session_ttl_version(id,revision) VALUES(1,0);
         CREATE TABLE IF NOT EXISTS java_heap_paths (
             cluster TEXT NOT NULL, namespace TEXT NOT NULL, path TEXT NOT NULL, revision INTEGER NOT NULL,
             PRIMARY KEY(cluster,namespace)

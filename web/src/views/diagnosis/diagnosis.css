@@ -489,3 +489,21 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.java-ttl { display: grid; gap: 1rem; }
+.java-ttl-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.java-ttl-minutes { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 750; }
+.java-ttl-order { font-weight: 700; }
+.java-ttl-preview-result:not(:empty) {
+  margin-block-start: 0.8rem;
+  padding: 0.8rem;
+  border-radius: 0.75rem;
+  background: var(--surface-soft, #e9f1eb);
+}
+.java-ttl [data-ttl-rows] td { overflow-wrap: anywhere; }
+@media (max-width: 1050px) { .java-ttl-grid { grid-template-columns: minmax(0, 1fr); } }

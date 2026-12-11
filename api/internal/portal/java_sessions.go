@@ -14,6 +14,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
+	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
@@ -33,6 +34,7 @@ type javaSessionRoutes struct {
 }
 
 type javaSessionView struct {
+	TTLPolicy  *javaruntime.SessionTTLRule `json:"ttlPolicy,omitempty"`
 	DebugImage *javaruntime.ImageSelection `json:"debugImage,omitempty"`
 	ApprovalID string                      `json:"approvalId,omitempty"`
 	ID         string                      `json:"id"`
@@ -45,12 +47,12 @@ type javaSessionView struct {
 }
 
 func projectJavaSession(s javaruntime.Session) javaSessionView {
-	return javaSessionView{ID: s.ID, DebugImage: s.DebugImage, ApprovalID: s.ApprovalID, Target: s.Target, State: s.State, CreatedAt: s.CreatedAt,
+	return javaSessionView{TTLPolicy: s.TTLPolicy, ID: s.ID, DebugImage: s.DebugImage, ApprovalID: s.ApprovalID, Target: s.Target, State: s.State, CreatedAt: s.CreatedAt,
 		UpdatedAt: s.UpdatedAt, ExpiresAt: s.ExpiresAt, ErrorCode: s.ErrorCode}
 }
 
-func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, orchestrator *javaruntime.Orchestrator, store *identitystore.Store) {
-	api := javaSessionRoutes{admin: admin, orchestrator: orchestrator, manager: javaruntime.NewManager(store), store: store, sessions: sessions}
+func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, sessions *identity.Sessions, managed *onboarding) {
+	api := javaSessionRoutes{managed: managed, admin: admin, orchestrator: managed.javaRuntime, manager: javaruntime.NewManager(managed.store), store: managed.store, sessions: sessions}
 	withRuntime := func(serve func(http.ResponseWriter, *http.Request, identity.Principal)) http.HandlerFunc {
 		return api.withSession(func(w http.ResponseWriter, r *http.Request, actor identity.Principal) {
 			if api.orchestrator == nil {
@@ -60,6 +62,9 @@ func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 			serve(w, r, actor)
 		})
 	}
+	mux.HandleFunc("GET /api/v1/diagnostics/java/session-ttl", api.withSession(api.ttlRules))
+	mux.HandleFunc("POST /api/v1/diagnostics/java/session-ttl", api.withSession(api.ttlRules))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/session-ttl/preview", api.withSession(api.ttlPreview))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/operations", api.withSession(api.operations))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions", withRuntime(api.create))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions", api.withSession(api.list))
@@ -169,13 +174,10 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		respondJavaSessionError(w, identitystore.ErrJavaPolicyDisabled)
 		return
 	}
-	defaultTTL := time.Duration(policy.DefaultTTLMinutes) * time.Minute
-	if ttl != 0 && policy.Revision != 0 && ttl != defaultTTL {
-		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_SESSION_REQUEST")
+	admission, ttl, err := a.resolveTTLAdmission(r.Context(), request.Target, ttl)
+	if err != nil {
+		respondJavaSessionError(w, err)
 		return
-	}
-	if ttl == 0 {
-		ttl = defaultTTL
 	}
 	var image *javaruntime.ImageSelection
 	if a.orchestrator.ResolveImage != nil {
@@ -203,7 +205,7 @@ func (a javaSessionRoutes) create(w http.ResponseWriter, r *http.Request, p iden
 		respondJavaSessionError(w, err)
 		return
 	}
-	s, err := a.orchestrator.CreatePinned(javaruntime.WithSessionBusinessScope(r.Context(), bindings), request.Target, p.Subject, ttl, image, authorize)
+	s, err := a.orchestrator.CreatePinned(javaruntime.WithSessionBusinessScope(admission, bindings), request.Target, p.Subject, ttl, image, authorize)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -458,6 +460,10 @@ func decodeJavaSession(w http.ResponseWriter, r *http.Request, target any) bool 
 
 func respondJavaSessionError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, javaruntime.ErrInvalidTTLOverride):
+		writeJavaSessionError(w, 400, "INVALID_SESSION_REQUEST")
+	case errors.Is(err, kubernetes.ErrJavaTargetChanged), errors.Is(err, kubernetes.ErrJavaTargetNotRunning):
+		writeJavaSessionError(w, 409, "JAVA_TARGET_CHANGED")
 	case errors.Is(err, javaruntime.ErrInvalidCommand):
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_COMMAND")
 	case errors.Is(err, javaruntime.ErrSessionForbidden):

@@ -75,6 +75,9 @@ func (m *Manager) create(ctx context.Context, target Target, actor string, ttl t
 		ID: hex.EncodeToString(idBytes[:]), Target: target, State: StateRequested, DebugImage: debugImage, Executor: executor, Authenticated: authenticated,
 		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ttl), TelnetPort: telnetPort,
 	}
+	if admission, ok := SessionTTLFromContext(ctx); ok {
+		session.TTLPolicy = &admission.Rule
+	}
 	session.BusinessScope, _ = ctx.Value(sessionBusinessScopeKey{}).([]string)
 	if len(approvalID) > 0 {
 		session.ApprovalID = approvalID[0]

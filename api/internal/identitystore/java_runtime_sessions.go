@@ -56,10 +56,19 @@ func (s *Store) CreateJavaRuntimeSession(ctx context.Context, session javaruntim
 	if policy.RequireApproval && session.ApprovalID == "" {
 		return ErrJavaApprovalUnavailable
 	}
-	if policy.Revision != 0 {
-		if session.ExpiresAt.Sub(session.CreatedAt) != time.Duration(policy.DefaultTTLMinutes)*time.Minute {
+	if admission, ok := javaruntime.SessionTTLFromContext(ctx); ok {
+		rules, err := readEffectiveJavaTTL(ctx, tx, session.Target, admission.Scope, policy)
+		if err != nil {
+			return err
+		}
+		if session.TTLPolicy == nil || rules[0] != *session.TTLPolicy ||
+			session.ExpiresAt.Sub(session.CreatedAt) != time.Duration(rules[0].Minutes)*time.Minute {
 			return ErrJavaPolicyChanged
 		}
+	} else if policy.Revision != 0 && session.ExpiresAt.Sub(session.CreatedAt) != time.Duration(policy.DefaultTTLMinutes)*time.Minute {
+		return ErrJavaPolicyChanged
+	}
+	if policy.Revision != 0 {
 		var active int
 		err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM java_runtime_sessions WHERE cluster=? AND namespace=?
 			AND state NOT IN ('STOPPED','FAILED','TIMED_OUT','CANCELED','STALE')`, session.Target.Cluster, session.Target.Namespace).Scan(&active)
