@@ -26,6 +26,7 @@ type javaPodSecurityContext struct {
 
 // JavaTargetIdentity is a live Pod identity snapshot, not proof of a running JVM.
 type JavaTargetIdentity struct {
+	Application     string
 	Cluster         string
 	Namespace       string
 	Pod             string
@@ -45,11 +46,13 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 	}
 	var pod struct {
 		Metadata struct {
-			Name              string     `json:"name"`
-			Namespace         string     `json:"namespace"`
-			UID               string     `json:"uid"`
-			ResourceVersion   string     `json:"resourceVersion"`
-			DeletionTimestamp *time.Time `json:"deletionTimestamp"`
+			Name              string              `json:"name"`
+			Labels            map[string]string   `json:"labels"`
+			OwnerReferences   []javaWorkloadOwner `json:"ownerReferences"`
+			Namespace         string              `json:"namespace"`
+			UID               string              `json:"uid"`
+			ResourceVersion   string              `json:"resourceVersion"`
+			DeletionTimestamp *time.Time          `json:"deletionTimestamp"`
 		} `json:"metadata"`
 		Spec struct {
 			HostNetwork     bool                    `json:"hostNetwork"`
@@ -127,6 +130,7 @@ func (c *Client) VerifyJavaTarget(ctx context.Context, target JavaTargetIdentity
 			return JavaTargetIdentity{}, ErrJavaTargetNotRunning
 		}
 		target.ResourceVersion = pod.Metadata.ResourceVersion
+		target.Application = javaTTLApplication(pod.Metadata.Labels, pod.Metadata.OwnerReferences)
 		return target, nil
 	}
 	return JavaTargetIdentity{}, ErrJavaTargetNotRunning
@@ -158,4 +162,34 @@ func (c *Client) VerifyJavaRuntimeTarget(ctx context.Context, targetCluster, nam
 		return 0, ErrJavaTargetUserUnknown
 	}
 	return *verified.RunAsUser, nil
+}
+
+type javaWorkloadOwner struct {
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Controller bool   `json:"controller"`
+}
+
+func javaTTLApplication(labels map[string]string, owners []javaWorkloadOwner) string {
+	if name := labels["app.kubernetes.io/name"]; validJavaPodName(name) {
+		return name
+	}
+	for _, owner := range owners {
+		if !owner.Controller || !validJavaPodName(owner.Name) {
+			continue
+		}
+		switch owner.Kind {
+		case "StatefulSet", "DaemonSet", "Deployment":
+			return owner.Name
+		case "ReplicaSet":
+			hash := labels["pod-template-hash"]
+			if hash != "" && strings.HasSuffix(owner.Name, "-"+hash) {
+				name := strings.TrimSuffix(owner.Name, "-"+hash)
+				if validJavaPodName(name) {
+					return name
+				}
+			}
+		}
+	}
+	return ""
 }

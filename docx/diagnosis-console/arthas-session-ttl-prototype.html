@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arthas 工作台 · 会话有效期</title>
+<style>
+:root{color-scheme:light;--bg:#f3f5f0;--paper:#fffefa;--ink:#19352e;--muted:#566963;--green:#225c4d;--soft:#e5efe8;--line:#d7e0d8;--accent:#edf4ed;--radius:18px}
+*{box-sizing:border-box}body{margin:0;font:14px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--bg)}h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,34px);letter-spacing:-.035em;line-height:1.2}h2{font-size:19px}h3{font-size:15px}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #589b85;outline-offset:3px}button:disabled{cursor:default;opacity:.55}[hidden]{display:none!important}
+header{height:62px;background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:28px}.brand{font-size:18px;font-weight:750;letter-spacing:-.02em;white-space:nowrap;display:flex;gap:9px;align-items:center}.mark{width:30px;height:30px;display:grid;place-items:center;color:white;background:var(--green);border-radius:9px;font-size:16px}.topnav{display:flex;gap:25px;align-items:center;color:var(--muted)}.topnav strong{color:var(--green);background:var(--soft);padding:7px 12px;border-radius:999px}
+.shell{display:grid;grid-template-columns:190px minmax(0,1fr);min-height:calc(100vh - 62px);max-width:1600px;margin:auto}aside{padding:26px 14px;border-right:1px solid var(--line)}aside h2{font-size:16px;padding:0 12px}aside p{font-size:12px;color:var(--muted);padding:18px 12px 5px}aside button,aside span{display:block;width:100%;padding:9px 12px;text-align:left;border:0;background:none;border-radius:9px;font-size:13px;color:var(--muted)}aside button[aria-current=page]{background:var(--soft);color:var(--green);font-weight:700}
+main{padding:26px 30px 52px;min-width:0}.crumb{font-size:12px;color:var(--muted);margin-bottom:14px}.title{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:21px}.title p,.muted{color:var(--muted)}.title p{margin-top:8px}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 14px;border:1px solid #afc2b7;border-radius:9px;background:var(--paper);font-weight:650;white-space:nowrap}.btn:hover{background:var(--accent)}.primary{color:#fff;background:var(--green);border-color:var(--green)}.primary:hover{background:#19483c}.link{color:var(--green);border:0;background:none;padding:5px 0;font-weight:700}.small{font-size:12px;min-height:31px;padding:4px 10px}.danger{color:#963d2a}.pill{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--green);white-space:nowrap;font-weight:650}.pill.gray{background:#e9ece9;color:#4f625b}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 5px 15px #1b3d2c07;min-width:0}.pad{padding:19px 21px}.cardhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.cardhead p{margin-top:4px}.overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-bottom:16px}.global{background:#e8f1e9}.stat{margin:11px 0 4px;font-size:34px;font-weight:760;letter-spacing:-.045em;font-variant-numeric:tabular-nums}.stat span{font-size:15px;font-weight:650;letter-spacing:0}.order{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:13px 0 9px}.order span{background:var(--accent);padding:4px 8px;border-radius:7px;font-size:12px}.order b{color:var(--muted);font-weight:500}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(275px,315px);gap:16px;align-items:start}.filter{display:grid;grid-template-columns:145px minmax(150px,1fr);gap:10px;margin-top:14px}label{display:grid;gap:4px;font-size:12px;font-weight:650}select,input{width:100%;min-height:38px;border:1px solid #b6c7bd;border-radius:8px;background:#fffefa;padding:7px 9px;font-size:14px}input[readonly]{background:#edf2ec}.tablewrap{overflow:auto;border-top:1px solid var(--line)}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:12px 13px;vertical-align:middle}th{background:#edf2ec;color:#405951;font-size:12px;white-space:nowrap}td{border-bottom:1px solid #e5ebe4;font-size:13px}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#f7f9f5}.target{overflow-wrap:anywhere}.target small{display:block;color:var(--muted);margin-top:2px}.number{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:710}.right{text-align:right;white-space:nowrap}.empty{text-align:center;color:var(--muted);padding:25px}.preview-form{display:grid;gap:9px;margin-top:13px}.preview-out{margin:13px 0 0;padding:12px;background:var(--accent);border-radius:11px}.preview-out strong{font-size:24px;font-variant-numeric:tabular-nums}.trail{display:grid;gap:6px;list-style:none;padding:0;margin:12px 0 0}.trail li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;border-bottom:1px solid var(--line)}.trail li:last-child{border:0}.trail .hit{font-weight:740;color:var(--green)}.note{font-size:12px;color:var(--muted)}.status{margin-top:12px;color:var(--green);font-weight:650}
+dialog{padding:0;width:min(510px,calc(100% - 26px));max-height:calc(100dvh - 30px);overflow:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);color:var(--ink);box-shadow:0 20px 70px #14302838}dialog::backdrop{background:#10292055}.modal{padding:21px}.modal h2{margin-bottom:6px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:14px 0}.fields .full{grid-column:1/-1}.modal .toolbar{justify-content:flex-end;margin-top:17px}.error{color:#9b412c;min-height:1.3em}.kv{display:grid;grid-template-columns:95px minmax(0,1fr);gap:9px 13px;margin:16px 0}.kv dt{color:var(--muted);font-size:12px}.kv dd{margin:0;overflow-wrap:anywhere}.nowrap{white-space:nowrap}
+@media(max-width:1040px){.grid{grid-template-columns:1fr}.preview-form{grid-template-columns:repeat(3,minmax(0,1fr))}.shell{grid-template-columns:155px minmax(0,1fr)}main{padding-inline:20px}}
+@media(max-width:680px){header{height:49px;padding:0 12px}.topnav{display:none}.shell{display:block}aside{display:flex;gap:6px;align-items:center;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}aside p,aside span,aside h2{display:none}aside button{width:auto;padding:5px 9px}main{padding:17px 12px 35px}.title{align-items:flex-start;flex-wrap:wrap}.overview,.preview-form{grid-template-columns:1fr}.pad{padding:14px}.filter{grid-template-columns:113px minmax(0,1fr)}th,td{padding:9px}.tasks-table{min-width:615px}.rules-table{min-width:475px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="mark" aria-hidden="true">K</span>kube-aiops</div><div class="topnav" aria-label="模块"><strong>诊断控制台</strong><span>资源管理</span><span>运维知识库</span><span>AI 服务</span><span>系统管理</span></div></header>
+<div class="shell">
+<aside aria-label="Arthas 工作台"><h2>诊断控制台</h2><p>诊断工作区</p><span>诊断总览</span><span>故障事件</span><p>Arthas 工作台</p><span>运行总览</span><span>JVM 实例</span><button type="button" data-view="tasks">诊断任务</button><span>识别规则</span><button type="button" data-view="policy" aria-current="page">运行策略</button><span>JVM 操作记录</span></aside>
+<main>
+<section id="policy">
+<p class="crumb">诊断控制台 / Arthas 工作台 / 运行策略</p>
+<div class="title"><div><h1>会话有效期</h1><p>设置新建 Arthas 诊断会话的自动结束时间。</p></div><button class="btn" type="button" data-view="tasks">查看诊断任务</button></div>
+<div class="overview">
+<section class="card pad global" aria-labelledby="global-title"><div class="cardhead"><h2 id="global-title">全局默认</h2><button type="button" class="btn small" id="edit-global">编辑默认值</button></div><div class="stat" id="global-value"></div><p class="note">目标没有匹配覆盖规则时使用。</p></section>
+<section class="card pad" aria-labelledby="order-title"><h2 id="order-title">生效顺序</h2><div class="order" aria-label="优先级从高到低"><span>应用</span><b>→</b><span>集群</span><b>→</b><span>环境</span><b>→</b><span>全局</span></div><p class="muted">从左到右取首条匹配规则。保存后仅新会话使用新配置。</p></section>
+</div>
+<div class="grid">
+<section class="card" aria-labelledby="rules-title"><div class="pad"><div class="cardhead"><div><h2 id="rules-title">范围覆盖</h2><p class="muted" id="rule-count"></p></div><button type="button" class="btn primary" id="add-rule">新增覆盖</button></div><div class="filter"><label>范围级别<select id="level-filter"><option value="all">全部范围</option><option value="env">环境</option><option value="cluster">集群</option><option value="app">应用</option></select></label><label>搜索目标<input id="search" type="search" placeholder="环境、集群、命名空间或应用"></label></div></div>
+<div class="tablewrap"><table class="rules-table"><thead><tr><th>范围</th><th>目标</th><th>有效期</th><th class="right">操作</th></tr></thead><tbody id="rule-rows"></tbody></table></div></section>
+<section class="card pad" aria-labelledby="preview-title"><h2 id="preview-title">生效预览</h2><p class="muted">选择诊断目标，查看新会话会用哪个配置。</p><div class="preview-form"><label>环境<select id="preview-env"></select></label><label>集群<select id="preview-cluster"></select></label><label>应用<select id="preview-app"></select></label></div><div id="preview-result" aria-live="polite"></div><div class="toolbar" style="margin-top:12px"><button type="button" class="btn small" id="new-session">模拟创建会话</button></div></section>
+</div>
+</section>
+<section id="tasks" hidden>
+<p class="crumb">诊断控制台 / Arthas 工作台 / 诊断任务</p>
+<div class="title"><div><h1>诊断任务</h1><p>查看会话实际耗时、有效期和到期时间。</p></div><button type="button" class="btn" data-view="policy">配置会话有效期</button></div>
+<section class="card" aria-labelledby="tasks-title"><div class="pad"><h2 id="tasks-title">我的诊断任务</h2><p class="muted">任务详情保留创建时的有效期及配置来源。</p></div><div class="tablewrap"><table class="tasks-table"><thead><tr><th>目标 JVM</th><th>实际耗时</th><th>会话有效期</th><th>到期时间（UTC+8）</th><th>状态</th><th class="right">操作</th></tr></thead><tbody id="task-rows"></tbody></table></div></section>
+</section>
+<p id="notice" class="status" role="status" aria-live="polite"></p>
+</main>
+</div>
+<dialog id="edit-dialog" aria-labelledby="edit-title"><form id="edit-form" class="modal"><h2 id="edit-title"></h2><p class="muted" id="edit-intro"></p><div class="fields">
+<label id="scope-field" class="full">范围级别<select name="level"><option value="env">环境</option><option value="cluster">集群</option><option value="app">应用</option></select></label>
+<label id="env-field">环境<select name="env"></select></label><label id="cluster-field">集群<select name="cluster"></select></label>
+<label id="app-field" class="full">应用<select name="app"></select></label>
+<label class="full">会话有效期（1–30 分钟）<input type="number" name="minutes" min="1" max="30" step="1" required inputmode="numeric"></label>
+</div><p class="note" id="edit-fallback"></p><p class="error" id="edit-error" role="alert"></p><div class="toolbar"><button type="button" class="btn" data-close>取消</button><button type="submit" class="btn primary">保存配置</button></div></form></dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title"><div class="modal"><h2 id="confirm-title">恢复继承</h2><p id="confirm-text"></p><p class="note" id="confirm-fallback" style="margin-top:7px"></p><div class="toolbar"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="confirm-remove" type="button">确认恢复</button></div></div></dialog>
+<dialog id="detail-dialog" aria-labelledby="detail-title"><div class="modal"><h2 id="detail-title">诊断任务详情</h2><dl class="kv" id="task-detail"></dl><div class="toolbar"><button class="btn" type="button" data-close>关闭</button></div></div></dialog>
+<script>
+const $ = id => document.getElementById(id);
+const escapeHTML = value => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const levelNames = {global:"全局",env:"环境",cluster:"集群",app:"应用"};
+const targets = {
+  dev: {label:"研发", clusters:{
+    "dev-k8s":[["dev-base","cloudpos-cloud-merchant-api"],["dev-base","arch-bamadmin-api"],["dev-base","arch-sms-open-api"]],
+    "dev-k8s-02":[["dev-base","cloudpos-cloud-merchant-api"],["dev-jobs","kalala-data-purge-service"]],
+  }},
+  test:{label:"测试", clusters:{"test-k8s":[["test-base","cloudpos-cloud-merchant-api"],["test-base","arch-bamadmin-api"]]}},
+  prod:{label:"生产", clusters:{"prod-k8s":[["prod-base","cloudpos-cloud-merchant-api"],["prod-base","arch-bamadmin-api"]]}},
+};
+const appId = ([namespace, name]) => namespace + "/" + name;
+const resolveOrder = ["app","cluster","env","global"];
+const makeKey = (level, target) => JSON.stringify([level,...(level==="global"?[]:level==="env"?[target.env]:level==="cluster"?[target.env,target.cluster]:[target.env,target.cluster,target.app])]);
+const fallback = {level:"global",minutes:15};
+const initialRules = [
+  {level:"env",env:"dev",minutes:20},
+  {level:"cluster",env:"dev",cluster:"dev-k8s",minutes:25},
+  {level:"app",env:"dev",cluster:"dev-k8s",app:"dev-base/cloudpos-cloud-merchant-api",minutes:30},
+];
+const defaultTarget = {env:"dev",cluster:"dev-k8s",app:"dev-base/cloudpos-cloud-merchant-api"};
+const start = Date.parse("2026-12-11T09:27:40+08:00");
+const initialSessions = [
+  {id:"2b3b64f91569",target:defaultTarget,minutes:15,source:"原会话记录",started:start,ended:start+904000,status:"已过期"},
+  {id:"3eb11a59c079",target:{...defaultTarget,app:"dev-base/arch-bamadmin-api"},minutes:15,source:"原会话记录",started:start-3600000,ended:start-3600000+184000,status:"已停止"},
+];
+const storageKey = "kube-aiops.ttl.prototype.v1";
+let state = {rules:initialRules,sessions:initialSessions};
+try {
+  const data = JSON.parse(localStorage.getItem(storageKey));
+  if (Array.isArray(data?.rules) && Array.isArray(data?.sessions)) state = data;
+} catch {}
+const persist = () => { try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch {} };
+const notice = message => { $("notice").textContent = message; };
+const short = rule => rule.level==="global" ? "全局默认" : rule.level==="env" ? targets[rule.env].label : rule.level==="cluster" ? rule.cluster : rule.app.split("/")[1];
+function scopeText(rule) {
+  if (rule.level==="global") return ["全局默认",""];
+  const env = targets[rule.env].label + " · " + rule.env;
+  if (rule.level==="env") return [env,""];
+  if (rule.level==="cluster") return [rule.cluster,env];
+  const [namespace,name] = rule.app.split("/");
+  return [name,[env,rule.cluster,namespace].join(" / ")];
+}
+function resolve(target, excluded) {
+  const steps = resolveOrder.map(level => {
+    const key = makeKey(level,target);
+    return {level,rule:key===excluded?undefined:state.rules.find(rule => makeKey(rule.level,rule)===key)};
+  });
+  steps.at(-1).rule ??= fallback;
+  return {win:steps.find(step=>step.rule).rule,steps};
+}
+function opt(select, options, value) {
+  select.replaceChildren(...options.map(([key,label])=>new Option(label,key)));
+  if (options.some(([key])=>key===value)) select.value=value;
+}
+const envOptions = Object.entries(targets).map(([key,item])=>[key,`${item.label} (${key})`]);
+function setTarget(selects, desired) {
+  opt(selects.env,envOptions,desired.env);
+  const clusters = targets[selects.env.value].clusters;
+  opt(selects.cluster,Object.keys(clusters).map(name=>[name,name]),desired.cluster);
+  opt(selects.app,clusters[selects.cluster.value].map(app=>[appId(app),`${app[1]} · ${app[0]}`]),desired.app);
+}
+const getTarget = selects => ({env:selects.env.value,cluster:selects.cluster.value,app:selects.app.value});
+const preview = {env:$("preview-env"),cluster:$("preview-cluster"),app:$("preview-app")};
+setTarget(preview,defaultTarget);
+function drawPreview() {
+  const {win,steps}=resolve(getTarget(preview));
+  $("preview-result").innerHTML = `<div class="preview-out"><strong>${win.minutes}</strong> 分钟 <span class="pill">${levelNames[win.level]}生效</span><div class="note">${escapeHTML(short(win))}</div></div><ul class="trail" aria-label="各级配置">${steps.map(({level,rule})=>`<li class="${rule===win?"hit":""}"><span>${levelNames[level]}</span><span>${rule?`${rule.minutes} 分钟${rule===win?" · 命中":""}`:"未设置"}</span></li>`).join("")}</ul>`;
+}
+function drawRules() {
+  $("global-value").innerHTML = `${resolve({}).steps.at(-1).rule.minutes} <span>分钟</span>`;
+  const query=$("search").value.trim().toLowerCase(), filter=$("level-filter").value;
+  const rules=state.rules.filter(rule=>rule.level!=="global");
+  const rows=rules.map((rule,index)=>({rule,index})).filter(({rule})=>(filter==="all"||rule.level===filter)&&scopeText(rule).join(" ").toLowerCase().includes(query));
+  $("rule-count").textContent = `显示 ${rows.length} 条，共 ${rules.length} 条覆盖规则`;
+  $("rule-rows").innerHTML = rows.length?rows.map(({rule,index})=>{const [primary,secondary]=scopeText(rule);return `<tr><td><span class="pill">${levelNames[rule.level]}</span></td><td class="target"><strong>${escapeHTML(primary)}</strong>${secondary?`<small>${escapeHTML(secondary)}</small>`:""}</td><td class="number">${rule.minutes} 分钟</td><td class="right"><button class="btn small" type="button" data-edit="${index}">编辑</button> <button class="btn small" type="button" data-remove="${index}">恢复继承</button></td></tr>`;}).join(""):'<tr><td class="empty" colspan="4">暂无符合条件的覆盖规则。</td></tr>';
+}
+function formatDate(timestamp) {
+  return new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(timestamp);
+}
+function elapsed(session) {
+  const seconds=Math.max(0,Math.floor(((session.ended ?? Math.min(Date.now(),session.started+session.minutes*60000))-session.started)/1000));
+  return `${Math.floor(seconds/60)} 分 ${seconds%60} 秒`;
+}
+function drawTasks() {
+  $("task-rows").innerHTML=state.sessions.map(session=>{
+    const [namespace,name]=session.target.app.split("/");
+    const status=!session.ended && Date.now()>=session.started+session.minutes*60000?"已过期":session.status;
+    return `<tr><td class="target"><strong>${escapeHTML(name)}</strong><small>${escapeHTML(session.target.cluster+" / "+namespace+" · "+session.id)}</small></td><td class="nowrap">${elapsed(session)}</td><td class="number">${session.minutes} 分钟</td><td class="nowrap">${formatDate(session.started+session.minutes*60000)}</td><td><span class="pill ${status==="诊断中"?"":"gray"}">${status}</span></td><td class="right"><button class="btn small" type="button" data-task="${escapeHTML(session.id)}">详情</button></td></tr>`;
+  }).join("");
+}
+function redraw(){drawRules();drawPreview();drawTasks();}
+function view(name){for(const id of ["policy","tasks"]) $(id).hidden=id!==name;for(const button of document.querySelectorAll("aside [data-view]")){if(button.dataset.view===name)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");}window.scrollTo(0,0);notice("");}
+for(const button of document.querySelectorAll("[data-view]")) button.addEventListener("click",()=>view(button.dataset.view));
+for(const select of Object.values(preview)) select.addEventListener("change",()=>{setTarget(preview,getTarget(preview));drawPreview();});
+$("level-filter").addEventListener("change",drawRules);
+$("search").addEventListener("input",drawRules);
+const form=$("edit-form"), fields=form.elements, editor={env:fields.env,cluster:fields.cluster,app:fields.app};
+let editing=null, removing=null;
+function cascadeForm(){
+  const level=editing?.level??fields.level.value;
+  $("scope-field").hidden=Boolean(editing);
+  $("env-field").hidden=level==="global";
+  $("cluster-field").hidden=!["cluster","app"].includes(level);
+  $("app-field").hidden=level!=="app";
+  for(const select of Object.values(editor)) select.disabled=Boolean(editing);
+  const target=getTarget(editor), index=resolveOrder.indexOf(level);
+  const result=resolve(target);
+  const parent=result.steps.slice(index+1).find(step=>step.rule)?.rule;
+  $("edit-fallback").textContent=parent?`当前上级配置为 ${levelNames[parent.level]} · ${parent.minutes} 分钟。修改后仅影响新会话。`:"修改后仅影响新会话。";
+}
+function openEditor(rule){
+  editing=rule;
+  const level=rule?.level ?? "env";
+  $("edit-title").textContent=rule ? (level==="global"?"编辑全局默认":"编辑覆盖规则"):"新增覆盖规则";
+  $("edit-intro").textContent=rule?scopeText(rule).filter(Boolean).join(" · "):"选择一个范围和目标，设置其会话有效期。";
+  fields.level.value=level==="global"?"env":level;
+  setTarget(editor,rule??getTarget(preview));
+  fields.minutes.value=rule?.minutes??"";
+  $("edit-error").textContent="";
+  cascadeForm();
+  $("edit-dialog").showModal();
+  (rule?fields.minutes:fields.level).focus();
+}
+for(const select of [fields.level,...Object.values(editor)]) select.addEventListener("change",()=>{setTarget(editor,getTarget(editor));cascadeForm();$("edit-error").textContent="";});
+form.addEventListener("submit",event=>{
+  event.preventDefault();
+  const minutes=Number(fields.minutes.value);
+  if(!Number.isInteger(minutes)||minutes<1||minutes>30){$("edit-error").textContent="请输入 1–30 分钟的整数。";return;}
+  const target=getTarget(editor);
+  const level=editing?.level??fields.level.value;
+  const key=makeKey(level,target);
+  if(!editing&&state.rules.some(rule=>makeKey(rule.level,rule)===key)){$("edit-error").textContent="这个范围已有配置，请在列表中编辑。";return;}
+  const rule={level,minutes};
+  if(level!=="global")rule.env=target.env;
+  if(level==="cluster"||level==="app")rule.cluster=target.cluster;
+  if(level==="app")rule.app=target.app;
+  state.rules=state.rules.filter(item=>makeKey(item.level,item)!==key);
+  state.rules.push(rule);
+  persist();redraw();$("edit-dialog").close();notice("已保存。新会话将使用最新配置。");
+});
+$("edit-global").addEventListener("click",()=>openEditor(resolve({}).steps.at(-1).rule));
+$("add-rule").addEventListener("click",()=>openEditor(null));
+$("rule-rows").addEventListener("click",event=>{
+  const button=event.target.closest("button");if(!button)return;
+  const row=state.rules.filter(rule=>rule.level!=="global")[Number(button.dataset.edit??button.dataset.remove)];
+  if(button.dataset.edit!==undefined){openEditor(row);return;}
+  removing=row;
+  const parent=resolve(row,makeKey(row.level,row)).steps.slice(resolveOrder.indexOf(row.level)+1).find(step=>step.rule).rule;
+  $("confirm-text").textContent=`将移除「${short(row)}」的 ${row.minutes} 分钟覆盖。`;
+  $("confirm-fallback").textContent=`未命中更细粒度覆盖的新会话将使用${levelNames[parent.level]}配置 ${parent.minutes} 分钟。`;
+  $("confirm-dialog").showModal();
+});
+$("confirm-remove").addEventListener("click",()=>{
+  if(!removing)return;
+  state.rules=state.rules.filter(rule=>makeKey(rule.level,rule)!==makeKey(removing.level,removing));
+  persist();redraw();$("confirm-dialog").close();notice("已恢复继承。新会话按上级配置解析。");
+});
+for(const button of document.querySelectorAll("[data-close]"))button.addEventListener("click",()=>button.closest("dialog").close());
+$("new-session").addEventListener("click",()=>{
+  const target=getTarget(preview), win=resolve(target).win;
+  const id=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,6);
+  state.sessions.unshift({id,target,minutes:win.minutes,source:`${levelNames[win.level]} · ${scopeText(win).filter(Boolean).join(" / ")}`,started:Date.now(),status:"诊断中"});
+  persist();drawTasks();view("tasks");notice(`已模拟创建会话，有效期 ${win.minutes} 分钟。`);
+});
+$("task-rows").addEventListener("click",event=>{
+  const id=event.target.closest("[data-task]")?.dataset.task, session=state.sessions.find(item=>item.id===id);
+  if(!session)return;
+  const fields=[["任务 ID",session.id],["诊断目标",Object.values(session.target).join(" / ")],["开始时间",formatDate(session.started)],["实际耗时",elapsed(session)],["会话有效期",`${session.minutes} 分钟`],["配置来源",session.source],["到期时间",formatDate(session.started+session.minutes*60000)]];
+  $("task-detail").innerHTML=fields.map(([label,value])=>`<dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd>`).join("");
+  $("detail-dialog").showModal();
+});
+redraw();
+window.setInterval(()=>{if(!$("tasks").hidden)drawTasks();},5000);
+</script>
+</body>
+</html>

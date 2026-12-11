@@ -3339,6 +3339,102 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/JavaConsoleInput'
+  /api/v1/diagnostics/java/session-ttl:
+    get:
+      tags:
+        - Incidents
+      operationId: getJavaSessionTTL
+      summary: Read Arthas session duration policies
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Read Arthas session duration policies
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaSessionTTLList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: TTL policy revision changed
+    post:
+      tags:
+        - Incidents
+      operationId: saveJavaSessionTTL
+      summary: Save or remove an Arthas session duration policy
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Save or remove an Arthas session duration policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaSessionTTLList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: TTL policy revision changed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaSessionTTLChange'
+  /api/v1/diagnostics/java/session-ttl/preview:
+    parameters:
+      - name: cluster
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: namespace
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: application
+        in: query
+        required: false
+        schema:
+          type: string
+    get:
+      tags:
+        - Incidents
+      operationId: previewJavaSessionTTL
+      summary: Preview the effective Arthas session duration
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Preview the effective Arthas session duration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaSessionTTLPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: TTL policy revision changed
 components:
   securitySchemes:
     DiagnosticIngress:
@@ -3494,6 +3590,86 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    JavaSessionTTLRule:
+      type: object
+      additionalProperties: false
+      required:
+        - level
+        - minutes
+        - revision
+      properties:
+        level:
+          type: string
+          enum:
+            - global
+            - environment
+            - cluster
+            - application
+            - namespace
+            - default
+        environment:
+          type: string
+        cluster:
+          type: string
+        namespace:
+          type: string
+        application:
+          type: string
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 30
+        revision:
+          type: integer
+          minimum: 0
+    JavaSessionTTLChange:
+      type: object
+      additionalProperties: false
+      required:
+        - rule
+      properties:
+        rule:
+          $ref: '#/components/schemas/JavaSessionTTLRule'
+        remove:
+          type: boolean
+    JavaSessionTTLList:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - environments
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaSessionTTLRule'
+        environments:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaSessionTTLEnvironment'
+    JavaSessionTTLEnvironment:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+    JavaSessionTTLPreview:
+      type: object
+      additionalProperties: false
+      required:
+        - effective
+        - environment
+        - matches
+      properties:
+        effective:
+          $ref: '#/components/schemas/JavaSessionTTLRule'
+        environment:
+          type: string
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaSessionTTLRule'
     JavaHeapPath:
       type: object
       required:
@@ -5561,6 +5737,7 @@ components:
           format: date-time
         ownerKind:
           type: string
+        application: {type: string}
         ownerName:
           type: string
         detection:
@@ -5796,6 +5973,8 @@ components:
       additionalProperties: false
       required: [id, target, state, createdAt, updatedAt, expiresAt]
       properties:
+        ttlPolicy:
+          $ref: '#/components/schemas/JavaSessionTTLRule'
         debugImage:
           $ref: '#/components/schemas/JavaRuntimeImageSelection'
         id: {type: string}

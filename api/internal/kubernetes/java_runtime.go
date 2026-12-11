@@ -35,6 +35,7 @@ type JavaRuntimeCandidate struct {
 	Ready         bool       `json:"ready"`
 	RestartCount  int32      `json:"restartCount"`
 	StartedAt     *time.Time `json:"startedAt,omitempty"`
+	Application   string     `json:"application,omitempty"`
 	OwnerKind     string     `json:"ownerKind,omitempty"`
 	OwnerName     string     `json:"ownerName,omitempty"`
 	Detection     string     `json:"detection"`
@@ -158,16 +159,13 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 		} `json:"metadata"`
 		Items []struct {
 			Metadata struct {
-				Name              string            `json:"name"`
-				Namespace         string            `json:"namespace"`
-				UID               string            `json:"uid"`
-				Labels            map[string]string `json:"labels"`
-				DeletionTimestamp *time.Time        `json:"deletionTimestamp"`
-				Annotations       map[string]string `json:"annotations"`
-				OwnerReferences   []struct {
-					Kind string `json:"kind"`
-					Name string `json:"name"`
-				} `json:"ownerReferences"`
+				Name              string              `json:"name"`
+				Namespace         string              `json:"namespace"`
+				UID               string              `json:"uid"`
+				Labels            map[string]string   `json:"labels"`
+				DeletionTimestamp *time.Time          `json:"deletionTimestamp"`
+				Annotations       map[string]string   `json:"annotations"`
+				OwnerReferences   []javaWorkloadOwner `json:"ownerReferences"`
 			} `json:"metadata"`
 			Spec struct {
 				NodeName        string                 `json:"nodeName"`
@@ -282,7 +280,7 @@ func (c *Client) listJavaRuntimeCandidates(ctx context.Context, namespace string
 				Cluster: c.config.ClusterID, Namespace: namespace, Pod: pod.Metadata.Name, PodUID: pod.Metadata.UID,
 				Container: container.Name, ContainerID: status.id, Image: container.Image, Node: pod.Spec.NodeName,
 				Phase: pod.Status.Phase, Ready: status.ready, RestartCount: status.restarts, StartedAt: startedAt,
-				OwnerKind: ownerKind, OwnerName: ownerName, Detection: result.Detection, RuleName: result.Rule, AttachBlocker: blocker,
+				Application: javaTTLApplication(pod.Metadata.Labels, pod.Metadata.OwnerReferences), OwnerKind: ownerKind, OwnerName: ownerName, Detection: result.Detection, RuleName: result.Rule, AttachBlocker: blocker,
 			})
 		}
 	}

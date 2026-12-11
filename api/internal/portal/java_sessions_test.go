@@ -50,7 +50,7 @@ func (lab *javaRuntimeLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	lab.mu.Lock()
 	defer lab.mu.Unlock()
 	pod := map[string]any{
-		"metadata": map[string]any{"name": "orders-0", "namespace": "orders", "uid": "pod-uid", "resourceVersion": "8"},
+		"metadata": map[string]any{"name": "orders-0", "namespace": "orders", "uid": "pod-uid", "resourceVersion": "8", "labels": map[string]string{"app.kubernetes.io/name": "orders-api"}},
 		"spec": map[string]any{
 			"securityContext": map[string]any{"runAsUser": 1000, "runAsGroup": 1000},
 			"containers":      []map[string]any{{"name": "app", "image": "temurin:21"}},
@@ -563,10 +563,25 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		t.Fatalf("session did not reach %s, last state %+v", want, readState(path))
 	}
 
+	const ttlPath = "/api/v1/diagnostics/java/session-ttl"
+	request(http.MethodPost, ttlPath, `{"rule":{"level":"global","minutes":18,"revision":0}}`, origin, http.StatusOK)
+	request(http.MethodPost, ttlPath, `{"rule":{"level":"application","cluster":"local","namespace":"orders","application":"orders-api","minutes":23,"revision":0}}`, origin, http.StatusOK)
+	request(http.MethodPost, ttlPath, `{"rule":{"level":"application","cluster":"unknown","namespace":"orders","application":"orders-api","minutes":23,"revision":0}}`, origin, http.StatusBadRequest)
+	preview := request(http.MethodGet, ttlPath+"/preview?cluster=local&namespace=orders&application=orders-api", "", origin, http.StatusOK)
+	if !bytes.Contains(preview, []byte(`"minutes":23`)) {
+		t.Fatalf("TTL preview missed app: %s", preview)
+	}
 	created := request(http.MethodPost, suggestionPath, confirm(target, true), origin, http.StatusAccepted)
 	var s javaSessionView
 	if err := json.Unmarshal(created, &s); err != nil || s.State != javaruntime.StateRequested {
 		t.Fatalf("unexpected creation response: %s", created)
+	}
+	if s.TTLPolicy == nil || s.TTLPolicy.Level != "application" || s.ExpiresAt.Sub(s.CreatedAt) != 23*time.Minute {
+		t.Fatalf("alert admission must pin verified app TTL: %+v", s)
+	}
+	request(http.MethodPost, ttlPath, fmt.Sprintf(`{"rule":{"level":"application","cluster":"local","namespace":"orders","application":"orders-api","minutes":27,"revision":%d}}`, s.TTLPolicy.Revision), origin, http.StatusOK)
+	if persisted := readState(javaSessionsPath + "/" + s.ID); persisted.TTLPolicy == nil || persisted.TTLPolicy.Minutes != 23 || !persisted.ExpiresAt.Equal(s.ExpiresAt) {
+		t.Fatalf("changing TTL must not modify existing session: %+v", persisted)
 	}
 	var auditTarget string
 	if err := store.QueryRowContext(ctx, "SELECT target FROM operation_audit WHERE action=?",
@@ -801,11 +816,10 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	stale := target
 	stale.PodUID = "replaced-pod"
 	staleBody, _ := json.Marshal(map[string]any{"target": stale})
-	created = request(http.MethodPost, javaSessionsPath, string(staleBody), origin, http.StatusAccepted)
-	if err := json.Unmarshal(created, &s); err != nil {
-		t.Fatal(err)
+	staleResult := request(http.MethodPost, javaSessionsPath, string(staleBody), origin, http.StatusConflict)
+	if !bytes.Contains(staleResult, []byte("JAVA_TARGET_CHANGED")) {
+		t.Fatalf("stale target was not rejected at policy admission: %s", staleResult)
 	}
-	waitForState(javaSessionsPath+"/"+s.ID, javaruntime.StateFailed)
 
 	other := target
 	other.PodUID = "actor-isolation-fixture"

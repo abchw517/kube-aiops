@@ -1,3 +1,4 @@
+import { javaSessionTTLLabel } from "./java-session-ttl.ts";
 import { bindHeapWorkspace, renderHeapWorkspace } from "./java-heap-workbench.ts";
 import type { JavaRuntimeCommand, JavaRuntimeInvestigation, JavaRuntimeEvidence, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimeSession, JavaRuntimeSessionStatus, JavaRuntimeTarget } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
@@ -144,13 +145,14 @@ function templateOptions(keys: readonly JavaRuntimeCommand["template"][], select
   return keys.map((key) => `<option value="${key}"${key === selected ? " selected" : ""}>${templates[key]}</option>`).join("");
 }
 
-export function renderJavaRuntimeSessions(mode: "create" | "workbench", defaultTTLMinutes = 15): string {
+export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string {
   const wizard = `<dialog class="java-runtime-dialog" data-session-confirm aria-labelledby="java-wizard-title">
     <form data-java-wizard class="java-create-form">
       <h2 id="java-wizard-title">创建 JVM 诊断任务</h2>
       <label>目标 Pod / 容器<select data-wizard-target required></select></label>
       <label>首个诊断模板<select data-wizard-template>${templateOptions(["jvm.info", "jvm.dashboard", "thread.top"])}</select></label>
-      <p class="java-impact-note">会话将在目标 Pod 追加临时调试容器并向 JVM 加载 Arthas Agent，可能增加运行开销。默认有效期为 ${defaultTTLMinutes} 分钟。停止后临时容器记录仍保留。提交时服务端重新校验目标与权限。</p>
+      <p class="java-impact-note">会话将在目标 Pod 追加临时调试容器并向 JVM 加载 Arthas Agent，可能增加运行开销。停止后临时容器记录仍保留。提交时服务端重新校验目标与权限。</p>
+      <p class="muted" data-wizard-ttl aria-live="polite"></p>
       <label class="java-create-ack"><input type="checkbox" data-wizard-ack> 我已了解临时容器和 JVM Attach 的影响</label>
       <p data-wizard-error role="alert"></p>
       <div class="java-session-actions">
@@ -224,7 +226,7 @@ function detailMarkup(status: JavaRuntimeSessionStatus): string {
   const errorHint = s.errorCode ? errorLabels[s.errorCode] ?? "会话状态发生变化。" : "";
   return `<div class="java-session-heading"><div><span class="status-pill ${s.state === "ACTIVE" ? "success" : s.state === "FAILED" ? "danger" : ""}"><strong>${javaSessionLabels[s.state]}</strong></span>
     <h2>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h2></div><div class="java-session-actions">${candidates}${end}</div></div>
-    <p class="muted">任务 <code>${escapeHtml(s.id)}</code> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}</p>
+    <p class="muted">任务 <code>${escapeHtml(s.id)}</code> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}${s.ttlPolicy ? ` · ${s.ttlPolicy.minutes} 分钟 · ${escapeHtml(javaSessionTTLLabel(s.ttlPolicy))}` : ""}</p>
     ${s.debugImage ? `<details class="java-session-image"><summary>启动镜像 · ${s.debugImage.revision ? `v${s.debugImage.revision}` : "部署默认"}</summary><code>${escapeHtml(s.debugImage.image)}</code></details>` : ""}
     ${s.approvalId ? `<p>审批单 <code>${escapeHtml(s.approvalId)}</code></p>` : ""}
     ${errorHint ? `<p>${escapeHtml(errorHint)} <code>${escapeHtml(s.errorCode ?? "")}</code></p>` : ""}${cleanup}`;
@@ -243,6 +245,25 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
   if (!target || !template || !ack || !errorText || !next || !cancel) return;
   const available = discovery.items.flatMap((item, index) => canChooseJavaRuntime(discovery, item) ? [{ item, index }] : []);
   target.innerHTML = available.map(({ item, index }) => `<option value="${index}">${escapeHtml(item.pod)} / ${escapeHtml(item.container)} · ${escapeHtml(discovery.cluster)} / ${escapeHtml(discovery.namespace)}</option>`).join("");
+  const ttl = form.querySelector<HTMLElement>("[data-wizard-ttl]");
+  let ttlRequest = 0;
+  const updateTTL = async () => {
+    if (!ttl) return;
+    const candidate = available.find(({ index }) => String(index) === target.value)?.item;
+    if (!candidate) return;
+    const request = ++ttlRequest;
+    ttl.textContent = "正在读取会话有效期…";
+    try {
+      const { apiClient } = await import("../../api/client.ts");
+      const { effective } = await apiClient.previewJavaSessionTTL({
+        cluster: discovery.cluster, namespace: discovery.namespace, application: candidate.application,
+      });
+      if (request === ttlRequest && dialog.open) ttl.textContent = `会话有效期 ${effective.minutes} 分钟 · ${javaSessionTTLLabel(effective)}`;
+    } catch {
+      if (request === ttlRequest && dialog.open) ttl.textContent = "有效期以创建时的生效策略为准。";
+    }
+  };
+  target.addEventListener("change", () => { void updateTTL(); });
   let pending = false;
   let sourceDialog: HTMLDialogElement | null = null;
   const open = (index?: string, source?: HTMLDialogElement | null) => {
@@ -254,6 +275,7 @@ function bindCreation(root: HTMLElement, panel: HTMLElement, discovery: JavaRunt
     if (index !== undefined) target.value = index;
     errorText.textContent = "";
     dialog.showModal();
+    void updateTTL();
   };
   root.querySelector("[data-java-start]")?.addEventListener("click", () => open());
   for (const button of root.querySelectorAll<HTMLButtonElement>("[data-java-session-create]")) {

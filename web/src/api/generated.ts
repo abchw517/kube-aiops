@@ -1,5 +1,36 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 556d0069 ffe762f1 97e2fd99 9e6e5434 d32f9d66 507d18fa 00c3c0b5 19abab7e
+// Contract source SHA-256 groups: 64fc4215 a792e750 e3749010 bdd1d515 33ce5778 d0170814 6724fae4 f1d63562
+
+export interface JavaSessionTTLRule {
+  "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
+  "environment"?: string;
+  "cluster"?: string;
+  "namespace"?: string;
+  "application"?: string;
+  "minutes": number;
+  "revision": number;
+}
+
+export interface JavaSessionTTLChange {
+  "rule": JavaSessionTTLRule;
+  "remove"?: boolean;
+}
+
+export interface JavaSessionTTLList {
+  "items": Array<JavaSessionTTLRule>;
+  "environments": Array<JavaSessionTTLEnvironment>;
+}
+
+export interface JavaSessionTTLEnvironment {
+  "id": string;
+  "name": string;
+}
+
+export interface JavaSessionTTLPreview {
+  "effective": JavaSessionTTLRule;
+  "environment": string;
+  "matches": Array<JavaSessionTTLRule>;
+}
 
 export interface JavaHeapPath {
   "path": string;
@@ -854,6 +885,7 @@ export interface JavaRuntimeInstance {
   "restartCount": number;
   "startedAt"?: string;
   "ownerKind"?: string;
+  "application"?: string;
   "ownerName"?: string;
   "detection": "image" | "command" | "environment-name" | "label" | "annotation" | "custom";
   "ruleName"?: string;
@@ -1013,6 +1045,7 @@ export interface JavaRuntimeImageChange {
 }
 
 export interface JavaRuntimeSession {
+  "ttlPolicy"?: JavaSessionTTLRule;
   "debugImage"?: JavaRuntimeImageSelection;
   "id": string;
   "approvalId"?: string;
@@ -1586,6 +1619,16 @@ export interface CreateJavaHeapParams {
 export interface RunJavaConsoleParams {
   "id": string;
   "body": JavaConsoleInput;
+}
+
+export interface SaveJavaSessionTTLParams {
+  "body": JavaSessionTTLChange;
+}
+
+export interface PreviewJavaSessionTTLParams {
+  "cluster": string;
+  "namespace": string;
+  "application"?: string;
 }
 
 export interface ApiClientOptions {
@@ -2344,6 +2387,29 @@ export class KubeAIOpsApiClient {
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
     return this.request<JavaConsoleOutput>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getJavaSessionTTL(): Promise<JavaSessionTTLList> {
+    let path = `/api/v1/diagnostics/java/session-ttl`;
+    return this.request<JavaSessionTTLList>(path);
+  }
+
+  async saveJavaSessionTTL(params: SaveJavaSessionTTLParams): Promise<JavaSessionTTLList> {
+    let path = `/api/v1/diagnostics/java/session-ttl`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaSessionTTLList>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async previewJavaSessionTTL(params: PreviewJavaSessionTTLParams): Promise<JavaSessionTTLPreview> {
+    let path = `/api/v1/diagnostics/java/session-ttl/preview`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("namespace", String(params["namespace"]));
+    if (params["application"] !== undefined) query.set("application", String(params["application"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaSessionTTLPreview>(path);
   }
 
 }
