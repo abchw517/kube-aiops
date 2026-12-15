@@ -31,11 +31,13 @@
 
 ## AI 服务导航与诊断助手外框
 
+**PC-T90-C**　PortalApp 按现有助手权限挂载和销毁 agent-drawer.ts，agent.css 限定助手样式。图标和欢迎插画由 agent-art.ts 内联输出。诊断控制台与前端 UI 共用一份模块化助手原型。
+
 全站原型由 `full-portal.html` 复用 AI 服务与数据源的独立 HTML 场景。离线打包通过 `scripts/package-prototypes.py` 注入场景和桥接消息。新增真实入口时同时核对导航注册表、演示直链及打包后入口。
 
 **PC-T90**
 
-`web/src/domain/page-registry.ts` 与 `portal-navigation.ts` 定义菜单、栏目和路由投影。`web/src/app.ts` 挂载助手、处理加载与鉴权。弹层样式在 `web/src/views/ai/ai.css`，问答交互复用 `wiki-tools.ts`。保持键盘、焦点和窄屏回归。
+`web/src/domain/page-registry.ts` 与 `portal-navigation.ts` 定义菜单、栏目和路由投影。`web/src/app.ts` 挂载助手、处理加载与鉴权。助手样式在 `web/src/views/diagnosis/agent.css`，知识问答复用 `wiki-tools.ts`。保持键盘、焦点和窄屏回归。
 
 [测试用例](05-unit-test-cases.md#ai-服务导航与诊断助手外框)
 

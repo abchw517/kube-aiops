@@ -21,7 +21,7 @@ export const javaSessionLabels: Record<JavaRuntimeSession["state"], string> = {
   STALE: "已回收中断的会话",
 };
 
-const metricLabels: Record<string, string> = {
+export const metricLabels: Record<string, string> = {
   loadedClasses: "已加载类数",
   totalLoadedClasses: "累计加载类数",
   unloadedClasses: "已卸载类数",

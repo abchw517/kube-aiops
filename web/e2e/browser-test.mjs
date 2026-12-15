@@ -532,6 +532,35 @@ try {
     })()`});
     await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer [role=log] a")?.href.includes("section=checks")',
       "Diagnostic assistant did not render the cited chapter");
+    // Opening the catalogue and restoring a thread must not trigger another model request.
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      const drawer = document.querySelector(".ai-assistant-drawer");
+      drawer.querySelector('[data-da="new"]').click();
+      drawer.querySelector('[data-da="skills"]').click();
+      const input = drawer.querySelector('input[type="search"]');
+      input.value = "VictoriaLogs";
+      input.dispatchEvent(new Event("input"));
+    })()`});
+    await assertDOM(cdp, 'document.querySelectorAll(".da-layer .pick").length===1 && document.querySelector(".da-layer .pick").textContent.includes("日志检索")',
+      "Assistant catalogue did not filter the authorized skills");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      const drawer = document.querySelector(".ai-assistant-drawer");
+      drawer.querySelector('[data-da="choose:logs"]').click();
+      drawer.querySelector('[data-da="expand"]').click();
+    })()`});
+    await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer.expanded textarea").value.includes("VictoriaLogs")',
+      "Choosing a skill did not prepare the composer");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      const drawer = document.querySelector(".ai-assistant-drawer");
+      drawer.querySelector('[data-da="expand"]').click();
+      drawer.querySelector('[data-da="history"]').click();
+      drawer.querySelector('[data-da="restore:0"]').click();
+    })()`});
+    await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer [role=log] a")?.href.includes("section=checks")',
+      "Restoring a thread lost its knowledge citation");
+    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector(\'[data-da="mode:Chat"]\').click()'});
+    await assertDOM(cdp, '!document.querySelector(".ai-assistant-drawer [role=log]").textContent && !document.querySelector(".da-home .tile")',
+      "Chat retained the Agent dialogue or resource selectors");
     await cdp.send("Runtime.evaluate", {expression: 'document.querySelector(".ai-assistant-drawer [data-close-wiki-ask]").click()'});
     await assertPage(cdp, "http://127.0.0.1:4173/#/wiki?q=ImagePullBackOff",
       (text) => text.includes("运维知识库") && text.includes("镜像拉取排障") && text.includes("新建知识"),
@@ -1997,6 +2026,12 @@ async function assertIncidentDashboard(cdp) {
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-overview-page="2"]').click()` });
   await assertDOM(cdp, `document.querySelector(".unified-recent .record")?.textContent.includes("分页诊断 6") &&
     location.hash.includes("recentPage=2") && document.querySelector(".unified-recent a")?.href.includes("recentPage%3D2")`, "Second diagnostics page or return link was incorrect");
+  await cdp.send("Runtime.evaluate", {expression:'document.querySelector(".unified-recent [data-agent-recent]").click()'});
+  await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer[open] [data-assistant-context]")?.textContent.includes("分页诊断 6")',
+    "Assistant selected a different record after pagination");
+  await cdp.send("Runtime.evaluate", {expression:'document.querySelector(".ai-assistant-drawer [data-close-wiki-ask]").click()'});
+  await assertDOM(cdp, 'location.hash.includes("recentPage=2") && document.activeElement.matches("[data-agent-recent]")',
+    "Closing assistant lost the page or the triggering record");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const select = document.querySelector("[data-overview-limit]");
     select.value = "custom";
