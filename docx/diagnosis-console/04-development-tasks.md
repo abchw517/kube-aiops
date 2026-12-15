@@ -439,3 +439,9 @@ java_operations.go 提供授权范围内的页码查询和快照总数，OpenAPI
 [共享分页交互原型](../portal-ui/pagination.html#jvm-operations)
 
 扩展联调同步修正已有浏览器脚本与现行页面的差异，包括自动选中的证据、按需初始化的镜像页签、镜像登记必填名称及与已登记样例冲突的镜像摘要。修正只涉及测试脚本，业务流程保持现行实现。
+
+## 诊断任务与 JVM 实例分页
+
+java-runtime.ts 在统一分页组件上实现任务和实例行分页，保留现有权限、扫描游标、实例目标标识与详情绑定。任务及实例列表分页参数独立于 Pod 扫描上限。
+
+[统一分页交互原型](../portal-ui/pagination.html#jvm-instances)

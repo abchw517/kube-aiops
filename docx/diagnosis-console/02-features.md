@@ -245,3 +245,9 @@ Pod 标签过滤在查询 Pod 集合时生效，分页继续使用相同条件�
 GET /api/v1/diagnostics/java/operations 增加 page、limit 参数。传入任一参数启用页码模式，返回 items、next、total、page、limit，越界页调整到末页。page 范围 1–1000000，limit 范围 1–100。before 与页码参数混用返回 400。未传新参数时保留原 50 条游标模式。
 
 [共享分页交互原型](../portal-ui/pagination.html#jvm-operations)
+
+## 诊断任务与 JVM 实例分页
+
+诊断任务保留原有最近 100 条的 API 上限，超过范围没有全量计数。JVM 实例保持现有继续游标与只读发现，页内搜索和就绪筛选仅作用于当前批。返回已访问上一批时定位其最后一个匹配页，缺少历史游标时仍可返回首批。
+
+[统一分页交互原型](../portal-ui/pagination.html#jvm-instances)

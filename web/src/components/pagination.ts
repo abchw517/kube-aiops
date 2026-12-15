@@ -20,6 +20,7 @@ export interface PaginationOptions {
   summary?: string;
   summaryAttributes?: Attributes;
   pageAttributes?: Attributes;
+  pageLabel?: string;
   previous?: PageAction;
   next?: PageAction;
   first?: PageAction;
@@ -63,7 +64,7 @@ export function renderPagination(options: PaginationOptions): string {
     <nav class="page-navigation" aria-label="${h(label)}">
       ${first ? action(first, "返回首页", false) : ""}
       ${action(previous, "上一页", options.page !== undefined && page <= 1)}
-      <span class="page-number"${attributes(options.pageAttributes)} aria-live="polite">${options.page !== undefined ? `第 ${page}${pages !== undefined ? ` / ${pages}` : ""} 页` : "当前页"}</span>
+      <span class="page-number"${attributes(options.pageAttributes)} aria-live="polite">${h(options.pageLabel ?? (options.page !== undefined ? `第 ${page}${pages !== undefined ? ` / ${pages}` : ""} 页` : "当前页"))}</span>
       ${action(next, "下一页", pages !== undefined && page >= pages)}
       ${limit ? `<select class="page-size" aria-label="每页条数"${attributes(limit.attributes)}${custom ? ` aria-controls="${h(custom.id)}"` : ""}>${renderPageSizeOptions(limit.value, limit.options, Boolean(custom))}</select>` : ""}
     </nav>

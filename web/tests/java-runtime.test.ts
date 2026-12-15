@@ -44,7 +44,7 @@ test("Java runtime page renders candidate identity and escapes API values", () =
   });
   assert.match(html, /Pod 标签 language_type=java/);
   assert.match(html, /containerd:\/\/abc/);
-  assert.match(html, /data-java-runtime-next/);
+  assert.match(html, /data-java-instance-pagination/);
   assert.match(html, /当前范围没有已发布的 Arthas 镜像/);
   assert.doesNotMatch(html, /data-java-session-create/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);

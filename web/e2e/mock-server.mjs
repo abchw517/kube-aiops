@@ -292,10 +292,16 @@ async function javaRuntime(request, response, url) {
     if (javaRuntimeMode === "scope-denied") return json(response, 403, {});
     const namespace = url.searchParams.get("namespace");
     if (namespace !== "default") return json(response, 503, {});
-    const items = url.searchParams.has("continue") ? [] : [{ ...javaTarget, ownerName: "orders-java", phase: "Running",
-      ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
+    const paged = javaRuntimeMode === "inventory-pagination";
+    const laterBatch = url.searchParams.has("continue");
+    const candidate = { ...javaTarget, ownerName: "orders-java", phase: "Running",
+      ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" };
+    const items = paged
+      ? Array.from({ length: laterBatch ? 2 : 12 }, (_, index) => ({ ...candidate, pod: `orders-${(laterBatch ? 12 : 0) + index}` }))
+      : laterBatch ? [] : [candidate];
+    const hasNext = paged ? !laterBatch : items.length > 0;
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
-      continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1,
+      continueToken: hasNext ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1,
       unresolved: items.length ? 1 : 0, unresolvedItems: items.length ? [{ pod: "pending-worker", container: "worker", node: "dev-node" }] : [],
       sessionRead: true, sessionCreate: javaRuntimeMode === "write",
       executionReason: javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });

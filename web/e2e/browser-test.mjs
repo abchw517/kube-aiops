@@ -2976,6 +2976,10 @@ async function assertJavaRuntimeWorkspace(cdp) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   })()`);
   await click("[data-task-next]");
+  await assertDOM(cdp, 'location.hash.includes("taskPage=2")', "Task page was not saved");
+  const taskDocument = (await run("performance.timeOrigin")).result.value;
+  await cdp.send("Page.reload");
+  await assertDOM(cdp, `performance.timeOrigin !== ${taskDocument}`, "Task document did not reload");
   await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 1", "History pagination missing");
   await run(`(() => {
     const state = document.querySelector("[data-task-state]");
@@ -3004,7 +3008,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
     input.value = "no-match";
     input.dispatchEvent(new Event("input"));
   })()`);
-  await assertText(cdp, (text) => text.includes("本页没有匹配项"), "Instance search did not filter results");
+  await assertText(cdp, (text) => text.includes("本批没有匹配项"), "Instance search did not filter results");
   await run(`(() => {
     const input = document.querySelector("[data-java-search]");
     input.value = "orders";
@@ -3201,6 +3205,33 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
   await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "JVM audit overflows on mobile");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await fetch(`${base}/test/java-runtime?mode=inventory-pagination`);
+  await assertPage(cdp, `${base}/${path}/instances?cluster=local&namespace=default`,
+    text => text.includes("批内 1 / 2 页") && text.includes("本批匹配 12 条"), "Instance paging did not load");
+  await assertDOM(cdp, 'document.querySelectorAll("[data-java-instance]:not([hidden])").length === 10', "Instance page did not use 10 rows");
+  await click("[data-instance-row-next]");
+  await assertDOM(cdp, 'location.hash.includes("instancePage=2") && document.querySelectorAll("[data-java-instance]:not([hidden])").length === 2', "Instance local next page lost rows");
+  const instanceDocument = (await run("performance.timeOrigin")).result.value;
+  await cdp.send("Page.reload");
+  await assertDOM(cdp, `performance.timeOrigin !== ${instanceDocument} && document.querySelector("[data-java-runtime-next]")?.href.includes("continue=")`, "Last local page did not survive refresh");
+  await click("[data-java-runtime-next]");
+  await assertDOM(cdp, 'location.hash.includes("continue=") && document.querySelectorAll("[data-java-instance]:not([hidden])").length === 2 && !!document.querySelector("[data-java-runtime-prev]")', "Kubernetes continuation did not show the next batch");
+  await click("[data-java-runtime-prev]");
+  await assertDOM(cdp, 'location.hash.includes("instancePage=2") && !location.hash.includes("continue=") && !!document.querySelector("[data-instance-row-previous]")', "Previous batch did not return to its last page");
+  await run(`(() => {
+    const size = document.querySelector("[data-instance-limit]");
+    size.value = "custom"; size.dispatchEvent(new Event("change", { bubbles: true }));
+    const form = document.querySelector("#instance-page-limit");
+    form.querySelector("input").value = "3"; form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, 'document.querySelectorAll("[data-java-instance]:not([hidden])").length === 3 && location.hash.includes("instanceSize=3") && !location.hash.includes("instancePage=")', "Instance size changed the Pod batch or failed to reset the row page");
+  await click("[data-instance-row-next]");
+  await run(`(() => {
+    const search = document.querySelector("[data-java-search]");
+    search.value = "orders-11"; search.dispatchEvent(new Event("input"));
+  })()`);
+  await assertDOM(cdp, 'document.querySelectorAll("[data-java-instance]:not([hidden])").length === 1 && !location.hash.includes("instancePage=")', "Instance search did not reset pagination");
+  await fetch(`${base}/test/java-runtime?mode=write`);
   const policyURL = `${base}/${path}/policy?cluster=local&namespace=default`;
   await assertPage(cdp, policyURL, text => text.includes("Arthas 调试镜像") && text.includes("诊断会话策略"), "Policy overview unavailable");
   await assertText(cdp, text => text.includes("当前诊断能力") && text.includes("活动会话上限"), "Policy cards do not match the prototype");

@@ -39,3 +39,37 @@ if (cursor) {
   });
   render();
 }
+
+const inventory = document.querySelector<HTMLElement>("[data-example=jvm-instances]");
+if (inventory) {
+  const batchCounts = [47, 12];
+  let batch = 0;
+  let page = 1;
+  let size = 10;
+  const paint = () => {
+    const total = batchCounts[batch] ?? 0;
+    const pages = Math.max(1, Math.ceil(total / size));
+    const end = Math.min(page * size, total);
+    inventory.innerHTML = `<h2>JVM 实例</h2><p class="sample-rows">第 ${batch + 1} 批 Pod · ${total} 个候选实例</p>` +
+      renderPagination({
+        label: "JVM 实例分页", pageLabel: `批内 ${page} / ${pages} 页`,
+        summary: `显示本批第 ${(page - 1) * size + 1}–${end} 条 · 本批匹配 ${total} 条`,
+        previous: page > 1 ? {} : batch > 0 ? { attributes: { "data-demo-previous-batch": true } } : undefined,
+        next: page < pages ? {} : batch < batchCounts.length - 1 ? { attributes: { "data-demo-next-batch": true } } : undefined,
+        limit: { value: size, custom: { id: "demo-instance-size", name: "limit", max: 100 } },
+      });
+  };
+  inventory.id = "jvm-instances";
+  inventory.addEventListener("click", event => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("[data-demo-next-batch]")) {
+      batch++; page = 1;
+    } else if (event.target.closest("[data-demo-previous-batch]")) {
+      batch--; page = Math.ceil((batchCounts[batch] ?? 0) / size);
+    } else return;
+    event.stopImmediatePropagation();
+    paint();
+  });
+  bindPagination(inventory, () => ({ page, size }), (next, chosenSize) => { page = next; size = chosenSize; paint(); });
+  paint();
+}

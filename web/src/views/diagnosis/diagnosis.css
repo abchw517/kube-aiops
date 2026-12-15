@@ -541,4 +541,4 @@
   .java-task-table .java-runtime-search label:last-child { max-width: none; flex-basis: 100%; }
 }
 
-.java-task-pagination, .java-operation-pagination { padding: 0 18px 12px; }
+.java-task-pagination, .java-operation-pagination, .java-instance-pagination { padding: 0 18px 12px; }
