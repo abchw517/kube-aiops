@@ -117,18 +117,9 @@
 }
 
 /* The assistant shares knowledge replies and keeps its composer in view. */
-.ai-assistant-trigger {
-  position: fixed;
-  z-index: 8;
-  inset-inline-end: max(.875rem, env(safe-area-inset-right));
-  inset-block-end: max(.875rem, env(safe-area-inset-bottom));
-  gap: 7px;
-  min-height: 44px;
-  padding-inline: 16px;
-  box-shadow: 0 9px 26px rgb(39 95 82 / 24%);
-}
-.ai-assistant-trigger > [aria-hidden] { color: #cde6d4; }
-#app:has(.ai-assistant-trigger) .portal-layout { padding-block-end: 70px; }
+.portal-ai-assistant { margin-left: auto; }
+.ai-assistant-trigger { gap: 6px; white-space: nowrap; }
+.ai-assistant-trigger > [aria-hidden] { color: #e1f3ff; }
 .ai-assistant-drawer[open] {
   position: fixed;
   inset: 8px 8px 8px auto;

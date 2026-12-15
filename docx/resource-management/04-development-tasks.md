@@ -19,6 +19,8 @@
 
 ## 集群与数据源工作区
 
+在 `cluster-workspace.ts` 中以同一 URL 状态更新选择器、树、计数和列表。刷新时重建树并重新应用搜索词。无需新增接口。 [交互原型](../portal-ui/layout.html#clusters)
+
 | 任务 | 交付项 | 代码入口 |
 | --- | --- | --- |
 | T01 共用布局 | 复用主题、筛选、状态标记、类型分组、详情和固定底栏 | `web/src/views/resources/resource-workspace.ts`、`resources.css` |

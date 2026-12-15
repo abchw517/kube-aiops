@@ -8,8 +8,8 @@ a:hover { text-decoration: underline; }
 :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="file"], [type="button"], [type="submit"], [type="reset"]), select, textarea) {
   min-width: 0;
   max-width: 100%;
-  min-height: 40px;
-  padding: 7px 11px;
+  min-height: 34px;
+  padding: 5px 10px;
   border: 1px solid var(--control-line);
   border-radius: var(--control-radius);
   background: var(--field-bg);
@@ -33,14 +33,14 @@ dialog { overscroll-behavior: contain; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
-  padding: 6px 14px;
+  min-height: 34px;
+  padding: 5px 12px;
   border: 1px solid transparent;
   border-radius: var(--pill-radius);
   background: var(--accent);
   color: #fff;
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 500;
   font-size: var(--text-control);
   text-align: center;
 }
@@ -54,11 +54,11 @@ dialog { overscroll-behavior: contain; }
 .pagination { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 :is(.table-wrap, .catalog-table-wrap):focus-visible { outline-offset: -3px; }
 table { width: 100%; border-collapse: collapse; min-width: 680px; }
-th, td { padding: 12px 16px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+th, td { padding: 10px 12px; border-top: 1px solid var(--line); text-align: left; vertical-align: middle; }
 th { background: var(--surface-soft); color: var(--muted); font-size: var(--text-label); font-weight: 700; }
 td { font-size: var(--text-control); overflow-wrap: anywhere; }
 tbody tr:hover { background: var(--surface-soft); }
-.severity { display: inline-flex; padding: 3px 8px; border-radius: 999px; font-size: var(--text-meta); font-weight: 700; white-space: nowrap; }
+.severity { display: inline-flex; padding: 3px 8px; border-radius: var(--pill-radius); font-size: var(--text-meta); font-weight: 700; white-space: nowrap; }
 .severity-critical { background: var(--critical-surface); color: var(--critical-ink); }
 .severity-warning { background: var(--warning-surface); color: var(--warning-ink); }
 .severity-info { background: var(--info-surface); color: var(--info-ink); }
@@ -87,7 +87,7 @@ tbody tr:hover { background: var(--surface-soft); }
 .evidence-source[open] > summary::before { transform: rotate(45deg); }
 .evidence-source > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .evidence-source-count { margin-inline-start: auto; color: var(--muted); font-size: 12px; }
-.source-state { padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.source-state { padding: 4px 8px; border-radius: var(--pill-radius); font-size: 12px; font-weight: 700; }
 .source-state-available { color: #116142; background: #e6f5eb; }
 .source-state-partial { color: #895200; background: #fff2d8; }
 .source-state-unavailable { color: #a3132a; background: #ffeaed; }
@@ -234,8 +234,8 @@ tbody tr:hover { background: var(--surface-soft); }
 .system-card-heading h3 { margin: 0 0 4px; }
 .account-selection { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; margin: 12px 0; }
 .account-selection > [data-platform-delete] { margin-inline-start: auto; }
-.system-badge { display: inline-block; padding: 3px 8px; border-radius: 999px; background: var(--surface-soft); color: #355367; font-size: var(--text-meta); }
-.system-current-row { background: #edf7f6; }
+.system-badge { display: inline-block; padding: 3px 8px; border-radius: var(--pill-radius); background: var(--surface-soft); color: #355367; font-size: var(--text-meta); }
+.system-current-row { background: var(--accent-soft); }
 .system-detail .identity-nav button { background: transparent; border: 0; border-radius: var(--control-radius); padding: 7px 10px; color: var(--muted); font-size: var(--text-control); cursor: pointer; }
 .system-detail .identity-nav button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-hover); }
 .system-management .system-form, .system-editor-body { display: grid; gap: 14px; }
@@ -243,7 +243,7 @@ tbody tr:hover { background: var(--surface-soft); }
 .system-management .system-form > .button { justify-self: start; }
 .system-management label:has(input:not([type="checkbox"]):not([type="hidden"])), .system-management label:has(select) { display: grid; gap: 5px; min-width: 0; }
 .system-management input:not([type="checkbox"]):not([type="hidden"]), .system-management select {
-  width: 100%; min-width: 0; min-height: 42px; padding: 7px 10px; border: 1px solid var(--control-line);
+  width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; border: 1px solid var(--control-line);
   border-radius: var(--control-radius); font: inherit; color: inherit; background: var(--surface);
 }
 .system-management input:disabled, .system-management select:disabled { background: var(--surface-soft); color: var(--muted); }
@@ -522,8 +522,8 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-runtime-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .java-runtime-page [hidden] { display: none; }
 .java-runtime-head, .java-session-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.java-runtime-head h1 { margin: 0; }
-.java-runtime-head p { margin: 6px 0 0; color: var(--muted); }
+.java-runtime-head h1 { margin: 0; font-size: var(--text-title); }
+.java-runtime-head p { font-size: var(--text-label); margin: 3px 0 0; color: var(--muted); }
 .java-runtime-head .java-runtime-eyebrow { margin: 0 0 6px; color: var(--accent); font-size: var(--text-label); font-weight: 700; letter-spacing: .08em; }
 .java-runtime-page .java-runtime-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
 .metric-card { display: grid; gap: 6px; min-width: 0; padding: 15px 17px; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--surface); }
@@ -572,7 +572,7 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-runtime-details { display: grid; grid-template-columns: minmax(88px, max-content) minmax(0, 1fr); gap: 8px 12px; margin: 10px 0; font-size: var(--text-label); }
 .java-runtime-details dt { color: var(--muted); }
 .java-runtime-details dd { margin: 0; overflow-wrap: anywhere; }
-.status-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: var(--text-label); white-space: nowrap; }
+.status-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: var(--pill-radius); background: var(--surface-soft); color: var(--muted); font-size: var(--text-label); white-space: nowrap; }
 .status-pill.success { background: var(--accent-soft); color: var(--accent); }
 .status-pill.warning { background: #fff3e4; color: #986a2c; }
 .java-runtime-page .status-pill.danger { background: #fcebea; color: #a24743; }
@@ -583,8 +583,8 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-runtime-command, .java-runtime-command form, .java-sessions [data-session-evidence] { margin-top: 16px; }
 .java-runtime-command [data-command-group][aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .java-sessions pre { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.java-runtime-dialog { width: min(34rem, 92vw); max-height: 85dvh; border: 1px solid var(--line); border-radius: 16px; padding: 20px; background: var(--surface); color: var(--ink); }
-.java-runtime-dialog::backdrop { background: rgb(19 39 32 / 38%); }
+.java-runtime-dialog { width: min(34rem, 92vw); max-height: 85dvh; border: 1px solid var(--line); border-radius: var(--panel-radius); padding: 20px; background: var(--surface); color: var(--ink); }
+.java-runtime-dialog::backdrop { background: var(--backdrop); }
 .java-runtime-dialog fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .java-runtime-dialog select { width: 100%; }
 .java-runtime-dialog input[type="checkbox"] { width: auto; min-height: 0; }
@@ -603,7 +603,7 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-rule-fields label[hidden] { display: none; }
 [data-rule-content] .table-wrap { overflow: auto; }
 [data-rule-index] { cursor: grab; -webkit-touch-callout: none; }
-[data-rule-index]:hover > td { background: var(--surface-muted, #f1f7f0); }
+[data-rule-index]:hover > td { background: var(--surface-soft); }
 .java-rule-dragging > td { background: #deeee3; cursor: grabbing; user-select: none; }
 
 .java-rules-scope { margin-bottom: .85rem; }
@@ -668,7 +668,7 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-inventory-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
 .java-inventory-heading .java-runtime-search { padding: 0; margin: 0 0 10px; }
 .java-inventory-heading p { margin: 4px 0 10px; }
-.java-runtime-drawer { margin: 0 0 0 auto; max-height: 100dvh; height: 100dvh; border-radius: 16px 0 0 16px; box-sizing: border-box; }
+.java-runtime-drawer { margin: 0 0 0 auto; max-height: 100dvh; height: 100dvh; border-radius: 8px 0 0 8px; box-sizing: border-box; }
 .java-runtime-drawer h2, .java-runtime-drawer code { overflow-wrap: anywhere; }
 @media (max-width: 720px) { .java-policy-grid { grid-template-columns: minmax(0, 1fr); } }
 
@@ -700,6 +700,6 @@ tbody tr:hover { background: var(--surface-soft); }
 .java-policy-facts dt { color: var(--muted); font-size: .85rem; }
 .java-policy-facts dd { margin: 4px 0 0; overflow-wrap: anywhere; }
 .java-policy-card-detail { margin: 12px 0; overflow-wrap: anywhere; }
-.java-runtime-dialog.java-policy-drawer { margin: 0 0 0 auto; width: min(37rem, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 16px 0 0 16px; }
+.java-runtime-dialog.java-policy-drawer { margin: 0 0 0 auto; width: min(37rem, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 8px 0 0 8px; }
 .java-policy-drawer .java-identity-options { margin: 12px 0; display: grid; gap: 10px; }
 .java-policy-drawer input[type="radio"] { width: auto; min-height: 0; }
