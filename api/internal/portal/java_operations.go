@@ -77,6 +77,38 @@ func (a javaSessionRoutes) recordDenied(r *http.Request, s javaruntime.Session, 
 	}
 }
 
+type javaOperationPaging struct {
+	page, limit int
+	numbered    bool
+}
+
+func readJavaOperationPaging(r *http.Request) (javaOperationPaging, error) {
+	q := r.URL.Query()
+	paging := javaOperationPaging{page: 1, limit: 50, numbered: q.Has("page") || q.Has("limit")}
+	if !paging.numbered {
+		return paging, nil
+	}
+	paging.limit = 10
+	if q.Has("before") {
+		return paging, errors.New("mixed pagination modes")
+	}
+	for _, field := range []struct {
+		name  string
+		value *int
+		max   int
+	}{{"page", &paging.page, 1_000_000}, {"limit", &paging.limit, 100}} {
+		if !q.Has(field.name) {
+			continue
+		}
+		value, err := strconv.Atoi(q.Get(field.name))
+		if err != nil || value < 1 || value > field.max {
+			return paging, errors.New("invalid pagination")
+		}
+		*field.value = value
+	}
+	return paging, nil
+}
+
 func (a javaSessionRoutes) operations(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	ctx := r.Context()
 	query := r.URL.Query()
@@ -84,6 +116,11 @@ func (a javaSessionRoutes) operations(w http.ResponseWriter, r *http.Request, p 
 	full := permissions.IsAdministrator(p) && cluster == "" && namespace == ""
 	if !full && (!javaImageCluster.MatchString(cluster) || !javaRuleNamespace.MatchString(namespace)) {
 		writeJavaSessionError(w, 400, "INVALID_RUNTIME_POLICY_SCOPE")
+		return
+	}
+	paging, err := readJavaOperationPaging(r)
+	if err != nil {
+		writeJavaSessionError(w, 400, "INVALID_LIMIT")
 		return
 	}
 	var before int64
@@ -111,9 +148,9 @@ func (a javaSessionRoutes) operations(w http.ResponseWriter, r *http.Request, p 
 		}
 	}
 	args := []any{}
-	sql := `SELECT id,at,actor,action,cluster,namespace,pod,pod_uid,container,pid,session_id,command,result FROM java_runtime_operations WHERE 1=1`
+	where := ` FROM java_runtime_operations WHERE 1=1`
 	if !full {
-		sql += " AND cluster=? AND namespace=?"
+		where += " AND cluster=? AND namespace=?"
 		args = append(args, cluster, namespace)
 	}
 	if len(bindings) > 0 {
@@ -122,26 +159,43 @@ func (a javaSessionRoutes) operations(w http.ResponseWriter, r *http.Request, p 
 			respondJavaSessionError(w, err)
 			return
 		}
-		sql += " AND EXISTS (SELECT 1 FROM json_each(java_runtime_operations.businesses) WHERE value IN (SELECT value FROM json_each(?)))"
+		where += " AND EXISTS (SELECT 1 FROM json_each(java_runtime_operations.businesses) WHERE value IN (SELECT value FROM json_each(?)))"
 		args = append(args, string(data))
 	}
 	if before > 0 {
-		sql += " AND id<?"
+		where += " AND id<?"
 		args = append(args, before)
 	}
 	if action != "" {
-		sql += " AND action=?"
+		where += " AND action=?"
 		args = append(args, action)
 	}
 	if result != "" {
-		sql += " AND result=?"
+		where += " AND result=?"
 		args = append(args, result)
 	}
 	if search != "" {
-		sql += " AND instr(lower(actor || ' ' || pod || ' ' || command || ' ' || session_id), lower(?))>0"
+		where += " AND instr(lower(actor || ' ' || pod || ' ' || command || ' ' || session_id), lower(?))>0"
 		args = append(args, search)
 	}
-	rows, err := a.store.QueryContext(ctx, sql+" ORDER BY id DESC LIMIT 51", args...)
+	// Count and rows use one read snapshot and exactly the same authorized predicate.
+	tx, err := a.store.BeginTx(ctx, nil)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	defer tx.Rollback()
+	var total int
+	if paging.numbered {
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&total); err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+		pages := max(1, (total+paging.limit-1)/paging.limit)
+		paging.page = min(paging.page, pages)
+	}
+	args = append(args, paging.limit+1, (paging.page-1)*paging.limit)
+	rows, err := tx.QueryContext(ctx, "SELECT id,at,actor,action,cluster,namespace,pod,pod_uid,container,pid,session_id,command,result"+where+" ORDER BY id DESC LIMIT ? OFFSET ?", args...)
 	if err != nil {
 		respondJavaSessionError(w, err)
 		return
@@ -162,9 +216,13 @@ func (a javaSessionRoutes) operations(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	var next int64
-	if len(items) > 50 {
-		items = items[:50]
+	if len(items) > paging.limit {
+		items = items[:paging.limit]
 		next = items[len(items)-1].ID
 	}
-	adminhttp.WriteJSON(w, map[string]any{"items": items, "next": next})
+	response := map[string]any{"items": items, "next": next}
+	if paging.numbered {
+		response["total"], response["page"], response["limit"] = total, paging.page, paging.limit
+	}
+	adminhttp.WriteJSON(w, response)
 }

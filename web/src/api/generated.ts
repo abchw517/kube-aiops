@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 64fc4215 a792e750 e3749010 bdd1d515 33ce5778 d0170814 6724fae4 f1d63562
+// Contract source SHA-256 groups: 9aa7ca32 d77cfff3 eaaef40d dd94223f f3f77241 047d3eb9 20418ce0 82e5246d
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -1092,6 +1092,9 @@ export interface JavaRuntimeNamespaces {
 export interface JavaRuntimeOperations {
   "items": Array<JavaRuntimeOperation>;
   "next": number;
+  "total"?: number;
+  "page"?: number;
+  "limit"?: number;
 }
 
 export interface JavaRuntimeOperation {
@@ -1514,6 +1517,8 @@ export interface ListJavaRuntimeNamespacesParams {
 export interface ListJavaRuntimeOperationsParams {
   "cluster"?: string;
   "namespace"?: string;
+  "page"?: number;
+  "limit"?: number;
   "before"?: number;
   "q"?: string;
   "action"?: string;
@@ -2209,6 +2214,8 @@ export class KubeAIOpsApiClient {
     const query = new URLSearchParams();
     if (params["cluster"] !== undefined) query.set("cluster", String(params["cluster"]));
     if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
+    if (params["page"] !== undefined) query.set("page", String(params["page"]));
+    if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
     if (params["before"] !== undefined) query.set("before", String(params["before"]));
     if (params["q"] !== undefined) query.set("q", String(params["q"]));
     if (params["action"] !== undefined) query.set("action", String(params["action"]));

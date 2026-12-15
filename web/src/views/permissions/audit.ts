@@ -1,3 +1,4 @@
+import { paginationSummary } from "../../components/pagination.ts";
 import { ApiError } from "../../api/generated.ts";
 import { fetchAuditList, fetchAuditPage, saveAuditRetention } from "./audit-api.ts";
 import {
@@ -85,7 +86,7 @@ export function bindAudit(root: HTMLElement, initial: Awaited<ReturnType<typeof 
     page = view;
     filters = resolveAuditFilters(active, page);
     results.innerHTML = renderAuditRows(page.items);
-    count.textContent = `共 ${page.total} 条`;
+    count.textContent = paginationSummary(page.total, page.page, page.limit);
     pageNumber.textContent = `第 ${page.page} / ${auditPageCount(page.total, page.limit)} 页`;
     limitField.innerHTML = renderAuditLimitOptions(page.limit);
     activeBatch.hidden = !filters.batch;
@@ -183,6 +184,7 @@ export function bindAudit(root: HTMLElement, initial: Awaited<ReturnType<typeof 
     } else if (target === limitForm) {
       const limit = readAuditLimit(String(customLimit.valueAsNumber));
       if (limit) void query({ ...filters, page: undefined, limit });
+      else customLimit.reportValidity();
     } else if (target.hasAttribute("data-audit-retention") && initial.canEdit && retention) {
       const days = readAuditRetention(new FormData(target));
       if (!days) {

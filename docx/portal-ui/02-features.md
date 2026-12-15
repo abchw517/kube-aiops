@@ -50,3 +50,9 @@
 
 - `#/ai/mcp`、`#/resources/datasources?view=webhooks|holmes`、`#/diagnostics/webhook-alerts` 由应用路由处理。权限不足呈现统一无权限状态，数据读取失败可重试。
 - API 日志时间由独立 Logger 时区配置处理。Web 容器通过 NGINX 镜像的时区与镜像内时区数据处理访问日志。
+
+## 统一分页子功能
+
+公开渲染接口接受页码、总数、当前条数和前后页动作。`PageAction` 支持路由链接和数据属性，统一转义。`PageSizeControl` 约束自定义最大值。`bindPagination` 提供客户端翻页、修改条数、取消及 Esc 的委托事件绑定，重绘分页后仍可用。审计与最近诊断保留既有异步请求、URL 和错误恢复流程。
+
+[共享组件交互原型](pagination.html)

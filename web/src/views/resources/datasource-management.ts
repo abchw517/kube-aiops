@@ -1,3 +1,4 @@
+import { renderCursorPagination } from "../../components/pagination.ts";
 import { apiClient } from "../../api/client.ts";
 import { ApiError, type DiagnosticDatasource, type ObservabilitySource, type ZabbixScopeChoice, type ZabbixSource } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
@@ -307,9 +308,9 @@ export function bindDatasourcesWorkspace(root: HTMLElement, page: Awaited<Return
     }
     if (pageNav) {
       const next = data.get("assets")?.next;
-      pageNav.innerHTML = tab === "assets" && !errors.has("assets") && (cursor || next) ? `<nav class="pagination" aria-label="资产数据源分页">
-        ${cursor ? '<button type="button" class="button secondary" data-source-page="">返回首页</button>' : ""}
-        ${next ? `<button type="button" class="button secondary" data-source-page="${h(next)}">下一页</button>` : ""}</nav>` : "";
+      pageNav.innerHTML = tab === "assets" && !errors.has("assets") ? renderCursorPagination({ label: "资产数据源分页", count: visible.length,
+        first: cursor ? { attributes: { "data-source-page": "" } } : undefined,
+        next: next ? { attributes: { "data-source-page": next } } : undefined }) : "";
     }
     if (deployment) {
       const legacy = data.get("observability")?.legacy ?? [];

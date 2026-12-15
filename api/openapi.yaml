@@ -2607,13 +2607,15 @@ paths:
       parameters:
         - {name: cluster, in: query, schema: {type: string}}
         - {name: namespace, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 1000000}, description: Enable numbered pagination.}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}, description: "Page size for numbered pagination, defaults to 10."}
         - {name: before, in: query, schema: {type: integer}}
         - {name: q, in: query, schema: {type: string}}
         - {name: action, in: query, schema: {type: string}}
         - {name: result, in: query, schema: {type: string}}
       responses:
         '200':
-          description: Audited operations and a cursor for older results.
+          description: Authorized audit records. Numbered requests return total, page and limit. Legacy cursor requests retain items and next.
           content:
             application/json:
               schema:
@@ -6061,6 +6063,9 @@ components:
           items:
             $ref: '#/components/schemas/JavaRuntimeOperation'
         next: {type: integer}
+        total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
     JavaRuntimeOperation:
       type: object
       required: [id, at, actor, action, cluster, namespace, pod, podUid, container, pid, sessionId, command, result]

@@ -133,6 +133,7 @@ dialog::backdrop{background:#162a448f}
   .id-line code{padding-inline:3px}.menu-items{top:auto;bottom:calc(100% + 4px)}
   .dialog-head,.dialog-body,.dialog-foot{padding-inline:12px}
 }
+button.copy-id{min-width:0;max-width:100%;padding:0;border:0;background:transparent;cursor:pointer;text-align:left}button.copy-id:hover code{background:#e3f3ff;color:#066acb}button.copy-id:focus-visible{outline:3px solid #237cd2;outline-offset:3px}
 </style>
 </head>
 <body>
@@ -257,8 +258,7 @@ function rowButton(key,action,text,classes="btn ghost small"){
 function rowHTML(row){
   const key=esc(row.key);
   return '<tr data-record="'+key+'"><td>'+rowButton(row.key,"detail",esc(row.name),"name-button")+'</td>'+
-    '<td data-label="'+current().noun+' ID"><div class="id-line"><code>'+esc(row.id)+'</code>'+
-    '<button type="button" class="btn ghost small" data-row-key="'+key+'" data-row-action="copy" aria-label="复制 '+esc(row.name)+'的 ID">复制</button></div></td>'+
+    '<td data-label="'+current().noun+' ID"><div class="id-line"><button type="button" class="copy-id" title="点击复制 ID" data-row-key="'+key+'" data-row-action="copy" aria-label="复制 '+esc(row.name)+'的 ID '+esc(row.id)+'"><code>'+esc(row.id)+'</code></button></div></td>'+
     '<td><div class="actions">'+(canWrite()?rowButton(row.key,"edit","编辑")+
       '<details class="menu"><summary aria-label="'+esc(row.name)+'的更多操作">⋯</summary><div class="menu-items">'+rowButton(row.key,"remove","删除","text-danger")+'</div></details>':
       rowButton(row.key,"detail","查看详情"))+'</div></td></tr>';

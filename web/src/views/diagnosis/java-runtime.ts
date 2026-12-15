@@ -1,3 +1,4 @@
+import { bindPagination, renderPagination, renderCursorPagination } from "../../components/pagination.ts";
 import { javaSessionTTLLabel, javaSessionTTLMinutes } from "./java-session-ttl.ts";
 import type { Cluster, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimePolicyStatus, JavaRuntimeSession, JavaRuntimeSessions, ObservabilityAlert } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
@@ -413,7 +414,7 @@ function renderTasks(page: JavaRuntimePage): string {
               <button class="button secondary" type="button" data-java-task-detail="${escapeHtml(task.id)}">${task.state === "FAILED" ? "错误详情" : "详情"}</button></div></td>
           </tr>`).join("")}</tbody>
         </table></div>
-        <p class="muted java-runtime-message" data-task-count aria-live="polite"></p><nav aria-label="诊断任务分页" class="java-runtime-pagination"><button class="button secondary" data-task-prev>上一页</button><button class="button secondary" data-task-next>下一页</button></nav>`
+        <div class="java-task-pagination" data-task-pagination></div>`
     }</section>`;
 }
 
@@ -472,11 +473,12 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
           ${page.result ? renderRows(page, page.result) : page.discoveryError ? "" :
             '<p class="muted java-runtime-message">选择诊断范围后查询当前命名空间中的 Java 候选容器。</p>'}
           ${page.result?.scannedPods !== undefined ? `<p class="muted java-runtime-message">当前页扫描 ${page.result.scannedPods} 个 Pod · ${page.result.items.length} 个候选 · ${page.result.unresolved ?? 0} 个容器待定位 · ${page.result.ruleVersion ? `规则 v${page.result.ruleVersion}` : "内置规则"}</p>` : ""}
-          <div class="java-runtime-pagination">
-            ${page.previousCursors?.length && page.cursor && !page.cachedResult ? `<a class="button secondary" data-java-runtime-prev href="${escapeHtml(scopedLink(page, "instances", page.previousCursors.at(-1), page.inventoryFilter))}">上一页</a>` : ""}
-            ${page.cursor && !page.cachedResult ? `<a class="button secondary" href="${escapeHtml(scopedLink(page, "instances", undefined, page.inventoryFilter))}">返回第一页</a>` : ""}
-            ${!page.cachedResult && page.result?.continueToken ? `<a class="button secondary" data-java-runtime-next href="${escapeHtml(scopedLink(page, "instances", page.result.continueToken, page.inventoryFilter))}">下一页</a>` : ""}
-          </div>
+          ${!page.cachedResult ? renderCursorPagination({ label: "JVM 实例分页",
+            count: page.result?.items.length ?? 0,
+            previous: page.previousCursors?.length && page.cursor ? { attributes: { "data-java-runtime-prev": true }, href: scopedLink(page, "instances", page.previousCursors.at(-1), page.inventoryFilter) } : undefined,
+            first: page.cursor ? { href: scopedLink(page, "instances", undefined, page.inventoryFilter) } : undefined,
+            next: page.result?.continueToken ? { attributes: { "data-java-runtime-next": true }, href: scopedLink(page, "instances", page.result.continueToken, page.inventoryFilter) } : undefined,
+          }) : ""}
         </section>
         </section>
         ${page.result && !pending ? instanceDetails(page, page.result) : ""}
@@ -526,27 +528,26 @@ function bindHistory(root: HTMLElement): void {
   const state = root.querySelector<HTMLSelectElement>("[data-task-state]");
   const cluster = root.querySelector<HTMLSelectElement>("[data-task-cluster]");
   const search = root.querySelector<HTMLInputElement>("[data-task-search]");
-  const count = root.querySelector<HTMLElement>("[data-task-count]");
-  const prev = root.querySelector<HTMLButtonElement>("[data-task-prev]");
-  const next = root.querySelector<HTMLButtonElement>("[data-task-next]");
-  if (!state || !cluster || !search || !count || !prev || !next) return;
-  const pageSize = 10;
-  let page = 0;
+  const pager = root.querySelector<HTMLElement>("[data-task-pagination]");
+  if (!state || !cluster || !search || !pager) return;
+  let pageSize = 10;
+  let page = 1;
   function render(): void {
-    if (!state || !cluster || !search || !count || !prev || !next) return;
+    if (!state || !cluster || !search || !pager) return;
     const query = search.value.trim().toLowerCase();
     const matches = rows.filter(({ dataset }) =>
       (!state.value || (state.value === "ongoing" ? !isTerminalSession(dataset.state ?? "") : state.value === "day" ? dataset.recent === "true" : dataset.state === state.value)) &&
       (!cluster.value || dataset.cluster === cluster.value) && dataset.search?.includes(query));
-    const shown = new Set(matches.slice(page * pageSize, (page + 1) * pageSize));
+    page = Math.min(page, Math.max(1, Math.ceil(matches.length / pageSize)));
+    const shown = new Set(matches.slice((page - 1) * pageSize, page * pageSize));
     for (const row of rows) row.hidden = !shown.has(row);
-    count.textContent = matches.length ? `匹配 ${matches.length} 条 · 第 ${page + 1} / ${Math.ceil(matches.length / pageSize)} 页` : "没有匹配的诊断任务。";
-    prev.disabled = page === 0;
-    next.disabled = (page + 1) * pageSize >= matches.length;
+    pager.innerHTML = renderPagination({ label: "诊断任务分页", page, total: matches.length, size: pageSize,
+      previous: { attributes: { "data-task-prev": true } }, next: { attributes: { "data-task-next": true } },
+      summaryAttributes: { "data-task-count": true },
+      limit: { value: pageSize, custom: { id: "task-page-limit", name: "limit", max: 100 } } });
   }
-  for (const field of [state, cluster, search]) field.addEventListener("input", () => { page = 0; render(); });
-  prev.addEventListener("click", () => { page -= 1; render(); });
-  next.addEventListener("click", () => { page += 1; render(); });
+  for (const field of [state, cluster, search]) field.addEventListener("input", () => { page = 1; render(); });
+  bindPagination(pager, () => ({ page, size: pageSize }), (next, size) => { page = next; pageSize = size; render(); });
   render();
 }
 

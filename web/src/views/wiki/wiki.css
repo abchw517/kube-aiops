@@ -58,8 +58,8 @@
 .wiki-preview-button { min-height: 36px; font-size: var(--text-label); }
 .wiki-empty { padding: 32px 16px; text-align: center; }
 .wiki-empty p { margin: 5px 0 8px; color: var(--muted); }
-.wiki-list-card > .pagination { margin: 0; padding: 11px 17px; border-top: 1px solid var(--line); }
-.wiki-list-card > .pagination span { align-self: center; }
+.wiki-list-card > .list-pagination { margin: 0; padding: 11px 17px; border-top: 1px solid var(--line); }
+
 .wiki-reading { max-width: 970px; }
 .wiki-reading-head { margin-block: 14px; }
 .wiki-reading-head h2 { margin: 0 0 6px; }

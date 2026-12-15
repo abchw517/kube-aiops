@@ -234,3 +234,11 @@ Webhook 测试通过只标记当前草稿修订；显式启用后才接收生产
 - `PUT /webhooks/{id}` 和 `POST /webhooks/{id}/{action}` 的版本化操作采用 `If-Match`。可用动作包括 `preview`、`enable`、`pause`、`rotate-test`、`rotate-token`；读取投递使用 `GET /webhooks/{id}/deliveries`。管理接口均以 `/api/v1/diagnostics` 为前缀。
 - 接收路由接受 JSON，使用区分测试／生产的独立凭据。接收校验失败返回错误，成功返回 202 及入选结果。状态恢复保留原条目，迟到触发不得重新打开。标签与配置范围冲突时拒绝解析。投递频率或并发超限返回 429。
 - `diagnosis.connector.read/write/test` 按来源范围分别控制读写和样本预览；仅管理员可以维护 Holmes 证据草稿及 MCP。
+
+## 统一分页接入
+
+资产数据源使用共享游标分页，保留实际的 continuation 和返回首页行为，不把本页筛选数量作为全局总数。 组件规范与验收见[前端 UI 统一分页](../portal-ui/02-features.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+### 列表 ID 点击复制
+
+列表 ID 控件继续发送 data-catalog-action=copy，委托处理器按所属行读取 ID。显示文字使用原始 ID，写入剪贴板不附加名称或提示文案，失败时提供可选中的完整 ID。

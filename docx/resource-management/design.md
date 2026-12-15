@@ -291,3 +291,11 @@ Holmes 目录以 0.48.0 为基线提供 55 个官方产品条目和 3 个扩展�
 | MCP | [AI 服务工作区](../system-management/ai-service-workspace.html#mcp-client)提供双端管理。 | 对目标 Holmes 和实际外部客户端做隔离与只读访问验收。 |
 
 告警身份由来源 ID、外部 ID 与首次发生时间组成。测试凭据 30 分钟失效；轮换生产凭据后旧值失效。保留期清理在接收写入流程进行。管理页面不显示凭据摘要，凭据只在签发时返回，原始 JSON 不入库。Webhook 流程图和可操作步骤见[工作区原型](integration-workspace.html)，统计和调查见[诊断控制台](../diagnosis-console/design.md#诊断助手与-ai-深度调查)。
+
+## 统一分页接入
+
+资产数据源使用共享游标分页，保留实际的 continuation 和返回首页行为，不把本页筛选数量作为全局总数。 组件规范与验收见[前端 UI 统一分页](../portal-ui/design.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+### 列表 ID 点击复制
+
+环境与业务线列表的 ID 本身作为复制入口，点击 ID 即复制，不显示额外复制按钮。继续使用现有剪贴板及复制失败回退流程。

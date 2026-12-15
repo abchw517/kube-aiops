@@ -1326,6 +1326,21 @@ try {
       (text) => text.includes("操作审计") && text.includes("创建账号") && text.includes("local:guest"), "Operation audit did not render");
     await assertText(cdp, (text) => text.includes("2026年11月18日15:43:19") && ["3 天", "5 天", "7 天"].every((label) => text.includes(label)), "Audit time or default retention did not render");
     await assertText(cdp, (text) => text.includes("共 76 条") && text.includes("第 1 / 8 页"), "Audit did not default to 10 rows per page");
+    for (const width of [1440, 390, 320]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await assertDOM(cdp, `(() => {
+        const footer = document.querySelector("[data-pagination]");
+        const nav = footer.querySelector(".page-navigation").getBoundingClientRect();
+        const prev = footer.querySelector("[data-audit-previous]").getBoundingClientRect();
+        const next = footer.querySelector("[data-audit-next]").getBoundingClientRect();
+        const size = footer.querySelector("[data-audit-limit]").getBoundingClientRect();
+        return document.documentElement.scrollWidth <= document.documentElement.clientWidth &&
+          footer.innerText.includes("显示第 1–10 条 · 共 76 条") &&
+          Math.abs(prev.top - size.top) < 2 && Math.abs(next.top - size.top) < 2 && size.right <= nav.right + 1 &&
+          size.width < 135 && document.querySelector("[data-audit-previous]").disabled;
+      })()`, `Audit pagination must share the recent diagnostics layout at ${width}`);
+    }
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
     await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-audit-next]").click()' });
     await assertText(cdp, (text) => text.includes("第 2 / 8 页") && !text.includes("local:guest"), "Audit next page kept first-page results");
     await assertPage(cdp, "about:blank", (text) => text === "", "Audit document was not cleared");
@@ -2940,6 +2955,26 @@ async function assertJavaRuntimeWorkspace(cdp) {
     return found;
   })()`, "Keyboard search did not show the authorized JVM page");
   await cdp.send("Emulation.clearDeviceMetricsOverride");
+  await run(`(() => {
+    const select = document.querySelector("[data-task-pagination] .page-size");
+    select.value = "5";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 5", "Shared page size did not change task rows");
+  await run(`(() => {
+    const select = document.querySelector("[data-task-pagination] .page-size");
+    select.value = "custom";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const form = document.querySelector("#task-page-limit");
+    form.querySelector("input").value = "3";
+    form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 3", "Shared custom size did not change task rows");
+  await run(`(() => {
+    const select = document.querySelector("[data-task-pagination] .page-size");
+    select.value = "10";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
   await click("[data-task-next]");
   await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 1", "History pagination missing");
   await run(`(() => {
@@ -2947,7 +2982,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
     state.value = "FAILED";
     state.dispatchEvent(new Event("input"));
   })()`);
-  await assertText(cdp, (text) => text.includes("错误详情") && text.includes("匹配 1 条"), "History status filter missing");
+  await assertText(cdp, (text) => text.includes("错误详情") && text.includes("显示第 1–1 条 · 共 1 条"), "History status filter missing");
   await click("[data-java-task]:not([hidden]) [data-java-task-detail]");
   await assertDOM(cdp, 'document.querySelector("[data-java-task-drawer]")?.open === true && document.querySelector("[data-java-task-evidence]")?.textContent.includes("暂无 JVM")', "Historical evidence did not open in the prototype drawer");
   await click('[data-java-task-drawer] form button');
@@ -2961,7 +2996,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`);
   await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance]') && document.querySelector('[data-java-runtime-next]'))", "Discovery did not load candidate and continuation");
   await click("[data-java-runtime-next]");
-  await assertText(cdp, (text) => text.includes("没有发现 Java 容器") && text.includes("返回第一页"), "Pod continuation did not retain scope");
+  await assertText(cdp, (text) => text.includes("没有发现 Java 容器") && text.includes("返回首页"), "Pod continuation did not retain scope");
   await click("[data-java-runtime-prev]");
   await assertDOM(cdp, "Boolean(document.querySelector('[data-java-instance-open]'))", "Previous page lost the first cursor");
   await run(`(() => {
@@ -3136,6 +3171,33 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await assertText(cdp, text => text.includes("PID 123") && text.includes("Pod UID"), "Audit detail omitted process identity");
   await assertDOM(cdp, 'document.querySelector("[data-operation-session]")?.href.includes("/workbench?session=")', "Audit drawer did not expose the authorized session route");
   await run('document.querySelector("[data-operation-detail]").close()');
+  await assertDOM(cdp, 'document.querySelectorAll("[data-operation-id]").length === 10 && document.querySelector("[data-operation-count]").textContent.includes("共 61 条")', "JVM operation paging must default to 10 rows");
+  await click("[data-operation-next]");
+  await assertDOM(cdp, 'location.hash.includes("page=2") && document.querySelector("[data-operation-pagination]").textContent.includes("第 2 / 7 页")', "Operation next page did not persist scope and page");
+  await click("[data-operation-previous]");
+  await assertText(cdp, text => text.includes("显示第 1–10 条") && text.includes("thread 42"), "Operation previous page lost newest records");
+  await run(`(() => {
+    const select = document.querySelector("[data-operation-limit]");
+    select.value = "custom"; select.dispatchEvent(new Event("change", { bubbles: true }));
+    const form = document.querySelector("#operation-page-size");
+    form.querySelector("input").value = "13"; form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, 'document.querySelectorAll("[data-operation-id]").length === 13 && location.hash.includes("limit=13")', "Operation custom size did not reach the API");
+  await cdp.send("Page.reload", { ignoreCache: true });
+  await assertDOM(cdp, 'document.querySelector("[data-operation-limit]")?.value === "13" && document.querySelectorAll("[data-operation-id]").length === 13', "Operation page size did not survive reload");
+  await click("[data-operation-next]");
+  await assertDOM(cdp, 'document.querySelector("[data-operation-pagination]").textContent.includes("第 2 / 5 页")', "Operation custom paging was incorrect");
+  await run(`(() => {
+    const form = document.querySelector("[data-operation-filter]");
+    form.elements.result.value = "失败"; form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, 'document.querySelector("[data-operation-count]").textContent.includes("共 30 条") && !location.hash.includes("page=2")', "Operation filter did not reset the page or count");
+  await run(`(() => {
+    const form = document.querySelector("[data-operation-filter]");
+    form.elements.q.value = "nothing-matches"; form.requestSubmit();
+  })()`);
+  await assertDOM(cdp, 'document.querySelector("[data-operation-count]").textContent.includes("显示第 0–0 条 · 共 0 条") && document.querySelector("[data-operation-next]").disabled', "Empty operation pagination is incorrect");
+
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
   await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "JVM audit overflows on mobile");
   await cdp.send("Emulation.clearDeviceMetricsOverride");

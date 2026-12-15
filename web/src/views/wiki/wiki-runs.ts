@@ -1,3 +1,4 @@
+import { renderPagination } from "../../components/pagination.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 
 type Request = (path: string, method: string, body?: unknown) => Promise<Response>;
@@ -80,8 +81,9 @@ export function bindWikiRuns(root: HTMLElement, request: Request): (() => Promis
         ${items.length ? `<div class="table-wrap"><table><thead><tr><th>远端页面 ID</th><th>状态</th><th>说明</th><th>操作</th></tr></thead>
         <tbody>${items.map((item) => `<tr><td>${h(item.pageId || "—")}</td><td>${h(runStatus[item.status] ?? item.status)}</td><td>${h(item.reason || "—")}</td>
         <td>${item.status === "failed" && item.pageId && retryable.has(run.status) ? button("重试此页", "retry", item.pageId) : ""}</td></tr>`).join("")}</tbody></table></div>` : "<p>暂无明细。</p>"}
-        ${page > 1 || more ? `<nav class="system-actions" aria-label="同步明细分页">${page > 1 ? button("上一页", "previous") : ""}
-        <span>第 ${page} 页</span>${more ? button("下一页", "next") : ""}</nav>` : ""}`;
+        ${renderPagination({ label: "同步明细分页", page, count: items.length,
+          previous: { attributes: { "data-wiki-run-action": "previous" } },
+          next: more ? { attributes: { "data-wiki-run-action": "next" } } : undefined })}`;
     } catch {
       if (current(id, path)) {
         detail.replaceChildren();

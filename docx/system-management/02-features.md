@@ -334,3 +334,7 @@ LDAP 连接配置分为常用连接参数、可折叠的用户与组搜索和证
 
 - SM-F90 补充。 `update-binding` 提交 `version`； `delete-binding` 还提交 `connectionVersion`。过期状态返回 409，删除写入操作审计。Webhook 准入复用告警来源范围校验。
 - `GET /api/v1/admin/ai-connectors` 提供脱敏的登记目标及连接记录。 `POST` 的 `discover` 发现工具，`stage-mcp` 复查并生成 `mcp_servers`，`save-evidence` 仅保存证据草稿。命令行发布及运行时回读尚未纳入 Portal。
+
+## 统一分页接入
+
+操作审计改用共享分页，默认 10 条、快捷 10/20/50 条、自定义 1–100 条及 URL 规则保持一致。记录范围显示筛选后的真实总量。 组件规范与验收见[前端 UI 统一分页](../portal-ui/02-features.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。

@@ -237,3 +237,7 @@ Portal「运维知识库」可手工录入，或选择一份 Markdown/TXT 文件
 ### Wiki 共享 Holmes 与技能转化
 
 Wiki 问答使用固定范围 `wiki / published-excerpts`。共享模式在现有 `holmes-pilot` 镜像上增加仅文本入口，经当前 pilot 模型目录按别名精确选择。Wiki 仅接收 Portal 授权的已发布摘录，并在返回前复核版本与权限。该入口不进入用于诊断的工具、MCP、Runbook 和技能执行链。共享模式继续使用既有问答回退；独立实例可在变更窗口兼容和回滚。详见[共享 Holmes 部署](../install-deployment.md#知识问答复用-holmes-pilot)及[技能治理](../system-management/design.md#ai-服务管理)。
+
+## 统一分页接入
+
+文档页码分页和同步明细分页改用共享组件。文档接口固定 20 条，同步明细按服务端 more 字段控制翻页。 组件规范与验收见[前端 UI 统一分页](../portal-ui/design.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。

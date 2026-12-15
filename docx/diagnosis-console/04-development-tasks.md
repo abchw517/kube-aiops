@@ -427,3 +427,15 @@ Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号�
 ## 浅蓝工作区
 
 在 `unified-overview.ts` 和 `unified-trend.ts` 复用筛选与日聚合，在 `java-runtime.ts` 保留原任务分页、详情及会话操作。图表不增加数据请求。 [交互原型](../portal-ui/layout.html#tasks)
+
+## 统一分页接入
+
+最近诊断、诊断任务及各游标列表统一调用共享分页。Arthas 任务支持条数设置，筛选后回到第一页。实例扫描的 limit 仍由发现查询设置管理。 组件规范与验收见[前端 UI 统一分页](../portal-ui/04-development-tasks.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+## JVM 操作记录分页
+
+java_operations.go 提供授权范围内的页码查询和快照总数，OpenAPI 与生成客户端同步。java-runtime-operations.ts 接入 renderPagination / bindPagination，保留最后成功页面并隔离过期请求。浏览器与后端测试覆盖页码、条数、筛选、刷新、边界及历史业务授权。
+
+[共享分页交互原型](../portal-ui/pagination.html#jvm-operations)
+
+扩展联调同步修正已有浏览器脚本与现行页面的差异，包括自动选中的证据、按需初始化的镜像页签、镜像登记必填名称及与已登记样例冲突的镜像摘要。修正只涉及测试脚本，业务流程保持现行实现。

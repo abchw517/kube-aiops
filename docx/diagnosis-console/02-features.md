@@ -235,3 +235,13 @@ Pod 标签过滤在查询 Pod 集合时生效，分页继续使用相同条件�
 ## 浅蓝工作区
 
 来源环图由当前统一记录集计算，点击来源会重置最近诊断的局部筛选，并展示该来源合并去重后的记录。全局范围保持不变。未知级别仅计入总数。趋势按 UTC+8 首次发现日期展示，保留缺失时间及部分可用提示。 [交互原型](../portal-ui/layout.html#tasks)
+
+## 统一分页接入
+
+最近诊断、诊断任务及各游标列表统一调用共享分页。Arthas 任务支持条数设置，筛选后回到第一页。实例扫描的 limit 仍由发现查询设置管理。 组件规范与验收见[前端 UI 统一分页](../portal-ui/02-features.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+## JVM 操作记录分页
+
+GET /api/v1/diagnostics/java/operations 增加 page、limit 参数。传入任一参数启用页码模式，返回 items、next、total、page、limit，越界页调整到末页。page 范围 1–1000000，limit 范围 1–100。before 与页码参数混用返回 400。未传新参数时保留原 50 条游标模式。
+
+[共享分页交互原型](../portal-ui/pagination.html#jvm-operations)

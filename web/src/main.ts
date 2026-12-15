@@ -1,3 +1,4 @@
+import "./components/pagination.css";
 import { PortalApp } from "./app.ts";
 import "./components/theme.css";
 import "./styles.css";

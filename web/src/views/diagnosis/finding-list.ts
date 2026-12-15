@@ -1,3 +1,4 @@
+import { renderCursorPagination } from "../../components/pagination.ts";
 import type {
   Cluster,
   Finding,
@@ -53,10 +54,9 @@ export function renderFindingWorkspace(workspace: FindingWorkspace): string {
     <div class="finding-workspace${view === "events" ? " diagnostic-event-workspace" : ""}">
       <div class="finding-results">
         ${page.items.length === 0 ? emptyState() : renderFindingTable(page.items, heading, clusters, returnQuery.toString(), view)}
-        ${cursor || nextCursor ? `<nav class="pagination" aria-label="诊断结果分页">
-          ${cursor ? `<a class="button secondary" href="${listPath}?${escapeHtml(query)}">返回首页</a>` : ""}
-          ${nextCursor ? `<a class="button" href="${listPath}?${escapeHtml(nextQuery.toString())}">下一页</a>` : ""}
-        </nav>` : ""}
+        ${renderCursorPagination({ label: "诊断结果分页", count: page.items.length,
+          first: cursor ? { href: `${listPath}?${query}` } : undefined,
+          next: nextCursor ? { href: `${listPath}?${nextQuery}` } : undefined })}
       </div>
       ${view === "events" ? "" : renderSummaryBreakdown(summary)}
     </div>`;

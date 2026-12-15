@@ -283,3 +283,11 @@ Kubernetes 集群管理交互参见 [资源管理原型](cluster-onboarding.html
 | RM-T32-A 接收与存储 | `api/internal/diagnosis/incident/webhook.go`、`schema.go`、`api/internal/portal/routes.go`。校验 SQLite 迁移、前置代理路径、Bearer、生产／测试隔离和重启后持久化。 |
 | RM-T32-B 配置和统计 | `web/src/views/integrations/workspace.ts`、`catalog.ts` 及诊断总览。覆盖草稿版本、空态、权限错误、长字段、响应式及覆盖提示。 |
 | RM-T32-C MCP | `api/internal/portal/ai_connectors.go`。本地用协议夹具验证握手和工具授权，现场用部署目标验证配置加载、命名空间隔离及工具可用性。 |
+
+## 统一分页接入
+
+资产数据源使用共享游标分页，保留实际的 continuation 和返回首页行为，不把本页筛选数量作为全局总数。 组件规范与验收见[前端 UI 统一分页](../portal-ui/04-development-tasks.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+### 列表 ID 点击复制
+
+catalog-workspace.ts 将 ID 和独立复制按钮合并为可键盘操作的 ID 控件，catalog.css 提供悬停及焦点样式。catalog.html 同步交互。

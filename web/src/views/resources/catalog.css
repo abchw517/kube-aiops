@@ -6,6 +6,8 @@
 .catalog-directory th:first-child { width: 37%; }
 .catalog-directory th:last-child { width: 24%; text-align: end; }
 .catalog-id { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.catalog-copy-id { appearance: none; display: inline-flex; min-width: 0; max-width: 100%; border: 0; padding: 0; background: transparent; cursor: pointer; text-align: left; }
+.catalog-copy-id:focus-visible { outline-offset: 3px; border-radius: var(--control-radius); }
 .catalog-id code, .catalog-editor code {
   min-width: 0;
   padding: 2px 5px;
@@ -14,6 +16,7 @@
   color: #365674;
   overflow-wrap: anywhere;
 }
+.catalog-copy-id:hover code { color: var(--accent); background: var(--accent-soft); }
 .button.secondary.catalog-quiet { border-color: transparent; background: transparent; color: var(--accent); }
 .button.secondary.catalog-quiet:hover:not(:disabled) { background: var(--accent-soft); }
 .catalog-editor { width: min(560px, calc(100% - 24px)); }

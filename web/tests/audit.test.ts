@@ -39,9 +39,9 @@ test("audit views keep retention read-only for administrators and escape event d
   const view = renderAuditWorkspace(page, page, {}, false);
   assert.match(view, /data-audit-days="low">不保留/);
   assert.match(view, /role="region" aria-labelledby="audit-records-heading" tabindex="0"/);
-  assert.match(view, /data-audit-count>共 76 条/);
+  assert.match(view, /data-audit-count="" role="status">显示第 61–76 条 · 共 76 条/);
   assert.match(view, /第 4 \/ 4 页/);
-  assert.match(view, /data-audit-next disabled/);
+  assert.match(view, /data-audit-next="" disabled/);
   assert.match(view, /<option value="10">10 条\/页<\/option><option value="20" selected>20 条\/页<\/option><option value="50">50 条\/页<\/option><option value="custom">自定义…<\/option>/);
   assert.match(renderAuditWorkspace({ ...page, limit: 13 }, page, {}, false), /<option value="13" selected>13 条\/页<\/option>/);
   assert.doesNotMatch(view, /data-audit-edit|<admin>|<employee>/);

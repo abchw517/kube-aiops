@@ -1,3 +1,4 @@
+import { bindPagination, renderPagination } from "../../components/pagination.ts";
 import type { JavaRuntimeOperation } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
@@ -24,7 +25,7 @@ export function renderJavaRuntimeOperations(page: JavaRuntimePage): string {
     </form></div>
     <p class="muted java-runtime-message" role="status" data-operation-notice></p>
     <div data-operation-table></div>
-    <div class="java-runtime-pagination"><button type="button" class="button secondary" data-operation-next hidden>更早记录</button></div>
+    <div class="java-operation-pagination" data-operation-pagination hidden></div>
     <dialog class="java-runtime-dialog java-runtime-drawer" data-operation-detail aria-labelledby="java-operation-title">
       <div class="java-session-heading"><h2 id="java-operation-title">JVM 操作记录</h2><form method="dialog"><button class="button secondary">关闭</button></form></div>
       <dl class="java-runtime-details" data-operation-fields></dl>
@@ -39,66 +40,125 @@ export async function bindJavaRuntimeOperations(root: HTMLElement, page: JavaRun
   const namespace = form?.querySelector<HTMLSelectElement>('[name="namespace"]');
   const table = root.querySelector<HTMLElement>("[data-operation-table]");
   const notice = root.querySelector<HTMLElement>("[data-operation-notice]");
-  const next = root.querySelector<HTMLButtonElement>("[data-operation-next]");
+  const pager = root.querySelector<HTMLElement>("[data-operation-pagination]");
   const dialog = root.querySelector<HTMLDialogElement>("[data-operation-detail]");
   const fields = dialog?.querySelector<HTMLElement>("[data-operation-fields]");
   const sessionLink = dialog?.querySelector<HTMLAnchorElement>("[data-operation-session]");
-  if (!form || !cluster || !namespace || !table || !notice || !next || !dialog || !fields || !sessionLink) return;
+  if (!pager || !form || !cluster || !namespace || !table || !notice || !dialog || !fields || !sessionLink) return;
   const { apiClient } = await import("../../api/client.ts");
+  const routePath = location.hash.split("?")[0];
+  const isCurrent = () => form.isConnected && location.hash.split("?")[0] === routePath;
+  const initial = new URLSearchParams(location.hash.split("?")[1]);
+  const number = (value: string | null, fallback: number, max: number) => {
+    const parsed = Number(value);
+    return value && /^\d+$/.test(value) && Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= max ? parsed : fallback;
+  };
+  let pageNumber = number(initial.get("page"), 1, 1_000_000);
+  let pageSize = number(initial.get("limit"), 10, 100);
+  for (const name of ["action", "result", "q"]) {
+    const field = form.elements.namedItem(name);
+    if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = initial.get(name) ?? "";
+  }
+  const readFilters = () => {
+    const values = new FormData(form);
+    return { cluster: cluster.value, namespace: cluster.value ? namespace.value : "",
+      q: String(values.get("q") ?? "").trim(), action: String(values.get("action") ?? ""), result: String(values.get("result") ?? "") };
+  };
+  let applied = readFilters();
   let sequence = 0;
-  let nextID = 0;
+  let busy = false;
+  let total = 0;
   let items: JavaRuntimeOperation[] = [];
-  const load = async (before?: number) => {
+  const paintPager = () => {
+    pager.innerHTML = renderPagination({ label: "JVM 操作记录分页", page: pageNumber, total, size: pageSize,
+      previous: { attributes: { "data-operation-previous": true } }, next: { attributes: { "data-operation-next": true } },
+      summaryAttributes: { "data-operation-count": true },
+      limit: { value: pageSize, attributes: { "data-operation-limit": true },
+        custom: { id: "operation-page-size", name: "limit", max: 100 } } });
+  };
+  const address = () => {
+    const url = new URLSearchParams();
+    for (const [key, value] of Object.entries(applied)) if (value) url.set(key, value);
+    if (pageNumber > 1) url.set("page", String(pageNumber));
+    if (pageSize !== 10) url.set("limit", String(pageSize));
+    history.replaceState(history.state, "", `${location.hash.split("?")[0]}${url.size ? `?${url}` : ""}`);
+  };
+  const load = async (requestedPage = 1, requestedSize = pageSize) => {
     const request = ++sequence;
-    const scope = cluster.value ? { cluster: cluster.value, namespace: namespace.value } : {};
-    table.replaceChildren();
-    items = [];
-    next.hidden = true;
-    if ((cluster.value && !namespace.value) || (!cluster.value && !page.canManageRules)) {
+    const scope = { ...applied };
+    if ((scope.cluster && !scope.namespace) || (!scope.cluster && !page.canManageRules)) {
+      busy = false; table.removeAttribute("aria-busy");
+      const submit = form.querySelector<HTMLButtonElement>("button");
+      if (submit) submit.disabled = false;
+      table.replaceChildren(); items = []; pager.hidden = true;
       notice.textContent = "请选择有操作记录权限的集群和命名空间。";
       return;
     }
-    const values = new FormData(form);
+    busy = true;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"], button:not([type])');
+    if (submit) submit.disabled = true;
+    for (const control of pager.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("button, select")) control.disabled = true;
+    table.setAttribute("aria-busy", "true");
     notice.textContent = "正在查询 JVM 操作记录…";
     try {
-      const result = await apiClient.listJavaRuntimeOperations({ ...scope, before,
-        q: String(values.get("q") ?? "").trim(), action: String(values.get("action") ?? ""), result: String(values.get("result") ?? "") });
-      if (request !== sequence || !form.isConnected) return;
+      const result = await apiClient.listJavaRuntimeOperations({ ...scope, page: requestedPage, limit: requestedSize });
+      if (request !== sequence || !isCurrent()) return;
+      if (typeof result.total !== "number" || typeof result.page !== "number" || !Number.isSafeInteger(result.total) || (result.total ?? -1) < 0 || !Number.isSafeInteger(result.page) ||
+          (result.page ?? 0) < 1 || result.limit !== requestedSize || result.items.length > requestedSize) throw new Error("Invalid operation pagination");
       items = result.items;
-      nextID = result.next;
-      next.hidden = nextID === 0;
+      pageNumber = result.page;
+      pageSize = result.limit;
+      total = result.total;
+      paintPager(); pager.hidden = false;
+      address();
       notice.textContent = items.length ? "时间 · UTC+8" : "当前筛选暂无操作记录。";
-      if (!items.length) return;
-      table.innerHTML = `<div class="table-wrap"><table aria-label="JVM 操作审计"><thead><tr><th>时间 / 操作人</th><th>目标范围 / Pod</th><th>操作 / 命令</th><th>结果</th><th>详情</th></tr></thead><tbody>
+      table.innerHTML = items.length ? `<div class="table-wrap"><table aria-label="JVM 操作审计"><thead><tr><th>时间 / 操作人</th><th>目标范围 / Pod</th><th>操作 / 命令</th><th>结果</th><th>详情</th></tr></thead><tbody>
         ${items.map(item => `<tr><td>${javaSessionDate(new Date(item.at).toISOString())}<br><small>${h(item.actor)}</small></td>
         <td>${h(item.cluster)} / ${h(item.namespace)}<br><small>${h(item.pod)}</small></td>
         <td>${h(item.action)}<br><code>${h(item.command || "—")}</code></td><td>${h(item.result)}</td>
-        <td><button type="button" class="button secondary" data-operation-id="${item.id}">查看记录</button></td></tr>`).join("")}</tbody></table></div>`;
+        <td><button type="button" class="button secondary" data-operation-id="${item.id}">查看记录</button></td></tr>`).join("")}</tbody></table></div>` : "";
     } catch (error) {
-      if (request !== sequence) return;
-      notice.textContent = (error as { status?: number }).status === 403 ? "当前账号没有此范围的操作记录权限。" : "操作记录暂不可用，请重试。";
+      if (request !== sequence || !isCurrent()) return;
+      const denied = [401, 403].includes((error as { status?: number }).status ?? 0);
+      if (denied) { table.replaceChildren(); items = []; pager.hidden = true; }
+      else if (!pager.hidden) paintPager();
+      notice.textContent = denied ? "当前账号没有此范围的操作记录权限或会话已失效。" :
+        `操作记录查询失败，请重试。${items.length ? "仍显示上次成功查询的记录。" : ""}`;
+    } finally {
+      if (request === sequence && isCurrent()) {
+        busy = false;
+        table.removeAttribute("aria-busy");
+        if (submit) submit.disabled = false;
+      }
     }
+  };
+  const reset = () => {
+    applied = readFilters();
+    table.replaceChildren(); items = []; pager.hidden = true;
+    void load(1);
   };
   cluster.addEventListener("change", async () => {
     const request = ++sequence;
-    table.replaceChildren();
-    next.hidden = true;
+    busy = false;
+    const submit = form.querySelector<HTMLButtonElement>("button");
+    if (submit) submit.disabled = false;
+    table.replaceChildren(); table.removeAttribute("aria-busy"); items = []; pager.hidden = true;
     namespace.innerHTML = '<option value="">请选择命名空间</option>';
     namespace.disabled = !cluster.value;
-    if (!cluster.value) { void load(); return; }
+    if (!cluster.value) { reset(); return; }
     notice.textContent = "正在读取授权命名空间…";
     try {
       const { items } = await apiClient.listJavaRuntimeNamespaces({ cluster: cluster.value, purpose: "audit" });
-      if (sequence !== request || !form.isConnected) return;
+      if (sequence !== request || !isCurrent()) return;
       namespace.insertAdjacentHTML("beforeend", options(items.map(({ name }) => name)));
       notice.textContent = items.length ? "请选择命名空间。" : "该集群无可查看的 JVM 操作记录范围。";
     } catch {
-      if (sequence === request) notice.textContent = "暂时无法读取授权命名空间。";
+      if (sequence === request && isCurrent()) notice.textContent = "暂时无法读取授权命名空间。";
     }
   });
-  namespace.addEventListener("change", () => { void load(); });
-  form.addEventListener("submit", event => { event.preventDefault(); void load(); });
-  next.addEventListener("click", () => { if (nextID) void load(nextID); });
+  namespace.addEventListener("change", reset);
+  form.addEventListener("submit", event => { event.preventDefault(); reset(); });
+  bindPagination(pager, () => ({ page: pageNumber, size: pageSize }), (next, size) => { if (!busy) void load(next, size); });
   table.addEventListener("click", event => {
     const id = Number((event.target as Element).closest<HTMLElement>("[data-operation-id]")?.dataset.operationId);
     const item = items.find(row => row.id === id);
@@ -115,5 +175,5 @@ export async function bindJavaRuntimeOperations(root: HTMLElement, page: JavaRun
     else sessionLink.href = javaWorkbenchLink(item.sessionId);
     dialog.showModal();
   });
-  await load();
+  await load(pageNumber, pageSize);
 }

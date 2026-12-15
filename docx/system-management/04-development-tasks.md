@@ -359,3 +359,7 @@ MCP 双端交付见 [PR #138](https://github.com/abchw517/kube-aiops/pull/138)�
 
 - SM-T90-A 核对 `api/internal/portal/ai_services.go`、`api/internal/holmes/bindings.go` 及 `web/src/views/ai/services.ts` 的发现、默认模型修改、删除和审计。
 - SM-T90-B MCP 由 `api/internal/portal/ai_connectors.go` 与接入工作区实现。运维将配置合并至登记运行时的工具集配置文件，再按部署流程重载或滚动。自定义远程端点可使用 Streamable HTTP 或 Legacy SSE。Portal 原生 OAuth、直接执行 stdio 及自动发布不属于当前实现。
+
+## 统一分页接入
+
+操作审计改用共享分页，默认 10 条、快捷 10/20/50 条、自定义 1–100 条及 URL 规则保持一致。记录范围显示筛选后的真实总量。 组件规范与验收见[前端 UI 统一分页](../portal-ui/04-development-tasks.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。

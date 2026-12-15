@@ -69,3 +69,9 @@ AI 服务是共享 Portal 外框中的一级业务菜单，位于运维知识库
 AI 服务侧栏提供 `#/ai/mcp/client` 与 `#/ai/mcp/server`，旧 `#/ai/mcp` 继续进入客户端。监控与诊断、资产数据源、告警接入、Holmes 数据源共享同一数据源管理导航与列表语言。Webhook 统计归诊断控制台；这些深链接复用同一外框、管理员及来源权限。登录示例见[全站原型](full-portal.html)，事件操作见[接入原型](../resource-management/integration-workspace.html)。
 
 页面诊断时间按 UTC+8 展示。API 应用日志输出 `+08:00`，Web NGINX 容器访问日志输出 `+0800`。业务 API 的时间序列化沿用各自契约；部署核对见[安装指南](../install-deployment.md)。
+
+## 统一分页子功能
+
+统一分页归前端 UI 的独立子功能维护。业务页面调用 `web/src/components/pagination.ts` 的 `renderPagination` 或 `renderCursorPagination`，样式由 `pagination.css` 管理。有总数的接口展示记录范围及页码，游标接口仅展示本页数量，保留其实际可执行的跳转。分页组件不发业务请求，也不保存权限或查询状态。
+
+[共享组件交互原型](pagination.html)
