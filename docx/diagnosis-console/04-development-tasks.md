@@ -229,6 +229,8 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 ## 诊断助手与 AI 深度调查
 
+**DC-T90-E**　维护 web/src/domain/assistant-skills.ts 的权限投影和分派，agent-data.ts 的证据及问答查询，agent-platform.ts 的资源、系统和 JVM 只读查询。unified-overview.ts 使用记录在完整集合中的索引，分页后仍带入原始对象。与 Portal 共用 API 客户端及知识请求，保持现有 API 契约。
+
 排查故障时先读取业务响应的错误码，再按路径比对 API、Holmes 和网关日志。同步升级 API、Web 和 HTTPRoute；健康告警走 45／50／55 秒调用、后端和请求时限，Finding 走独立的 180／190／195 秒窗口。
 
 **DC-T90**

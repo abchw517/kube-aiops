@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>诊断助手 · Kube-AIOps</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182640;--sub:#64748b;--mut:#8290a6;--blue:#1269e9;--line:#e4eaf3;--pale:#edf5ff;--gap:16px;--top:60px;--aside:184px;--agent:clamp(460px,36vw,550px);font:14px/1.55 "Inter","Segoe UI",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;color:var(--ink);background:#f1f5fa;font-variant-numeric:tabular-nums}
+body,p,h1,h2,h3,h4{margin:0}body{overflow:hidden}button,textarea,input,select{color:inherit;font:inherit;outline:0}button,select,summary{cursor:pointer}button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;border:0;background:none;padding:0;border-radius:6px;transition:background .18s,color .18s,border-color .18s,box-shadow .18s}
+button:not(:disabled):hover{color:var(--blue)}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #71afff;outline-offset:2px}
+[hidden]{display:none!important}svg{vertical-align:middle;flex-shrink:0}.row,.between,.center{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.center{justify-content:center}.grow{flex:1;min-width:0}.wrap{flex-wrap:wrap}.sub,small{color:var(--sub)}small{font-size:12px}.blue{color:var(--blue)}h1{font-size:22px;letter-spacing:-.5px}h2{font-size:16px}h3{font-size:14px}a{color:var(--blue)}
+.icon{height:31px;width:31px;color:#57667f;border-radius:7px;flex-shrink:0}.icon:hover{background:#edf4ff}.btn,select{border:1px solid #dbe3ef;height:33px;background:white;padding:0 11px;border-radius:7px;font-size:13px}.btn:hover,select:hover{border-color:#98bfff}.primary,.primary:not(:disabled):hover{color:#fff;border:0;background:#116ce6}.primary:not(:disabled):hover{background:#055fcc}
+header{height:var(--top);background:#18253b;color:#fff;display:flex;align-items:center;padding:0 22px;gap:28px}
+.brand{font-weight:700;font-size:20px;letter-spacing:-.5px;gap:9px;flex-shrink:0}
+nav{align-self:stretch;display:flex;gap:8px}nav button{padding:0 17px;position:relative;color:#d1daec;font-weight:500;border-radius:0}nav button.active,nav button:not(:disabled):hover{color:white;background:linear-gradient(0deg,#264774,#21314b)}nav button.active:after{position:absolute;bottom:0;left:15%;width:70%;height:3px;background:#4ca2ff;content:"";border-radius:4px}
+.user{font-size:13px;gap:12px}.avatar{color:#2254a3;background:linear-gradient(150deg,#f2f9ff,#9bc7ff);height:31px;width:31px;border-radius:50%;font-size:12px;font-weight:700}.demo{font-size:12px;background:#ffffff0d;color:#c0cce0;border:1px solid #ffffff26;padding:2px 8px;border-radius:5px}
+#desk{height:calc(100dvh - var(--top));display:flex;position:relative}
+aside{flex:0 0 var(--aside);background:#fff;border-right:1px solid var(--line);overflow:auto;padding:10px 11px 14px;display:flex;flex-direction:column;gap:2px}
+aside small{display:block;padding:17px 12px 8px;font-size:12px;color:#8390a6}
+aside button{color:#445370;width:100%;height:40px;justify-content:flex-start;gap:11px;padding:0 12px;flex-shrink:0;font-size:13.5px}
+aside button.active,aside button:hover{background:#e8f2ff;color:var(--blue)}aside button.active{font-weight:600}
+aside .foot{border-top:1px solid var(--line);margin-top:22px;padding-top:12px}
+main{flex:1;min-width:0;overflow:auto;padding:18px 20px 26px;container-type:inline-size;scrollbar-width:thin;scrollbar-color:#d7e0ed transparent}
+.crumb{color:#7b899f;font-size:12px;gap:7px;margin-bottom:7px}.crumb span{color:#53637d}
+.head{margin-bottom:18px}.head .row{gap:8px}.head select{min-width:116px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.panel,.metric{background:#fff;border:1px solid #e3eaf3;border-radius:12px;box-shadow:0 2px 5px #263c6603}
+.metric{display:block;padding:15px 16px 12px;text-align:left;position:relative;overflow:hidden}
+.metric .row{gap:7px;font-size:13px;color:#55647c}.metric .metricicon{border-radius:7px;background:var(--t);color:var(--c);width:26px;height:26px}
+.metric strong{display:block;font-size:28px;line-height:1.2;margin-top:9px;letter-spacing:-.7px}
+.metric:hover,.metric.picked{border-color:var(--c)}.sparkline{position:absolute;width:48%;max-width:110px;right:10px;bottom:14px;height:31px}
+.charts{margin:var(--gap) 0;display:grid;grid-template-columns:1.7fr 1fr;gap:14px}
+.panel{padding:17px 18px;min-width:0}.charts select{height:26px;font-size:12px;padding:0 5px}.legend{font-size:11.5px;display:flex;gap:11px;color:#65738c;margin:14px 0 9px;flex-wrap:wrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:6px}
+.plot{display:flex;height:135px;margin:8px 1px 22px 25px;position:relative;isolation:isolate;align-items:flex-end}
+.grid{position:absolute;left:0;right:0;border-top:1px dashed #e6ebf3;z-index:-1}.grid span{position:absolute;right:calc(100% + 8px);top:-9px;color:#8896ab;font-size:11px}
+.bar{flex:1;position:relative;display:flex;flex-direction:column-reverse;align-items:center;height:100%}.bar i{display:block;width:47%;max-width:30px}.bar i:last-of-type{border-radius:4px 4px 0 0}.bar small{position:absolute;top:calc(100% + 6px);font-size:11px;color:#7c8ba4}.bar:hover{background:#4477ff0a}
+.donutbox{height:180px;margin-top:12px;display:flex;align-items:center;justify-content:space-evenly;gap:12px}.ring{width:49%;max-width:160px;aspect-ratio:1;border-radius:50%;position:relative}.hole{background:white;position:absolute;inset:13%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center}.hole b{font-size:25px;line-height:1.2}.dist{display:grid;gap:12px;min-width:94px}.dist button{font-size:12px;color:#5b6a80;justify-content:space-between;gap:8px}.dist b{color:var(--ink);font-size:14px}
+.recent{padding:0;overflow:hidden}.sectionhead{padding:15px 18px}.sectionhead small{font-weight:400;margin-left:6px}.search{border:1px solid #dde4ed;padding:0 9px;gap:6px;border-radius:7px;color:#8896aa;background:#fff;height:32px;font-size:13px}.search input{border:none;outline:0;min-width:0;width:100%;background:none;color:var(--ink)}.search:focus-within{border-color:#65a6ff}.recent .search{width:174px}
+.record{display:grid;grid-template-columns:67px minmax(135px,1fr) 124px 86px 66px;align-items:center;gap:6px;min-height:60px;padding:8px 18px;border-bottom:1px solid #edf1f6;font-size:13px}.record.labels{min-height:36px;background:#f7f9fc;color:#718198;font-size:12px}.record:not(.labels):hover{background:#f8fbff}
+.level{background:var(--t);color:var(--c);padding:3px 8px;border-radius:5px;font-size:12px;justify-self:start;white-space:nowrap}.level:before{content:"";width:6px;height:6px;border-radius:50%;display:inline-block;vertical-align:2px;background:currentColor;margin-right:5px}
+.subject{min-width:0;text-align:left;display:block;width:100%;font-weight:500}.subject span,.subject small{display:block;overflow:hidden;text-overflow:ellipsis}.subject small{font-size:11.5px;margin-top:2px;font-weight:400;color:#8491a5}.source,.time{color:#52617a;font-size:12px}.invest{justify-self:end;color:#1269dc;font-size:12.5px}.pages{padding:13px 17px;font-size:12px;color:var(--sub);gap:6px;flex-wrap:wrap}.pages button,.pages select{height:28px;font-size:12px;border:1px solid var(--line);min-width:28px;padding:0 5px}.pages .active,.mode .active{background:#edf5ff;border-color:#c3dfff;color:var(--blue)}
+#assistant{margin:14px 16px 14px 0;flex:0 0 var(--agent);min-width:0;display:flex;flex-direction:column;position:relative;background:white;border-radius:17px;box-shadow:0 5px 24px #315fa619,0 2px 4px #24426505;border:1px solid #d9e4f6;overflow:hidden;z-index:5;container-type:inline-size}
+#assistant.full{position:fixed;inset:var(--top) 0 0;margin:0;border-radius:0;z-index:15}
+.ahead{padding:0 17px 0 21px;height:57px;flex:none;border-bottom:1px solid #eaf0fa;background:#ffffffed}
+.ahead h2{font-size:17px;gap:8px}.ahead .tools{gap:3px}.new{font-size:12px;color:#52617a;margin-right:3px;padding:6px 8px}.new:hover{background:var(--pale)}
+#feed{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d9e3f4 transparent;background:linear-gradient(180deg,#f5f9ff 0%,#fff 68%);position:relative}
+#home,#dialogue,.bottom{max-width:840px;margin:auto;width:100%}
+#home{padding:0 23px 16px}.hero{position:relative;display:flex;align-items:center;justify-content:center;height:clamp(133px,17vh,186px);margin:0 -23px 5px;background:radial-gradient(ellipse at 25% 35%,#d5edff99,transparent 60%),radial-gradient(ellipse at 95% 30%,#efeaffcf,transparent 65%);isolation:isolate;overflow:hidden}
+.orbit{position:absolute;width:100%;height:100%;z-index:-1;inset:0}
+.bot{width:26%;max-width:135px;filter:drop-shadow(0 9px 8px #4174c62b);margin-right:10px}
+.hello{font-weight:700;font-size:clamp(21px,5.2cqw,27px);line-height:1.45;letter-spacing:-.6px}.hello span{background:linear-gradient(110deg,#1869f3,#7050eb);background-clip:text;color:transparent}.hero p{font-size:13px;color:#586d8b;margin-top:6px}
+.minor{font-weight:600;font-size:14px;margin:6px 0 12px}.minor button{font-weight:400;color:#71809a;font-size:12px;gap:4px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{height:clamp(74px,9vh,96px);border:1px solid #e1e9f7;box-shadow:0 2px 6px #24488604;background:#ffffffd9;border-radius:12px;gap:5px;flex-direction:column;position:relative;font-size:13px;font-weight:500;transition:all .18s}
+.tile svg{width:33px;height:33px;filter:drop-shadow(0 3px 3px #234ba218)}.tile.selected,.tile:hover{border-color:#9abfff;color:#1563de;background:linear-gradient(150deg,#e8f2ff,#f5faff);box-shadow:0 3px 9px #4b95fc10}
+.tile.selected:before{content:"";position:absolute;width:6px;height:6px;top:9px;right:9px;border-radius:50%;background:#3d87ff}
+#suggest{margin-top:clamp(18px,3vh,32px)}.prompt{width:100%;justify-content:flex-start;gap:10px;text-align:left;white-space:normal;font-size:13.5px;border-bottom:1px solid #eff3fa;border-radius:0;color:#3a4a64;padding:12px 2px;min-height:43px}.prompt:last-child{border:none}.prompt svg:first-child{color:#6388cd}.prompt svg:last-child{color:#91a4c0;margin-left:auto}.prompt:hover{background:#f2f7ff}.prompt:hover svg{color:var(--blue)}
+#suggest .minor{margin-bottom:3px}
+.bottom{padding:10px 19px 0;background:white;flex:none}.scope{margin:0 1px 10px;gap:6px;flex-wrap:wrap}.chip{padding:4px 8px;border-radius:7px;background:#f5f7fb;color:#546783;border:1px solid #e5ebf4;font-size:12px;max-width:100%;min-height:28px}.chip span{max-width:230px;overflow:hidden;text-overflow:ellipsis}.chip.active{color:#176bd9;background:#eef6ff;border-color:#dceaff}
+.composer{padding:12px 12px 10px;border-radius:15px;border:1.4px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(110deg,#77afff,#98b8ff 46%,#c398fa) border-box;box-shadow:0 2px 13px #457cf51a}.composer:focus-within{box-shadow:0 0 0 3px #3984ff17,0 2px 14px #5384f426}
+textarea{width:100%;border:0;resize:none;display:block;height:clamp(48px,6.2vh,85px);padding:1px 3px;margin-bottom:5px;line-height:1.5}::placeholder{color:#8c9bb2}.mode{padding:3px;background:#f2f5fa;border-radius:8px;gap:1px}.mode button{padding:4px 9px;font-size:12px;font-weight:500;color:#64748b;gap:4px}.mode button.active{background:white;color:#166ce8;box-shadow:0 1px 4px #172f611c;font-weight:600}.send{background:linear-gradient(130deg,#318bff,#315cf5);color:#fff;width:33px;height:33px;border-radius:10px;box-shadow:0 2px 5px #4c7fff30}.send:not(:disabled):hover{color:#fff;filter:brightness(1.08)}.send:disabled{opacity:.58}.note{font-size:11px;text-align:center;color:#8795ab;padding:10px 0 11px}
+
+
+#dialogue{padding:20px;display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere}
+.me{max-width:88%;align-self:flex-end;background:#e5efff;padding:11px 15px;border-radius:15px 15px 3px 15px;white-space:pre-wrap;color:#1f3a67}
+.reply{font-size:13.5px;line-height:1.72}.reply .by{margin-bottom:10px;gap:8px}.reply .by small{font-size:11.5px}
+.result,.evidence{border-radius:12px;border:1px solid #dfe8f5;padding:13px 15px;background:white;margin:9px 0}
+.result h3{margin-bottom:7px;font-size:15px}.result p+p{margin-top:9px}.evidence{padding:0 13px;font-size:12px}.evidence summary{font-size:13px;font-weight:500;padding:10px 0;color:#335078}.ev{padding:9px 0;border-top:1px solid #edf1f7}.ev b{display:block;color:#245da9;margin-bottom:4px}
+.next{gap:7px;margin-top:10px}.next button,.link{border:1px solid #dce9fd;background:#f6faff;color:#1367d7;border-radius:8px;padding:6px 10px;font-size:12px}
+#layer{position:absolute;inset:56px 0 0;z-index:3;display:flex;flex-direction:column;background:#fff}
+.layer-bar,.layer-body{width:100%;max-width:850px;margin:0 auto;padding:16px 21px}.layer-bar{border-bottom:1px solid var(--line)}.layer-body{overflow:auto;flex:1;margin-top:0}
+.category{display:flex;gap:7px;align-items:center;margin:20px 0 7px}.category svg{width:25px;height:25px}
+.pick{padding:12px 6px;border-bottom:1px solid #edf1f6;border-radius:0;text-align:left;width:100%;justify-content:flex-start;white-space:normal;gap:10px}.pick:hover{background:#f5f9ff}.pick b{display:block;font-size:13px}.pick small{display:block;margin-top:3px;overflow-wrap:anywhere}.pick.on{color:var(--blue)}.pick span{min-width:0}
+.empty{padding:35px 10px;color:var(--sub);font-size:13px;text-align:center}.field{display:flex;flex-direction:column;gap:6px;margin-bottom:16px;font-size:13px}.field select{width:100%;height:38px}.field input{height:36px;border:1px solid var(--line);border-radius:6px;padding:0 10px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:45px;z-index:55;color:white;background:#1b2c47f5;box-shadow:0 5px 19px #1f305637;border-radius:10px;padding:10px 18px;font-size:13px;max-width:92vw}
+#launch{height:33px;gap:7px;border:1px solid #ffffff24;padding:0 13px;border-radius:8px;color:#fff;background:linear-gradient(110deg,#1d7aff,#5268ee);font-weight:500;font-size:13px}
+#launch:hover{filter:brightness(1.12)}#float{position:fixed;bottom:30px;right:25px;box-shadow:0 8px 20px #306dcb33;border-radius:30px;height:44px;padding:0 19px;z-index:3}
+#mobileMenu{display:none}.hideSide aside{display:none}.spin{animation:spin 1.2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+@container (max-width:720px){.charts{grid-template-columns:1.6fr 1fr;gap:10px}.panel:not(.recent){padding:14px}.legend{gap:8px;font-size:11px}.donutbox{flex-direction:column;gap:10px;height:182px}.ring{width:118px}.dist{grid-template-columns:repeat(3,1fr);gap:10px}.dist button{display:grid;gap:1px;justify-items:center}.dist b{font-size:13px}.metric{padding:12px}.metric .row{font-size:12px;gap:5px}.metrics{gap:9px}.metric strong{font-size:25px}.record{grid-template-columns:58px minmax(125px,1fr) 101px 63px 58px;padding-inline:14px}.time{font-size:11px}.head select{min-width:95px;padding:0 7px}.head h1{font-size:20px}.sparkline{height:25px;right:6px;width:43%}}
+@container (max-width:575px){.charts{grid-template-columns:1fr}.distribution{display:none}.metrics{grid-template-columns:repeat(2,1fr)}.record{grid-template-columns:55px minmax(115px,1fr) 64px}.record .source,.record .time{display:none}.head{align-items:start;flex-direction:column}.head .row{flex-wrap:wrap}.sectionhead{flex-wrap:wrap}.sectionhead .search{width:132px}.sectionhead small{display:none}.legend{font-size:10px}.plot{height:100px}}
+@media(max-width:1320px){:root{--aside:164px;--gap:13px;--agent:clamp(435px,36vw,480px)}main{padding:15px}header{padding:0 16px;gap:15px}nav button{padding:0 12px}aside{padding-inline:8px}aside button{padding:0 9px;font-size:13px}}
+@media(max-width:1170px){:root{--aside:56px}aside small,aside span{display:none}aside button{justify-content:center;padding:0}aside{gap:6px;padding-top:20px}nav button{padding:0 8px}nav{gap:3px}.user .demo{display:none}}
+@media(max-width:1000px){:root{--agent:455px}#assistant{position:absolute;inset:0 0 0 auto;width:var(--agent);box-shadow:0 5px 32px #1f3d792f;margin:10px}nav button:nth-child(n+4){display:none}}
+@media(max-width:760px){:root{--top:52px}header{gap:12px;padding:0 12px}nav,.user .avatar,aside{display:none}.brand{font-size:17px}#mobileMenu{display:flex;color:white}#assistant{position:fixed;inset:0!important;width:auto;border-radius:0;margin:0;border:none}.ahead{height:52px;padding:0 13px}#layer{inset:52px 0 0}.bottom{padding-bottom:env(safe-area-inset-bottom)}main{padding:12px}}
+@container (max-width:430px){.hero p{font-size:12px}.hello{font-size:21px}#home{padding:0 16px 10px}.hero{margin-inline:-16px}.bot{margin-right:5px}.tile{font-size:12px}.tiles{gap:8px}.prompt{font-size:13px}.bottom{padding-inline:14px}.scope{gap:5px}.chip{padding:4px 6px;font-size:11px}.new{font-size:0;gap:0;padding:5px;margin:0}.hero p{max-width:225px}.note{font-size:10.5px}}
+@media(max-height:820px){:root{--top:52px;--gap:12px}#assistant{margin-block:10px}.ahead{height:49px}#layer{top:49px}.hero{height:113px}.bot{max-width:101px}.tile{height:67px;gap:3px}.tile svg{width:28px;height:28px}.minor{margin:3px 0 8px}#suggest{margin-top:16px}.prompt{padding:9px 2px;min-height:38px}.bottom{padding-top:6px}.note{padding:7px 0}.scope{margin-bottom:7px}textarea{height:42px}.plot{height:107px}.donutbox{height:155px}.head{margin-bottom:12px}.record{min-height:53px}.panel:not(.recent){padding-block:12px}.ring{max-width:127px}.metric{padding-block:11px}.metric strong{margin-top:6px}#home{padding-bottom:5px}}
+@media(max-height:820px) and (max-width:760px){#assistant{margin:0}}
+@media(max-width:360px){.tile{font-size:11px}.hero p{font-size:11px}.hero .hello{font-size:19px}.scope{gap:3px}.chip{font-size:10px}.ahead .tools{gap:0}}
+
+.widget{margin:12px 0;padding:10px 12px;background:#f5f8fe;border-radius:9px;font-size:13px}
+.unit small{display:block}.unit+.unit{padding-top:9px;border-top:1px solid #e2eaf7;margin-top:9px}
+.widget .link{background:#fff;font-size:12px;padding:4px 8px}
+.gauge{height:7px;overflow:hidden;border-radius:5px;background:#e7ecf6;margin:6px 0 9px}.gauge i{height:100%;background:linear-gradient(90deg,#ffbc63,#f87553);display:block;border-radius:5px}
+.log{font:12px/1.55 monospace;margin-top:8px}.topo{gap:3px;text-align:center}.topo button{font-size:12px;font-weight:600;flex:1;white-space:normal;flex-direction:column;background:white;padding:6px;border:1px solid #dbe8fc;gap:2px;min-width:0;overflow-wrap:anywhere}.topo button:last-child{color:#d04b41}.hideSide aside{display:flex;flex-basis:52px;padding-inline:6px}.hideSide aside small,.hideSide aside span{display:none}.hideSide aside button{justify-content:center;padding:0}
+@media(max-width:760px){.hideSide aside{display:none}}
+@media(min-width:761px) and (max-width:1170px){aside .foot{display:none}}
+</style></head>
+<body>
+<header>
+<div class="row brand">
+<svg width="34" height="36" viewBox="0 0 36 38" fill="none"><path fill="#59caff" d="M18 1 34 10 18 19 2 10Z"/><path fill="#3789ff" d="M2 10 18 19V37L2 28Z"/><path fill="#2464ec" d="M34 10 18 19V37L34 28Z"/><path fill="#fff" d="m18 8 8 4.5v9L18 26l-8-4.5v-9Zm0 4-4.5 2.5v5L18 22l4.5-2.5v-5Z" fill-rule="evenodd"/><path d="M18 3v7m-6 10-7 4m19-4 7 4" stroke="white" stroke-width="2.3"/></svg>Kube-AIOps</div>
+<nav id="nav"></nav>
+<div class="grow"></div>
+<div class="row user"><span class="demo">演示环境</span><button id="mobileMenu" data-do="all" class="icon" title="全部模块"></button><button id="launch" data-do="toggle"></button><div class="avatar center">HW</div></div>
+</header>
+<div id="desk">
+<aside id="side"></aside>
+<main id="main"></main>
+<section id="assistant" aria-label="诊断助手">
+<div class="between ahead"><h2 id="atitle" class="row"></h2><div class="row tools" id="tools"></div></div>
+<div id="feed"><div id="home"></div><div id="dialogue" aria-live="polite" hidden></div></div>
+<div class="bottom">
+<div class="row scope" id="scope"></div>
+<div class="composer">
+<textarea id="question" aria-label="输入问题" placeholder="描述问题，或输入 / 选择技能…" maxlength="1500"></textarea>
+<div class="between"><div class="mode row" id="modes"></div><div class="grow"></div><button id="send" title="发送（Enter）" data-do="send" class="send" disabled></button></div>
+</div>
+<div class="note">原型演示 · 使用模拟数据，AI 生成内容仅供参考</div></div>
+<div id="layer" hidden></div>
+</section>
+<button id="float" class="btn primary" data-do="toggle" hidden></button>
+</div>
+<div id="toast" role="status" hidden></div>
+<template id="mascot">
+<svg viewBox="0 0 146 130" fill="none" class="bot" aria-hidden="true">
+<defs>
+<linearGradient id="shell" x1=".23" y1="0" x2=".65" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="#f4fbff"/><stop offset=".88" stop-color="#c6deff"/><stop offset="1" stop-color="#90b4fc"/></linearGradient>
+<linearGradient id="ear" x2=".9" y2=".7"><stop stop-color="#7cdfff"/><stop offset=".43" stop-color="#3189ff"/><stop offset="1" stop-color="#2c42d5"/></linearGradient>
+<linearGradient id="shield" x2=".1" y2="1"><stop stop-color="#265abe"/><stop offset=".35" stop-color="#102c69"/><stop offset="1" stop-color="#113e9a"/></linearGradient>
+<linearGradient id="eyes" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#25edff"/></linearGradient>
+<filter id="glow"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<ellipse cx="70" cy="121" rx="30" ry="4" fill="#4275ed" opacity=".18" filter="url(#glow)"/>
+<g transform="rotate(-7 74 65)">
+<path d="M53 79Q40 84 43 101Q47 116 69 117Q91 117 95 96Q95 80 83 79Z" fill="url(#shell)" stroke="#c8dbff"/>
+<ellipse cx="68" cy="86" rx="20" ry="5" fill="#6b93e5"/><path d="M66 91 69 97 76 99 69 102 66 108 63 102 57 99 63 97Z" fill="url(#ear)"/>
+<ellipse cx="34" cy="93" rx="8" ry="16" transform="rotate(34 34 93)" fill="url(#shell)" stroke="#b3cfff"/>
+<path d="M94 96Q101 105 113 93Q126 76 114 72Q106 70 100 82Z" fill="url(#shell)" stroke="#a1c3ff"/>
+<path d="M71 30V15" stroke="#5784f7" stroke-width="4" stroke-linecap="round"/>
+<circle cx="71" cy="12" r="6.5" fill="url(#ear)" stroke="white" stroke-width="2"/>
+<rect x="17" y="41" width="22" height="31" rx="11" fill="url(#ear)"/><rect x="101" y="41" width="22" height="31" rx="11" fill="url(#ear)"/>
+<rect x="25" y="21" width="90" height="65" rx="30" fill="url(#shell)" stroke="#a5c8ff" stroke-width="1.2"/>
+<path d="M39 34Q50 23 77 25" stroke="white" stroke-width="3" stroke-linecap="round"/>
+<rect x="36" y="33" width="71" height="45" rx="21" fill="url(#shield)" stroke="#76aefb" stroke-width="2"/>
+<path d="M43 49Q49 34 81 37Q50 40 47 56Z" fill="#639bff" opacity=".45"/>
+<g fill="#00dfff" filter="url(#glow)"><rect x="52" y="46" width="10" height="17" rx="5"/><rect x="82" y="46" width="10" height="17" rx="5"/></g>
+<g fill="url(#eyes)"><rect x="53" y="46" width="8" height="15" rx="4"/><rect x="83" y="46" width="8" height="15" rx="4"/></g>
+<path d="M67 62Q72 68 77 62" stroke="#66faff" stroke-width="2.7" stroke-linecap="round"/>
+</g>
+<path d="M122 13Q124 25 134 26Q124 28 122 39Q119 28 109 26Q119 24 122 13" fill="#6d8bff"/>
+<path d="M23 16Q24 23 31 24Q24 25 23 32Q21 25 15 24Q21 23 23 16" fill="#61c6ff"/>
+</svg></template>
+<script>
+'use strict';
+const $=s=>document.getElementById(s), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const paths={
+star:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1L20 5 24 6 20 7 19 11 18 7 14 6 18 5Z',
+grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+warn:'M10.3 4a2 2 0 0 1 3.4 0l8 14A2 2 0 0 1 20 21H4a2 2 0 0 1-1.7-3ZM12 9v4m0 4h.01',
+info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 11v6m0-10h.01',
+err:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 4h.01',
+doc:'M14 2H5v20h14V7ZM14 2v6h5M9 12h6m-6 4h6',
+chart:'M4 20V11m6 9V4m6 16v-6m5 6H2',pulse:'M2 12h5l3-9 4 18 3-9h5',
+cube:'M12 2 2.5 7v10l9.5 5 9.5-5V7ZM3 7l9 5 9-5m-9 5v10M7 5l9 5',
+list:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M7 8h10M7 12h10M7 16h6',
+rule:'M4 5h7m4 0h5M4 12h2m4 0h10M4 19h10m4 0h2M11 3h4v4h-4zM6 10h4v4H6zM14 17h4v4h-4z',
+shield:'m12 2 9 4v6q0 6-9 10-9-4-9-10V6ZM8 12l3 3 5-6',
+history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2',refresh:'M3 11a9 9 0 0 1 16-5l2 3M21 4v5h-5m5 4a9 9 0 0 1-16 5l-2-3m0 5v-5h5',
+expand:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',shrink:'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6',
+x:'M5 5l14 14M5 19 19 5',plus:'M5 12h14M12 5v14',right:'m9 5 7 7-7 7',left:'m15 5-7 7 7 7',down:'m5 9 7 7 7-7',up:'M12 20V4m-7 7 7-7 7 7',arrow:'M5 19 19 5M6 5h13v13',search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0m-2 6 6 6',
+chat:'M21 11a9 9 0 0 1-12 9l-6 1 1-6a9 9 0 1 1 17-4M8 11h.1m4 0h.1m4 0h.1',
+book:'M12 6q-4-3-10-2v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15',
+check:'m4 12 5 5L20 6',layers:'M2 7 12 2 22 7 12 12ZM2 12l10 5 10-5M2 17l10 5 10-5',closeSide:'M3 4h18v16H3zM9 4v16m7-11-3 3 3 3',
+stop:'M6 6h12v12H6z',clock:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',copy:'M8 8h12v13H8zM4 16V3h12'
+};
+function ic(i,n=17){return `<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="${['star','stop'].includes(i)?'currentColor':'none'}" stroke="currentColor" stroke-width="${i==='star'?0:1.75}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`}
+const ib=(i,a,t,cls='icon')=>`<button class="${cls}" data-do="${a}" title="${t}" aria-label="${t}">${ic(i,18)}</button>`;
+const B=(a,t,c='btn')=>`<button data-do="${a}" class="${c}">${t}</button>`;
+const colors=[['#77caff','#2360fc'],['#53e5e1','#099aa8'],['#b89bff','#7246ef'],['#67c2ff','#2965ed'],['#ffcc6a','#f48a13'],['#a4aaff','#535fd9'],['#a59afe','#724de4'],['#69bff8','#2587b9']];
+function glyph(i){let [a,b]=colors[i],f=`url(#g${i})`;
+return `<svg viewBox="0 0 40 40" width="34" height="34" fill="${f}"><defs><linearGradient id="g${i}" x2=".75" y2=".95"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${[
+'<rect x="4" y="4" width="26" height="31" rx="6"/><rect x="11" y="2" width="12" height="6" rx="3" fill="#c4e7ff"/><path d="M8 18h5l3-6 3 10 2-4h5" fill="none" stroke="white" stroke-width="2.3" stroke-linejoin="round"/><circle cx="27" cy="26" r="7.7" fill="#e3f6ff" stroke="#3974fc" stroke-width="2.5"/><path d="m33 32 4 4" stroke="#2857e6" stroke-width="4" stroke-linecap="round"/>',
+'<rect x="3" y="5" width="34" height="25" rx="5"/><path d="M8 19h6l4-8 5 13 4-8h5" stroke="white" fill="none" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M17 30h6v4h6v3H11v-3h6Z"/>',
+'<path d="M20 2 36 11v18L20 38 4 29V11Z"/><path d="M20 2 36 11 20 20 4 11Z" fill="white" opacity=".22"/><path d="m13 16-5 5 5 5m14-10 5 5-5 5m-5-13-4 16" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>',
+'<path d="m20 3 18 9-18 9-18-9Z"/><path d="m2 20 5-2.5 13 6.4 13-6.4 5 2.5-18 9Z"/><path d="m2 28 5-2.5 13 6.4 13-6.4 5 2.5-18 9Z"/>',
+'<path d="M2 7Q11 5 19 11V36Q12 30 2 32ZM38 7Q29 5 21 11V36Q28 30 38 32Z"/><path d="m7 14 7 2m-7 4 7 2m12-6 7-2m-7 8 7-2" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round"/>',
+'<rect x="4" y="4" width="14" height="14" rx="4"/><rect x="22" y="4" width="14" height="14" rx="4"/><rect x="4" y="22" width="14" height="14" rx="4"/><path d="M27 22h4v5h5v4h-5v5h-4v-5h-5v-4h5Z"/>',
+'<path d="M15 3Q17 19 33 21Q17 23 15 38Q13 23 0 21Q13 19 15 3M31 1l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/>',
+'<path d="M20 2 36 8v13q-1 10-16 17Q5 31 4 21V8Z"/><path d="m12 20 6 6 11-13" fill="none" stroke="white" stroke-width="3"/>'
+][i]}</svg>`}
+
+
+const modules=['诊断分析','监控告警','Arthas 工作台','资源管理','运维知识库','更多模块','AI 服务','系统管理'];
+const groups=[0,1,2,3,4,6,7];
+const menu=['诊断控制台','资源管理','运维知识库','AI 服务','系统管理'];
+const scopes=[['prod-ack','payment','order-api','pay-gateway','trade-worker'],['prod-ack','platform','auth-api','edge-gateway','sync-worker'],['dev-k8s','dev-base','arch-audit-api','dev-gateway','dev-worker'],['test-tke','test-app','cart-api','test-gateway','cart-worker']];
+const level=['严重','警告','信息'],tones=['#2377f4','#e94958','#e98a16','#3576dd'],tints=['#eaf3ff','#ffedf0','#fff4df','#e9f3ff'],sources=['K8sGPT','Alertmanager','故障事件','Zabbix'],series=['#4788fa','#39c5ce','#9380f5','#ffb45c'];
+const cases=[
+['@ 频繁重启','OOMKilled',0,0,'pod'],
+['# 5xx 错误率过高','HTTP 503',0,1,'gw'],
+['节点内存压力过高','MemoryPressure',1,3,'node'],
+['~ 副本数不足','YAML 配置异常',1,2,'rca'],
+['@ 容器重启后恢复','Ready',2,0,'ready'],
+['# 后端响应超时','UpstreamTimeout',1,1,'gw'],
+['~ 镜像拉取失败','ImagePullBackOff',0,2,'image'],
+['@ 探针检查恢复','Healthy',2,1,'ready'],
+['节点内存告警已恢复','Resolved',2,3,'ready'],
+['~ 扩容完成','Available',2,2,'ready']
+];
+let scope=0,filter=-1,page=1,size=5,days=7,search='',mod=0,skill='',mode='Agent',batch=0,bind=null,turns=[],uid=0,wait=null,history=[],layer='',ctx=true,expanded=false;
+const fmt=(s,j=scope)=>s.replaceAll('@',scopes[j][2]).replaceAll('#',scopes[j][3]).replaceAll('~',scopes[j][4]);
+function rows(j=scope){
+ let a=[],n=[128,74,52,35][j],counts=[0,0,0],goals=[[12,34,82],[7,19,48],[5,12,35],[3,10,22]][j];
+ for(let i=0;i<n;i++){
+ let k=i<8?i:((i*97+Math.floor(i/5)*3)%23)%10;
+ if(i>=8){
+ const remain=goals.map((num,idx)=>num-counts[idx]),tick=((i*41+17)%101)/101*(n-i);
+ const bucket=tick<remain[0]?0:tick<remain[0]+remain[1]?1:2;
+ while(cases[k][2]!==bucket)k=(k+1)%10
+ }
+ while(counts[cases[k][2]]>=goals[cases[k][2]]) k=(k+1)%10;
+ let [name,state,l,src,key]=cases[k];counts[l]++;
+ const boundaries=[0,14,21,32,37,46,58,65,76,84,91,103,110,120];
+ let d=i<8?0:boundaries.findIndex(x=>x>(i-8)*120/(n-8)),minutes= i<8?[836,829,813,802,785,754,712,681][i]:1360-(i-8-Math.ceil(boundaries[d-1]*(n-8)/120))*76;
+ let time=[Math.floor(minutes/60),minutes%60].map(x=>('0'+x).slice(-2)).join(':'),date='12/'+String(15-d).padStart(2,'0');
+ let obj=name.includes('#')?scopes[j][3]:name.includes('~')?scopes[j][4]:name.includes('节点')?'worker-0'+(j+2):scopes[j][2];
+ a.push({id:i,name:fmt(name,j),state,l,src,key,time,date,d,obj})
+ }return a
+}
+const roles=[['诊断工作区',['grid','诊断总览','overview'],['warn','故障事件','choose:rca'],['list','原有诊断结果','choose:pod']],['Arthas 工作台',['pulse','运行总览','choose:jvm'],['cube','JVM 实例','choose:instances'],['doc','诊断任务','choose:tasks'],['search','识别规则','choose:rules'],['rule','运行策略','choose:policy'],['history','JVM 操作记录','choose:jlog']],['诊断配置',['shield','诊断策略','choose:strategy']]];
+$('nav').innerHTML=menu.map((s,i)=>B(['overview','group:3','group:4','group:6','group:7'][i],s,i?'':'active')).join('');
+$('side').innerHTML=roles.map(([n,...items])=>`<small>${n}</small>`+items.map(([i,t,a])=>`<button class="${a==='overview'?'active':''}" data-do="${a}" title="${t}">${ic(i,17)}<span>${t}</span></button>`).join('')).join('')+'<div class="grow"></div><div class="foot">'+B('collapse',ic('closeSide')+'<span>收起导航</span>','')+'</div>';
+$('launch').innerHTML=$('float').innerHTML=ic('star')+'诊断助手';$('mobileMenu').innerHTML=ic('grid');
+$('atitle').innerHTML='<span class="blue">'+ic('star',23)+'</span>诊断助手';
+function toolbar(){
+ $('tools').innerHTML=B('new',ic('plus',16)+'新对话','new')+ib('history','history','历史对话')+ib(expanded?'shrink':'expand','expand',expanded?'退出全屏':'全屏')+ib('x','toggle','关闭助手')
+}
+const opt=(arr,s)=>arr.map((n,i)=>`<option value="${i}" ${s===i?'selected':''}>${n}</option>`).join('');
+const uniq=[...new Set(scopes.map(x=>x[0]))];
+function locationFields(j){
+ let ns=scopes.map((x,i)=>x[0]===scopes[j][0]?`<option value="${i}" ${i===j?'selected':''}>${x[1]}</option>`:'').join('');
+ return `<select aria-label="集群" id="cluster">${opt(uniq,uniq.indexOf(scopes[j][0]))}</select><select id="ns" aria-label="命名空间">${ns}</select>`
+}
+const tone=i=>`--t:${tints[i]};--c:${tones[i]}`;
+function dashboard(){
+ let data=rows(),sums=[data.length,...level.map((_,i)=>data.filter(r=>r.l===i).length)];
+ $('main').innerHTML=`<div class="row crumb">诊断控制台 ${ic('right',12)} <span>诊断总览</span></div>
+ <div class="between head"><h1>诊断总览</h1><div class="row">${locationFields(scope)}${ib('refresh','refresh','刷新总览','btn')}</div></div>
+ <div class="metrics">${['诊断记录总数',...level].map((n,i)=>{
+ let c=tones[i],p=Array.from({length:14},(_,k)=>data.filter(r=>r.d===13-k&&(!i||r.l===i-1)).length),high=Math.max(...p);
+ let pts=p.map((x,k)=>[k*7.6,30-25*x/high].join(',')).join(' ');
+ return `<button class="metric ${filter>=0&&filter===i-1?'picked':''}" style="${tone(i)}" data-do="filter:${i-1}" title="按级别筛选最近诊断"><div class="row"><span class="metricicon center">${ic(['list','err','warn','info'][i],16)}</span>${n}</div><strong>${sums[i]}</strong><svg class="sparkline" viewBox="0 0 100 34" preserveAspectRatio="none"><defs><linearGradient id="s${i}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".24"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><polygon points="0,34 ${pts} 99,34" fill="url(#s${i})"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linejoin="round"/></svg></button>`
+ }).join('')}</div>
+ <div class="charts"><div class="panel"><div class="between"><h2>诊断趋势</h2><select aria-label="趋势时间" id="days">${[7,14,30].map(d=>`<option value="${d}" ${days===d?'selected':''}>近 ${d} 天</option>`).join('')}</select></div>
+ <div class="legend">${sources.map((s,i)=>`<span><i class="dot" style="background:${series[i]}"></i>${s}</span>`).join('')}</div><div class="plot" id="plot"></div></div>
+ <div class="panel distribution"><h2>级别分布</h2><div class="donutbox"><div class="ring" style="background:conic-gradient(${tones[1]} 0 ${sums[1]/sums[0]*100}%,white 0 ${sums[1]/sums[0]*100+.6}%,${tones[2]} 0 ${(sums[1]+sums[2])/sums[0]*100}%,white 0 ${(sums[1]+sums[2])/sums[0]*100+.6}%,#4788fa 0 99.5%,white 0)"><div class="hole"><b>${data.length}</b><small>总计</small></div></div><div class="dist">${level.map((n,i)=>B('filter:'+i,`<span><i class="dot" style="background:${[tones[1],tones[2],'#4788fa'][i]}"></i>${n}</span><b>${sums[i+1]}</b>`,'')).join('')}</div></div></div></div>
+ <section class="panel recent"><div class="between sectionhead"><h2>最近诊断<small id="count"></small></h2><div class="row">${filter===-1?'':B('filter:-1',level[filter]+ic('x',13),'chip')}<label class="search row">${ic('search',15)}<input value="${esc(search)}" id="search" placeholder="搜索诊断记录" type="search"></label></div></div><div id="records"></div></section>`;
+ chart();records()
+}
+function chart(){
+ let a=rows(),buckets=Array.from({length:days},(_,i)=>a.filter(x=>x.d===days-i-1)),step=Math.ceil(Math.max(...buckets.map(b=>b.length))/4);
+ $('plot').innerHTML=[0,1,2,3,4].map(i=>`<div class="grid" style="bottom:${i*25}%"><span>${i*step}</span></div>`).join('')+buckets.map((bucket,i)=>{
+ let dt=new Date(2026,11,16-days+i),day=dt.getMonth()+1+'/'+String(dt.getDate()).padStart(2,'0'),numbers=sources.map((s,k)=>bucket.filter(x=>x.src===k).length);
+ return `<div class="bar" title="${day} 合计 ${bucket.length}&#10;${sources.map((s,k)=>s+' '+numbers[k]).join('&#10;')}">${numbers.map((c,k)=>c?`<i style="height:${25*c/step}%;background:${series[k]}"></i>`:'').join('')}${(days-1-i)%Math.ceil(days/7)===0?'<small>'+day+'</small>':''}</div>`
+ }).join('')
+}
+function records(){
+ let data=rows().filter(r=>(filter===-1||r.l===filter)&&[r.name,r.state,r.obj,sources[r.src]].join(' ').toLowerCase().includes(search.toLowerCase())),n=Math.max(1,Math.ceil(data.length/size));page=Math.min(page,n);
+ $('count').textContent='共 '+data.length+' 条';
+ $('records').innerHTML=`<div class="record labels"><span>级别</span><span>诊断问题</span><span class="source">来源</span><span class="time">发现时间</span><span style="text-align:right">操作</span></div>`+data.slice((page-1)*size,page*size).map(r=>`<div class="record"><span style="${tone(r.l+1)}" class="level">${level[r.l]}</span>${B('detail:'+r.id,`<span>${r.name}</span><small>${r.obj} · ${r.state}</small>`,'subject')}<span class="source">${sources[r.src]}</span><span class="time" title="${r.date} ${r.time}">${r.d?r.date:r.time}</span>${B('invest:'+r.id,ic('star',14)+'调查','invest')}</div>`).join('')+(data.length?'':'<div class="empty">未找到相关诊断记录</div>')+
+ `<div class="row pages"><span>共 ${data.length} 条</span><div class="grow"></div><select aria-label="每页条数" id="size">${[...new Set([5,10,15,size])].map(k=>`<option value="${k}" ${size===k?'selected':''}>${k} 条/页</option>`).join('')}<option value="custom">自定义</option></select><button data-do="page:${page-1}" ${page===1?'disabled':''} aria-label="上一页">${ic('left',14)}</button>${Array.from({length:n},(_,i)=>i+1).map(i=>i===1||i===n||Math.abs(page-i)<=1?B('page:'+i,i,i===page?'active':''):Math.abs(page-i)===2?'…':'').join('')}<button data-do="page:${page+1}" ${page===n?'disabled':''} aria-label="下一页">${ic('right',14)}</button></div>`
+}
+
+
+function catalog(j=scope){
+ const [cluster,ns,app,gate,worker]=scopes[j],a=rows(j),count=a.filter(x=>x.l===0&&x.d===0&&836-x.time.slice(0,2)*60-Number(x.time.slice(3))<60).length;
+ const C={};
+ function add(key,g,title,q,finding,advice,ev,next){
+ C[key]={key,g,title,q:fmt(q,j),finding:fmt(finding,j),advice:fmt(advice,j),ev:ev.map(e=>e.map(x=>fmt(x,j))),next}
+ }
+ add('pod',0,'Pod 异常诊断','分析 @ 频繁重启的原因','@ 最近 30 分钟重启 4 次，最近一次终止原因为 OOMKilled。','先对比 JVM 堆、非堆和容器内存曲线。现有证据能确认内存超限，尚不能判定存在内存泄漏。',[['Kubernetes Events · 13:56','@-7db68f · Last State: OOMKilled · Exit Code 137'],['Prometheus · 13:55','重启前容器工作集 1.98 GiB，内存限制 2 GiB。'],['VictoriaLogs · 13:54','@ · Full GC 频率升高，GC 后占用仍超过 90%。']],['jvm','oom'])
+ add('alerts',0,'诊断汇总','汇总近 1 小时的严重问题',`截至 13:56 共发现 ${count} 条严重记录，分别涉及 @ 和 #。`,'优先确认应用重启是否导致网关后端可用实例减少。两条记录的时间接近，仍需核对上游地址。',[['K8sGPT · 13:56','@ 频繁重启，容器上次退出码 137。'],['Alertmanager · 13:49','# 的 HTTP 5xx 比例达到 6.8%。']],['pod','gw'])
+ add('gw',0,'网关异常分析','排查 # 的 5xx 错误','网关 5xx 比例升至 6.8%，主要为 HTTP 503。错误集中在转发到 @ 的请求。','先核对 EndpointSlice 中的就绪后端，再对照 Pod 重启与请求失败时间。',[['VictoriaLogs · Envoy','response_code=503 · response_flags=UH · no healthy upstream'],['Kubernetes · EndpointSlice','@ 服务就绪后端从 3 个降至 1 个。'],['Prometheus · 13:49','5xx 请求 68 / 总请求 1000（5 分钟）。']],['topo','pod','kb'])
+ add('rca',0,'故障根因分析','调查 ~ 副本数不足的原因','~ 期望 3 个副本，当前仅 2 个就绪。新副本引用的配置项不存在。','核对最近一次发布中 ConfigMap 的键名，在发布流程中修正配置后复查就绪数。',[['故障事件 · 13:22','~ · AvailableReplicas 2 / 3'],['Kubernetes Events','CreateContainerConfigError · 缺少 ConfigMap 键 APP_PROFILE']],['topo','audit'])
+ add('image',0,'镜像拉取诊断','为什么 ~ 镜像拉取失败？','~ 新副本处于 ImagePullBackOff，仓库返回 manifest unknown。','对照构建记录和工作负载中的镜像标签，确认新版本已推送。',[['Kubernetes Events','Failed to pull image ~:v2.4.1 · manifest unknown'],['故障事件','~ 新版本在拉取镜像阶段失败。']],['audit','strategy'])
+ add('ready',0,'恢复核验','查看近期恢复的诊断记录','当前快照中存在已恢复记录。恢复状态只对应各自检查项。','关注最近的探针与资源趋势，避免用一次成功判断整体恢复。',[['最近诊断',a.filter(r=>r.l===2).slice(0,3).map(r=>r.name+' '+r.time).join('，')]],['alerts','metrics'])
+ add('topo',0,'关联拓扑','查看网关到应用的关联拓扑','# → HTTPRoute → Service / @ → EndpointSlice → Pod。','网关已接收路由，优先检查后端就绪数下降的原因。',[['Gateway API','Accepted=True · ResolvedRefs=True'],['EndpointSlice','@ · 1/3 个后端就绪']],['pod','gw'])
+ add('strategy',0,'诊断策略','查看当前生效的诊断策略','当前范围启用工作负载异常、节点压力与网关错误率检查。','可在诊断策略页面核对适用范围和检测周期。',[['诊断策略',cluster+' · '+ns+' · 3 项启用']],['alerts','resources'])
+ add('alarm',1,'告警深度调查','调查最近的 Alertmanager 告警','# 的 5xx 错误率持续 5 分钟超过 5% 阈值。','检查失败请求对应的服务和就绪实例，进一步关联日志。',[['Alertmanager','GatewayHigh5xx · firing · 13:49'],['Prometheus','过去 5 分钟 5xx 比例 6.8%。']],['gw','logs'])
+ add('metrics',1,'指标分析','查看 @ 的 CPU 和内存趋势','近 30 分钟 CPU 峰值为 0.82 核，容器内存峰值为 1.98 GiB。','内存接近 2 GiB 限制且呈反复上升趋势，建议查看 GC 前后的堆占用。',[['Prometheus · 内存','13:30 → 13:45 → 13:55　1.16 → 1.62 → 1.98 GiB'],['Prometheus · CPU','13:30 → 13:45 → 13:55　0.34 → 0.57 → 0.82 核']],['jvm','pod'])
+ add('logs',1,'日志检索','检索最近 30 分钟的异常日志','发现网关无可用上游和应用 Full GC 两类相关日志。','按实例与时间核对两类日志，确认错误是否来自同一次异常。',[['VictoriaLogs · 13:49','# · 503 UH · no healthy upstream'],['VictoriaLogs · 13:54','@ · Full GC · Allocation Failure']],['gw','jvm'])
+ add('node',1,'主机监控','排查 Zabbix 主机内存告警','worker-0'+(j+2)+' 可用内存降至 8%，节点出现内存压力。','优先核对内存增长最快的容器和节点系统进程，检查是否发生驱逐。',[['Zabbix · 13:33','可用内存 2.56 GiB / 总容量 32 GiB'],['Kubernetes Events','NodeHasInsufficientMemory · MemoryPressure=True']],['metrics','resources'])
+ add('instances',2,'JVM 实例','查找当前范围内的 JVM 实例','识别到 @ 和 ~ 两个 Java 工作负载。','可查看已有诊断快照，或先确认该命名空间的运行策略。',[['识别结果','@ · JDK 21.0.3 · language_type=java'],['识别结果','~ · JDK 21.0.3 · language_type=java']],['jvm','policy'])
+ add('jvm',2,'JVM 内存分析','分析 @ 的 JVM 堆内存和 GC','已有快照显示 @ 的老年代占用持续偏高，最近一次 Full GC 后堆使用率仍为 91%。','对比多次 GC 后的存活对象和堆外占用。当前仅读取已有快照，没有启动新的 Attach 会话。',[['Arthas · JVM 快照 13:54','@-7db68f · Heap 1.36 / 1.50 GiB · Metaspace 148 MiB'],['GC 快照 · 最近 10 分钟','Full GC 6 次 · 累计停顿 2.3 秒']],['threads','oom','tasks'])
+ add('threads',2,'线程分析','检查 @ 是否有线程阻塞','最近快照有 3 个 BLOCKED 线程，未检测到死锁。','对比连续快照中的线程栈，确认是否持续等待同一个锁。',[['Arthas · thread 快照','总线程 126 · RUNNABLE 28 · BLOCKED 3 · 其他 95']],['jvm','tasks'])
+ add('policy',2,'运行策略','检查 Arthas 运行策略',ns+' 继承集群连接身份，当前演示角色仅可查看已有证据。','创建诊断会话前应核对命名空间执行权限和已发布镜像。',[['运行策略','Arthas 4.3.4 · 集群级继承 · 会话到期清理已配置']],['rules','access'])
+ add('rules',2,'识别规则','查看 JVM 实例识别规则','按 language_type=java 匹配应用容器，并检查 Java 容器注解。','排除初始化容器、临时容器和 sidecar，仅展示已绑定命名空间内的实例。',[['识别规则','kube-aiops.io/java-containers · language_type=java']],['instances','policy'])
+ add('tasks',2,'诊断任务','查看最近 JVM 诊断任务','最近的 @ 内存快照任务已结束，结果可查看。','可继续分析快照或核对任务操作记录。',[['诊断任务','JVM-028 · @-7db68f · 13:54 · 已结束']],['jvm','jlog'])
+ add('jlog',2,'JVM 操作记录','查看 JVM 操作记录','最近的只读快照已留痕，会话已关闭。','可按任务编号核对目标与执行时间。',[['操作记录','JVM-028 · ops-demo · @-7db68f · memory · 13:54']],['tasks','policy'])
+ add('resources',3,'集群管理','查看集群和命名空间概况',cluster+' 已接入，当前命名空间为 '+ns+'。','查看归属与数据源，确认后续调查可用的证据范围。',[['集群管理',cluster+' · 已连接 · Kubernetes v1.36.3'],['命名空间归属',ns+' · 已绑定']],['owner','data'])
+ add('owner',3,'命名空间归属','查询当前命名空间的业务归属',ns+' 已归属到'+['交易业务线','基础平台','研发基础服务','交易测试'][j]+'。','当前查询仅限已授权范围。切换命名空间时会新建对话。',[['资源目录',['生产','生产','研发','测试'][j]+' / '+cluster+' / '+ns]],['resources','access'])
+ add('data',3,'数据源管理','检查监控和日志数据源状态','当前范围的指标、日志与告警数据源均有最近同步记录。','如果某个对象查不到数据，优先核对实例标签和命名空间映射。',[['监控与诊断','Prometheus、VictoriaLogs · 13:55 同步成功'],['告警接入','Alertmanager、Zabbix · 13:56 同步成功']],['metrics','logs'])
+ add('kb',4,'知识检索','网关 5xx 如何定位？','先从访问日志区分网关本地应答与上游返回，再按状态码和响应标记缩小范围。','503 UH 可先检查就绪后端，504 可先对照上游耗时与超时配置。',[['《Envoy Gateway 5xx 排查手册》 `2','已发布 · v3.2 · 检查 response_flags 和上游集群名。'],['《服务发现检查清单》 `3','已发布 · v1.4 · 核对 Service 端口和 EndpointSlice 的 ready 状态。']],['oom','replica'])
+ add('oom',4,'内存排障手册','如何区分容器 OOM 和 JVM 堆溢出？','容器 OOM 要核对终止原因与 cgroup 事件，Java 堆溢出则要查找 Java heap space 等异常与 GC 证据。','同时检查线程栈、直接内存与元空间。仅凭退出码 137 无法确认内存超限。',[['《Java 容器内存排障》 `4','已发布 · v2.1 · 对照内存限制、GC 曲线和重启前日志。']],['replica','kb'])
+ add('replica',4,'副本排查手册','服务副本不可用先看什么？','先对比期望、已创建和就绪副本数，再检查最新 Pod 的状态与事件。','Pending 看调度，Waiting 看镜像和配置，Running 但未就绪看探针与依赖。',[['《工作负载故障排查》 `1','已发布 · v2.0 · 按调度、启动、就绪三个阶段定位。']],['kb','oom'])
+ add('holmes',6,'AI 服务配置','检查 Holmes 的范围绑定','当前范围已配置告警调查、诊断复核与故障根因分析。','如调查不可用，先检查对应场景的绑定和数据源状态。',[['Holmes 绑定',cluster+' / '+ns+' · 3 项绑定可用']],['mcp','skills'])
+ add('mcp',6,'MCP 连接','检查 MCP 客户端与服务端','演示环境中有 1 个可用客户端，服务端处于未启用状态。','检查客户端适用范围后再选择工具。',[['MCP 客户端','监控查询 · 已启用 · 只读'],['MCP 服务端','未启用 · 未公开接入地址']],['skills','holmes'])
+ add('skills',6,'AI 技能','查看可用的 AI 技能','当前示例已启用告警分析、故障复核和知识检索。','在输入框上方选择技能即可指定本轮分析方式。',[['AI 技能','3 项启用 · 已限定数据范围']],['holmes','mcp'])
+ add('audit',7,'操作审计','查询最近的平台操作记录','当前范围最近有一次 JVM 快照查询和一次诊断复核。','可按操作对象核对任务与时间。',[['13:54 · ops-demo','读取 @ 的 JVM 快照 · 成功'],['13:51 · ops-demo','提交诊断复核 · 成功']],['access','jlog'])
+ add('access',7,'权限管理','查看我的角色和数据范围','演示账号 HW 具备诊断查看、调查和已发布知识检索权限。','当前会话无变更权限，无法修改资源、授权或启动 JVM 会话。',[['用户与角色','HW · 运维观察员 · '+cluster+' / '+ns]],['audit','identity'])
+ add('identity',7,'用户与认证','查看当前用户的认证方式','当前演示用户使用本地账号，平台已配置 LDAP 认证。','账号权限由直接角色与用户组角色汇总。',[['用户管理','HW · 本地用户 · 运维组'],['认证配置','LDAP · 已配置 · 不显示凭据']],['access','audit'])
+ return C
+}
+
+
+const picks=[['pod','alerts','gw','rca','image','topo'],['alarm','metrics','logs','node','logs','metrics'],['instances','jvm','threads','policy','tasks','jlog'],['resources','owner','data','data','resources','owner'],['kb','oom','replica','replica','kb','oom']];
+function toast(t){$('toast').hidden=false;$('toast').textContent=t;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,2300)}
+function show(){ $('assistant').hidden=false;$('float').hidden=true }
+function hide(){closeLayer();$('assistant').hidden=true;$('float').hidden=false}
+function home(){
+ const items=mode==='Chat'?[4]:[0,1,2,3,4,5];
+ $('home').innerHTML=`<div class="hero"><svg class="orbit" viewBox="0 0 500 160" preserveAspectRatio="none">${Array.from({length:11},(_,i)=>`<path d="M-10 ${74+i*6} C110 ${173+i*3} 170 ${82+i*7} 290 ${122+i*3} S450 ${119-i*6} 520 ${96+i*4}" stroke="${i%2?'#aac8ff':'#c8c8ff'}" fill="none" opacity=".35" stroke-width=".8"/>`).join('')}<circle cx="26" cy="63" r="3" fill="#b0d1ff"/><circle cx="452" cy="27" r="4" fill="#cbc8ff"/><path d="m448 115 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="#9eb2ff"/></svg>
+ ${$('mascot').innerHTML}<div><div class="hello">你好，我是<span>诊断助手</span></div><p>${mode==='Chat'?'基于已发布的运维知识回答你的问题':'帮你排查故障、分析告警、检索运维知识'}</p></div></div>
+ ${mode==='Agent'?`<div class="between minor">常用模块${B('all','全部技能'+ic('right',13),'')}</div><div class="tiles">${items.map(i=>B(i===5?'all':'module:'+i,glyph(i)+modules[i],'tile '+(mod===i?'selected':''))).join('')}</div>`:`<div class="result row">${glyph(4)}<div><b>运维知识问答</b><p class="sub">Chat 仅检索已授权的知识文档。切换到 Agent 可关联集群证据。</p></div></div>`}
+ <div id="suggest"></div>`;
+ suggestions()
+}
+function suggestions(){
+ let c=catalog(),a=picks[mod]||Object.keys(c).filter(k=>c[k].g===mod);
+ let keys=a.slice(batch*3,batch*3+3);if(keys.length<3)keys=a.slice().reverse().slice(0,3);
+ $('suggest').innerHTML=`<div class="between minor">${mod===0?'你可以这样问':modules[mod]+' · 推荐问题'}${B('swap',ic('refresh',14)+'换一换','')}</div>`+keys.map((key,i)=>B('run:'+key,ic(['chat','chat','chat'][i],16)+esc(c[key].q)+ic('arrow',15),'prompt')).join('')
+}
+function controls(){
+ let c=catalog();
+ $('scope').innerHTML=(mode==='Agent'?B('scope',ic('cube',14)+`<span>${ctx?scopes[scope].slice(0,2).join(' / '):'选择范围'}</span>`+ic('down',12),'chip'+(ctx?' active':'')):'')+
+ B('all',ic('layers',14)+(skill?c[skill].title:'选择技能')+ic('down',12),'chip'+(skill?' active':''))+
+ (skill?B('unskill',ic('x',12),'chip'):'')+(bind!==null&&mode==='Agent'?B('unbind',ic('doc',13)+`<span>${rows()[bind].name}</span>`+ic('x',12),'chip active'):'');
+ $('modes').innerHTML=['Agent','Chat'].map((s,i)=>`<button data-do="mode:${s}" title="${i?'仅使用已发布运维知识':'按范围调用平台模块'}" class="${mode===s?'active':''}">${ic(i?'chat':'star',14)}${s}</button>`).join('');
+ $('question').placeholder=skill?c[skill].q:mode==='Chat'?'向运维知识库提问…':'描述问题，或输入 / 选择技能…';
+ sendState()
+}
+function sendState(){
+ $('send').innerHTML=ic(wait?'stop':'up',20);$('send').disabled=!wait&&!$('question').value.trim();
+ $('send').title=wait?'停止生成':'发送（Enter）';$('send').setAttribute('aria-label',$('send').title)
+}
+function closeLayer(){$('layer').hidden=true;layer=''}
+function sheet(name,title,html){
+ show();layer=name;$('layer').hidden=false;
+ $('layer').innerHTML=`<div class="between layer-bar"><div class="row">${ib('left','back','返回对话')}<h2>${title}</h2></div>${ib('x','back','关闭面板')}</div><div class="layer-body">${html}</div>`
+}
+function picker(g=-1){
+ sheet('skills',g<0?'全部模块与技能':modules[g],`<label class="row search">${ic('search')}<input type="search" placeholder="搜索模块、技能或问题" id="lookup"></label><div id="options" data-group="${g}"></div>`);
+ listSkills('');$('lookup').focus()
+}
+function listSkills(q){
+ let f=Number($('options').dataset.group),cat=catalog();
+ $('options').innerHTML=groups.filter(i=>f===-1||f===i).filter(i=>mode==='Agent'||i===4).map(i=>{
+ let arr=Object.values(cat).filter(o=>o.g===i&&(modules[i]+o.title+o.q).toLowerCase().includes(q.trim().toLowerCase()));
+ return arr.length?`<h3 class="category">${glyph(i)}${modules[i]}<small>${arr.length}</small></h3>`+arr.map(o=>B('choose:'+o.key,`<span class="grow"><b>${o.title}</b><small>${o.q}</small></span>${ic(o.key===skill?'check':'right',15)}`,'pick'+(skill===o.key?' on':''))).join(''):''
+ }).join('')||'<div class="empty">没有匹配的技能，请更换关键词</div>'
+}
+function scopeSheet(j=scope){
+ sheet('scope','选择诊断范围',`<div class="field"><b>集群 / 命名空间</b><small>仅显示已授权并绑定的范围。变更范围将新建对话，当前对话保留在历史中。</small></div><div class="field">${locationFields(j).replace('id="cluster"','id="tempCluster"').replace('id="ns"','id="tempNs"')}</div><div class="between">${B('clear','清除上下文')+B('apply','应用范围','btn primary')}</div>`)
+}
+function detail(i){
+ let r=rows()[i];
+ sheet('detail','诊断详情',`<div class="row"><span class="level" style="${tone(r.l+1)}">${level[r.l]}</span><h2>${r.name}</h2></div><div class="result">${[['诊断来源',sources[r.src]],['发现时间',r.date+' '+r.time],['诊断范围',scopes[scope].slice(0,2).join(' / ')],['对象',r.obj],['状态',r.state]].map(([k,v])=>`<div class="between ev"><span class="sub">${k}</span>${v}</div>`).join('')}</div>${B('invest:'+i,ic('star')+'带入对话并调查','btn primary')}`)
+}
+function snapshot(){if(!turns.length)return;history=history.filter(h=>h.uid!==uid);history.unshift({uid,scope,mode,mod,bind,ctx,turns:turns.slice()});history=history.slice(0,30)}
+function historySheet(){
+ snapshot();
+ sheet('history','历史对话',`<small>仅保留本次打开原型期间的对话</small>`+history.map(h=>B('resume:'+h.uid,`${ic('chat')}<span class="grow"><b>${esc(h.turns[0].q.slice(0,55))}</b><small>${h.mode} · ${h.mode==='Chat'?'运维知识库':scopes[h.scope].slice(0,2).join(' / ')} · ${h.turns.length} 轮</small></span>${ic('right')}`,'pick')).join('')+(history.length?'':'<div class="empty">还没有对话，试试首页推荐问题</div>'))
+}
+function stop(){if(wait){clearTimeout(wait);wait=null;let t=turns.at(-1);t.stopped=true;t.loading=false;draw()}}
+function reset(){
+ stop();snapshot();uid=Date.now();turns=[];skill='';bind=null;batch=0;mod=mode==='Chat'?4:0;$('question').value='';closeLayer();draw()
+}
+function changeScope(j){
+ if(j!==scope||!ctx){reset();scope=j;ctx=true;filter=-1;page=1;search='';dashboard();draw();toast('已切换到 '+scopes[j].slice(0,2).join(' / '))}closeLayer()
+}
+function changeMode(m){
+ if(mode===m)return;reset();mode=m;mod=m==='Chat'?4:0;ctx=true;draw()
+}
+function run(key,q='',row=null){
+ show();closeLayer();if(wait)return;
+ let c=catalog(),k=key||'unknown';
+ if(mode==='Chat'&&c[k]&&c[k].g!==4)k='unknown';
+ if(!ctx&&mode==='Agent'&&c[k]&&c[k].g!==4){$('question').value=q||c[k].q;skill=k;controls();scopeSheet();return}
+ if(c[k])mod=c[k].g;
+ if(row!==null)bind=row;
+ const t={q:q||c[k].q,key:k,loading:true,record:row};
+ turns.push(t);skill='';$('question').value='';
+ wait=setTimeout(()=>{t.loading=false;wait=null;draw(true);snapshot()},530);draw(true)
+}
+function widget(k,i){
+ let [cl,ns,app,gw,job]=scopes[scope],c=catalog(),body='';
+ if(k==='metrics'){
+  let cpu=!!turns[i]?.cpu,values=cpu?[.34,.43,.38,.57,.56,.82]:[1.16,1.29,1.37,1.62,1.87,1.98],units=cpu?'核':'GiB';
+  let pts=values.map((v,p)=>[p*59+2,77-70*v/(cpu?1:2)]);
+  body=`<div class="between"><b>${values.at(-1)} ${units}</b><div class="mode row">${['内存','CPU'].map((v,p)=>B('graph:'+i+'-'+p,v,Number(cpu)===p?'active':'')).join('')}</div></div>
+  <svg viewBox="0 0 300 80" width="100%" height="80" preserveAspectRatio="none"><path d="M2 7H297M2 42H297M2 77H297" stroke="#d7e1ef" stroke-dasharray="4 3"/><polygon points="2,77 ${pts.join(' ')} 297,77" fill="#ddebff"/><polyline points="${pts.join(' ')}" fill="none" stroke="#387ffa" stroke-width="2"/>${pts.map(([x,y],p)=>`<circle cx="${x}" cy="${y}" r="2.8" fill="#387ffa"><title>13:${30+5*p} · ${values[p]} ${units}</title></circle>`).join('')}</svg><div class="between"><small>13:30</small><small>13:45</small><small>13:55</small></div>`
+ }else if(k==='instances'){
+  body=[app,job].map((v,p)=>`<div class="between unit"><div><b>${v}</b><small>JDK 21 · ${p?'无快照':'最近快照 13:54'}</small></div>${B(p?'run:rca':'run:jvm',p?'排查副本':'查看快照','link')}</div>`).join('')
+ }else if(k==='alerts'){
+  body=rows().slice(0,2).map(r=>`<div class="between unit"><div><b>${r.name}</b><small>${sources[r.src]} · ${r.time}</small></div>${B('run:'+r.key,'调查','link')}</div>`).join('')
+ }else if(k==='jvm'||k==='pod'){
+  let jvm=k==='jvm';
+  body=`<div class="between"><small>${jvm?'GC 后堆内存':'容器内存峰值'}</small><b>${jvm?'1.36 / 1.50':'1.98 / 2.00'} GiB</b></div><div class="gauge"><i style="width:${jvm?91:99}%"></i></div><div class="between"><small>${app}-7db68f</small>${B(jvm?'run:threads':'run:metrics',jvm?'查看线程分析':'查看指标趋势','link')}</div>`
+ }else if(k==='topo'||k==='gw'){
+  body=`<div class="row topo">${[[gw,'Gateway'],[app,'Service'],['1/3 就绪','Pod']].map(([n,t],p)=>`<button data-do="${['run:alarm','run:topo','run:pod'][p]}"><small>${t}</small>${n}</button>`).join(ic('right',13))}</div>`
+ }else if(k==='logs'){
+  body=`<label class="search row">${ic('search',14)}<input aria-label="筛选日志" placeholder="按关键字筛选日志" class="logfilter"></label><div class="log">13:49 ${gw} · HTTP 503 UH</div><div class="log">13:54 ${app} · Full GC</div><small hidden>无匹配日志</small>`
+ }else if(c[k].g===4){
+  body=`<div class="between unit">${ic('book',16)}<b class="grow">${c[k].ev[0][0].split(' §')[0]}</b>${B('read:'+k,'阅读','link')}</div>`
+ }else if(['resources','owner','data'].includes(k)){
+  body=`<div class="between unit"><div><b>${cl}</b><small>${ns}</small></div>${B('scope','切换范围','link')}</div>`
+ }
+ return body?'<div class="widget" id="w'+i+'">'+body+'</div>':''
+}
+function readDoc(k){
+ const c=catalog()[k];
+ let steps={kb:['按状态码和响应标记聚合失败请求，确认是单一路由异常还是网关整体异常。','检查 HTTPRoute 的 Accepted 与 ResolvedRefs 状态，核对引用的服务名和端口。','出现 UH 时查看 EndpointSlice 中的就绪地址，并对照探针失败和重启时间。','对照处理前后的 5xx 比例与成功请求数，确认流量恢复。'],oom:['对照容器最后一次终止状态、内核事件与 OOM 计数，确认退出原因。','检查 Java 日志中的异常类型，分别核对堆、直接内存和元空间。','对比连续多个 GC 周期后仍存活的对象。核对 JVM 和容器的内存预算。'],replica:['核对 Deployment 的期望、可用和更新副本数。','检查最新 ReplicaSet 的事件，然后按 Pod 状态区分调度、拉取镜像和启动失败。','核对就绪探针依赖及 Service 后端。恢复后确认就绪数持续稳定。']};
+ sheet('doc','知识详情','<h2>'+c.ev[0][0].split(' §')[0]+'</h2><small>已发布 · 示例节选</small><div class="result">'+steps[k].map((s,i)=>'<p>'+(i+1)+'. '+s+'</p>').join('')+'</div>'+B('back','返回对话','btn primary'))
+}
+
+function card(t,i){
+ let o=catalog()[t.key],r=t.record!==null?rows()[t.record]:null;
+ let html=`<div class="me">${esc(t.q)}</div><div class="reply"><div class="row by"><span class="blue">${ic('star',20)}</span><b>诊断助手</b><small>${o?modules[o.g]+' / '+o.title:mode}</small></div>`;
+ if(t.loading)return html+`<div class="row sub"><span class="spin">${ic('refresh',14)}</span>正在整理${o?o.title:'相关'}证据…</div></div>`;
+ if(t.stopped)return html+'<small>已停止生成</small> '+B('retry:'+i,'重新生成','link')+'</div>';
+ if(!o)return html+`<div class="result">${t.key==='denied'?'演示角色仅可查询，未执行任何变更。可以查看当前权限或操作记录。':t.key==='outside'?'问题中的对象与当前范围不一致。请先确认集群和命名空间。':'这条问题没有匹配到演示场景。请选择一个技能，或换个说法。'}</div><div class="row next">${t.key==='denied'&&mode==='Agent'?B('run:access','查看权限')+B('run:audit','查询审计'):B('all','选择技能')+(mode==='Agent'?B('scope','选择范围'):'')}</div></div>`;
+ let ev=o.ev,advice=o.advice,finding=o.finding;
+ if(r){ev=[['原始记录 · '+r.date+' '+r.time,r.name+' · '+r.state+' · '+sources[r.src]],...ev];
+ if(r.d||r.key==='ready'||r.state==='UpstreamTimeout'){finding=r.name+'，该条记录状态为 '+r.state+'。';advice='请按原始时间窗口复核记录。当前演示没有该时刻的完整指标与日志。';ev=ev.slice(0,1)}}
+ return html+`<div class="result"><h3>${r?r.name:o.title}</h3><p>${finding}</p>${r&&(r.d||r.key==="ready"||r.state==="UpstreamTimeout")?"":widget(t.key,i)}<p><b>建议</b>　${advice}</p></div>
+ <details class="evidence" ${''}><summary>${o.g===4?'引用文档':'关联证据'} · ${ev.length} 项</summary>${ev.map(([src,v])=>`<div class="ev"><b>${src}</b>${v}</div>`).join('')}</details>
+ <div class="between"><small>${o.g===4?'已发布知识':scopes[scope].slice(0,2).join(' / ')} · 模拟结果</small>${ib('copy','copy:'+i,'复制结论')}</div>
+ <div class="row wrap next">${o.next.map(k=>B('run:'+k,catalog()[k].title+ic('arrow',12),'')).join('')}</div></div>`
+}
+function draw(tail=false){
+ let empty=!turns.length;
+ $('home').hidden=!empty;$('dialogue').hidden=empty;
+ if(empty){home();$('feed').scrollTop=0}
+ $('dialogue').innerHTML=turns.map(card).join('');controls();
+ if(!empty){let last=$('dialogue').querySelectorAll('.me');$('feed').scrollTop=last[last.length-1].offsetTop-12}
+}
+function infer(q){
+ let last=turns.at(-1)?.key;
+ if(/删除|重启一下|执行重启|帮我重启|下线|发布镜像|修改|清空|扩容到|缩容|授权给|发起会话|启动会话/.test(q))return 'denied';
+ if(mode==='Chat'){
+ if(/5xx|网关|503|超时/i.test(q))return 'kb';
+ if(/内存|oom|溢出/i.test(q))return 'oom';
+ if(/副本|就绪|不可用/i.test(q))return 'replica';
+ return skill||'unknown'
+ }
+ if(scopes.flatMap(x=>x).some(s=>!scopes[scope].includes(s)&&q.includes(s)))return 'outside';
+ if(skill)return skill;
+ let c=catalog(),exact=Object.values(c).find(o=>q===o.q||q===o.title);if(exact)return exact.key;
+ for(let [re,k] of [[/审计|操作记录/,'audit'],[/权限|角色/,'access'],[/拓扑|链路/,'topo'],[/镜像|拉取/,'image'],[/知识|手册|文档/,/内存|oom/i.test(q)?'oom':/副本/.test(q)?'replica':'kb'],[/日志|logs/i,'logs'],[/指标|趋势|CPU/i,'metrics'],[/主机|节点|Zabbix/i,'node'],[/实例列表|哪些.*实例/,'instances'],[/线程|锁/,'threads'],[/运行策略/,'policy'],[/堆|JVM|GC|Arthas/i,'jvm'],[/重启|OOM|pod|内存/i,'pod'],[/5xx|网关|503|gateway/i,'gw'],[/严重|汇总|最近.*问题/,'alerts'],[/告警/,'alarm'],[/集群/,'resources'],[/归属|命名空间/,'owner'],[/数据源/,'data'],[/副本|事件/,'rca'],[/MCP/i,'mcp'],[/holmes|模型/i,'holmes'],[/下一步|继续|怎么处理|怎么排查|怎么办|原因/,c[last]?.next[0]||'unknown']])if(re.test(q))return k;
+ return bind!==null?rows()[bind].key:'unknown'
+}
+function submit(){
+ if(wait){stop();return}
+ let q=$('question').value.trim();if(!q)return;
+ if(q.startsWith('/')){picker();$('lookup').value=q.slice(1);listSkills(q.slice(1));return}
+ run(infer(q),q)
+}
+
+
+function choose(k){
+ show();let c=catalog()[k];if(c.g!==4)changeMode('Agent');skill=k;mod=c.g;batch=0;closeLayer();if(!turns.length)home();controls();$('question').value=c.q;$('question').focus();$('question').select();sendState()
+}
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('[data-do]');if(!el)return;
+ const [a,v]=el.dataset.do.split(':'),n=Number(v);
+ if(wait&&['send','new','mode','toggle','expand','back','history','resume','invest','scope','apply','clear'].indexOf(a)<0&&el.closest('#assistant')){toast('请等待本次回复，或点击停止');return}
+ switch(a){
+ case 'toggle':$('assistant').hidden?show():hide();break;
+ case 'expand':expanded=!expanded;$('assistant').classList.toggle('full',expanded);toolbar();break;
+ case 'back':closeLayer();break;
+ case 'graph':{let [idx,cpu]=v.split('-').map(Number);turns[idx].cpu=cpu;$('w'+idx).outerHTML=widget('metrics',idx);break}
+ case 'read':readDoc(v);break;
+ case 'new':reset();$('question').focus();break;
+ case 'history':historySheet();break;
+ case 'resume':{
+  if(n===uid){closeLayer();break}
+  const h=history.find(x=>x.uid===n);reset();uid=n;scope=h.scope;mode=h.mode;mod=h.mod;ctx=h.ctx;bind=h.bind;turns=h.turns.slice();page=1;search='';filter=-1;dashboard();draw();break
+ }
+ case 'all':picker();break;
+ case 'group':changeMode('Agent');picker(n);break;
+ case 'module':mod=n;batch=0;skill='';$('question').value='';home();controls();break;
+ case 'choose':choose(v);break;
+ case 'unskill':skill='';$('question').value='';controls();break;
+ case 'swap':batch=1-batch;suggestions();break;
+ case 'mode':changeMode(v);break;
+ case 'run':run(v);break;
+ case 'retry':{let t=turns[n];run(t.key,t.q,t.record);break}
+ case 'send':submit();break;
+ case 'scope':scopeSheet();break;
+ case 'clear':reset();ctx=false;mod=4;draw();toast('已清除资源上下文，可直接查询知识库');break;
+ case 'apply':{let pending=!ctx&&skill?{k:skill,q:$('question').value}:null;changeScope(Number($('tempNs').value));if(pending){choose(pending.k);$('question').value=pending.q;sendState()}break}
+ case 'unbind':bind=null;controls();break;
+ case 'detail':detail(n);break;
+ case 'invest':{reset();mode='Agent';ctx=true;let r=rows()[n];run(r.key,'调查「'+r.name+'」并给出排查建议',n);break}
+ case 'overview':filter=-1;page=1;search='';dashboard();$('main').scrollTop=0;closeLayer();if(innerWidth<760)hide();break;
+ case 'collapse':$('desk').classList.toggle('hideSide');el.title=$('desk').classList.contains('hideSide')?'展开导航':'收起导航';break;
+
+ case 'page':page=n;records();break;
+ case 'filter':filter=filter===n?-1:n;page=1;dashboard();break;
+ case 'refresh':dashboard();toast('已刷新演示快照');break;
+ case 'copy':{let txt=[...el.closest('.reply').querySelectorAll('.result>h3,.result>p')].map(x=>x.innerText).join('\n');try{await navigator.clipboard.writeText(txt);toast('已复制结论')}catch{let range=document.createRange();range.selectNodeContents(el.closest('.reply').querySelector('.result'));let sel=getSelection();sel.removeAllRanges();sel.addRange(range);toast('已选中结论，请复制')}break}
+ }
+});
+document.addEventListener('input',e=>{
+ let {id,value}=e.target;
+ if(id==='question'){sendState();if(value==='/'&&!wait){$('question').value='';sendState();picker()}}
+ if(e.target.classList.contains('logfilter')){
+ let box=e.target.closest('.widget');let visible=0;
+ box.querySelectorAll('.log').forEach(l=>{l.hidden=!l.textContent.toLowerCase().includes(value.toLowerCase());if(!l.hidden)visible++});
+ box.querySelector('small').hidden=visible>0
+ }
+ if(id==='lookup')listSkills(value);
+ if(id==='search'){search=value;page=1;records()}
+});
+document.addEventListener('change',e=>{
+ let {id,value}=e.target,n=+value,j=scopes.findIndex(x=>x[0]===uniq[n]);
+ if(id==='cluster')changeScope(j);
+ if(id==='ns')changeScope(n);
+ if(id==='tempCluster')scopeSheet(j);
+ if(id==='days'){days=n;chart()}
+ if(id==='size'){if(value==='custom'){let s=prompt('每页显示条数（1–100）',size);n=Number(s);if(!Number.isInteger(n)||n<1||n>100){records();return}}size=n;page=1;records()}
+});
+document.addEventListener('keydown',e=>{
+ if(e.isComposing)return;
+ if(e.key==='Enter'&&e.target.id==='question'&&!e.shiftKey){e.preventDefault();if(!wait)submit()}
+ if(e.key==='Escape'){if(layer)closeLayer();else if(expanded)$('tools').querySelector('[data-do="expand"]').click();else hide()}
+});
+toolbar();dashboard();draw();
+</script></body></html>

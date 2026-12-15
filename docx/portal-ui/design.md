@@ -58,6 +58,8 @@
 
 ## AI 服务导航与诊断助手外框
 
+[诊断助手原型](../diagnosis-console/diagnostic-agent.html) 供界面和交互核对。[数据与权限边界](../diagnosis-console/design.md#诊断助手与-ai-深度调查) 归诊断控制台。桌面使用并排工作区，较窄窗口使用覆盖式抽屉，手机使用全屏对话。保留当前业务导航、总览统计和独立知识库入口。
+
 AI 服务是共享 Portal 外框中的一级业务菜单，位于运维知识库与系统管理之间。配置和技能页沿用既有导航注册表、侧栏与面包屑，维护边界见[系统管理设计](../system-management/design.md#ai-服务管理)。诊断助手使用页首入口和右侧对话抽屉，业务请求由[诊断控制台](../diagnosis-console/design.md#诊断助手与-ai-深度调查)管理。
 
 [需求](00-prd.md#ai-服务导航与诊断助手外框) · [页面](01-pages.md#ai-服务导航与诊断助手外框) · [验收](05-unit-test-cases.md#ai-服务导航与诊断助手外框)

@@ -2,7 +2,8 @@ import { bindMCPServer, loadMCPServer } from "./views/ai/mcp-server.ts";
 import { bindIntegration, loadIntegration } from "./views/integrations/workspace.ts";
 import { bindAISkills, loadAISkills } from "./views/ai/skills.ts";
 import { bindAIServices, loadAIServices, type BindingFeedback } from "./views/ai/services.ts";
-import { bindKnowledgeAsk, renderKnowledgeAsk, type AssistantFinding } from "./views/wiki/wiki-tools.ts";
+import { mountAgent } from "./views/diagnosis/agent-drawer.ts";
+import { shortTitle, type Target } from "./domain/assistant-skills.ts";
 import { bindResourceCatalog } from "./views/resources/catalog-workspace.ts";
 import type { Catalog, CatalogFilters } from "./views/resources/catalog-model.ts";
 import { renderObservabilityDashboardLinks } from "./views/diagnosis/observability-sources.ts";
@@ -78,6 +79,7 @@ export class PortalApp {
   private identityAdmin = false;
   private permissionCatalog = false;
   private auditRead = false;
+  private disposeAgent?: () => void;
   private canUseAssistant = false;
   private canChatFinding = false;
   private wikiAccess: WikiAccess | undefined;
@@ -164,6 +166,8 @@ export class PortalApp {
   }
 
   private async route(bindingFeedback?: BindingFeedback): Promise<void> {
+    this.disposeAgent?.();
+    this.disposeAgent = undefined;
     const generation = ++this.renderGeneration;
     this.canUseAssistant = false;
     this.canChatFinding = false;
@@ -653,7 +657,7 @@ export class PortalApp {
       const params = new URLSearchParams(hash.split("?")[1]);
       const view = diagnosticListView(hash);
       const returnView = params.get("from") === "overview" ? "overview" : view;
-      const assistantFinding = reviewEnabled && this.canChatFinding ? { id, cluster: finding.cluster, namespace: finding.namespace } : undefined;
+      const assistantFinding: Target | undefined = reviewEnabled && this.canChatFinding ? { kind:"finding",title:shortTitle(finding.problem),chat:true,id, cluster: finding.cluster, namespace: finding.namespace } : undefined;
       this.renderShell(renderFindingDetail(finding, reviewEnabled, params.get("return"), returnView, this.incidentCreate, Boolean(assistantFinding)) + renderCorrelationSection(id) + (demoMode ? "" : findingKnowledgePanel()), false, false, assistantFinding);
       if (!demoMode) bindFindingKnowledge(this.root, id, finding.cluster, finding.reviewRevision);
       if (reviewEnabled) bindFindingReview(this.root, id, finding.cluster);
@@ -718,7 +722,9 @@ export class PortalApp {
   }
 
   /** 更新统一外框，并恢复仍然存在的全局导航焦点。 */
-  private renderShell(content: string, signedOut = false, contentOwnsHeading = false, assistantFinding?: AssistantFinding): void {
+  private renderShell(content: string, signedOut = false, contentOwnsHeading = false, assistantFinding?: Target): void {
+    this.disposeAgent?.();
+    this.disposeAgent = undefined;
     const active = document.activeElement;
     const activeLink = active instanceof HTMLAnchorElement && this.root.contains(active) &&
       active.closest(".topbar, .portal-sidebar, .skip-link") ? active : null;
@@ -741,11 +747,12 @@ export class PortalApp {
     });
     bindPortalShell(this.root);
     if ((this.canUseAssistant || assistantFinding) && !signedOut && !this.mustChangePassword) {
-      const assistant = document.createElement("div");
-      assistant.className = "portal-ai-assistant";
-      assistant.innerHTML = `<button type="button" class="button ai-assistant-trigger" data-open-wiki-ask aria-haspopup="dialog"><span aria-hidden="true">✦</span>诊断助手</button>${renderKnowledgeAsk(true, assistantFinding)}`;
-      (this.root.querySelector(".page-intro") ?? this.root).append(assistant);
-      bindKnowledgeAsk(assistant, assistantFinding, this.root.querySelector<HTMLElement>("[data-findings-assistant]"));
+      this.disposeAgent = mountAgent(this.root, {
+        wiki:this.canUseAssistant, chat:this.canChatFinding, localReview:this.findingAI, review:this.reviewAccess,
+        incidents:this.incidentsAvailable, java:this.javaRuntimeRead, javaAudit:this.javaRuntimeAudit,
+        clusters:this.resourceAccess.clusters, datasources:!!this.resourceAccess.datasources, policies:this.diagnosticSettings.policies,
+        admin:this.identityAdmin, audit:this.auditRead, catalog:this.permissionCatalog,
+      },assistantFinding);
     }
     if (mainFocused) this.root.querySelector<HTMLElement>("#portal-content")?.focus({ preventScroll: true });
     if (activeLink) {

@@ -16,10 +16,12 @@ DOCS = ROOT / "docx"
 # against the application where the corresponding rules are implemented.
 SOURCES = {
     "portal-ui": [
+        ("诊断助手与对话交互", "web/src/views/diagnosis/agent-drawer.ts"),
         ("导航随路由和授权变化", "web/src/domain/portal-navigation.ts"),
         ("登录默认本地账号，LDAP 由复选框选择", "web/src/components/states.ts#L25-L30"),
     ],
     "diagnosis-console": [
+        ("助手技能与权限投影", "web/src/domain/assistant-skills.ts"),
         ("来源读取、覆盖状态、分页与返回参数", "web/src/views/diagnosis/unified-overview.ts"),
         ("统一记录排序、归并和趋势计算", "web/src/domain/unified-diagnostics.ts"),
         ("Java Runtime 实例、总览及历史", "web/src/views/diagnosis/java-runtime.ts"),

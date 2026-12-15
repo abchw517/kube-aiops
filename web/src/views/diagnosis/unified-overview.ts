@@ -1,3 +1,4 @@
+import { recentTarget } from "../../domain/assistant-skills.ts";
 import { readWebhookAlerts } from "../integrations/workspace.ts";
 import { bindHealthInvestigation } from "./health-investigation.ts";
 import { createOverviewClient } from "../../api/client.ts";
@@ -17,7 +18,7 @@ const levels = Object.entries(diagnosticLevels) as [Severity, string][];
 type Page<T> = { items: T[]; pagination: { continue?: string }; coverage?: string };
 type Coverage = "complete" | "partial" | "unavailable" | "restricted";
 
-async function readPages<T>(read: (cursor?: string) => Promise<Page<T>>) {
+export async function readPages<T>(read: (cursor?: string) => Promise<Page<T>>) {
   const items: T[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined;
@@ -241,6 +242,11 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
   return { html, bind: (root: HTMLElement, lifetime: AbortSignal) => {
     bindUnifiedOverview(root, trend, query, renderWindow, renderRecords, recentTotal);
     const section = root.querySelector<HTMLElement>(".unified-overview");
+    section?.addEventListener("click", event=>{
+      const el=event.target instanceof Element?event.target.closest<HTMLElement>("[data-agent-recent]"):null;
+      const row=data.records[Number(el?.dataset.agentRecent)];
+      if(el&&row)el.dispatchEvent(new CustomEvent("assistant-record",{bubbles:true,detail:recentTarget(row,canReview(row))}));
+    },{signal:lifetime});
     if (section) bindHealthInvestigation(section, data.records, lifetime, query, canReview);
   } };
 }
@@ -333,7 +339,8 @@ function renderRecent(rows: Overview["records"], query: URLSearchParams, canRead
       <div class="recent-target">${escapeHtml(recordTarget(row))}</div><div class="origin">${origin}</div>
       <div class="time"><time datetime="${escapeHtml(row.observed)}">${escapeHtml(date[0])}<small>${escapeHtml(date[1])}</small></time></div>
       <div class="actions"><button type="button" class="btn" data-recent-record="${index}">查看详情</button>
-        ${row.source !== "finding" || canReview(row) ? `<button type="button" class="btn ai" data-recent-record="${index}" data-recent-ai>${ai}</button>` : ""}</div>
+        ${row.source !== "finding" || canReview(row) ? `<button type="button" class="btn ai" data-recent-record="${index}" data-recent-ai>${ai}</button>` : ""}
+        <button type="button" class="btn" data-agent-recent="${index}" aria-label="带入诊断助手">✦ 助手</button></div>
     </div>`;
   }).join("");
   return `<section class="overview-records recent-workspace panel" aria-labelledby="overview-recent-title">

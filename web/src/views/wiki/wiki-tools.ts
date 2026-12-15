@@ -1,4 +1,4 @@
-import { escapeHtml as h } from "../../components/html.ts";
+import { ApiError } from "../../api/generated.ts";
 import { knowledgeLink, wikiSectionLabel } from "./governance.ts";
 import { bindWikiRuns, renderWikiRuns } from "./wiki-runs.ts";
 
@@ -30,49 +30,36 @@ async function wikiRequest(url: string, method: string, body?: unknown, signal?:
     signal, method, body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
     headers: body !== undefined && !(body instanceof FormData) ? {"Content-Type": "application/json"} : undefined,
   });
+  if (url === "/api/v1/wiki/ask" && !response.ok) {
+    const err = new ApiError(response.status,null);
+    err.message = response.status === 401 ? "会话已失效，请重新登录。" : response.status === 403 ? "无权查询当前知识范围。" : "知识问答暂时不可用，请稍后重试。";
+    throw err;
+  }
   if (!response.ok) throw new Error((await response.text()).trim() || "请求失败");
   return response;
 }
 
-export type AssistantFinding = { id: string; cluster: string; namespace?: string };
+export type WikiAnswer = {answer: string; citations: {knowledgeId: string; title: string; revision: number; section?: string}[]};
 
-export function renderKnowledgeAsk(assistant = false, context?: AssistantFinding): string {
-  const titleId = assistant ? "assistant-title" : "wiki-ask-title";
-  const header = `<header class="wiki-toolbar"><h2 id="${titleId}">${assistant ? "诊断助手" : "AI 知识问答"}</h2><button type="button" data-close-wiki-ask class="button secondary">关闭</button></header>`;
-  const history = '<div data-wiki-dialog-log role="log" aria-label="对话记录"></div>';
-  const form = `
+export async function askKnowledge(question: string, prior: string[], signal: AbortSignal): Promise<WikiAnswer> {
+  const hash = window.location.hash;
+  const query = new URLSearchParams(hash.startsWith("#/wiki") ? hash.split("?", 2)[1] : "");
+  const response = await wikiRequest("/api/v1/wiki/ask", "POST", {
+    question, prior:prior.slice(-8), environment:query.get("environment") ?? "",
+    business:query.get("business") ?? "", documentType:query.get("documentType") ?? "",
+    resourceType:query.get("resourceType") ?? "",
+  },signal);
+  return response.json();
+}
+
+export function renderKnowledgeAsk(): string {
+  return `<dialog class="wiki-dialog" data-wiki-dialog aria-labelledby="wiki-ask-title">
+    <header class="wiki-toolbar"><h2 id="wiki-ask-title">AI 知识问答</h2><button type="button" data-close-wiki-ask class="button secondary">关闭</button></header>
+    <div data-wiki-dialog-log role="log" aria-label="对话记录"></div>
     <form data-wiki-ask class="wiki-import-form">
-      <label>问题<textarea name="question" rows="${assistant ? 2 : 4}" required maxlength="2000" placeholder="例如：如何排查镜像拉取失败？"></textarea></label>
+      <label>问题<textarea name="question" rows="4" required maxlength="2000" placeholder="例如：如何排查镜像拉取失败？"></textarea></label>
       <p role="status"></p><div><button type="submit" class="button">发送</button></div>
-    </form>`;
-  if (!assistant) return `<dialog class="wiki-dialog" data-wiki-dialog aria-labelledby="${titleId}">${header}${history}${form}</dialog>`;
-
-  return `<dialog class="wiki-dialog ai-assistant-drawer" data-wiki-dialog aria-labelledby="${titleId}">${header}
-    <div class="assistant-scroll">
-      <section class="assistant-scope">
-        <div data-assistant-knowledge${context ? " hidden" : ""}>
-          <h3>运维知识问答</h3><p>从授权的已发布运维知识查找排障建议。</p>
-          <nav class="system-actions" aria-label="诊断快捷入口"><a class="button secondary" href="#/diagnostics">诊断总览</a><a class="button secondary" href="#/wiki">知识检索</a></nav>
-        </div>
-        ${context ? `<div data-assistant-context><h3>当前诊断</h3>
-          <p>${h(context.cluster)}${context.namespace ? ` / ${h(context.namespace)}` : ""} · ${h(context.id)}</p>
-          <button type="button" class="button secondary" data-assistant-clear>清除诊断上下文</button></div>` : ""}
-      </section>
-      <div class="assistant-prompts" aria-label="示例问题">
-        <div data-assistant-general-prompts${context ? " hidden" : ""}>
-          <button type="button" class="button secondary" data-assistant-prompt>网关 5xx 如何定位？</button>
-          <button type="button" class="button secondary" data-assistant-prompt>主机内存压力怎么排查？</button>
-          <button type="button" class="button secondary" data-assistant-prompt>服务副本不可用先看什么？</button>
-        </div>
-        ${context ? `<div data-assistant-finding-prompts>
-          <button type="button" class="button secondary" data-assistant-prompt>当前证据说明了什么？</button>
-          <button type="button" class="button secondary" data-assistant-prompt>接下来要核对哪些证据？</button>
-        </div>` : ""}
-      </div>
-      ${history}
-    </div>
-    ${form}
-  </dialog>`;
+    </form></dialog>`;
 }
 
 export function renderWikiTools(admin: boolean): string {
@@ -100,26 +87,12 @@ export function renderWikiTools(admin: boolean): string {
   </form>${renderWikiRuns()}</details>`;
 }
 
-export function bindKnowledgeAsk(root: HTMLElement, finding?: AssistantFinding, findingTrigger?: HTMLElement | null): void {
+export function bindKnowledgeAsk(root: HTMLElement): void {
   const dialog = root.querySelector<HTMLDialogElement>("[data-wiki-dialog]");
   const log = root.querySelector<HTMLElement>("[data-wiki-dialog-log]");
   const field = dialog?.querySelector<HTMLTextAreaElement>("textarea");
   const prior: string[] = [];
   let pending: AbortController | undefined;
-  let context = finding;
-  const conversation: {role: "user" | "assistant"; text: string}[] = [];
-  const clear = root.querySelector<HTMLButtonElement>("[data-assistant-clear]");
-  clear?.addEventListener("click", () => {
-    pending?.abort();
-    context = undefined;
-    conversation.length = 0;
-    prior.length = 0;
-    log?.replaceChildren();
-    root.querySelector("[data-assistant-context]")?.remove();
-    root.querySelector("[data-assistant-finding-prompts]")?.remove();
-    for (const panel of root.querySelectorAll<HTMLElement>("[data-assistant-knowledge], [data-assistant-general-prompts]")) panel.hidden = false;
-    if (field) { field.value = ""; field.focus(); }
-  });
   dialog?.addEventListener("close", () => pending?.abort());
   const open = () => {
     if (!dialog || dialog.open) return;
@@ -129,47 +102,24 @@ export function bindKnowledgeAsk(root: HTMLElement, finding?: AssistantFinding, 
     field?.focus();
   };
   root.querySelector("[data-open-wiki-ask]")?.addEventListener("click", open);
-  findingTrigger?.addEventListener("click", open);
-  for (const prompt of root.querySelectorAll("[data-assistant-prompt]")) prompt.addEventListener("click", () => {
-    if (!field) return;
-    field.value = prompt.textContent?.trim() ?? "";
-    field.focus();
-  });
   root.querySelector("[data-close-wiki-ask]")?.addEventListener("click", () => dialog?.close());
   bindWikiTool(root, "[data-wiki-ask]", async (fields, status) => {
     const location = window.location.hash;
-    const query = new URLSearchParams(location.startsWith("#/wiki") ? location.split("?", 2)[1] : "");
     const question = String(fields.get("question"));
     const controller = new AbortController();
     pending = controller;
     const cancel = () => controller.abort();
     window.addEventListener("hashchange", cancel, { once: true });
-    let data: {answer: string; citations: {knowledgeId: string; title: string; revision: number; section?: string}[]};
+    let data: WikiAnswer;
     try {
-      if (context) {
-        const endpoint = `/api/v1/admin/finding-analysis?${new URLSearchParams({id: context.id, cluster: context.cluster})}`;
-        const details = await wikiRequest(endpoint, "GET", undefined, controller.signal);
-        const { history } = await details.json() as {history: {revision: number}[]};
-        const messages = [...conversation.slice(-18), {role: "user", text: question}];
-        const response = await wikiRequest(endpoint, "POST", {action: "chat", revision: history[0]?.revision ?? 0, messages}, controller.signal);
-        const { reply } = await response.json() as {reply: string};
-        data = {answer: reply, citations: []};
-      } else {
-        const response = await wikiRequest("/api/v1/wiki/ask", "POST", {
-          question, prior: prior.slice(-8), environment: query.get("environment") ?? "",
-          business: query.get("business") ?? "", documentType: query.get("documentType") ?? "",
-          resourceType: query.get("resourceType") ?? "",
-        }, controller.signal);
-        data = await response.json() as typeof data;
-      }
+      data = await askKnowledge(question,prior,controller.signal);
     } finally {
       window.removeEventListener("hashchange", cancel);
       pending = undefined;
       if (controller.signal.aborted) status.textContent = "";
     }
     if (controller.signal.aborted || !dialog?.open || !status.isConnected || window.location.hash !== location) return;
-    if (context) conversation.push({role: "user", text: question}, {role: "assistant", text: data.answer.slice(0, 2000)});
-    else prior.push(question);
+    prior.push(question);
     const item = document.createElement("section");
     const prompt = document.createElement("p");
     prompt.className = "assistant-question";

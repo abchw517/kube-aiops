@@ -14,6 +14,7 @@ import "./views/wiki/wiki.css";
 import "./views/ai/ai.css";
 import "./views/ai/workspace.css";
 import "./views/diagnosis/recent-workspace.css";
+import "./views/diagnosis/agent.css";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (!root) throw new Error("#app root element is required");

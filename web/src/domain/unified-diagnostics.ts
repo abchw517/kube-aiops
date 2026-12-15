@@ -61,6 +61,7 @@ export function overviewSearch(query: URLSearchParams): URLSearchParams {
 }
 
 type DiagnosticRecord = {
+  namespace?: string;
   id: string;
   cluster: string;
   title: string;
@@ -113,12 +114,12 @@ export function aggregateDiagnostics(incidents: Incident[], findings: Finding[],
   const rows: DiagnosticRecord[] = [];
   for (const item of incidentByID.values()) {
     if (visibleMergeTarget(item, incidentByID)) continue;
-    rows.push({ id: item.id, cluster: item.scope.clusterId, title: item.title,
+    rows.push({ id: item.id, cluster: item.scope.clusterId, namespace:item.scope.namespace, title: item.title,
       severity: incidentLevel[item.severity], source: "incident", origin: item.source,
       status: item.status, observed: item.firstSeen });
   }
   for (const [key, item] of uniqueFindings) {
-    if (!linked.has(key)) rows.push({ id: item.id, cluster: item.cluster, title: item.problem,
+    if (!linked.has(key)) rows.push({ id: item.id, cluster: item.cluster, namespace:item.namespace, title: item.problem,
       severity: item.severity, source: "finding", origin: "K8sGPT", observed: item.createdAt });
   }
 
