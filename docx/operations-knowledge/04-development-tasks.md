@@ -172,3 +172,7 @@ Portal 页面配置固定的 Wiki 绑定。共享模式由 API Deployment 设置
 [测试用例](05-unit-test-cases.md#ai-知识文档与问答)
 
 - OK-T90 补充。联调 Portal 固定 Wiki 绑定与 `api/internal/holmes/wiki.go`。在现有 pilot 镜像加入仅文本入口，验证范围绑定、能力、模型别名、引用和回退。部署前核对 Helm 镜像、Secret、调用方鉴权和诊断并发。
+
+## 统一分页接入
+
+文档页码分页和同步明细分页改用共享组件。文档接口固定 20 条，同步明细按服务端 more 字段控制翻页。 组件规范与验收见[前端 UI 统一分页](../portal-ui/04-development-tasks.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。

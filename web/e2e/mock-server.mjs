@@ -276,18 +276,32 @@ async function javaRuntime(request, response, url) {
   }
   if (path === "operations") {
     if (javaRuntimeMode === "readonly") return json(response, 403, {});
-    return json(response, 200, { items: [{ id: 1, actor: "local:admin", action: "执行命令", at: Date.now(),
+    let records = Array.from({ length: 61 }, (_, index) => ({ id: 61 - index, actor: "local:admin", action: "执行命令", at: Date.now() - index * 1000,
       cluster: "local", namespace: "default", pod: javaTarget.pod, podUid: javaTarget.podUid, container: javaTarget.container,
-      pid: 123, sessionId: javaSessionID, command: "thread 42", result: "成功" }], next: 0 });
+      pid: 123, sessionId: javaSessionID, command: index ? `jvm #record-${index}` : "thread 42", result: index % 2 ? "失败" : "成功" }));
+    const query = url.searchParams;
+    records = records.filter(item => (!query.get("cluster") || item.cluster === query.get("cluster")) &&
+      (!query.get("namespace") || item.namespace === query.get("namespace")) &&
+      (!query.get("action") || item.action === query.get("action")) && (!query.get("result") || item.result === query.get("result")) &&
+      [item.actor, item.pod, item.command, item.sessionId].join(" ").includes(query.get("q") || ""));
+    const limit = Number(query.get("limit") || 10);
+    const page = Math.min(Number(query.get("page") || 1), Math.max(1, Math.ceil(records.length / limit)));
+    return json(response, 200, { items: records.slice((page - 1) * limit, page * limit), next: 0, total: records.length, page, limit });
   }
   if (path === "instances") {
     if (javaRuntimeMode === "scope-denied") return json(response, 403, {});
     const namespace = url.searchParams.get("namespace");
     if (namespace !== "default") return json(response, 503, {});
-    const items = url.searchParams.has("continue") ? [] : [{ ...javaTarget, ownerName: "orders-java", phase: "Running",
-      ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" }];
+    const paged = javaRuntimeMode === "inventory-pagination";
+    const laterBatch = url.searchParams.has("continue");
+    const candidate = { ...javaTarget, ownerName: "orders-java", phase: "Running",
+      ready: true, restartCount: 0, detection: "label", image: "registry.example/orders:1" };
+    const items = paged
+      ? Array.from({ length: laterBatch ? 2 : 12 }, (_, index) => ({ ...candidate, pod: `orders-${(laterBatch ? 12 : 0) + index}` }))
+      : laterBatch ? [] : [candidate];
+    const hasNext = paged ? !laterBatch : items.length > 0;
     return json(response, 200, { cluster: "local", namespace, limit: 50, items,
-      continueToken: items.length ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1,
+      continueToken: hasNext ? "java-fixture-next" : undefined, ruleVersion: javaRuleVersion, scannedPods: 1,
       unresolved: items.length ? 1 : 0, unresolvedItems: items.length ? [{ pod: "pending-worker", container: "worker", node: "dev-node" }] : [],
       sessionRead: true, sessionCreate: javaRuntimeMode === "write",
       executionReason: javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : undefined });

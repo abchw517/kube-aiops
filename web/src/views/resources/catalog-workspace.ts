@@ -19,8 +19,8 @@ export async function loadCatalog(kind: Catalog): Promise<CatalogEntry[]> {
 function catalogRows(items: CatalogEntry[], page: CatalogPage): string {
   const { noun } = catalogDefinition(page.kind);
   return items.map(row => `<tr data-entry-id="${h(row.id)}"><td><button type="button" class="resource-name" data-catalog-action="detail">${h(row.name)}</button></td>
-    ${resourceCell(`${noun} ID`, `<div class="catalog-id"><code>${h(row.id)}</code>
-      <button type="button" class="button secondary catalog-quiet" data-catalog-action="copy" aria-label="复制 ${h(row.name)} 的 ID">复制</button></div>`)}
+    ${resourceCell(`${noun} ID`, `<div class="catalog-id"><button type="button" class="catalog-copy-id" data-catalog-action="copy"
+      title="点击复制 ID" aria-label="复制 ${h(row.name)} 的 ID ${h(row.id)}"><code>${h(row.id)}</code></button></div>`)}
     <td><div class="catalog-actions">${page.editable ? `<button type="button" class="button secondary catalog-quiet" data-catalog-action="edit">编辑</button>
       <details class="resource-row-menu"><summary aria-label="${h(row.name)}的更多操作">⋯</summary><div>
         <button type="button" class="button secondary catalog-danger" data-catalog-action="delete">删除</button></div></details>` :

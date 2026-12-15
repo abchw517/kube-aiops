@@ -1,3 +1,4 @@
+import { renderCursorPagination } from "../../components/pagination.ts";
 import { overviewSearch } from "../../domain/unified-diagnostics.ts";
 import { apiClient } from "../../api/client.ts";
 import type { Incident, IncidentDetail, IncidentEvidence, IncidentSeverity, IncidentStatus, IncidentTimelineEntry } from "../../api/generated.ts";
@@ -97,16 +98,13 @@ function sectionError(error: unknown): string {
 function sectionPageLinks(hash: string, key: string, next?: string): string {
   const params = detailQuery(hash);
   const path = hash.split("?")[0];
-  const links: string[] = [];
-  if (params.has(key)) {
-    params.delete(key);
-    links.push(`<a href="${escapeHtml(`${path}?${params}`)}">返回此区首页</a>`);
-  }
-  if (next) {
-    params.set(key, next);
-    links.push(`<a href="${escapeHtml(`${path}?${params}`)}">此区下一页</a>`);
-  }
-  return links.length ? `<nav class="pagination" aria-label="${key === "timelineFrom" ? "时间线分页" : "证据分页"}">${links.join("")}</nav>` : "";
+  const current = params.has(key);
+  params.delete(key);
+  const first = `${path}?${params}`;
+  if (next) params.set(key, next);
+  return renderCursorPagination({ label: key === "timelineFrom" ? "时间线分页" : "证据分页",
+    first: current ? { href: first } : undefined,
+    next: next ? { href: `${path}?${params}` } : undefined });
 }
 
 function renderTimeline(items: IncidentTimelineEntry[]): string {

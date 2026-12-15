@@ -511,3 +511,7 @@
 | SM-UT90-A 绑定与删除 | `TestPortalHolmesBindingWithoutFile` 覆盖发现、未知模型、更新、删除冲突、历史关联、继承档位保护及重绑。 |
 | SM-UT90-B MCP 授权 | `TestDiscoverMCPHandshakeAndToolAuthorization` 验证握手和会话，未在部署允许名单内或标为可写的工具不可选。模拟页面可生成配置并展示待部署。 |
 | SM-UT90-C 运行时生效 | 在目标实例加载配置后核对工具与范围。此为现场验收，页面生成成功不足以证明实例已加载。 |
+
+## 统一分页接入
+
+操作审计改用共享分页，默认 10 条、快捷 10/20/50 条、自定义 1–100 条及 URL 规则保持一致。记录范围显示筛选后的真实总量。 组件规范与验收见[前端 UI 统一分页](../portal-ui/05-unit-test-cases.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。

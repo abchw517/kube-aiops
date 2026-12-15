@@ -1,3 +1,4 @@
+import { bindPagination, renderPagination } from "../../components/pagination.ts";
 import { javaSessionTTLLabel, javaSessionTTLMinutes } from "./java-session-ttl.ts";
 import type { Cluster, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimePolicyStatus, JavaRuntimeSession, JavaRuntimeSessions, ObservabilityAlert } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
@@ -31,6 +32,10 @@ export interface JavaRuntimePage {
   taskScope?: boolean;
   taskCheckedAt?: number;
   taskFilter?: "active" | "day";
+  inventoryQuery?: string;
+  inventoryReady?: string;
+  inventoryPage?: string;
+  inventoryPageSize?: number;
   inventoryFilter?: "all" | "candidate" | "pending";
   overviewPolicy?: JavaRuntimePolicyStatus;
   overviewAlert?: ObservabilityAlert;
@@ -98,8 +103,31 @@ export function previewJavaRuntimeQuery(hash: string, viewer: string): JavaRunti
   if (view === "overview" && (cached.cursor || cached.podLabel || cached.limit !== 50)) return;
   return {
     ...cached, view, cachedResult: true, result: readOnlySnapshot(cached.result),
+    ...inventoryPaging(query),
     inventoryFilter: readInventoryFilter(query.get("filter")),
   };
+}
+
+const defaultRowPageSize = 10;
+const maxRowPageSize = 100;
+function positiveInteger(value: string | null | undefined, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
+  const number = Number(value);
+  return value && /^\d+$/.test(value) && Number.isSafeInteger(number) && number > 0 && number <= max ? number : fallback;
+}
+
+function inventoryPaging(query: URLSearchParams) {
+  const ready = query.get("ready");
+  return {
+    inventoryPage: query.get("instancePage") ?? undefined,
+    inventoryPageSize: positiveInteger(query.get("instanceSize"), defaultRowPageSize, maxRowPageSize),
+    inventoryQuery: (query.get("instanceQuery") ?? "").slice(0, 120),
+    inventoryReady: ready === "ready" || ready === "waiting" ? ready : "",
+  };
+}
+
+function replaceJavaListAddress(path: string, params: URLSearchParams): void {
+  const next = params.size ? `${path}?${params}` : path;
+  if (location.hash !== next) history.replaceState(history.state, "", next);
 }
 
 function readInventoryFilter(value: string | null): JavaRuntimePage["inventoryFilter"] {
@@ -137,6 +165,7 @@ export async function loadJavaRuntimePage(hash: string, viewer = "", canRemember
     cursor: view === "instances" ? query.get("continue") || undefined : undefined,
     podLabel: view === "instances" ? query.get("podLabel") || undefined : undefined,
     limit: view === "instances" && Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50,
+    ...inventoryPaging(query),
     inventoryFilter: readInventoryFilter(filter),
     taskScope: query.has("cluster") && query.has("namespace"),
     taskFilter: filter === "active" || filter === "day" ? filter : undefined,
@@ -248,7 +277,13 @@ const copy = {
 
 function scopedLink(page: JavaRuntimePage, view: "overview" | "instances" | "history" | "policy" | "rules" | "operations", cursor?: string, filter?: string): string {
   const query = new URLSearchParams({ cluster: page.cluster });
-  if (view === "instances") query.set("limit", String(page.limit));
+  if (view === "instances") {
+    query.set("limit", String(page.limit));
+    if (page.inventoryPageSize && page.inventoryPageSize !== defaultRowPageSize) query.set("instanceSize", String(page.inventoryPageSize));
+    if (page.inventoryQuery) query.set("instanceQuery", page.inventoryQuery);
+    if (page.inventoryReady && filter !== "pending") query.set("ready", page.inventoryReady);
+    if (page.inventoryPage && page.inventoryPage !== "1") query.set("instancePage", page.inventoryPage);
+  }
   if (page.environment) query.set("environment", page.environment);
   if (page.namespace) query.set("namespace", page.namespace);
   if (page.podLabel && (view === "instances" || view === "overview")) query.set("podLabel", page.podLabel);
@@ -274,7 +309,7 @@ function renderFilters(page: JavaRuntimePage): string {
       <datalist id="java-clusters"></datalist>
       <label>命名空间<select name="namespace" id="java-namespaces" required${page.namespaces?.length ? "" : " disabled"}>${options(page.namespaces ?? [], page.namespace, "请选择命名空间")}</select></label>
       ${page.view === "policy" || overview ? "" : `<label>Pod 标签过滤<input name="podLabel" maxlength="382" placeholder="language_type=java" value="${escapeHtml(page.podLabel ?? "")}" pattern="[^=,]+=[^=,]*"></label>`}
-      ${page.view === "policy" || overview ? "" : `<label>Pod 页大小<select name="limit">${options(limits, String(page.limit))}</select></label>`}
+      ${page.view === "policy" || overview ? "" : `<label>每批扫描 Pod 数<select name="limit">${options(limits, String(page.limit))}</select></label>`}
       <button class="button" type="submit" ${page.namespaces?.length ? "" : "disabled"}>${page.view === "policy" ? "刷新状态" : overview ? "刷新范围状态" : "查询实例"}</button>
     </form>
     <div class="java-runtime-scope-meta">
@@ -284,10 +319,10 @@ function renderFilters(page: JavaRuntimePage): string {
   </div>`;
 }
 
-function renderInventorySearch(pending = false): string {
+function renderInventorySearch(page: JavaRuntimePage, pending: boolean): string {
   return `<div class="java-runtime-filter java-runtime-search">
-    <label>搜索<input type="search" data-java-search placeholder="${pending ? "搜索本页 Pod 或容器" : "搜索本页服务或 Pod"}"></label>
-    ${pending ? "" : '<label>容器就绪状态<select data-java-ready><option value="">全部状态</option><option value="ready">已就绪</option><option value="waiting">未就绪</option></select></label>'}
+    <label>搜索<input type="search" data-java-search maxlength="120" value="${escapeHtml(page.inventoryQuery ?? "")}" placeholder="${pending ? "搜索本批 Pod 或容器" : "搜索本批服务或 Pod"}"></label>
+    ${pending ? "" : `<label>容器就绪状态<select data-java-ready><option value="">全部状态</option><option value="ready"${page.inventoryReady === "ready" ? " selected" : ""}>已就绪</option><option value="waiting"${page.inventoryReady === "waiting" ? " selected" : ""}>未就绪</option></select></label>`}
   </div>`;
 }
 
@@ -303,9 +338,9 @@ function renderRows(page: JavaRuntimePage, result: JavaRuntimeInstances): string
   const candidates = pending ? [] : result.items;
   const unresolved = filter === "all" || pending ? result.unresolvedItems ?? [] : [];
   if (!candidates.length && !unresolved.length) {
-    if (pending) return `<p class="muted java-runtime-message">${result.unresolved ? "当前 API 未提供待定位容器明细。" : "当前 Pod 页没有待定位容器。"}${result.continueToken ? "可查看下一页。" : ""}</p>`;
+    if (pending) return `<p class="muted java-runtime-message">${result.unresolved ? "当前 API 未提供待定位容器明细。" : "当前扫描批次没有待定位容器。"}${result.continueToken ? "可查看下一页。" : ""}</p>`;
     const hint = result.continueToken ? "可查看下一页。" : "请核对命名空间及 Pod 的 Java 标签。多容器 Pod 需明确指定 Java 业务容器。";
-    return `<p class="muted java-runtime-message">当前页没有发现 Java 容器。${hint}</p>`;
+    return `<p class="muted java-runtime-message">当前扫描批次没有发现 Java 容器。${hint}</p>`;
   }
   return `<div class="table-wrap"><table aria-label="Java JVM 候选实例">
     <thead><tr><th>服务 / Pod</th><th>容器 / 节点</th><th>容器状态</th><th>操作</th></tr></thead>
@@ -328,7 +363,7 @@ function renderRows(page: JavaRuntimePage, result: JavaRuntimeInstances): string
       <td><span class="status-pill warning">待定位</span></td>
       <td><button type="button" class="button secondary" data-java-instance-open="${candidates.length + index}">查看详情</button></td>
     </tr>`).join("")}</tbody>
-  </table></div><p class="muted java-runtime-message" data-java-no-matches hidden>本页没有匹配项。可清除筛选或查看其他页。</p>`;
+  </table></div><p class="muted java-runtime-message" data-java-no-matches hidden>本批没有匹配项。可清除筛选或继续扫描下一批。</p>`;
 }
 
 function executionMessage(result: JavaRuntimeInstances, item: JavaRuntimeInstance): string {
@@ -393,13 +428,12 @@ function renderTasks(page: JavaRuntimePage): string {
       <div class="java-row-actions"><a class="button secondary" href="${hTTLPolicy(page)}">会话有效期</a><a class="button secondary" href="${escapeHtml(scoped ? scopedLink(page, "history", undefined, page.taskFilter) : javaRuntimePaths.history)}" data-java-refresh>刷新列表</a></div></div>
     ${scoped ? `<p class="muted java-runtime-message">当前范围 · ${escapeHtml(page.cluster)} / ${escapeHtml(page.namespace)} · <a href="${javaRuntimePaths.history}">查看全部范围</a></p>` : ""}
     ${executionNotice ? `<p class="muted java-runtime-message">${executionNotice}</p>` : ""}
-    ${page.taskError ? `<p role="status" class="java-runtime-message">${escapeHtml(page.taskError)}</p>` : !tasks?.length
-      ? '<p class="muted java-runtime-message">暂无诊断任务。</p>'
-      : `<div class="java-runtime-filter java-runtime-search">
+    ${page.tasks?.length === 100 ? '<p class="muted java-runtime-message">分页与筛选覆盖最近读取的 100 条任务。</p>' : ""}
+    ${page.taskError ? `<p role="status" class="java-runtime-message">${escapeHtml(page.taskError)}</p>` : `<div class="java-runtime-filter java-runtime-search">
         <label>状态<select data-task-state><option value="">全部状态</option><option value="ongoing"${page.taskFilter === "active" ? " selected" : ""}>进行中</option><option value="day"${page.taskFilter === "day" ? " selected" : ""}>近 24 小时</option>${Object.entries(javaSessionLabels).filter(([state]) => isTerminalSession(state)).map(([state, label]) => `<option value="${state}">${label}</option>`).join("")}</select></label>
         <label>集群<select data-task-cluster>${options(clusters, "", "全部集群")}</select></label>
-        <label>搜索<input type="search" data-task-search placeholder="任务 ID / Pod / 容器"></label></div>
-        <div class="table-wrap"><table aria-label="Java 诊断任务">
+        <label>搜索<input type="search" data-task-search maxlength="120" placeholder="任务 ID / Pod / 容器"></label></div>
+        ${tasks.length ? `<div class="table-wrap"><table aria-label="Java 诊断任务">
           <thead><tr><th>任务 ID</th><th>目标 JVM</th><th>开始时间</th><th>实际耗时</th><th>会话有效期</th><th>到期时间</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>${tasks.map((task) => `<tr data-java-task data-recent="${isRecentJavaTask(task, page.taskCheckedAt ?? Date.now())}" data-state="${task.state}" data-cluster="${escapeHtml(task.target.cluster)}" data-search="${escapeHtml(`${task.id} ${task.target.pod} ${task.target.container} ${task.target.cluster} ${task.target.namespace}`.toLowerCase())}">
             <td data-label="任务 ID"><code title="${escapeHtml(task.id)}">${escapeHtml(task.id.slice(0, 12))}</code></td>
@@ -412,8 +446,8 @@ function renderTasks(page: JavaRuntimePage): string {
             <td data-label="操作"><div class="java-row-actions"><a class="button ${isTerminalSession(task.state) ? "secondary" : ""}" href="${escapeHtml(javaWorkbenchLink(task.id))}">${isTerminalSession(task.state) ? "查看结果" : "继续诊断"}</a>
               <button class="button secondary" type="button" data-java-task-detail="${escapeHtml(task.id)}">${task.state === "FAILED" ? "错误详情" : "详情"}</button></div></td>
           </tr>`).join("")}</tbody>
-        </table></div>
-        <p class="muted java-runtime-message" data-task-count aria-live="polite"></p><nav aria-label="诊断任务分页" class="java-runtime-pagination"><button class="button secondary" data-task-prev>上一页</button><button class="button secondary" data-task-next>下一页</button></nav>`
+        </table></div>` : '<p class="muted java-runtime-message">暂无诊断任务。</p>'}
+        <div class="java-task-pagination" data-task-pagination></div>`
     }</section>`;
 }
 
@@ -463,20 +497,16 @@ export function renderJavaRuntimePage(page: JavaRuntimePage): string {
         </section>
         ${view === "overview" ? renderJavaRuntimeOverview(page, (target, filter) => scopedLink(page, target, undefined, filter)) :
         `<section class="panel java-runtime-workspace" aria-label="JVM 工作区">
-        <section class="table-panel java-runtime-table" id="java-inventory-panel"><div class="panel-heading java-inventory-heading"><div><h2>${pending ? "业务容器待定位" : mixed ? "JVM 候选与待定位容器" : "JVM 候选实例"}</h2>${page.result ? `<p class="muted" data-java-inventory-count>本页 ${inventoryCount} 个${inventoryLabel}</p>` : ""}</div>
+        <section class="table-panel java-runtime-table" id="java-inventory-panel"><div class="panel-heading java-inventory-heading"><div><h2>${pending ? "业务容器待定位" : mixed ? "JVM 候选与待定位容器" : "JVM 候选实例"}</h2>${page.result ? `<p class="muted" data-java-inventory-count>本批 ${inventoryCount} 个${inventoryLabel}</p>` : ""}</div>
           <div class="java-runtime-filter java-runtime-search"><label>发现结果<select data-java-inventory-filter>
             ${Object.entries({ all: "全部", candidate: "Java 候选", pending: "业务容器待定位" }).map(([value, label]) =>
               `<option value="${value}"${value === (page.inventoryFilter ?? "candidate") ? " selected" : ""}>${label}</option>`).join("")}
           </select></label></div>
-          ${inventoryCount ? renderInventorySearch(pending) : ""}</div>
+          ${page.result ? renderInventorySearch(page, pending) : ""}</div>
           ${page.result ? renderRows(page, page.result) : page.discoveryError ? "" :
             '<p class="muted java-runtime-message">选择诊断范围后查询当前命名空间中的 Java 候选容器。</p>'}
-          ${page.result?.scannedPods !== undefined ? `<p class="muted java-runtime-message">当前页扫描 ${page.result.scannedPods} 个 Pod · ${page.result.items.length} 个候选 · ${page.result.unresolved ?? 0} 个容器待定位 · ${page.result.ruleVersion ? `规则 v${page.result.ruleVersion}` : "内置规则"}</p>` : ""}
-          <div class="java-runtime-pagination">
-            ${page.previousCursors?.length && page.cursor && !page.cachedResult ? `<a class="button secondary" data-java-runtime-prev href="${escapeHtml(scopedLink(page, "instances", page.previousCursors.at(-1), page.inventoryFilter))}">上一页</a>` : ""}
-            ${page.cursor && !page.cachedResult ? `<a class="button secondary" href="${escapeHtml(scopedLink(page, "instances", undefined, page.inventoryFilter))}">返回第一页</a>` : ""}
-            ${!page.cachedResult && page.result?.continueToken ? `<a class="button secondary" data-java-runtime-next href="${escapeHtml(scopedLink(page, "instances", page.result.continueToken, page.inventoryFilter))}">下一页</a>` : ""}
-          </div>
+          ${page.result?.scannedPods !== undefined ? `<p class="muted java-runtime-message">本批扫描 ${page.result.scannedPods} 个 Pod · ${page.result.items.length} 个候选 · ${page.result.unresolved ?? 0} 个容器待定位 · ${page.result.ruleVersion ? `规则 v${page.result.ruleVersion}` : "内置规则"}</p>` : ""}
+          ${page.result ? '<div class="java-instance-pagination" data-java-instance-pagination></div>' : ""}
         </section>
         </section>
         ${page.result && !pending ? instanceDetails(page, page.result) : ""}
@@ -521,33 +551,117 @@ function bindTaskDetails(root: HTMLElement, tasks: JavaRuntimeSession[]): void {
   dialog.addEventListener("close", () => { generation++; evidence.replaceChildren(); });
 }
 
-function bindHistory(root: HTMLElement): void {
+function bindHistory(root: HTMLElement, pageData: JavaRuntimePage): void {
   const rows = [...root.querySelectorAll<HTMLTableRowElement>("[data-java-task]")];
   const state = root.querySelector<HTMLSelectElement>("[data-task-state]");
   const cluster = root.querySelector<HTMLSelectElement>("[data-task-cluster]");
   const search = root.querySelector<HTMLInputElement>("[data-task-search]");
-  const count = root.querySelector<HTMLElement>("[data-task-count]");
-  const prev = root.querySelector<HTMLButtonElement>("[data-task-prev]");
-  const next = root.querySelector<HTMLButtonElement>("[data-task-next]");
-  if (!state || !cluster || !search || !count || !prev || !next) return;
-  const pageSize = 10;
-  let page = 0;
-  function render(): void {
-    if (!state || !cluster || !search || !count || !prev || !next) return;
+  const pager = root.querySelector<HTMLElement>("[data-task-pagination]");
+  if (!state || !cluster || !search || !pager) return;
+  const [path = javaRuntimePaths.history, queryString] = location.hash.split("?", 2);
+  const params = new URLSearchParams(queryString);
+  const taskState = params.get("taskState");
+  const taskCluster = params.get("taskCluster");
+  if (taskState === "all") state.value = "";
+  else if (taskState && [...state.options].some(option => option.value === taskState)) state.value = taskState;
+  if (taskCluster && [...cluster.options].some(option => option.value === taskCluster)) cluster.value = taskCluster;
+  search.value = (params.get("taskSearch") ?? "").slice(0, 120);
+  let pageSize = positiveInteger(params.get("taskSize"), defaultRowPageSize, maxRowPageSize);
+  let page = positiveInteger(params.get("taskPage"), 1);
+  function render(save = false): void {
+    if (!state || !cluster || !search || !pager) return;
     const query = search.value.trim().toLowerCase();
     const matches = rows.filter(({ dataset }) =>
       (!state.value || (state.value === "ongoing" ? !isTerminalSession(dataset.state ?? "") : state.value === "day" ? dataset.recent === "true" : dataset.state === state.value)) &&
       (!cluster.value || dataset.cluster === cluster.value) && dataset.search?.includes(query));
-    const shown = new Set(matches.slice(page * pageSize, (page + 1) * pageSize));
+    page = Math.min(page, Math.max(1, Math.ceil(matches.length / pageSize)));
+    const shown = new Set(matches.slice((page - 1) * pageSize, page * pageSize));
     for (const row of rows) row.hidden = !shown.has(row);
-    count.textContent = matches.length ? `匹配 ${matches.length} 条 · 第 ${page + 1} / ${Math.ceil(matches.length / pageSize)} 页` : "没有匹配的诊断任务。";
-    prev.disabled = page === 0;
-    next.disabled = (page + 1) * pageSize >= matches.length;
+    pager.innerHTML = renderPagination({ label: "诊断任务分页", page, total: matches.length, size: pageSize,
+      previous: { attributes: { "data-task-prev": true } }, next: { attributes: { "data-task-next": true } },
+      partial: (pageData.tasks?.length ?? 0) >= 100,
+      summaryAttributes: { "data-task-count": true },
+      limit: { value: pageSize, custom: { id: "task-page-limit", name: "limit", max: maxRowPageSize } } });
+    if (save) {
+      const filters = {
+        taskState: state.value || (params.has("filter") ? "all" : ""),
+        taskCluster: cluster.value,
+        taskSearch: search.value.trim(),
+        taskSize: pageSize === defaultRowPageSize ? "" : String(pageSize),
+        taskPage: page === 1 ? "" : String(page),
+      };
+      for (const [key, value] of Object.entries(filters)) {
+        if (value) params.set(key, value);
+        else params.delete(key);
+      }
+      replaceJavaListAddress(path, params);
+    }
   }
-  for (const field of [state, cluster, search]) field.addEventListener("input", () => { page = 0; render(); });
-  prev.addEventListener("click", () => { page -= 1; render(); });
-  next.addEventListener("click", () => { page += 1; render(); });
+  for (const field of [state, cluster, search]) field.addEventListener("input", () => { page = 1; render(true); });
+  bindPagination(pager, () => ({ page, size: pageSize }), (next, size) => { page = next; pageSize = size; render(true); });
   render();
+}
+
+function bindInventoryPagination(root: HTMLElement, page: JavaRuntimePage): void {
+  const pager = root.querySelector<HTMLElement>("[data-java-instance-pagination]");
+  if (!pager || !page.result) return;
+  const search = root.querySelector<HTMLInputElement>("[data-java-search]");
+  const ready = root.querySelector<HTMLSelectElement>("[data-java-ready]");
+  const rows = [...root.querySelectorAll<HTMLTableRowElement>("[data-java-instance]")];
+  const noMatches = root.querySelector<HTMLElement>("[data-java-no-matches]");
+  const count = root.querySelector<HTMLElement>("[data-java-inventory-count]");
+  const result = page.result;
+  let rowPage = positiveInteger(page.inventoryPage, 1);
+  let pageSize = page.inventoryPageSize ?? defaultRowPageSize;
+
+  function render(last = false, save = false): void {
+    if (!pager) return;
+    const query = search?.value.trim().toLowerCase() ?? "";
+    const matches = rows.filter(row => row.dataset.search?.includes(query) && (!ready?.value || row.dataset.ready === ready.value));
+    const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+    rowPage = last ? pages : Math.min(rowPage, pages);
+    const start = (rowPage - 1) * pageSize;
+    const end = Math.min(start + pageSize, matches.length);
+    const visible = new Set(matches.slice(start, end));
+    for (const row of rows) row.hidden = !visible.has(row);
+    if (noMatches) noMatches.hidden = matches.length > 0;
+    const noun = page.inventoryFilter === "pending" ? "待定位" : page.inventoryFilter === "all" ? "结果" : "候选";
+    if (count) count.textContent = `本批 ${rows.length} 个${noun}${matches.length === rows.length ? "" : ` · 筛选后 ${matches.length} 个`}`;
+    page.inventoryPage = String(rowPage);
+    page.inventoryPageSize = pageSize;
+    page.inventoryQuery = search?.value.trim() ?? "";
+    page.inventoryReady = ready?.value ?? "";
+    const batchLink = (cursor?: string, targetRowPage?: string) =>
+      scopedLink({ ...page, inventoryPage: targetRowPage }, "instances", cursor, page.inventoryFilter);
+    const previous = page.previousCursors?.at(-1);
+    pager.innerHTML = renderPagination({
+      label: "JVM 实例分页", pageLabel: `批内 ${rowPage} / ${pages} 页`,
+      summary: `显示本批第 ${matches.length ? start + 1 : 0}–${end} 条 · 本批匹配 ${matches.length} 条`,
+      previous: rowPage > 1 ? { attributes: { "data-instance-row-previous": true } } :
+        !page.cachedResult && page.cursor && previous !== undefined
+          ? { href: batchLink(previous, "last"), attributes: { "data-java-runtime-prev": true, "aria-label": "上一页 · 上一批 Pod" } } : undefined,
+      next: rowPage < pages ? { attributes: { "data-instance-row-next": true } } :
+        !page.cachedResult && result.continueToken
+          ? { href: batchLink(result.continueToken), attributes: { "data-java-runtime-next": true, "aria-label": "下一页 · 下一批 Pod" } } : undefined,
+      first: !page.cachedResult && page.cursor ? { href: batchLink(), attributes: { "aria-label": "返回首页 · 首批 Pod" } } : undefined,
+      limit: { value: pageSize, attributes: { "data-instance-limit": true },
+        custom: { id: "instance-page-limit", name: "limit", max: maxRowPageSize } },
+    });
+    if (save && !page.cachedResult) {
+      const [path = javaRuntimePaths.instances, queryString] = batchLink(page.cursor, String(rowPage)).split("?", 2);
+      replaceJavaListAddress(path, new URLSearchParams(queryString));
+    }
+  }
+  const reset = () => { rowPage = 1; render(false, true); };
+  search?.addEventListener("input", reset);
+  ready?.addEventListener("change", reset);
+  bindPagination(pager, () => ({ page: rowPage, size: pageSize }), (next, size) => {
+    rowPage = next;
+    pageSize = size;
+    render(false, true);
+  });
+  const last = page.inventoryPage === "last";
+  render(last, last);
 }
 
 export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, refresh: () => void): void {
@@ -563,7 +677,7 @@ export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, re
     event.preventDefault();
     refresh();
   });
-  if (page.view === "history") bindHistory(root);
+  if (page.view === "history") bindHistory(root, page);
 
   const form = root.querySelector<HTMLFormElement>("[data-java-runtime-filter]");
   const cluster = form?.querySelector<HTMLInputElement | HTMLSelectElement>('[name="cluster"]');
@@ -634,7 +748,7 @@ export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, re
       event.preventDefault();
       const data = new FormData(form);
       const selected = { ...page, cluster: String(data.get("cluster")).trim(), namespace: String(data.get("namespace")).trim(),
-        environment: environment.value, podLabel: String(data.get("podLabel") ?? "").trim() || undefined, limit: Number(data.get("limit") ?? page.limit) };
+        inventoryPage: undefined, environment: environment.value, podLabel: String(data.get("podLabel") ?? "").trim() || undefined, limit: Number(data.get("limit") ?? page.limit) };
       if (!selected.cluster || !selected.namespace) return;
       const catalogCluster = page.clusters?.find(({ id }) => id === selected.cluster);
       if (catalogCluster && catalogCluster.environment !== selected.environment) selected.environment = "";
@@ -646,22 +760,9 @@ export function bindJavaRuntimePage(root: HTMLElement, page: JavaRuntimePage, re
 
   const inventoryFilter = root.querySelector<HTMLSelectElement>("[data-java-inventory-filter]");
   inventoryFilter?.addEventListener("change", () => {
-    window.location.hash = scopedLink(page, "instances", page.cursor, inventoryFilter.value);
+    window.location.hash = scopedLink({ ...page, inventoryPage: undefined }, "instances", page.cursor, inventoryFilter.value);
   });
-  const search = root.querySelector<HTMLInputElement>("[data-java-search]");
-  const ready = root.querySelector<HTMLSelectElement>("[data-java-ready]");
-  const rows = [...root.querySelectorAll<HTMLTableRowElement>("[data-java-instance]")];
-  const noMatches = root.querySelector<HTMLElement>("[data-java-no-matches]");
-  const count = root.querySelector<HTMLElement>("[data-java-inventory-count]");
-  const filterRows = () => {
-    const query = search?.value.trim().toLowerCase() ?? "";
-    for (const row of rows) row.hidden = !row.dataset.search?.includes(query) || Boolean(ready?.value && row.dataset.ready !== ready.value);
-    const matched = rows.filter((row) => !row.hidden).length;
-    if (noMatches) noMatches.hidden = matched > 0;
-    if (count) count.textContent = `本页 ${rows.length} 个${page.inventoryFilter === "pending" ? "待定位" : page.inventoryFilter === "all" ? "结果" : "候选"}${matched === rows.length ? "" : ` · 筛选后 ${matched} 个`}`;
-  };
-  search?.addEventListener("input", filterRows);
-  ready?.addEventListener("change", filterRows);
+  bindInventoryPagination(root, page);
   for (const button of root.querySelectorAll<HTMLButtonElement>("[data-java-instance-open]")) {
     button.addEventListener("click", () => {
       root.querySelector<HTMLDialogElement>(`[data-java-instance-detail="${button.dataset.javaInstanceOpen}"]`)?.showModal();

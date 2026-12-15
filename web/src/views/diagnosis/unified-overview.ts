@@ -1,4 +1,5 @@
 import { recentTarget } from "../../domain/assistant-skills.ts";
+import { renderPagination } from "../../components/pagination.ts";
 import { readWebhookAlerts } from "../integrations/workspace.ts";
 import { bindHealthInvestigation } from "./health-investigation.ts";
 import { createOverviewClient } from "../../api/client.ts";
@@ -355,7 +356,7 @@ function renderRecent(rows: Overview["records"], query: URLSearchParams, canRead
       <div data-recent-items>${results ? `<div class="table-head" aria-hidden="true"><span>诊断内容</span><span>级别与状态</span><span>主机或实例</span><span>来源</span><span>首次发现 ↓ UTC+8</span><span>操作</span></div>
         <div class="unified-recent" role="list" aria-label="按首次发现倒序的诊断记录">${results}</div>` : `<div class="empty"><p>${!available ? "最近诊断暂不可用" : rows.length ? "没有符合当前筛选的诊断记录。" : incomplete ? "当前范围尚未取得诊断记录" : "当前范围暂无诊断记录"}</p>
         ${available && rows.length ? '<button class="btn" type="button" data-recent-clear>清除筛选</button>' : available ? `<a href="${clearScope(query)}">清除总览筛选</a>` : ""}</div>`}</div>
-      <div data-recent-pager>${results ? renderRecordPager(page, pages, size, start, end, filtered.length, incomplete) : ""}</div>
+      <div data-recent-pager>${available ? renderRecordPager(page, pages, size, filtered.length, incomplete) : ""}</div>
     </section></section>`;
 }
 
@@ -364,27 +365,15 @@ function recentCount(filtered: ReturnType<typeof filterRecent>, available: boole
     <span class="summary-num"><b>${filtered.filter(({row}) => row.severity === "critical").length}</b> 条严重</span>` : '<span class="summary-num">数据暂不可用</span>';
 }
 
-function renderRecordPager(page: number, pages: number, size: number, start: number, end: number, total: number, incomplete: boolean): string {
-  const choices = [...new Set<number>([...overviewPageSizes, size])].sort((a, b) => a - b);
-  return `<footer class="pager row between">
-    <span class="muted">显示第 ${start + 1}–${end} 条 · ${incomplete ? "已获取" : "共"} ${total} 条</span>
-    <nav class="audit-pagination" aria-label="最近诊断分页">
-      <button class="btn" type="button" aria-label="上一页" data-overview-page="${page - 1}"${page <= 1 ? " disabled" : ""}>上一页</button>
-      <span class="audit-page-number">第 ${page} / ${pages} 页</span>
-      <button class="btn" type="button" aria-label="下一页" data-overview-page="${page + 1}"${page >= pages ? " disabled" : ""}>下一页</button>
-      <select data-overview-limit aria-label="每页条数" aria-controls="overview-custom-limit">${choices.map(count =>
-        `<option value="${count}"${count === size ? " selected" : ""}>${count} 条/页</option>`).join("")}
-        <option value="custom">自定义…</option></select>
-    </nav>
-    <form class="audit-limit-editor" id="overview-custom-limit" hidden novalidate>
-      <label>自定义每页条数<input name="limit" type="number" min="1" max="${maxOverviewPageSize}" step="1" required
-        aria-describedby="overview-limit-hint overview-limit-error"></label>
-      <small id="overview-limit-hint">1–${maxOverviewPageSize} 条</small>
-      <button class="button" type="submit">应用</button>
-      <button class="button secondary" type="button" data-overview-cancel-limit>取消</button>
-      <p class="overview-limit-error" id="overview-limit-error" role="alert"></p>
-    </form>
-  </footer>`;
+function renderRecordPager(page: number, pages: number, size: number, total: number, incomplete: boolean): string {
+  return renderPagination({
+    label: "最近诊断分页", page, pages, size, total, partial: incomplete,
+    previous: { attributes: { "data-overview-page": page - 1 } },
+    next: { attributes: { "data-overview-page": page + 1 } },
+    limit: { value: size, options: overviewPageSizes, attributes: { "data-overview-limit": true },
+      custom: { id: "overview-custom-limit", max: maxOverviewPageSize, name: "limit",
+        cancelAttributes: { "data-overview-cancel-limit": true }, errorId: "overview-limit-error" } },
+  });
 }
 
 function bindUnifiedOverview(root: HTMLElement, trend: Trend, query: URLSearchParams,

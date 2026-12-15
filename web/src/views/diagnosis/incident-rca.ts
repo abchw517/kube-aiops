@@ -1,3 +1,4 @@
+import { renderCursorPagination } from "../../components/pagination.ts";
 import { apiClient } from "../../api/client.ts";
 import type { IncidentEvidence, RCAConclusion, RCATask } from "../../api/generated.ts";
 import { escapeHtml, formatTimestamp } from "../../components/html.ts";
@@ -55,8 +56,9 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
         ${formatTimestamp(item.createdAt)} · ${states[item.state]}</a>
       <span> · ${escapeHtml(item.actor)}</span>
     </li>`).join("")}</ul>` : "<p>暂无分析任务。</p>"}
-    ${after ? `<a class="button secondary" ${workspace.embedded ? "data-embedded-rca-link" : ""} href="${escapeHtml(incidentSubview(id, "rca", hash))}">返回最新任务</a>` : ""}
-    ${next ? `<a class="button secondary" ${workspace.embedded ? "data-embedded-rca-link" : ""} href="${escapeHtml(incidentSubview(id, "rca", hash, { runsFrom: next }))}">更早任务</a>` : ""}
+    ${renderCursorPagination({ label: "根因分析运行记录分页", count: history.items.length,
+      first: after ? { href: incidentSubview(id, "rca", hash), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined,
+      next: next ? { href: incidentSubview(id, "rca", hash, { runsFrom: next }), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined })}
   </section>` : ""}`;
   return { html, caps, job };
 }

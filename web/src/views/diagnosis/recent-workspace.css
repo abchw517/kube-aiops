@@ -53,7 +53,6 @@
 .recent-workspace .pill.good::before, .recent-workspace .pill.bad::before, .recent-workspace .pill.warn::before { content:"";width:5px;height:5px;border-radius:50%;background:currentColor }
 .recent-workspace .time { font-size:13px;font-variant-numeric:tabular-nums }
 .recent-workspace .origin { font-weight:500;font-size:13px }
-.recent-workspace .pager { margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px }
 .recent-workspace .empty { padding:36px 12px;text-align:center;color:var(--muted) }
 .recent-workspace .empty p { margin-bottom:10px }
 .recent-workspace .notice { border-radius:var(--section-radius);padding:10px 12px;background:var(--accent-soft);color:var(--accent);font-size:14px }
@@ -133,8 +132,6 @@
 .recent-workspace #workbench .finding-review-actions { margin-top:8px; }
 .recent-workspace #workbench .incident-header h2 { font-size:16px; margin-bottom:6px; }
 .recent-workspace .filters select { width:100%; }
-.recent-workspace .audit-pagination { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
-.recent-workspace .audit-limit-editor { margin-top:8px; }
 
 .recent-workspace [data-record-detail], .recent-workspace [data-record-ai], .recent-workspace [data-record-enrichment], .recent-workspace [data-investigation-content] { display:grid; min-width:0; gap:11px; }
 .recent-workspace a.problem { text-decoration:none; }

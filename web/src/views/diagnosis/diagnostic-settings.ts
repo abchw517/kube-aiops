@@ -1,3 +1,4 @@
+import { renderCursorPagination } from "../../components/pagination.ts";
 import { apiClient } from "../../api/client.ts";
 import type { CreateIncidentScope, DiagnosticPolicy, PolicyInput } from "../../api/generated.ts";
 import { escapeHtml, formatTimestamp } from "../../components/html.ts";
@@ -41,10 +42,9 @@ function options(items: Record<string, string>, selected: string): string {
 }
 
 function paging(path: string, after: string | undefined, next: string | undefined): string {
-  return after || next ? `<nav class="pagination" aria-label="列表分页">
-    ${after ? `<a class="button secondary" href="${path}">返回首页</a>` : ""}
-    ${next ? `<a class="button secondary" href="${path}?continue=${encodeURIComponent(next)}">下一页</a>` : ""}
-  </nav>` : "";
+  return renderCursorPagination({ label: "列表分页",
+    first: after ? { href: path } : undefined,
+    next: next ? { href: `${path}?continue=${encodeURIComponent(next)}` } : undefined });
 }
 
 function policyForm(p?: DiagnosticPolicy): string {

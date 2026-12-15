@@ -1,0 +1,36 @@
+/* Shared pagination owns its layout, independent of page forms and list styles. */
+.list-pagination {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 16px; margin-top: 10px; padding: 10px 0 0; border-top: 1px solid var(--line);
+  font-size: var(--text-label); font-variant-numeric: tabular-nums;
+}
+.list-pagination .page-summary { color: var(--muted); margin-right: auto; }
+.list-pagination .page-navigation { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; margin-left: auto; }
+.list-pagination .page-control {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: auto; min-height: 34px;
+  padding: 5px 10px; border: 1px solid var(--control-line); border-radius: var(--control-radius);
+  background: var(--surface); color: var(--ink); font: inherit; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.list-pagination .page-control:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.list-pagination .page-control:disabled { opacity: .48; cursor: default; }
+.list-pagination .page-number { color: var(--ink); white-space: nowrap; }
+.list-pagination select.page-size {
+  flex: none; width: auto; max-width: 100%; min-height: 34px; padding: 5px 9px;
+  border: 1px solid var(--control-line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font: inherit;
+}
+.list-pagination .page-size-editor { display: flex; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin: 0; }
+.list-pagination .page-size-editor[hidden] { display: none; }
+.list-pagination .page-size-editor label { display: flex; align-items: center; gap: 6px; }
+.list-pagination .page-size-editor input { width: 5rem; min-height: 34px; }
+.list-pagination .page-error { flex-basis: 100%; color: var(--critical-ink); text-align: right; margin: 0; }
+@media (max-width: 560px) {
+  .list-pagination .page-summary { flex-basis: 100%; }
+  .list-pagination .page-navigation { gap: 6px; max-width: 100%; }
+  .list-pagination .page-control { padding-inline: 8px; }
+}
+@media (max-width: 380px) {
+  .list-pagination .page-navigation { font-size: 12px; gap: 3px; }
+  .list-pagination .page-control { padding-inline: 3px; }
+  .list-pagination select.page-size { width: 74px; padding-inline: 2px; }
+  .list-pagination .page-number { word-spacing: -2px; }
+}

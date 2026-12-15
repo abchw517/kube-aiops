@@ -43,3 +43,30 @@
 
 - PC-T90 补充。核对 `web/src/app.ts`、`web/src/domain/portal-navigation.ts` 和共享工作区样式的深链与窄屏。维护全站原型及模块场景的导航链接。
 - 日志修复入口为 `api/internal/portal/main.go` 的 Logger 初始化及 `web/Dockerfile` 的 NGINX 时区。API、Web 镜像需分别验证。
+
+## 统一分页子功能
+
+已增加共享渲染、样式及事件绑定，并迁移现有分页调用。新分页接入时传递真实数据和业务回调，游标服务调用 `renderCursorPagination`。组件示例由 `node web/scripts/pagination-prototype.mjs` 从实际组件生成，重生成后核对交互。共享单元测试位于 `web/tests/pagination.test.ts`，浏览器回归覆盖操作审计与任务条数切换。
+
+[共享组件交互原型](pagination.html)
+
+共享组件接入示例使用稳定容器接收委托事件。业务回调负责重新查询或截取记录，更新当前状态后重新调用渲染函数。控件本身不触发接口请求。
+
+```ts
+import { renderPagination, bindPagination } from "../../components/pagination.ts";
+
+function paintPager() {
+  host.innerHTML = renderPagination({
+    label: "业务记录分页", page: state.page, size: state.size, total: state.total,
+    previous: {}, next: {},
+    limit: { value: state.size, custom: { id: "records-limit", name: "limit", max: 100 } },
+  });
+}
+bindPagination(host, () => state, async (page, size) => {
+  // 按业务实现防重复提交、错误恢复及请求过期检查。
+  await loadRecords(page, size);
+  paintPager();
+});
+```
+
+路由型列表可以通过 `PageAction.href` 提供已保留筛选条件的地址，组件统一转义。仅游标接口使用 `renderCursorPagination`。审计等已具备异步控制器的业务复用组件渲染函数，其请求状态、URL 及聚焦行为继续由业务控制器管理。

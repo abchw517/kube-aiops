@@ -1,3 +1,4 @@
+import { renderPagination } from "../../components/pagination.ts";
 import { bindWikiFeedback, renderFeedback } from "./wiki-feedback.ts";
 import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
 import { authorizationDeniedState } from "../../components/states.ts";
@@ -124,7 +125,7 @@ function renderSearch(data: WikiPage, query: URLSearchParams, admin: boolean, ac
     const next = startAtFirstPage(query);
     if (page === data.page + 1 && data.nextCursor) next.set("cursor", data.nextCursor);
     else if (page > 1) next.set("page", String(page));
-    return h(resultsHref(next));
+    return resultsHref(next);
   };
   const active = [["q", "关键词"], ...filters];
   const term = query.get("q") ?? "";
@@ -179,10 +180,8 @@ function renderSearch(data: WikiPage, query: URLSearchParams, admin: boolean, ac
           `<div class="wiki-empty"><strong>${chips.length ? "暂无符合筛选条件的文档" : "知识库暂无文档"}</strong>
             <p>${chips.length ? "尝试缩短关键词或移除筛选条件。" : "已发布的知识会显示在此处。"}</p>
             ${chips.length ? '<a href="#/wiki">清除全部条件</a>' : ""}</div>`}
-        ${data.page > 1 || data.page * data.pageSize < data.total ? `<nav class="pagination" aria-label="文档分页">
-          ${data.page > 1 ? `<a class="button secondary" href="${pageHref(data.page - 1)}">上一页</a>` : ""}
-          <span class="wiki-result-count">第 ${data.page} / ${Math.max(1, Math.ceil(data.total / data.pageSize))} 页</span>
-          ${data.page * data.pageSize < data.total ? `<a class="button secondary" href="${pageHref(data.page + 1)}">下一页</a>` : ""}</nav>` : ""}
+        ${renderPagination({ label: "文档分页", page: data.page, total: data.total, size: data.pageSize,
+          previous: { href: pageHref(data.page - 1) }, next: { href: pageHref(data.page + 1) } })}
       </section>
     </div>
     <dialog class="wiki-preview" data-wiki-preview-drawer aria-labelledby="wiki-preview-title">

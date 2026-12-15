@@ -461,3 +461,30 @@ CI #577 在 Kubernetes Schema 检查中报 `missing 'kind' key`。规则继续�
 ## 浅蓝工作区
 
 核对折线和堆叠图同日总量一致。切换环图后检查数量、过滤和恢复。390 px 下查看任务到期时间及详情，翻页和状态过滤不得显示隐藏行。 [交互原型](../portal-ui/layout.html#tasks)
+
+## 统一分页接入
+
+最近诊断、诊断任务及各游标列表统一调用共享分页。Arthas 任务支持条数设置，筛选后回到第一页。实例扫描的 limit 仍由发现查询设置管理。 组件规范与验收见[前端 UI 统一分页](../portal-ui/05-unit-test-cases.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+## JVM 操作记录分页
+
+61 条样例以 10 条分页共 7 页，切换自定义 13 条共 5 页，刷新保持有效条数。后端验证末页、越界回到末页、空结果、非法参数及旧游标兼容。历史业务绑定只能统计并读取有权记录。浏览器验证筛选后回第一页，查询失败保留当前有效记录，403 清空列表及分页。
+
+[共享分页交互原型](../portal-ui/pagination.html#jvm-operations)
+
+本次验证记录如下。
+
+- 53 项前端单元测试、TypeScript 类型检查、生产构建及完整浏览器 E2E 通过。
+- `TestJavaOperationsNumberedPagination` 验证真实 SQLite 上的分页、筛选总数、越界页、非法参数和旧游标兼容。
+- `TestJavaAuditRestrictsHistoricalBusinessRecords` 验证历史业务授权约束同时用于页码模式的列表与总数。
+- 启用本地 Chromium 的 `TestJavaRuntimeSessionPortal` 通过浏览器 → Portal API → SQLite 联调，验证每页条数及筛选，同时回归会话、证据调查和镜像发布回滚。
+- 本地模拟服务验证 1440、390、320 px 无整页横向溢出，失败翻页可重试，筛选更新后的过期响应被忽略，403 后清空记录和分页。
+- OpenAPI 契约检查、Go vet 通过。lint 维持已有 23 项警告。未访问真实集群、告警服务或模型。
+
+## 诊断任务与 JVM 实例分页
+
+验证诊断任务第 2 页刷新恢复及筛选复位。验证 12 个候选默认显示 10 条、批内第二页、继续扫描、上一批末页、刷新恢复、自定义 3 条和关键词匹配后回到第一页。
+
+[统一分页交互原型](../portal-ui/pagination.html#jvm-instances)
+
+本次验证通过 TypeScript 类型检查、53 项前端单元测试、生产构建和完整浏览器端到端回归。两页在 1440、390、320 px 下无整页横向溢出。使用模拟接口验证跨批翻页和原型交互。

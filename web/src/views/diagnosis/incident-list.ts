@@ -1,3 +1,4 @@
+import { renderCursorPagination } from "../../components/pagination.ts";
 import { apiClient } from "../../api/client.ts";
 import { ApiError, type Cluster, type CreateIncidentInput, type Incident, type IncidentSeverity, type ListIncidentsParams } from "../../api/generated.ts";
 import { escapeHtml, formatTimestamp } from "../../components/html.ts";
@@ -105,10 +106,9 @@ export async function loadIncidentWorkspace(hash: string, overview: boolean, can
       ${metrics.map(([label, count], n) => `<div class="metric-card metric-${["total", "critical", "warning", "info"][n]}"><span>${label}</span><strong>${count ?? "暂不可用"}</strong></div>`).join("")}
     </section>
     ${table}
-    ${params.continue || page.pagination.continue ? `<nav class="pagination" aria-label="故障分页">
-      ${params.continue ? `<a class="button secondary" href="${incidentEvents}?${escapeHtml(firstQuery)}">返回首页</a>` : ""}
-      ${page.pagination.continue ? `<a class="button secondary" href="${incidentEvents}?${escapeHtml(incidentQuery({ ...params, continue: page.pagination.continue }))}">下一页</a>` : ""}
-    </nav>` : ""}
+    ${renderCursorPagination({ label: "故障分页", count: page.items.length,
+      first: params.continue ? { href: `${incidentEvents}?${firstQuery}` } : undefined,
+      next: page.pagination.continue ? { href: `${incidentEvents}?${incidentQuery({ ...params, continue: page.pagination.continue })}` } : undefined })}
   </div>`;
 }
 

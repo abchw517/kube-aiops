@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>统一分页 · kube-aiops</title>
+<style>/* Portal 语义色。交互蓝与成功、告警、危险状态分开。 */
+:root {
+  --ink: #202c41;
+  --muted: #596a82;
+  --surface: #fff;
+  --surface-soft: #f5f7fb;
+  --surface-raised: #f8faff;
+  --field-bg: #fff;
+  --bg: #eff4fa;
+  --line: #e5ebf3;
+  --control-line: #ccd6e4;
+  --brand-blue: #087df5;
+  --accent: #066acb;
+  --accent-hover: #055bb5;
+  --accent-soft: #e3f3ff;
+  --accent-line: #9bcfff;
+  --focus: #237cd2;
+  --teal: #087e77;
+  --red: #bc3544;
+  --critical-surface: #fff0f1;
+  --critical-ink: #bf3148;
+  --warning-surface: #fff4df;
+  --warning-ink: #975b04;
+  --info-surface: #eaf4ff;
+  --info-ink: #1264aa;
+  --ai-surface: #eef1ff;
+  --ai-ink: #4b50b4;
+  --text-body: .875rem;
+  --text-control: .875rem;
+  --text-label: .8125rem;
+  --text-meta: .75rem;
+  --text-title: 1.25rem;
+  --control-radius: 4px;
+  --section-radius: 6px;
+  --panel-radius: 6px;
+  --dialog-radius: 8px;
+  --pill-radius: 4px;
+  --panel-shadow: 0 1px 4px rgb(40 70 110 / 4%);
+  --dialog-shadow: 0 16px 52px rgb(19 44 77 / 19%);
+  --backdrop: rgb(12 30 56 / 40%);
+  --topbar-height: 62px;
+  --workspace-gap: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-synthesis: none;
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--bg);
+  scroll-padding-block-start: calc(var(--topbar-height) + 12px);
+}
+@media (max-width: 1400px) {
+  :root { --workspace-gap: 14px; --topbar-height: 56px; }
+}
+@media (max-width: 680px) {
+  :root { --workspace-gap: 12px; --topbar-height: 52px; }
+}
+@media (min-width: 1650px) {
+  :root { --workspace-gap: 20px; }
+}
+
+/* Shared pagination owns its layout, independent of page forms and list styles. */
+.list-pagination {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 16px; margin-top: 10px; padding: 10px 0 0; border-top: 1px solid var(--line);
+  font-size: var(--text-label); font-variant-numeric: tabular-nums;
+}
+.list-pagination .page-summary { color: var(--muted); margin-right: auto; }
+.list-pagination .page-navigation { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; margin-left: auto; }
+.list-pagination .page-control {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: auto; min-height: 34px;
+  padding: 5px 10px; border: 1px solid var(--control-line); border-radius: var(--control-radius);
+  background: var(--surface); color: var(--ink); font: inherit; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.list-pagination .page-control:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.list-pagination .page-control:disabled { opacity: .48; cursor: default; }
+.list-pagination .page-number { color: var(--ink); white-space: nowrap; }
+.list-pagination select.page-size {
+  flex: none; width: auto; max-width: 100%; min-height: 34px; padding: 5px 9px;
+  border: 1px solid var(--control-line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font: inherit;
+}
+.list-pagination .page-size-editor { display: flex; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin: 0; }
+.list-pagination .page-size-editor[hidden] { display: none; }
+.list-pagination .page-size-editor label { display: flex; align-items: center; gap: 6px; }
+.list-pagination .page-size-editor input { width: 5rem; min-height: 34px; }
+.list-pagination .page-error { flex-basis: 100%; color: var(--critical-ink); text-align: right; margin: 0; }
+@media (max-width: 560px) {
+  .list-pagination .page-summary { flex-basis: 100%; }
+  .list-pagination .page-navigation { gap: 6px; max-width: 100%; }
+  .list-pagination .page-control { padding-inline: 8px; }
+}
+@media (max-width: 380px) {
+  .list-pagination .page-navigation { font-size: 12px; gap: 3px; }
+  .list-pagination .page-control { padding-inline: 3px; }
+  .list-pagination select.page-size { width: 74px; padding-inline: 2px; }
+  .list-pagination .page-number { word-spacing: -2px; }
+}
+
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,sans-serif}main{max-width:1180px;margin:24px auto;padding:0 16px}h1{font-size:22px}h2{font-size:17px;margin:0}section{background:white;border:1px solid var(--line);border-radius:6px;padding:18px;margin:16px 0}.sample-rows{background:var(--surface-soft);padding:18px;color:var(--muted)}.intro{color:var(--muted)}button,input,select{font:inherit}input{border:1px solid var(--control-line);border-radius:4px;padding:5px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+</style></head><body><main><h1>统一分页子功能</h1><p class="intro">本页直接使用前端共享分页组件。可体验翻页、每页条数、自定义输入与取消。示例数据均为模拟数据。</p>
+<section data-example="recent"></section><section data-example="audit"></section><section data-example="jvm-operations"></section><section data-example="tasks"></section><section data-example="jvm-instances"></section><section data-example="empty"></section><section data-example="cursor"></section>
+<p class="intro">游标接口仅展示本页数量、下一页和返回首页。后端未提供总数或条数配置时不显示这些控件。</p></main><script>"use strict";(()=>{function u(e){return String(e??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;")}var h=[5,10,15,20,50];function c(e={}){return Object.entries(e).filter(([n,a])=>/^(data-[\w-]+|aria-[\w-]+|id)$/.test(n)&&a!==void 0&&a!==!1).map(([n,a])=>` ${n}="${u(a===!0?"":String(a))}"`).join("")}function x(e,n,a,r=!1){return`\u663E\u793A\u7B2C ${e?Math.min((n-1)*a+1,e):0}\u2013${Math.min(n*a,e)} \u6761 \xB7 ${r?"\u5DF2\u83B7\u53D6":"\u5171"} ${e} \u6761`}function y(e,n=h,a=!0){return[...new Set([...n,e])].filter(r=>Number.isSafeInteger(r)&&r>0).sort((r,i)=>r-i).map(r=>`<option value="${r}"${r===e?" selected":""}>${r} \u6761/\u9875</option>`).join("")+(a?'<option value="custom">\u81EA\u5B9A\u4E49\u2026</option>':"")}function p(e,n,a){let r=a||!e||e.disabled,i=u(e?.label??n);return e?.href&&!r?`<a class="page-control"${c({"data-page-direction":n==="\u4E0A\u4E00\u9875"?"previous":n==="\u4E0B\u4E00\u9875"?"next":void 0,...e.attributes})} href="${u(e.href)}">${i}</a>`:`<button type="button" class="page-control"${c({"data-page-direction":n==="\u4E0A\u4E00\u9875"?"previous":n==="\u4E0B\u4E00\u9875"?"next":void 0,...e?.attributes})}${r?" disabled":""}>${i}</button>`}function m(e){let{label:n,previous:a,next:r,first:i,limit:t}=e,s=Math.max(1,e.page??1),o=e.pages??(e.total!==void 0&&e.size?Math.max(1,Math.ceil(e.total/e.size)):void 0),$=e.summary??(e.total!==void 0&&e.size?x(e.total,s,e.size,e.partial):e.count!==void 0?`\u672C\u9875 ${e.count} \u6761`:"\u6309\u5F53\u524D\u7B5B\u9009\u6D4F\u89C8"),l=t?.custom;return`<footer class="list-pagination" data-pagination>
+    <span class="page-summary"${c(e.summaryAttributes)} role="status">${u($)}</span>
+    <nav class="page-navigation" aria-label="${u(n)}">
+      ${i?p(i,"\u8FD4\u56DE\u9996\u9875",!1):""}
+      ${p(a,"\u4E0A\u4E00\u9875",e.page!==void 0&&s<=1)}
+      <span class="page-number"${c(e.pageAttributes)} aria-live="polite">${u(e.pageLabel??(e.page!==void 0?`\u7B2C ${s}${o!==void 0?` / ${o}`:""} \u9875`:"\u5F53\u524D\u9875"))}</span>
+      ${p(r,"\u4E0B\u4E00\u9875",o!==void 0&&s>=o)}
+      ${t?`<select class="page-size" aria-label="\u6BCF\u9875\u6761\u6570"${c(t.attributes)}${l?` aria-controls="${u(l.id)}"`:""}>${y(t.value,t.options,!!l)}</select>`:""}
+    </nav>
+    ${l?`<form class="page-size-editor" id="${u(l.id)}"${c(l.formAttributes)} hidden novalidate>
+      <label>\u81EA\u5B9A\u4E49\u6BCF\u9875\u6761\u6570<input name="${u(l.name)}" type="number" min="1" max="${l.max}" step="1" required aria-describedby="${u(l.id)}-hint${l.errorId?` ${u(l.errorId)}`:""}"></label>
+      <small id="${u(l.id)}-hint">1\u2013${l.max} \u6761</small>
+      <button class="page-control page-apply" type="submit">\u5E94\u7528</button>
+      <button class="page-control" type="button"${c({"data-page-cancel":!0,...l.cancelAttributes})}>\u53D6\u6D88</button>
+      ${l.errorId?`<p id="${u(l.errorId)}" class="page-error" role="alert"></p>`:""}
+    </form>`:""}
+  </footer>`}function b(e){return m(e)}function g(e,n,a){let r=i=>{i.hidden=!0;let t=i.closest("[data-pagination]")?.querySelector(".page-size");t&&(t.value=String(n().size),t.focus())};e.addEventListener("click",i=>{if(!(i.target instanceof Element))return;let t=i.target.closest("button[data-page-direction]");t&&!t.disabled&&a(Math.max(1,n().page+(t.dataset.pageDirection==="previous"?-1:1)),n().size);let o=i.target.closest("[data-page-cancel]")?.closest(".page-size-editor");o&&r(o)}),e.addEventListener("change",i=>{let t=i.target;if(!(t instanceof HTMLSelectElement)||!t.matches(".page-size"))return;if(t.value!=="custom"){a(1,Number(t.value));return}let s=t.closest("[data-pagination]")?.querySelector(".page-size-editor"),o=s?.querySelector("input");s&&o&&(s.hidden=!1,o.value=String(n().size),o.select())}),e.addEventListener("submit",i=>{let t=i.target;if(!(t instanceof HTMLFormElement)||!t.matches(".page-size-editor"))return;i.preventDefault();let s=t.querySelector("input"),o=Number(s?.value);if(!s||!Number.isSafeInteger(o)||o<1||o>Number(s.max)){s?.reportValidity();return}a(1,o)}),e.addEventListener("keydown",i=>{let t=i.target instanceof Element?i.target.closest(".page-size-editor"):null;t&&i.key==="Escape"&&(i.preventDefault(),r(t))})}var M=[{id:"recent",title:"\u6700\u8FD1\u8BCA\u65AD",total:199,size:5},{id:"audit",title:"\u64CD\u4F5C\u5BA1\u8BA1",total:82,size:10},{id:"jvm-operations",title:"JVM \u64CD\u4F5C\u8BB0\u5F55",total:61,size:10},{id:"tasks",title:"\u8BCA\u65AD\u4EFB\u52A1",total:11,size:10},{id:"empty",title:"\u7A7A\u7ED3\u679C",total:0,size:5}];for(let e of M){let n=document.querySelector(`[data-example="${e.id}"]`);if(!n)continue;n.id=e.id;let a=1,r=e.size,i=()=>{n.innerHTML=`<h2>${e.title}</h2><p class="sample-rows">${e.total?`\u8BB0\u5F55 ${(a-1)*r+1} \u81F3 ${Math.min(a*r,e.total)}`:"\u6682\u65E0\u7B26\u5408\u6761\u4EF6\u7684\u8BB0\u5F55"}</p>`+m({label:`${e.title}\u5206\u9875`,page:a,size:r,total:e.total,previous:{},next:{},limit:{value:r,custom:{id:`${e.id}-size`,name:"limit",max:100}}})};g(n,()=>({page:a,size:r}),(t,s)=>{a=t,r=s,i()}),i()}var f=document.querySelector("[data-example=cursor]");if(f){let e=!1,n=()=>{f.innerHTML=`<h2>\u6E38\u6807\u63A5\u53E3</h2><p class="sample-rows">${e?"\u8F83\u65E9\u8BB0\u5F55":"\u6700\u65B0\u8BB0\u5F55"}</p>`+b({label:"\u6E38\u6807\u8BB0\u5F55\u5206\u9875",count:e?2:20,first:e?{attributes:{"data-first":!0}}:void 0,next:e?void 0:{attributes:{"data-older":!0}}})};f.addEventListener("click",a=>{if(a.target instanceof Element){if(a.target.closest("[data-older]"))e=!0;else if(a.target.closest("[data-first]"))e=!1;else return;n()}}),n()}var d=document.querySelector("[data-example=jvm-instances]");if(d){let e=[47,12],n=0,a=1,r=10,i=()=>{let t=e[n]??0,s=Math.max(1,Math.ceil(t/r)),o=Math.min(a*r,t);d.innerHTML=`<h2>JVM \u5B9E\u4F8B</h2><p class="sample-rows">\u7B2C ${n+1} \u6279 Pod \xB7 ${t} \u4E2A\u5019\u9009\u5B9E\u4F8B</p>`+m({label:"JVM \u5B9E\u4F8B\u5206\u9875",pageLabel:`\u6279\u5185 ${a} / ${s} \u9875`,summary:`\u663E\u793A\u672C\u6279\u7B2C ${(a-1)*r+1}\u2013${o} \u6761 \xB7 \u672C\u6279\u5339\u914D ${t} \u6761`,previous:a>1?{}:n>0?{attributes:{"data-demo-previous-batch":!0}}:void 0,next:a<s?{}:n<e.length-1?{attributes:{"data-demo-next-batch":!0}}:void 0,limit:{value:r,custom:{id:"demo-instance-size",name:"limit",max:100}}})};d.id="jvm-instances",d.addEventListener("click",t=>{if(t.target instanceof Element){if(t.target.closest("[data-demo-next-batch]"))n++,a=1;else if(t.target.closest("[data-demo-previous-batch]"))n--,a=Math.ceil((e[n]??0)/r);else return;t.stopImmediatePropagation(),i()}}),g(d,()=>({page:a,size:r}),(t,s)=>{a=t,r=s,i()}),i()}})();
+</script></body></html>

@@ -148,7 +148,9 @@ let data=records.filter(r=>r.d<(P?30:days)&&scoped(r)&&(day<0||r.d===day)&&(P?r.
 if(reverse)data.reverse();let last=Math.max(1,Math.ceil(data.length/limit));pg=Math.min(pg,last);
 let keys=['级别','诊断内容','关联对象','所属集群','来源','状态',btn('发现时间','reverse=!reverse;pg=1;rows()','','sort'),'操作'];
 $('#rows').innerHTML=table(keys,data.slice((pg-1)*limit,pg*limit).map(r=>[badge(levels[r.l],r.l),btn(r.title,`detail(${r.id})`,'name'),r.obj,clusters[r.c],srcs[r.s],state(states[r.st],r.st),r.time,`<div class="row">${btn('详情',`detail(${r.id})`,'link')}<i class="sep"></i>${btn('AI 分析',`detail(${r.id},2)`,'link')}</div>`]))+
-`<div class="pager"><span>共 ${data.length} 条</span> ${sel('',[5,10,15].map(x=>x+' 条/页'),limit+' 条/页','limit=parseInt(this.value);pg=1;rows()')}<button aria-label="上一页" ${pg<=1?'disabled':''} onclick="pg--;rows()">${I('left',14)}</button>${Array.from({length:last},(_,j)=>j+1).map(j=>Math.abs(pg-j)<2||j===1||j===last?btn(j,`pg=${j};rows()`,pg===j?'active':''):Math.abs(pg-j)===2?'…':'').join('')}<button aria-label="下一页" ${pg>=last?'disabled':''} onclick="pg++;rows()">${I('right',14)}</button></div>`}
+renderDemoPagination(data.length,pg,limit)}
+function renderDemoPagination(total,page,size){let pages=Math.max(1,Math.ceil(total/size));return `<div class="pager" style="justify-content:space-between;flex-wrap:wrap"><span>显示第 ${total?(page-1)*size+1:0}–${Math.min(page*size,total)} 条 · 共 ${total} 条</span><nav style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-left:auto"><button ${page<=1?'disabled':''} onclick="pg--;rows()">上一页</button><span>第 ${page} / ${pages} 页</span><button ${page>=pages?'disabled':''} onclick="pg++;rows()">下一页</button>${sel('',[5,10,15].map(x=>x+' 条/页'),size+' 条/页','limit=parseInt(this.value);pg=1;rows()')}</nav></div>`}
+
 let opened=0;
 function detailTab(i){detail(opened,i)}
 function detail(id,i=0){
