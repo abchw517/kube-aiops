@@ -82,10 +82,49 @@ function namespaceRows(items: ClusterEntry[]): string {
       ${resourceCell("环境", h(environment(item)))}</tr>`)).join("");
 }
 
+// 树和筛选表单共享 URL 中的 environment / cluster，不另存一份范围状态。
+function clusterTree(items: ClusterEntry[]) {
+  const branches = new Map<string, ClusterEntry[]>();
+  for (const item of items) {
+    const name = environment(item);
+    const branch = branches.get(name) ?? [];
+    branch.push(item);
+    branches.set(name, branch);
+  }
+  return `<button type="button" data-tree-env="">全部集群 <small>${items.length}</small></button>
+    ${[...branches].map(([name, list]) => `<section>
+      <button type="button" data-tree-env="${h(name)}">${h(name)} <small>${list.length}</small></button>
+      ${list.map(item => `<button type="button" data-tree-env="${h(name)}" data-tree-cluster="${h(item.id)}"
+        title="${h(title(item))} · ${h(item.id)}"><span>${h(title(item))}</span><small>${h(item.id)}</small></button>`).join("")}
+    </section>`).join("")}`;
+}
+
+function filterTree(region: HTMLElement) {
+  const term = region.querySelector<HTMLInputElement>("[data-tree-search]")?.value.trim().toLocaleLowerCase() ?? "";
+  let matches = 0;
+  for (const branch of region.querySelectorAll<HTMLElement>("[data-tree] section")) {
+    let visible = false;
+    for (const leaf of branch.querySelectorAll<HTMLElement>("[data-tree-cluster]")) {
+      leaf.hidden = !`${leaf.dataset.treeEnv} ${leaf.title}`.toLocaleLowerCase().includes(term);
+      if (!leaf.hidden) visible = true;
+    }
+    branch.hidden = !visible;
+    if (visible) matches++;
+  }
+  const empty = region.querySelector<HTMLElement>("[data-tree-empty]");
+  if (empty) empty.hidden = !term || matches > 0;
+}
+
 export function renderClusterWorkspace(items: ClusterEntry[], editable: boolean): string {
   return `<section class="resource-workspace catalog-section" data-resource-workspace data-editable="${editable}">
     <header class="resource-page-head"><div><h1 id="cluster-list-title">${clusterManagementTitle}</h1><p>查看集群采集状态，管理接入和命名空间归属。</p></div>
       ${editable ? '<button type="button" class="button" data-cluster-editor="choose">＋ 接入集群</button>' : ""}</header>
+    <div class="cluster-directory-layout">
+    <nav class="panel cluster-tree" aria-label="环境与集群">
+      <input data-tree-search type="search" placeholder="搜索环境、集群或 ID" aria-label="筛选集群树">
+      <div data-tree>${clusterTree(items)}</div>
+      <p data-tree-empty class="muted" hidden>没有匹配的集群</p>
+    </nav>
     <div class="panel resource-list-panel">
       <nav class="resource-view-tabs" aria-label="资源视图">
         <button type="button" data-resource-tab="clusters" aria-pressed="true">集群列表</button>
@@ -98,7 +137,7 @@ export function renderClusterWorkspace(items: ClusterEntry[], editable: boolean)
           <label>环境<select data-cluster-filter="environment"><option value="">全部环境</option>${resourceOptions([...new Set(items.map(environment))].map(name => [name, name]))}</select></label>
           <label data-cluster-only>接入方式<select data-cluster-filter="mode"><option value="">全部方式</option>${resourceOptions(Object.entries(modes))}</select></label>
           <label data-cluster-only>状态<select data-cluster-filter="status">${resourceOptions(states.map(([key,label]) => [key,label]))}</select></label>
-          <label data-namespace-only hidden>集群实例<select data-cluster-filter="cluster"></select></label>
+          <label class="cluster-scope-field">集群实例<select data-cluster-filter="cluster"></select></label>
           <button type="button" class="button secondary" data-cluster-clear>清空筛选</button>
         </div>
         <p class="resource-result"><span data-cluster-count aria-live="polite">共 ${items.length} 个集群</span><span data-cluster-only>时间 · UTC+8</span></p>
@@ -116,6 +155,7 @@ export function renderClusterWorkspace(items: ClusterEntry[], editable: boolean)
           <button type="button" class="button secondary" data-cluster-clear>清空筛选</button>
         </div>
       </div>
+    </div>
     </div>
     <dialog class="catalog-dialog" data-cluster-dialog aria-labelledby="cluster-dialog-title"></dialog>
     <dialog class="resource-drawer" data-cluster-drawer aria-labelledby="cluster-detail-title"></dialog>
@@ -142,14 +182,20 @@ function applyFilters(region: HTMLElement, params = selection()): void {
   for (const button of region.querySelectorAll<HTMLButtonElement>("[data-resource-tab]")) {
     button.setAttribute("aria-pressed", String(button.dataset.resourceTab === (namespaceView ? "namespaces" : "clusters")));
   }
-  for (const node of region.querySelectorAll<HTMLElement>("[data-cluster-only], [data-cluster-summary], [data-namespace-only]")) {
-    node.hidden = node.hasAttribute("data-namespace-only") ? !namespaceView : namespaceView;
+  for (const node of region.querySelectorAll<HTMLElement>("[data-cluster-only], [data-cluster-summary]")) {
+    node.hidden = namespaceView;
   }
   const all = [...region.querySelectorAll<HTMLTableRowElement>("[data-cluster-row]")];
-  const scoped = all.filter(row => !env || row.dataset.environment === env);
+  const inEnvironment = all.filter(row => !env || row.dataset.environment === env);
+  const scoped = inEnvironment.filter(row => !cluster || row.dataset.cluster === cluster);
+  for (const button of region.querySelectorAll<HTMLButtonElement>("[data-tree-env]")) {
+    const selected = cluster ? button.dataset.treeCluster === cluster :
+      !button.dataset.treeCluster && button.dataset.treeEnv === env;
+    button.setAttribute("aria-pressed", String(selected));
+  }
   const scopeOptions = region.querySelector<HTMLSelectElement>('[data-cluster-filter="cluster"]');
   if (scopeOptions) {
-    scopeOptions.innerHTML = `<option value="">全部集群</option>${resourceOptions(scoped.filter(row => row.dataset.category !== "removed")
+    scopeOptions.innerHTML = `<option value="">全部集群</option>${resourceOptions(inEnvironment.filter(row => !namespaceView || row.dataset.category !== "removed")
       .map(row => [row.dataset.cluster ?? "", `${row.querySelector(".resource-name")?.textContent} · ${row.dataset.cluster}`]))}`;
   }
   for (const [key, value] of Object.entries({ query, environment: env, mode, status: state, cluster })) {
@@ -168,7 +214,7 @@ function applyFilters(region: HTMLElement, params = selection()): void {
   const range = scoped.filter(row => (!mode || row.dataset.mode === mode) && matches(row));
   const visibleClusters = new Set(range.filter(row => !state || row.dataset.category === state));
   for (const row of all) row.hidden = !visibleClusters.has(row);
-  const nsRange = scoped.filter(row => row.dataset.category !== "removed" && (!cluster || row.dataset.cluster === cluster));
+  const nsRange = scoped.filter(row => row.dataset.category !== "removed");
   const nsRows = [...region.querySelectorAll<HTMLTableRowElement>("[data-namespace-row]")];
   const nsIds = new Set(nsRange.map(row => row.dataset.cluster));
   const visibleNamespaces = nsRows.filter(row => nsIds.has(row.dataset.cluster) && matches(row));
@@ -196,7 +242,7 @@ function applyFilters(region: HTMLElement, params = selection()): void {
   const empty = region.querySelector<HTMLElement>("[data-cluster-empty]");
   if (!empty) return;
   empty.hidden = Boolean(count);
-  const filtered = Boolean(env || query || (namespaceView ? cluster : mode || state));
+  const filtered = Boolean(env || cluster || query || (!namespaceView && (mode || state)));
   const heading = empty.querySelector("h3");
   const hint = empty.querySelector("p");
   if (heading) heading.textContent = count ? "" : !all.length ? "尚未接入集群" :
@@ -208,6 +254,8 @@ function applyFilters(region: HTMLElement, params = selection()): void {
 }
 
 export function refreshClusterWorkspace(region: HTMLElement, items: ClusterEntry[]): void {
+  const tree = region.querySelector("[data-tree]");
+  if (tree) { tree.innerHTML = clusterTree(items); filterTree(region); }
   const rows = region.querySelector("[data-cluster-rows]");
   const namespaces = region.querySelector("[data-namespace-rows]");
   if (rows) rows.innerHTML = clusterRows(items, region.dataset.editable === "true");
@@ -231,6 +279,7 @@ export function bindClusterWorkspace(root: HTMLElement): void {
       region.querySelector('[data-cluster-filter="query"]'));
     drawer.replaceChildren();
   });
+  region.querySelector("[data-tree-search]")?.addEventListener("input", () => filterTree(region));
   region.addEventListener("input", changeFilters);
   region.addEventListener("change", changeFilters);
   region.addEventListener("click", event => {
@@ -250,14 +299,19 @@ export function bindClusterWorkspace(root: HTMLElement): void {
       return;
     }
     const params = selection();
-    if (trigger.dataset.resourceTab) {
+    if (trigger.hasAttribute("data-tree-env")) {
+      if (trigger.dataset.treeEnv) params.set("environment", trigger.dataset.treeEnv);
+      else params.delete("environment");
+      if (trigger.dataset.treeCluster) params.set("cluster", trigger.dataset.treeCluster);
+      else params.delete("cluster");
+    } else if (trigger.dataset.resourceTab) {
       if (trigger.dataset.resourceTab === "namespaces") params.set("view", "namespaces");
       else params.delete("view");
     } else if (trigger.dataset.resourceMetric) {
       if (trigger.dataset.resourceMetric === "all") params.delete("status");
       else params.set("status", trigger.dataset.resourceMetric);
     } else if (trigger.hasAttribute("data-cluster-clear")) {
-      for (const key of params.get("view") === "namespaces" ? ["environment", "cluster", "namespaceQuery"] : ["environment", "mode", "status", "query"]) params.delete(key);
+      for (const key of params.get("view") === "namespaces" ? ["environment", "cluster", "namespaceQuery"] : ["environment", "cluster", "mode", "status", "query"]) params.delete(key);
     } else if (trigger.dataset.clusterNamespaces) {
       params.set("view", "namespaces");
       params.set("cluster", trigger.dataset.clusterNamespaces);

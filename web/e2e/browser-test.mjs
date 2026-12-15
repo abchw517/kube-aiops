@@ -216,7 +216,7 @@ try {
         const checkbox = form.elements.provider.getBoundingClientRect();
         const label = form.elements.provider.labels[0].getBoundingClientRect();
         return (${width} > 680 ? card.left >= overview.right : card.top >= overview.bottom) &&
-          getComputedStyle(document.querySelector(".login-layout")).backgroundColor === "rgb(255, 254, 250)" &&
+          getComputedStyle(document.querySelector(".login-layout")).backgroundColor === "rgb(255, 255, 255)" &&
           Math.abs(checkbox.top + checkbox.bottom - label.top - label.bottom) < 2 &&
           form.querySelector('[type="submit"]').getBoundingClientRect().bottom <= innerHeight &&
           document.documentElement.scrollWidth <= document.documentElement.clientWidth;
@@ -611,10 +611,10 @@ try {
       const nav = getComputedStyle(document.querySelector('.workspace-nav [aria-current]'));
       const card = getComputedStyle(document.querySelector(".resource-list-panel"));
       const input = getComputedStyle(document.querySelector('.resource-filters input[type="search"]'));
-      return parseFloat(shell.fontSize) === 16 && parseFloat(nav.borderTopLeftRadius) >= 10 &&
-        nav.backgroundColor === "rgb(225, 239, 229)" && card.backgroundColor === "rgb(255, 254, 250)" &&
-        parseFloat(card.borderTopLeftRadius) === 25 && parseFloat(input.fontSize) === 15 &&
-        parseFloat(input.borderTopLeftRadius) === 13;
+      return parseFloat(shell.fontSize) === 14 && parseFloat(nav.borderBottomWidth) === 3 &&
+        nav.backgroundColor === "rgb(35, 57, 87)" && card.backgroundColor === "rgb(255, 255, 255)" &&
+        parseFloat(card.borderTopLeftRadius) === 6 && parseFloat(input.fontSize) === 14 &&
+        parseFloat(input.borderTopLeftRadius) === 4;
     })()`, "Resource workspace does not use the shared type and corner scales");
     const clusterLabels = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `[
       document.querySelector('.portal-sidebar a[aria-current="page"]')?.textContent,
@@ -659,6 +659,24 @@ try {
       }
     }
     await cdp.send("Runtime.evaluate", { expression: `document.querySelector('dialog[open][data-cluster-dialog]').close()` });
+    await cdp.send("Emulation.clearDeviceMetricsOverride");
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await assertDOM(cdp, `(() => {
+      const search = document.querySelector("[data-tree-search]");
+      const leaf = document.querySelector('[data-tree-cluster="dev-k8s"]');
+      if (!search.offsetWidth || !leaf.offsetWidth) return false;
+      search.value = "DEV-k8s";
+      search.dispatchEvent(new Event("input"));
+      const matched = !document.querySelector('[data-tree-cluster="local"]').offsetWidth;
+      leaf.click();
+      const selected = document.querySelector('[data-cluster-filter="cluster"]').value === "dev-k8s" &&
+        leaf.getAttribute("aria-pressed") === "true" && location.hash.includes("cluster=dev-k8s") &&
+        document.querySelector("[data-cluster-row]:not([hidden])").dataset.cluster === "dev-k8s";
+      search.value = "";
+      search.dispatchEvent(new Event("input"));
+      document.querySelector("[data-cluster-clear]").click();
+      return matched && selected && !location.hash.includes("cluster=") && leaf.getAttribute("aria-pressed") === "false";
+    })()`, "Cluster tree failed to synchronize with the filter and URL");
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     const environmentScopes = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
       const field = document.querySelector('[data-cluster-filter="environment"]');
@@ -754,7 +772,10 @@ try {
       search.value = "本地可恢复集群";
       search.dispatchEvent(new Event("input", { bubbles: true }));
     })()` });
-    await assertText(cdp, (text) => text.includes("显示 1 / 1 个集群") && !text.includes("dev-k8s"), "Cluster search did not filter the directory");
+    await assertDOM(cdp, `document.querySelector("[data-cluster-count]").innerText === "显示 1 / 1 个集群" &&
+      document.querySelectorAll("[data-cluster-row]:not([hidden])").length === 1 &&
+      document.querySelector("[data-cluster-row]:not([hidden])").dataset.cluster === "local" &&
+      !document.querySelector("[data-cluster-rows]").innerText.includes("dev-k8s")`, "Cluster search did not filter the directory");
     await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-cluster-action="delete"][data-id="local"]').click()` });
     await assertText(cdp, (text) => text.includes("删除集群连接") && text.includes("清理 kube-aiops"), "Cluster deletion confirmation did not render");
     await cdp.send("Runtime.evaluate", { expression: `document.querySelector('dialog[open] [data-cluster-close]').click()` });
@@ -1045,7 +1066,7 @@ try {
     await assertText(cdp, (text) => text.includes("分配用户组或角色") && text.includes("授权对象"), "Account assignment did not open from associations");
     await assertPage(cdp, "http://127.0.0.1:4173/#/admin/ldap",
       (text) => text.includes("LDAP 连接配置") && text.includes("30 分钟"), "Authentication summaries did not render");
-    await assertAuthenticationLayout(cdp, 1440, 188);
+    await assertAuthenticationLayout(cdp, 1440, 222);
     await assertAuthenticationLayout(cdp, 390, 0);
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     await cdp.send("Runtime.evaluate", { expression: `(() => {
@@ -1791,6 +1812,13 @@ async function assertIncidentLifecycle(cdp) {
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".overview-trend-empty a").click()' });
   await assertText(cdp, text => text.includes("窗口内 1 条") && text.includes("订单服务故障"), "Wider trend did not expose the historical record");
   const trendInteraction = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
+    const lines = document.querySelector(".overview-lines");
+    const levels = document.querySelector("[data-overview-note] .trend-levels");
+    if (!levels.offsetWidth || !levels.innerText.includes("严重 1") || !levels.innerText.includes("警告 0")) return false;
+    if (!lines.getBoundingClientRect().width || lines.querySelectorAll("path[vector-effect]").length !== 3) return false;
+    const mode = document.querySelector("[data-trend-mode]");
+    mode.value = "bar";
+    mode.dispatchEvent(new Event("change"));
     const selected = document.querySelector('[data-overview-point][aria-pressed=true]');
     const bar = selected.querySelector(".overview-trend-bars span").getBoundingClientRect();
     const plot = selected.getBoundingClientRect();
@@ -1812,15 +1840,40 @@ async function assertIncidentLifecycle(cdp) {
   if (!trendInteraction.result?.value) throw new Error("Trend window changed records or single-day selection was incorrect");
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".overview-distribution .overview-critical a").click()' });
   await assertText(cdp, text => text.includes("查看全部级别") && !text.includes("测试集群容量建议"), "Severity distribution did not apply the page filter");
+  await assertDOM(cdp, `(() => {
+    const selector = document.querySelector("[data-distribution]");
+    const switchTo = value => { selector.value = value; selector.dispatchEvent(new Event("change")); };
+    switchTo("source");
+    const visible = document.querySelector("[data-source-distribution]").offsetWidth > 0 &&
+      getComputedStyle(document.querySelector("[data-source-ring]")).backgroundImage.includes("conic-gradient") &&
+      document.querySelector("[data-level-distribution]").hidden;
+    switchTo("level");
+    return visible && document.querySelector("[data-source-distribution]").hidden;
+  })()`, "Source distribution did not render or restore severity");
   const filteredDistribution = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
     const ring = getComputedStyle(document.querySelector(".overview-ring"));
     const stops = ["critical", "warning", "mapped"].map(name => parseFloat(ring.getPropertyValue("--overview-ring-" + name)));
-    const labels = [...document.querySelectorAll(".overview-distribution-row small")].map(label => parseFloat(label.textContent));
+    const labels = [...document.querySelectorAll("[data-level-distribution] .overview-distribution-row small")].map(label => parseFloat(label.textContent));
     return stops.every(stop => stop === 100) && labels.join(",") === "100,0,0";
   })()` });
   if (!filteredDistribution.result?.value) throw new Error("Filtered severity proportions are incorrect");
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".overview-distribution .overview-critical a").click()' });
   await assertText(cdp, text => text.includes("测试集群容量建议") && !text.includes("查看全部级别"), "Selected severity did not clear the filter");
+  await assertDOM(cdp, `(() => {
+    const selector = document.querySelector("[data-distribution]");
+    selector.value = "source";
+    selector.dispatchEvent(new Event("change"));
+    const button = document.querySelector('[data-source-records="finding"]');
+    const count = Number(button.querySelector("strong").textContent);
+    button.click();
+    const records = [...document.querySelectorAll(".unified-recent .record")];
+    const matched = count > 0 && records.length === count && records.every(row => row.querySelector(".origin").textContent === "K8sGPT")
+      && location.hash.includes("recentSource=finding") && !location.hash.includes("source=finding");
+    document.querySelector("[data-recent-clear]").click();
+    selector.value = "level";
+    selector.dispatchEvent(new Event("change"));
+    return matched && !location.hash.includes("recentSource=");
+  })()`, "Source drilldown must preserve the unified set of deduplicated records");
   await assertIncidentDashboard(cdp);
   await cdp.send("Runtime.evaluate", { expression: "Date.now = window.originalOverviewClock; delete window.originalOverviewClock" });
 }
@@ -1910,6 +1963,7 @@ async function assertIncidentDashboard(cdp) {
     const button = document.querySelector(".portal-menu-toggle");
     button.click();
     const opened = button.getAttribute("aria-expanded") === "true" &&
+      [...document.querySelectorAll(".portal-group")].every(group => group.offsetWidth > 0) &&
       document.activeElement.matches(".portal-sidebar a[aria-current=page]");
     document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     const closed = button.getAttribute("aria-expanded") === "false" && document.activeElement === button;
@@ -2087,7 +2141,7 @@ async function assertRemainingDiagnosticPages(cdp) {
       return dialog.querySelector('[name="method"]:checked').value === "token" &&
         !!dialog.querySelector(".zabbix-scope-wait") && dialog.querySelector("[data-zabbix-save]").disabled &&
         left.contains(dialog.querySelector('[name="environmentId"]')) && left.contains(dialog.querySelector('[name="sourceName"]')) &&
-        parseFloat(getComputedStyle(dialog).borderTopLeftRadius) === 26 &&
+        parseFloat(getComputedStyle(dialog).borderTopLeftRadius) === 8 &&
         panel.left >= 0 && panel.right <= innerWidth && footer.bottom <= innerHeight &&
         (innerWidth > 760 ? left.offsetTop === right.offsetTop : left.offsetTop < right.offsetTop);
     })()` });
@@ -2324,6 +2378,9 @@ async function assertRemainingDiagnosticPages(cdp) {
   for (const days of [7, 14, 30]) {
     const plot = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
       document.querySelector('[data-overview-window="${days}"]').click();
+      const mode = document.querySelector("[data-trend-mode]");
+      mode.value = "bar";
+      mode.dispatchEvent(new Event("change"));
       const grid = document.querySelector(".overview-plot-grid");
       const dates = document.querySelector(".overview-dates");
       const columnCount = node => getComputedStyle(node).gridTemplateColumns.split(" ").length;
@@ -2373,7 +2430,12 @@ async function assertRemainingDiagnosticPages(cdp) {
   await assertPage(cdp, `${origin}/#/diagnostics?source=alertmanager`, text => text.includes("GatewayErrors") && text.includes("窗口内 1 条"),
     "Alertmanager observations did not reach the unified overview");
   const alertBar = await cdp.send("Runtime.evaluate", { returnByValue: true, expression:
-    'document.querySelector(".overview-trend-bars .overview-series-alertmanager").getBoundingClientRect().height' });
+    `(() => {
+      const mode = document.querySelector("[data-trend-mode]");
+      mode.value = "bar";
+      mode.dispatchEvent(new Event("change"));
+      return document.querySelector(".overview-trend-bars .overview-series-alertmanager").getBoundingClientRect().height;
+    })()` });
   if (!alertBar.result?.value) throw new Error("Alertmanager column did not render under CSP");
 
   await assertPage(cdp, `${origin}/#/diagnostics/policies`, (text) => text.includes("新增诊断策略") && text.includes("暂无诊断策略"), "Policy page did not load");
@@ -2811,6 +2873,38 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   await click(`a[href="${path}/tasks"]`);
   await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 10", "History should load without namespace and paginate");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+  await assertDOM(cdp, `(() => {
+    const row = document.querySelector("[data-java-task]:not([hidden])");
+    return row.scrollWidth <= row.clientWidth && row.querySelector("[data-java-task-detail]").offsetWidth &&
+      row.querySelector('[data-label="到期时间"]').textContent.length > 0 &&
+      document.querySelector(".java-task-table .table-wrap").scrollWidth <= row.clientWidth + 1;
+  })()`, "Task actions and expiry must fit on mobile");
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 800, deviceScaleFactor: 1, mobile: false });
+  await assertDOM(cdp, `(() => {
+    const field = document.querySelector("[data-task-search]");
+    const hash = location.hash;
+    const layout = document.querySelector("[data-portal-layout]");
+    field.value = "draft";
+    layout.click();
+    const preserved = location.search.includes("embed=1") && location.hash === hash &&
+      !document.querySelector(".workspace-nav").offsetWidth && document.querySelector("[data-task-search]") === field && field.value === "draft";
+    layout.click();
+    field.value = "";
+    return preserved && !location.search.includes("embed=1") && document.querySelector(".workspace-nav").offsetWidth > 0;
+  })()`, "Switching portal layout lost form state or navigation");
+  await run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))`);
+  await assertDOM(cdp, `(() => {
+    const dialog = document.querySelector(".portal-search[open]");
+    const field = dialog?.querySelector("input");
+    if (!field || document.activeElement !== field) return false;
+    field.value = "JVM 实例";
+    field.dispatchEvent(new Event("input"));
+    const found = dialog.querySelectorAll("nav a").length === 1 && dialog.querySelector("nav a").hash.endsWith("/instances");
+    dialog.close();
+    return found;
+  })()`, "Keyboard search did not show the authorized JVM page");
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
   await click("[data-task-next]");
   await assertDOM(cdp, "document.querySelectorAll('[data-java-task]:not([hidden])').length === 1", "History pagination missing");
   await run(`(() => {

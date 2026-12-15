@@ -21,7 +21,7 @@ export interface PortalNavigationState {
 const modules = { diagnosis: "diagnostics", resources: "resources", knowledge: "wiki", ai: "ai", system: "admin" } as const;
 type PortalModule = typeof modules[keyof typeof modules];
 type PageLink = { href: string; label: string; active: boolean };
-type PageGroup = { label: string; links: PageLink[] };
+type PageGroup = { owner: string; moduleLabel: string; label: string; links: PageLink[] };
 
 function currentPage(path: string, state: PortalNavigationState): [string, string] {
   if (state.mustChangePassword) return ["system.password", "system.password"];
@@ -75,7 +75,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   const module: PortalModule = modules[moduleId as keyof typeof modules] ?? "diagnostics";
   const moduleLabel = registry[moduleId]?.label ?? "";
   const title = registry[pageId]?.label ?? moduleLabel;
-  if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], modules: [] };
+  if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], allGroups: [], modules: [] };
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents", "diagnosis.findings",
     ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : []), ...(state.javaRuntimeAudit ? ["diagnosis.java-operations"] : [])] : []),
@@ -93,8 +93,8 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
     const owner = trail[0];
     const section = trail[1];
     const item = trail.at(-1);
-    if (owner?.id !== moduleId || !section || !item?.route) continue;
-    const group = groups.get(section.id) ?? { label: section.label, links: [] };
+    if (!owner || !section || !item?.route) continue;
+    const group = groups.get(section.id) ?? { owner: owner.id, moduleLabel: owner.label, label: section.label, links: [] };
     group.links.push({ href: item.route, label: item.label, active: item.id === activePage });
     groups.set(section.id, group);
   }
@@ -106,5 +106,6 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
       pending.find((trail) => trail.at(-1)?.id !== "system.password")?.at(-1)?.route;
     return landing ? { href: landing, label: registry[id]?.label ?? "", active: id === moduleId } : undefined;
   }).filter((item) => item !== undefined);
-  return { title, moduleLabel, module, groups: [...groups.values()], modules: nav };
+  const allGroups = [...groups.values()];
+  return { title, moduleLabel, module, groups: allGroups.filter(group => group.owner === moduleId), allGroups, modules: nav };
 }

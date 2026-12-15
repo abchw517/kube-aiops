@@ -1,872 +1,267 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>kube-aiops · 前端布局原型</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>智能运维 · 科脉鲲鹏 | kube-aiops 交互原型</title>
 <style>
-:root {
-  color-scheme: light;
-  --canvas: #f2f5fa;
-  --rail: #f9fafe;
-  --surface: #fff;
-  --subtle: #f6f8fc;
-  --ink: #18243a;
-  --muted: #526178;
-  --quiet: #61718a;
-  --line: #e2e8f2;
-  --field: #cbd5e5;
-  --accent: #484bc2;
-  --accent-hover: #373a9e;
-  --accent-soft: #ecedff;
-  --indigo: #6768d7;
-  --mint: #269488;
-  --purple: #a17bd2;
-  --danger: #a52b4a;
-  --danger-soft: #fcecf1;
-  --warning: #865014;
-  --warning-soft: #fff1d8;
-  --info: #285499;
-  --info-soft: #eaf2ff;
-  --success: #17675b;
-  --success-soft: #e1f3ed;
-  --radius: 20px;
-  --control: 12px;
-  --shadow: 0 4px 18px #1d35740a;
-  font: 100%/1.55 "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-  font-synthesis: none;
-  color: var(--ink);
-  background: var(--canvas);
+*{box-sizing:border-box}html{--blue:#087df5;--pale:#e4f3ff;--text:#202c41;--sub:#607087;--mut:#7c899d;--border:#e7ecf3;--bg:#eff4fa;--nav:#212432;--side:222px;--top:62px;--gap:16px;--pad:20px;color:var(--text);background:var(--bg);font:14px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft Yahei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}body,h1,h2,h3,p{margin:0}h1{font-size:19px;font-weight:600}h2{font-size:16px;font-weight:600}h3{font-size:14px}button,input,select,textarea{font:inherit;color:inherit}button,select,summary{cursor:pointer}button{padding:0;background:none;border:0;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}button:hover,a{color:var(--blue)}button:disabled{cursor:default;opacity:.45}button:focus-visible,a:focus-visible,input:focus,select:focus,textarea:focus{outline:2px solid #7cbdff;outline-offset:1px}input,select,textarea,.btn,.search{height:33px;background:white;border:1px solid #d7deea;border-radius:4px;padding:0 11px;font-size:13px;min-width:0}input::placeholder,textarea::placeholder{color:#94a1b5}select{padding:0 29px 0 11px;appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%2364758b' stroke-width='1.3' d='m3 6 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 9px center}select:hover,input:hover,.btn:hover,.search:hover{border-color:#6fb5fc}.btn{gap:6px}.primary,.primary:hover{background:var(--blue);color:#fff;border-color:var(--blue)}.primary:hover{background:#066ad4}.light{background:#eff7ff;color:#0678e9;border-color:#cce6ff}.danger{color:#e24652}.icon{flex-shrink:0;vertical-align:middle;display:inline-block}.row,.between,.actions,.search,.tabs,.head,.brand,.top,.headL,.user,.chartHeader,.state,.trail,.grp,.lnk,.badge{display:flex;align-items:center;gap:10px}.between,.head,.chartHeader{justify-content:space-between}.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}.muted,small{color:var(--mut)}small{font-size:12px}.sub{color:var(--sub)}.blue,.link{color:var(--blue)}.link:hover{text-decoration:underline}.search{color:var(--mut);gap:5px;width:220px}.search input{border:0;width:100%;height:28px;padding:0 3px;color:var(--text)}.search:focus-within{border-color:var(--blue)}.search input:focus{outline:0}.top{position:fixed;inset:0 0 auto;height:var(--top);background:var(--nav);color:#ecf1fc;gap:0;z-index:8;padding-right:24px}.brand{width:var(--side);padding-left:18px;justify-content:flex-start;color:white;gap:4px;font-size:19px;letter-spacing:1.1px;font-weight:600;flex-shrink:0}.brand:hover{color:white}.top nav{display:flex;height:100%;gap:clamp(12px,2vw,42px);align-items:stretch}.top nav>*{position:relative;display:flex;align-items:center;padding:0 6px;white-space:nowrap;color:#e5e9f2;font-weight:500}.top nav button:hover,.top .active{color:#fff;background:#ffffff0b}.top nav .active:after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;background:#32a7ff}.top nav .active{background:linear-gradient(#167af40d,#1689ff39);padding:0 18px}.tools{margin-left:auto;gap:19px}.tools button:hover{color:#65c6ff}.user{gap:8px}.avatar{display:grid;place-items:center;border-radius:50%;width:28px;height:28px;background:linear-gradient(140deg,#43caff,#246bfa);color:white;font-size:13px}.switch{font-size:13px;border:1px solid #555d70;color:#e3ecff;border-radius:4px;padding:4px 9px}.vline{height:18px;width:1px;background:#474c5e}aside{background:#fff;position:fixed;left:0;top:var(--top);bottom:0;width:var(--side);border-right:1px solid var(--border);z-index:6;display:flex;flex-direction:column}#menu{overflow-y:auto;scrollbar-width:thin;padding-bottom:12px}.sidehead{height:60px;padding:0 19px;flex-shrink:0}.sidehead button{color:#738098}.grp,.lnk{height:40px;width:100%;justify-content:flex-start;font-size:14px;position:relative;gap:11px;padding:0 18px;color:#425067}.grp{height:37px;color:#8290a3;font-size:12px;margin-top:6px}.grp:first-child{margin-top:0}.grp svg{margin-left:auto}.lnk:hover,.grp:hover{background:#f3f9ff}.lnk.sel{background:#e1f2ff;color:#007af1;font-weight:500}.lnk.sel:before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue)}.lnk:not(.sel) svg{color:#66768e}.grp.closed{color:#35445b;height:42px;font-weight:500;font-size:14px;margin-top:0}.grp.closed svg:first-child{margin-left:0}.grp.closed svg:last-child{transform:rotate(-90deg)}.foot{margin-top:auto;padding:14px 18px;justify-content:flex-start;gap:10px;border-top:1px solid var(--border);color:#75859c;font-size:13px}.compact{--side:66px}.compact .brand span,.compact aside span,.compact .grp:not(.closed),.compact .grp.closed svg:last-child,.compact aside h2{display:none}.compact aside button,.compact .sidehead{justify-content:center;padding-inline:0}.compact .grp.closed svg{margin:0}main{margin:var(--top) 0 0 var(--side);padding:0 var(--pad) 24px}.head{min-height:68px;gap:10px;flex-wrap:wrap;padding:12px 0}.headL{gap:15px}.trail{font-size:13px;color:#7a889d;border-left:1px solid #b8c4d2;line-height:16px;padding-left:15px;gap:8px}.trail span:last-child{color:#364357}.card{background:#fff;border-radius:6px;box-shadow:0 1px 4px #34547705;min-width:0}.pad{padding:18px 20px}.stack{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr)}.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}.kpi{background:linear-gradient(110deg,#fff 47%,var(--tint));position:relative;text-align:left;display:flex;justify-content:space-between;padding:16px 5% 16px 7%;overflow:hidden;min-height:122px;border:1px solid #fff;gap:0}.kpi:hover,.kpi.picked{border-color:#9dcfff;box-shadow:0 3px 12px #498edf10}.kpi label{color:#4d5a70;cursor:pointer}.big{display:block;font:600 31px/1.38 Arial,sans-serif;color:#17243b;letter-spacing:.1px;margin:2px 0 3px}.kpi small{display:flex;gap:8px;align-items:center}.rise{color:#e65356}.fall{color:#0fa47c}.art{width:41%;max-width:118px;overflow:visible}.charts{display:grid;grid-template-columns:minmax(0,1.68fr) minmax(380px,1fr);gap:var(--gap)}.charts .card{padding:16px 20px}.chartHeader{height:31px}.seg{display:inline-flex;gap:0;align-items:center}.seg button{padding:4px 12px;font-size:12px;border:1px solid #dce3ed;color:#52627b;margin-left:-1px}.seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0}.seg .on,.seg button:hover{background:#edf6ff;border-color:#63aaff;color:var(--blue);z-index:1}.legend{margin:13px 0 12px 2px;gap:20px;font-size:12px;color:#59697f}.pip{border-radius:50%;width:8px;height:8px;display:inline-block;background:var(--c);flex-shrink:0}.line{background:var(--c);width:18px;height:2px;position:relative}.line:before{content:'';width:5px;height:5px;border-radius:50%;border:2px solid var(--c);background:white;position:absolute;top:-3.5px;left:5px}.plot{position:relative;height:clamp(168px,20vh,225px);font-size:12px;color:#8190a6;margin-right:16px;margin-left:32px;margin-bottom:23px;margin-top:18px}.plot>svg{overflow:visible;width:100%;height:100%;position:absolute;inset:0}.ax{position:absolute;transform:translate(-50%,5px);top:100%}.ay{position:absolute;right:calc(100% + 10px);transform:translateY(-50%)}.guide{position:absolute;top:0;height:100%;border-left:1px dashed #7798c4;pointer-events:none}.tip{position:absolute;background:#fff;box-shadow:0 4px 18px #13275624;border-radius:5px;padding:10px 14px;min-width:123px;color:var(--text);font-size:12px;line-height:1.9;pointer-events:none;top:0;z-index:2}.donutarea{display:flex;align-items:center;justify-content:space-around;gap:6%;height:calc(100% - 31px);padding:12px 2% 0}.ring{position:relative;flex-shrink:0;width:45%;max-width:215px;aspect-ratio:1}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}.ring circle[data-p]{cursor:pointer;transition:stroke-width .15s}.ring circle[data-p]:hover{stroke-width:17}.ringlabel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;color:#7c8ca0;font-size:12px}.ringlabel .big{font-size:27px}.parts{flex:1;max-width:270px}.part{display:grid;grid-template-columns:9px 1fr 34px 49px;gap:8px;font-size:13px;align-items:center;text-align:left;width:100%;padding:8px 0}.num{text-align:right;font-family:Arial,sans-serif}.part .muted{font-size:12px}.tabs{gap:26px;border-bottom:1px solid var(--border);min-height:50px;overflow:auto}.tabs button{height:50px;font-size:14px;color:#445168;border-bottom:2px solid transparent}.tabs button.on,.tabs button:hover{color:var(--blue);border-color:var(--blue)}.tabs .on{font-weight:600}.tablebox{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;text-align:left;white-space:nowrap}th{background:#f5f7fa;color:#4c5970;font-weight:500;height:43px}td,th{padding:9px 14px;border-bottom:1px solid #ebeff5}td{height:49px;color:#435068}tbody tr:hover{background:#f5faff}td:first-child{color:#26354a}.name{font-weight:500;justify-content:flex-start;text-align:left;color:#25344c}.name:hover{color:var(--blue)}.badge{display:inline-flex;gap:5px;padding:2px 8px;font-size:12px;background:var(--bb,#e9f4ff);color:var(--cc,#167cec);border-radius:4px}.state{font-size:13px;gap:6px}.state .pip{width:7px;height:7px}.tablehead{padding:15px 0}.tablehead .actions{flex-wrap:wrap}.tablecard{padding:0 20px}.pager{display:flex;justify-content:flex-end;align-items:center;font-size:13px;color:var(--sub);gap:12px;padding:14px 0}.pager button,.pager select{height:28px}.pager button{min-width:28px;border-radius:4px;border:1px solid var(--border);padding:0 5px}.pager .active{color:#fff;background:var(--blue)}.empty{padding:48px 10px;text-align:center;color:var(--mut)}.blank{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px}.space{height:16px}.sep{height:13px;width:1px;background:#e1e7ef}.inline{display:inline-flex;align-items:center;gap:6px}.arrowbtn{padding:0;width:33px}.notice{border:1px solid #cde7ff;background:#f1f8ff;color:#32649b;padding:12px 15px;border-radius:5px;font-size:13px;line-height:1.9}.surface{border:1px solid var(--border);padding:16px;border-radius:6px}.cols{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}.split{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px}.tree{padding:15px}.tree .search{width:100%;margin-bottom:12px}.tree button{font-size:13px}.tree .lnk{padding:0 10px;height:36px}.tree .child{padding-left:32px}.item{padding:16px 0;border-bottom:1px solid var(--border)}.item:last-child{border-bottom:0}.item p{margin-top:6px;font-size:13px}.info{display:grid;grid-template-columns:96px 1fr;gap:12px 8px;font-size:14px;overflow-wrap:anywhere}.info>span{color:var(--mut)}.mask{position:fixed;inset:0;display:flex;justify-content:flex-end;background:#09182f55;z-index:20}.drawer{width:min(596px,100%);background:white;display:flex;flex-direction:column;box-shadow:-4px 0 28px #15284b12;animation:pop .16s}.drawer.center{margin:auto;border-radius:8px;width:min(485px,94%);max-height:90vh}.drawer>header,.drawer>footer{padding:17px 22px;border-bottom:1px solid var(--border)}.drawer>footer{border-top:1px solid var(--border);border-bottom:none;justify-content:flex-end}.content{padding:20px 22px;overflow:auto;overflow-wrap:anywhere;line-height:1.75}.content p{margin:10px 0}.content h3{margin:18px 0 10px}.content h3:first-child{margin-top:0}.field{display:grid;gap:6px;margin-bottom:14px;color:#52627b;font-size:13px}.field input,.field select,textarea{width:100%;height:37px;color:var(--text)}textarea{height:88px;resize:vertical;padding:10px}.content .tabs{margin-bottom:18px}.bubble{border-radius:6px;background:#f3f6fb;padding:14px;margin-bottom:14px;font-size:14px;white-space:pre-line}.bubble.me{background:#e9f5ff;margin-left:12%}pre{background:#172339;color:#d4eaff;border-radius:5px;padding:16px;overflow:auto;font:13px/1.85 monospace;white-space:pre-wrap;overflow-wrap:anywhere}.flow{display:flex;flex-direction:column;align-items:center;gap:6px}.node{padding:12px 20px;border:1px solid #bcdcff;min-width:220px;text-align:center;border-radius:6px;background:#f1f8ff}.node.err{color:#db4343;background:#fff4f4;border-color:#ffc2bc}#toast{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:50;background:#1b2d47ed;color:white;border-radius:5px;padding:10px 20px;font-size:13px;pointer-events:none;max-width:90%;box-shadow:0 6px 20px #1e3a611f}#toast:empty,[hidden],.mobile{display:none!important}.mono{font:13px/1.7 ui-monospace,Consolas,monospace}.soft{background:var(--bg)}summary{color:#396799}a{text-decoration:none}a:hover{text-decoration:underline}@keyframes pop{from{transform:translateX(15px);opacity:.6}}
+@media(min-width:1650px){html{--gap:20px;--pad:22px;--side:226px}.kpi{min-height:137px}.kpi label,.tablehead select,table,.part{font-size:14px}.big{font-size:35px}.charts .card{padding:19px 24px}.chartHeader h2,h2{font-size:17px}td{height:53px}.part{padding:10px 0}.donutarea{padding:12px 5% 0}.top nav{gap:35px}}
+@media(max-width:1400px){html{--side:196px;--pad:16px;--gap:14px;--top:56px}.top nav{gap:15px}.tools{gap:14px}.charts{grid-template-columns:1.55fr minmax(368px,1fr)}.charts .card,.tablecard{padding-left:16px;padding-right:16px}.part{gap:5px}.donutarea{gap:5%;padding-inline:0}.kpi{padding:12px 4% 12px 6%;min-height:110px}.big{font-size:29px}td,th{padding:8px 10px}.head{min-height:62px}.plot{height:163px}.lnk{height:37px}.sidehead{height:50px}.headL{gap:10px}.trail{padding-left:10px}.actions{gap:8px}.top{padding-right:15px}}
+@media(max-width:1210px){.top nav{gap:6px}.top nav>*{font-size:13px}.user span:not(.avatar),.vline,.trail,.tools .extra{display:none}.charts{grid-template-columns:1.32fr 1fr}.donutarea{gap:3%}.ring{width:41%}.ringlabel .big{font-size:22px}.part{font-size:12px;grid-template-columns:8px 1fr 26px 42px}.kpi small{gap:4px}.art{width:36%}.search{width:182px}.tablehead{gap:10px;flex-wrap:wrap}.kpi{padding:12px}.cols{grid-template-columns:1fr}.brand{font-size:16px}.tools{gap:10px}}
+@media(max-width:1030px){.top nav .host{display:none}.charts{grid-template-columns:1fr}.donutarea{height:auto;padding:14px 3%;gap:20px}.ring{width:38%;max-width:168px}.part{font-size:14px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.art{max-width:98px}.kpi{padding:10px 8%}.split{grid-template-columns:1fr}.tree{max-height:228px;overflow:auto}.tools .user{display:none}.head{align-items:flex-start}.top nav .active{padding:0 8px}}
+@media(max-width:840px){html,.compact{--side:0px;--pad:12px;--gap:12px;--top:52px}aside{display:none}.showMenu aside{display:flex;width:225px}.showMenu:before{content:'';position:fixed;inset:0;background:#10234355;z-index:5}.brand{padding:0;width:auto;font-size:16px}.brand svg{width:24px}.top nav{display:none}.mobile{display:flex!important}.top{gap:12px;padding-left:12px}.actions{flex-wrap:wrap}.head{align-items:center}.headL{flex-shrink:0}.head .actions{gap:7px}.switch{padding:4px 6px;font-size:12px}.kpi{padding:9px 10%;min-height:94px}.menuclose{display:none}.tabs{gap:18px}.tablecard{padding-inline:13px}.pad{padding:14px}.search{width:100%}.tablehead .actions{width:100%}.tools{gap:14px}.pager{flex-wrap:wrap;gap:7px}.drawer>header,.drawer>footer,.content{padding:14px}.lnk{height:37px}.seg button{padding:4px 9px}.plot{margin-left:24px;font-size:10px}.chartHeader h2{font-size:15px}}
+@media(max-width:540px){.art{width:37%}.big{font-size:25px}.kpi label{font-size:13px}.kpi{padding:10px 6%}.kpi small{font-size:11px}.kpi small .icon{display:none}.head{gap:8px}.head .actions select{padding:0 23px 0 7px;font-size:12px;background-position:right 5px center}.head .actions{width:100%}.actions .aiBtn{margin-left:auto}.parts .part{font-size:12px}.ringlabel .big{font-size:20px}.donutarea{padding:12px 0 0;gap:10px}.legend{gap:12px}.tools .notify{display:none}.tablehead .actions select{max-width:125px}.user{display:none}.trail{display:none}.info{grid-template-columns:80px 1fr}.charts .card{padding:13px}.seg button{padding:4px 7px}.kpis{gap:10px}.lnk{height:36px}.top{gap:8px}.tools{gap:10px}.ring{width:37%}.chartHeader h2{font-size:14px}.headL h1{font-size:18px}.part{gap:4px}}
+.faded{opacity:.38;text-decoration:line-through}.kpi{--tint:white}.field select{max-width:100%}.surface{min-width:0}.drawer .search{width:100%}.content .lnk{white-space:normal;text-align:left;height:auto;min-height:40px}.notice{overflow-wrap:anywhere}.item .name{white-space:normal;overflow-wrap:anywhere}@media(max-width:840px){.tools .user{display:flex}.tools .user svg{display:none}.tools .avatar{width:24px;height:24px}.sidehead button{display:flex}.tablehead .actions{flex:1 1 auto}.top nav{display:none}}@media(max-width:400px){.tools{gap:8px}.top{padding-right:10px}.kpi small{font-size:10px}.ringlabel .big{font-size:18px}.ringlabel{font-size:10px}}
+.loginart{padding:26px;color:#fff;display:flex;gap:16px;align-items:center;background:linear-gradient(115deg,#095adb,#0aa5ff);border-radius:6px}
+@media(max-width:840px){.head{position:relative}.head>.actions:has(.aiBtn){justify-content:space-between;flex-wrap:nowrap}.head .aiBtn{position:absolute;right:0;top:9px}.head>.actions:has(.aiBtn) select{flex:1 1 0;min-width:0}.head>.actions:has(.aiBtn) select:nth-child(3){flex:1.4}.head>.actions:has(.aiBtn) .arrowbtn{flex-shrink:0}.head>.actions:not(:has(.aiBtn)){width:auto;margin-left:auto}.sidehead{flex-shrink:0}.drawer>footer{flex-wrap:wrap}.head .actions select{font-size:12px}.head .actions{gap:6px}}
+@media(max-width:680px){
+#recent .actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;width:100%}
+#recent .actions .search{grid-column:1/-1;grid-row:1}
+#recent .actions .btn.light{grid-column:1/-1;grid-row:3}
+#recent .actions select{max-width:none;padding:0 18px 0 7px;background-position:right 3px center;font-size:12px}
+#recent .actions .link{justify-self:end;font-size:12px}
+#rows table,#rows tbody{display:block}#rows thead{display:none}
+#rows tr{display:grid;grid-template-columns:auto 1fr auto;gap:6px 8px;border-top:1px solid var(--border);padding:14px 0;align-items:center}
+#rows td{border:0;padding:0;height:auto;font-size:12px;color:var(--sub)}
+#rows td:nth-child(2){grid-column:2 / 3}#rows td:nth-child(2) button{font-size:14px;white-space:normal}
+#rows td:nth-child(6){grid-row:1;grid-column:3;justify-self:end}
+#rows td:nth-child(3){grid-column:1/3;grid-row:2}
+#rows td:nth-child(4){grid-column:3;grid-row:2;text-align:right}
+#rows td:nth-child(5){grid-column:1/3;grid-row:3}
+#rows td:nth-child(7){grid-column:3;grid-row:3;text-align:right}
+#rows td:last-child{grid-column:1/-1;justify-self:end;font-size:13px}
+#rows td:last-child button{min-height:28px;padding:0 4px}
+#recent .pager{border-top:1px solid var(--border)}
 }
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; }
-a { color: var(--accent); text-decoration: none; }
-button, input, select, textarea { font: inherit; }
-button, select, summary { cursor: pointer; }
-button:disabled { cursor: default; opacity: .54; }
-:focus-visible { outline: 3px solid #716cf0; outline-offset: 3px; }
-h1, h2, h3, p { margin: 0; }
-h1 { font-size: 2rem; line-height: 1.23; letter-spacing: -.035em; }
-h2 { font-size: 1.22rem; line-height: 1.4; letter-spacing: -.015em; }
-h3 { font-size: 1rem; }
-small { font-size: .8125rem; }
-[hidden] { display: none !important; }
-.skip { position: fixed; z-index: 20; left: 16px; top: -100px; padding: 10px 14px; background: white; border-radius: 10px; }
-.skip:focus { top: 12px; }
-.topbar { min-height: 72px; position: sticky; top: 0; z-index: 8; display: flex; align-items: center; gap: 32px; padding: 0 30px; background: #fff; border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 12px; color: var(--ink); font-size: 1.125rem; font-weight: 780; letter-spacing: -.025em; flex: 0 0 170px; white-space: nowrap; }
-.logo { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 13px; background: linear-gradient(145deg,#6668e3,#4446b5); color: #fff; font-weight: 800; box-shadow: 0 4px 11px #4949b92a; }
-.top-nav { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.top-nav a { padding: 9px 14px; font-size: .9375rem; font-weight: 640; white-space: nowrap; color: var(--muted); border-radius: 11px; }
-.top-nav a:hover, .side-nav a:hover { background: var(--subtle); color: var(--ink); }
-.top-nav a[aria-current], .side-nav a[aria-current] { background: var(--accent-soft); color: var(--accent-hover); }
-.header-meta { display: flex; align-items: center; gap: 16px; margin-left: auto; }
-.preview-link { white-space: nowrap; border-radius: 9px; font-size: .875rem; padding: 6px 8px; }
-.preview-link:hover { background: var(--accent-soft); }
-.demo { display: flex; align-items: center; gap: 8px; flex-shrink: 0; color: var(--muted); font-size: .8125rem; }
-.demo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--indigo); }
-.frame { min-height: calc(100dvh - 72px); display: grid; grid-template-columns: 244px minmax(0,1fr); }
-.sidebar { min-width: 0; padding: 29px 16px 28px; background: var(--rail); border-right: 1px solid var(--line); }
-.side-inner { position: sticky; top: 100px; }
-.side-title { font-size: 1rem; font-weight: 760; margin: 0 11px 19px; }
-.side-group { margin-bottom: 22px; }
-.side-group p { margin: 0 11px 7px; font-size: .8125rem; font-weight: 630; color: var(--quiet); }
-.side-nav a { color: var(--muted); display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 10px; border-radius: 11px; font-size: .90625rem; font-weight: 630; }
-.side-nav a + a { margin-top: 3px; }
-.nav-icon { flex: 0 0 18px; display: inline-grid; place-items: center; font-size: 1.03125rem; line-height: 1; }
-.mobile-nav { display: none; }
-main { min-width: 0; width: 100%; max-width: 1630px; margin-inline: auto; padding: 24px clamp(20px, 2.45vw, 40px) 48px; }
-.breadcrumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 13px; font-size: .8125rem; color: var(--quiet); }
-.breadcrumb a { color: var(--muted); }
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.page-head p { margin-top: 5px; color: var(--muted); font-size: .9375rem; }
-.actions, .inline, .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 43px; padding: 8px 15px; border: 1px solid var(--field); border-radius: var(--control); background: var(--surface); color: var(--ink); font-weight: 650; font-size: .9375rem; white-space: nowrap; }
-.btn:hover:not(:disabled) { background: var(--subtle); border-color: #a8b4ce; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: white; box-shadow: 0 4px 9px #4548b51b; }
-.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
-.btn.small { min-height: 36px; font-size: .875rem; padding: 6px 11px; }
-.text-btn { border: 0; padding: 0; background: transparent; text-align: start; color: var(--accent-hover); font-size: inherit; font-weight: 670; overflow-wrap: anywhere; }
-.text-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
-.close { width: 42px; height: 42px; border: 0; border-radius: 12px; background: var(--subtle); color: var(--ink); font-size: 1.5rem; line-height: 1; flex: none; }
-.close:hover { background: var(--accent-soft); }
-input:not([type=checkbox]):not([type=radio]), select, textarea { width: 100%; min-width: 0; min-height: 43px; padding: 8px 11px; border: 1px solid var(--field); border-radius: var(--control); background: white; color: var(--ink); font-weight: 500; }
-select { appearance: none; padding-inline-end: 35px; background-image: linear-gradient(45deg,transparent 50%,#566583 50%),linear-gradient(135deg,#566583 50%,transparent 50%); background-position: calc(100% - 17px) 52%,calc(100% - 12px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
-input::placeholder { color: var(--quiet); }
-input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 17px; height: 17px; flex: 0 0 17px; margin: 0; }
-label.field { display: grid; gap: 5px; align-content: start; font-size: .9375rem; font-weight: 640; min-width: 0; }
-.check { display: flex; align-items: center; gap: 9px; min-height: 42px; font-size: .9375rem; cursor: pointer; }
-.check span { min-width: 0; }
-.filters { gap: 10px 14px; }
-.filters .field { min-width: 130px; }
-.filters .search { flex: 1 1 230px; }
-.filters .result { color: var(--muted); font-size: .875rem; align-self: end; padding-bottom: 9px; margin-left: auto; }
-.panel { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-.panel-pad { padding: 20px; }
-.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 17px 20px; }
-.panel-head p { color: var(--muted); margin-top: 3px; font-size: .875rem; }
-.stack { display: grid; gap: 16px; min-width: 0; }
-.metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 13px; }
-.metric { padding: 15px 16px; min-width: 0; text-align: start; color: var(--ink); }
-.metric:hover { border-color: #b1b7e9; background: #fdfdff; }
-.metric[aria-pressed=true] { border-color: #c9cafa; background: linear-gradient(135deg,#f5f4ff,#fcfdff 67%); }
-.metric-top { display: flex; align-items: center; gap: 9px; white-space: nowrap; font-size: .875rem; font-weight: 650; color: var(--muted); }
-.metric-icon { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: .9rem; font-weight: 760; }
-.metric[data-level=严重] .metric-icon { color: var(--danger); background: var(--danger-soft); }
-.metric[data-level=警告] .metric-icon { color: var(--warning); background: var(--warning-soft); }
-.metric[data-level=信息] .metric-icon { color: var(--info); background: var(--info-soft); }
-.metric strong { display: block; font-size: 1.875rem; line-height: 1.2; letter-spacing: -.04em; margin-top: 8px; font-variant-numeric: tabular-nums; }
-.analysis-grid { display: grid; grid-template-columns: minmax(0,2.15fr) minmax(240px,1fr); gap: 16px; align-items: stretch; }
-.segment { display: inline-flex; flex-wrap: nowrap; max-width: 100%; gap: 3px; padding: 4px; border-radius: 12px; background: #f0f2f9; }
-.segment button { border: 1px solid transparent; border-radius: 9px; min-height: 32px; padding: 4px 10px; color: var(--muted); font-size: .875rem; font-weight: 640; white-space: nowrap; background: transparent; }
-.segment button:hover { color: var(--ink); }
-.segment button[aria-pressed=true] { background: white; border-color: var(--line); color: var(--accent-hover); box-shadow: 0 2px 4px #1d35740b; }
-.chart { padding: 0 20px 17px; }
-.plot-area { display: grid; grid-template-columns: 22px minmax(0,1fr); }
-.axis { height: 132px; display: flex; flex-direction: column; justify-content: space-between; color: var(--quiet); font-size: .75rem; font-variant-numeric: tabular-nums; margin-top: -8px; padding-bottom: 0; }
-.plot { height: 124px; display: grid; grid-template-columns: repeat(var(--days),minmax(0,1fr)); align-items: stretch; border-bottom: 1px solid var(--line); gap: clamp(1px, .45vw, 7px); background: repeating-linear-gradient(to bottom,var(--line) 0px,var(--line) 1px, transparent 1px,transparent 25%); }
-.day { position: relative; border: 0; background: transparent; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: flex-start; flex-direction: column-reverse; border-radius: 5px 5px 0 0; }
-.day:hover, .day[aria-pressed=true] { background: #e9ebff8c; }
-.bar { display: block; width: min(73%,27px); min-width: 3px; flex: 0 0 var(--share); }
-.bar:last-child { border-radius: 5px 5px 0 0; }
-.series-0 { background: var(--indigo); }
-.series-1 { background: var(--mint); }
-.series-2 { background: var(--purple); }
-.x-axis { margin-left: 22px; display: flex; justify-content: space-between; padding-top: 5px; font-size: .75rem; color: var(--quiet); }
-.chart-footer { min-height: 33px; margin-top: 9px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; color: var(--muted); font-size: .8125rem; }
-.chart-footer strong { color: var(--ink); }
-.legend { display: flex; gap: 11px; flex-wrap: wrap; }
-.legend span, .distribution-row span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.swatch { width: 9px; height: 9px; border-radius: 3px; display: inline-block; flex: none; }
-.distribution { padding: 0 20px 18px; display: grid; gap: 11px; }
-.ring { width: 113px; aspect-ratio: 1; margin: 0 auto 3px; border-radius: 50%; position: relative; display: grid; place-items: center; background: conic-gradient(#d66b8a 0% var(--critical), #e3a351 var(--critical) var(--warning-edge), #7b9fe5 var(--warning-edge) 100%); }
-.ring-inner { display: grid; align-content: center; text-align: center; width: 82px; height: 82px; border-radius: 50%; background: white; line-height: 1.2; }
-.ring-inner strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
-.ring-inner small { color: var(--muted); margin-top: 3px; }
-.distribution-row { display: grid; grid-template-columns: minmax(0,1fr) auto 42px; align-items: center; gap: 9px; font-size: .875rem; }
-.distribution-row strong, .distribution-row small { text-align: right; font-variant-numeric: tabular-nums; }
-.distribution-row small { color: var(--quiet); }
-.swatch.critical { background: #d66b8a; }
-.swatch.warning { background: #e3a351; }
-.swatch.info { background: #7b9fe5; }
-.table-panel { overflow: hidden; }
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; text-align: start; font-variant-numeric: tabular-nums; }
-th, td { padding: 12px 14px; border-top: 1px solid #e9edf5; text-align: start; overflow-wrap: anywhere; font-size: .9375rem; vertical-align: middle; }
-th { background: var(--subtle); color: var(--muted); font-size: .875rem; font-weight: 650; white-space: nowrap; }
-th:first-child, td:first-child { padding-inline-start: 20px; }
-th:last-child, td:last-child { padding-inline-end: 20px; }
-tbody tr:hover { background: #fafbff; }
-td:first-child { min-width: 180px; }
-td small, .cell-meta { display: block; color: var(--quiet); font-size: .8125rem; font-weight: 450; margin-top: 2px; }
-.badge { display: inline-flex; align-items: center; padding: 3px 9px; min-height: 27px; border-radius: 999px; background: var(--subtle); color: var(--muted); font-size: .875rem; font-weight: 670; line-height: 1.3; white-space: nowrap; }
-.badge.critical { background: var(--danger-soft); color: var(--danger); }
-.badge.warning { background: var(--warning-soft); color: var(--warning); }
-.badge.info { background: var(--info-soft); color: var(--info); }
-.badge.good { background: var(--success-soft); color: var(--success); }
-.empty { min-height: 160px; display: grid; align-content: center; justify-items: center; gap: 5px; text-align: center; padding: 22px; color: var(--muted); }
-.empty strong { color: var(--ink); }
-.list-controls { padding: 15px 20px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: .875rem; }
-.list-controls label { display: inline-flex; align-items: center; gap: 8px; }
-.tabbar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 5px; background: #e9edf7; border-radius: 14px; width: fit-content; }
-.tabbar button { border: 1px solid transparent; min-height: 38px; padding: 6px 13px; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 650; font-size: .9375rem; }
-.tabbar button[aria-pressed=true] { background: white; border-color: var(--line); color: var(--accent-hover); box-shadow: 0 2px 4px #1d35740b; }
-.group { border-top: 1px solid var(--line); }
-.group summary { padding: 13px 20px; font-size: .9375rem; font-weight: 650; }
-.group summary small { margin-left: 7px; color: var(--quiet); }
-.catalog-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)); gap: 13px; }
-.doc-card { padding: 17px; display: grid; gap: 8px; align-content: start; }
-.doc-card p { color: var(--muted); font-size: .9375rem; }
-.doc-card small { color: var(--quiet); }
-.callout { padding: 12px 15px; border-radius: 13px; background: var(--accent-soft); color: #3d438b; font-size: .9375rem; }
-dialog { border: 1px solid var(--line); padding: 0; color: var(--ink); width: min(960px,calc(100% - 32px)); max-height: calc(100dvh - 32px); border-radius: 24px; box-shadow: 0 20px 78px #16234448; background: white; overflow: hidden; }
-dialog::backdrop { background: #1a264f68; }
-dialog.drawer { width: min(510px,100%); height: 100dvh; max-height: none; margin: 0 0 0 auto; border-radius: 24px 0 0 24px; }
-.overlay { display: grid; grid-template-rows: auto minmax(0,1fr) auto; max-height: calc(100dvh - 32px); }
-.drawer .overlay { height: 100%; max-height: none; }
-.overlay-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 20px 23px 16px; border-bottom: 1px solid var(--line); }
-.overlay-head p { margin-top: 4px; color: var(--muted); font-size: .9375rem; }
-.overlay-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 17px 23px; }
-.overlay-foot { min-height: 66px; padding: 10px 23px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); }
-.overlay-foot .actions { margin-left: auto; }
-.overlay-foot small { color: var(--muted); }
-.overlay-grid, .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; align-items: start; }
-.box { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: white; }
-.box > h3 { margin-bottom: 8px; }
-.box > p { color: var(--muted); font-size: .9375rem; }
-.option-card { display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--field); border-radius: 12px; cursor: pointer; min-width: 0; }
-.option-card:has(input:checked) { border-color: #a3a7f0; background: var(--accent-soft); }
-.option-card small { display: block; color: var(--muted); }
-.subdued-box { border-radius: 13px; background: var(--subtle); padding: 12px 14px; }
-.details-list { display: grid; grid-template-columns: minmax(88px,.65fr) minmax(0,1.35fr); gap: 8px 14px; margin: 0; }
-.details-list dt { color: var(--muted); font-size: .9375rem; }
-.details-list dd { margin: 0; overflow-wrap: anywhere; }
-.step-form { display: grid; grid-template-columns: 170px minmax(0,1fr); gap: 15px; }
-.step-nav { display: grid; gap: 5px; align-content: start; padding: 8px; background: var(--subtle); border-radius: 15px; }
-.step-nav button { border: 1px solid transparent; min-height: 39px; text-align: start; border-radius: 10px; background: transparent; color: var(--muted); padding: 7px 10px; font-size: .9375rem; }
-.step-nav button[aria-pressed=true] { background: white; border-color: var(--line); color: var(--accent-hover); font-weight: 680; }
-.toast { position: fixed; z-index: 12; right: 22px; bottom: 20px; max-width: calc(100% - 44px); padding: 12px 16px; border-radius: 13px; background: #243250; color: white; box-shadow: var(--shadow); font-size: .9375rem; }
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-body.login-mode .frame { grid-template-columns: minmax(0,1fr); background: radial-gradient(ellipse at 48% 32%,#e8ebff 0%,var(--canvas) 54%); }
-body.login-mode .sidebar { display: none; }
-body.login-mode main { align-self: center; justify-self: center; }
-.login-card { width: min(440px,100%); margin: 10px auto; padding: 28px; display: grid; gap: 21px; box-shadow: 0 12px 46px #45478b14; }
-.login-kicker { margin-bottom: 7px; color: var(--accent); font-size: .9375rem; font-weight: 760; }
-@media (max-width: 1120px) {
-  .frame { grid-template-columns: 216px minmax(0,1fr); }
-  .topbar { gap: 20px; padding-inline: 22px; }
-  .brand { flex-basis: 153px; }
-  .sidebar { padding-inline: 12px; }
-  .analysis-grid { grid-template-columns: minmax(0,1.7fr) minmax(205px,1fr); }
-}
-@media (max-width: 920px) {
-  .frame { grid-template-columns: 184px minmax(0,1fr); }
-  .side-nav a { align-items: flex-start; }
-  .side-nav .nav-icon { padding-top: 4px; }
-  main { padding-inline: 18px; }
-  .analysis-grid { grid-template-columns: minmax(0,1fr); }
-  .distribution { grid-template-columns: 113px minmax(0,1fr); align-items: center; }
-  .ring { grid-row: span 3; margin: 0; }
-  .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
-}
-@media (max-width: 740px) {
-  .topbar { position: static; min-height: auto; display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 13px 16px 8px; }
-  .top-nav { grid-row: 2; grid-column: 1 / -1; overflow-x: auto; padding: 2px 2px 5px; }
-  .top-nav a { padding-inline: 10px; font-size: .875rem; }
-  .header-meta { grid-row: 1; grid-column: 2; gap: 6px; }
-  .preview-link { font-size: .8125rem; }
-  .frame { display: block; }
-  .sidebar { display: none; }
-  .mobile-nav { display: block; margin-bottom: 13px; }
-  main { padding: 16px 14px 30px; }
-  .page-head { align-items: flex-start; flex-direction: column; margin-bottom: 16px; gap: 11px; }
-  h1 { font-size: 1.65rem; }
-  .metrics { gap: 9px; }
-  .metric { padding: 11px 13px; }
-  .metric strong { font-size: 1.6rem; }
-  .table-wrap { overflow: visible; }
-  table, tbody { display: block; }
-  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; padding: 11px 15px; border-top: 1px solid var(--line); gap: 8px; }
-  tbody tr > td, tbody tr > td:first-child, tbody tr > td:last-child { padding: 0; border: 0; min-width: 0; }
-  td:first-child { grid-column: 1 / -1; }
-  td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; color: var(--quiet); font-size: .8125rem; margin-bottom: 2px; }
-  .panel-head { padding-inline: 15px; }
-  .overlay-grid, .step-form { grid-template-columns: 1fr; }
-  .step-nav { display: flex; flex-wrap: wrap; gap: 2px; }
-  .step-nav button { padding-inline: 7px; }
-  .overlay-head, .overlay-body, .overlay-foot { padding-inline: 14px; }
-}
-@media (max-width: 430px) {
-  .chart { padding-inline: 14px; }
-  .form-grid { grid-template-columns: 1fr; }
-  .filters .result { margin-left: 0; }
-  dialog.drawer { border-radius: 18px 0 0 18px; }
-}
-</style>
-</head>
-<body>
-<a class="skip" href="#main">跳到主要内容</a>
-<header class="topbar">
-  <a class="brand" href="#/diagnostics"><span class="logo" aria-hidden="true">K</span> kube-aiops</a>
-  <nav id="top-nav" class="top-nav" aria-label="主导航"></nav>
-  <div class="header-meta"><span class="demo">原型 · 演示数据</span><a class="preview-link" href="#/login">登录页</a></div>
-</header>
-<div class="frame">
-  <aside id="sidebar" class="sidebar"></aside>
-  <main id="main" tabindex="-1"></main>
-</div>
-<dialog id="overlay" aria-labelledby="overlay-title"></dialog>
-<p id="toast" class="toast" role="status" hidden></p>
+@media(min-width:1201px) and (max-width:1520px){.donutarea{gap:4%;padding-inline:0}.ring{width:42%}.part{grid-template-columns:8px 1fr 29px 45px;gap:6px}}
+@media(max-width:680px){#recent .pager{gap:5px}#recent .pager select{padding:0 20px 0 7px;background-position:right 3px center}#recent .pager button{min-width:24px}.pager{font-size:12px}#recent .pager button:not(.active):not([aria-label]){display:none}#recent .pager{font-size:0}#recent .pager button,#recent .pager select,#recent .pager span{font-size:12px}}
+@media(max-width:380px){.ring{width:34%}.part{grid-template-columns:7px 1fr 23px 39px;gap:3px;font-size:11px!important}.part .muted{font-size:11px}.ringlabel .big{font-size:16px}.drawer>footer .btn{font-size:12px;padding:0 7px}}
+</style></head>
+<body><header class="top" id="top"></header><aside id="side"></aside><main id="main"></main><div id="overlay"></div><div id="toast" role="status"></div>
 <script>
 'use strict';
-const pages = {
-  overview:   { path: '/diagnostics', title: '诊断总览', icon: '◫', intro: '汇总故障事件、K8sGPT 诊断和 Zabbix 问题。' },
-  incidents:  { path: '/diagnostics/events', title: '故障事件', icon: '◇', intro: '按级别和处置状态定位需要跟进的事件。' },
-  findings:   { path: '/findings', title: '原有诊断结果', icon: '▤', intro: '查看 K8sGPT 返回的资源、发现时间和诊断说明。' },
-  policy:     { path: '/diagnostics/policies', title: '诊断策略', icon: '≡', intro: '查看策略的生效范围、合并周期和状态。' },
-  clusters:   { path: '/resources/clusters', title: 'Kubernetes 集群管理', icon: '⬡', intro: '区分集群连接、节点健康和最近一次采集结果。' },
-  environments:{ path: '/resources/environments', title: '环境管理', icon: '▱', intro: '管理环境标识及其关联的集群。' },
-  business:   { path: '/resources/business-lines', title: '业务线管理', icon: '⊞', intro: '查看业务线归属、启用状态和关联范围。' },
-  sources:    { path: '/resources/datasources', title: '数据源管理', icon: '▥', intro: '管理监控与诊断来源、同步状态和云资产连接。' },
-  wiki:       { path: '/wiki', title: '知识检索', icon: '▤', intro: '按标题、标签或内容关键字查找排障文档。' },
-  governance: { path: '/wiki/governance', title: '知识治理', icon: '≡', intro: '跟进入库候选、复核状态与知识来源。' },
-  ldap:       { path: '/admin/ldap', title: '认证配置', icon: '◇', intro: '管理本地登录和 LDAP 目录接入。' },
-  users:      { path: '/admin/users', title: '用户管理', icon: '◉', intro: '查看账号状态、身份来源和角色绑定。' },
-  access:     { path: '/admin/access', title: '权限管理', icon: '⊡', intro: '按页面位置查看角色、用户组和权限目录。' },
-  password:   { path: '/admin/password', title: '修改密码', icon: '◈', intro: '更新当前会话账号的登录密码。' },
-  audit:      { path: '/admin/operations', title: '操作审计', icon: '▧', intro: '按动作与结果追溯平台配置变更。' },
-};
-const modules = [
-  { title: '诊断控制台', groups: [['诊断工作区', ['overview','incidents','findings']],['诊断配置',['policy']]] },
-  { title: '资源管理', groups: [['集群资源', ['clusters']],['平台目录',['environments','business','sources']]] },
-  { title: '运维知识库', groups: [['知识工作区', ['wiki','governance']]] },
-  { title: '系统管理', groups: [['身份与访问', ['ldap','users','access','password']],['审计',['audit']]] },
-];
-const filtersByPage = new Map();
-const state = { page: 'overview', days: 7, level: '', env: '', day: 6, sourceTab: 'monitor', accessTab: '角色', clustered: false };
-const pageEl = document.getElementById('main');
-const modal = document.getElementById('overlay');
-const toast = document.getElementById('toast');
-let opener, toastTimer;
-const safe = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const link = key => '#' + pages[key].path;
-const groupOf = key => modules.find(module => module.groups.some(([, keys]) => keys.includes(key)));
-const button = (text, action, cls = '') => `<button type="button" class="btn ${cls}" data-action="${action}">${text}</button>`;
-const tone = { 严重: 'critical', 警告: 'warning', 信息: 'info', 待复核: 'warning', 待排查: 'warning', 采集异常: 'warning', 部分异常: 'warning', 停用: '', 失败: 'critical', 未恢复: 'warning', 在线: 'good', 已启用: 'good', 已恢复: 'good', 已发布: 'good', 已验证: 'good', 同步正常: 'good', 请求可用: 'good', 成功: 'good', 已生效: 'good' };
-const badge = value => `<span class="badge ${tone[value] || ''}">${safe(value)}</span>`;
-const rowLink = (title, id, sub = '') => `<button type="button" class="text-btn" data-detail="${safe(id)}">${safe(title)}</button>${sub ? `<small>${safe(sub)}</small>` : ''}`;
-const wrap = (head, cells) => `<div class="table-wrap"><table><thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${cells.map(row => `<tr>${row.map((cell, i) => `<td data-label="${head[i]}">${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-const empty = (title = '暂无匹配结果', sub = '调整筛选条件后再试。') => `<div class="empty"><strong>${title}</strong><span>${sub}</span></div>`;
-const option = (value, label, selected = '') => `<option value="${safe(value)}"${selected === value ? ' selected' : ''}>${safe(label)}</option>`;
-const selectField = (label, name, options, selected = '', attrs = '') => `<label class="field">${label}<select name="${name}" ${attrs}>${options.map(item => Array.isArray(item) ? option(item[0], item[1], selected) : option(item, item, selected)).join('')}</select></label>`;
-const field = (label, name, value = '', attrs = '') => `<label class="field">${label}<input name="${name}" value="${safe(value)}" ${attrs}></label>`;
-const check = (label, name, enabled = false) => `<label class="check"><input type="checkbox" name="${name}" ${enabled ? 'checked' : ''}><span>${label}</span></label>`;
-const segment = (items, value, attr, label) => `<div class="segment" role="group" aria-label="${label}">${items.map(([id,text]) => `<button type="button" data-${attr}="${id}" aria-pressed="${String(id) === String(value)}">${text}</button>`).join('')}</div>`;
-const tabs = (items, value, attr, label) => `<div class="tabbar" role="group" aria-label="${label}">${items.map(([id,text]) => `<button type="button" data-${attr}="${id}" aria-pressed="${id === value}">${text}</button>`).join('')}</div>`;
-const envList = ['生产','测试','研发'];
-const issues = [
-  { id:'issue-1', name:'支付 API 实例发生 CrashLoopBackOff', resource:'prod-k8s / payments / pay-api', level:'严重', status:'待排查', kind:'故障事件', env:'生产', time:'11/25 13:52', detail:'payments 命名空间内出现连续容器重启。优先检查最近一次部署和容器退出原因。' },
-  { id:'issue-2', name:'Windows 可用内存低于 1 GB', resource:'WIN-APP-07', level:'警告', status:'未恢复', kind:'Zabbix', env:'生产', time:'11/25 13:40', detail:'最近 5 分钟可用内存持续低于阈值，请核对进程内存与缓存压力。' },
-  { id:'issue-3', name:'待调度 Pod 缺少可用节点', resource:'dev-k8s / default / worker', level:'警告', status:'待复核', kind:'K8sGPT', env:'研发', time:'11/25 12:36', detail:'调度器未找到满足资源请求与节点选择条件的节点。检查 requests 与节点可分配资源。' },
-  { id:'issue-4', name:'日志卷空间使用率超过 85%', resource:'TEST-LOG-02 / data', level:'信息', status:'已恢复', kind:'Zabbix', env:'测试', time:'11/25 10:18', detail:'卷空间使用率已回落。可在数据源复查触发和恢复时间。' },
-  { id:'issue-5', name:'网关证书有效期不足 30 天', resource:'prod-k8s / gateway', level:'信息', status:'待排查', kind:'故障事件', env:'生产', time:'11/24 16:30', detail:'证书进入续期窗口。确认续期任务和网关使用的证书版本。' },
-];
-const clusters = [
-  { id:'prod-k8s', name:'生产-K8S 集群', env:'生产', business:'支付', mode:'外部直连', status:'在线', nodes:'24 / 24 Ready', time:'11/25 13:58', endpoint:'https://k8s-prod.example.com:6443', enabled:true },
-  { id:'test-k8s', name:'测试-K8S 集群', env:'测试', business:'运维', mode:'本地自动采集', status:'在线', nodes:'8 / 8 Ready', time:'11/25 13:57', enabled:true },
-  { id:'dev-k8s', name:'研发-K8S 集群', env:'研发', business:'运维', mode:'外部直连', status:'部分异常', nodes:'5 / 6 Ready', time:'11/25 13:53', endpoint:'https://k8s-dev.example.com:6443', enabled:true },
-];
-const sources = [
-  { id:'zabbix-prod', name:'生产主机监控', env:'生产', kind:'Zabbix', usage:'问题同步', status:'同步正常', time:'11/25 13:58', endpoint:'https://zabbix.example.com', tab:'monitor' },
-  { id:'prom-prod', name:'生产集群指标', env:'生产', kind:'Prometheus', usage:'指标证据', status:'请求可用', time:'11/25 13:54', endpoint:'https://prom.example.com', tab:'monitor' },
-  { id:'log-prod', name:'应用日志检索', env:'生产', kind:'VictoriaLogs', usage:'日志证据', status:'请求可用', time:'11/25 13:49', endpoint:'https://logs.example.com', tab:'monitor' },
-  { id:'alarm-test', name:'测试告警聚合', env:'测试', kind:'Alertmanager', usage:'告警同步', status:'采集异常', time:'11/25 13:32', endpoint:'https://alerts.example.com', tab:'monitor' },
-  { id:'grafana-dev', name:'研发排障仪表盘', env:'研发', kind:'Grafana', usage:'诊断仪表盘', status:'请求可用', time:'11/25 13:05', endpoint:'https://grafana.example.com', tab:'monitor' },
-  { id:'ecs-prod', name:'生产云主机资产', env:'生产', kind:'阿里云 ECS', usage:'主机资产', status:'同步正常', time:'11/25 13:42', tab:'assets' },
-  { id:'cvm-test', name:'测试云主机资产', env:'测试', kind:'腾讯云 CVM', usage:'主机资产', status:'停用', time:'11/24 16:22', tab:'assets' },
-];
-const documents = [
-  {id:'doc-1', name:'Kubernetes 容器反复重启排障', tag:'Kubernetes · 容器', status:'已发布', time:'11/24 15:40', detail:'先观察容器退出原因、重启次数和上次退出状态，再检查探针与最近发布。'},
-  {id:'doc-2', name:'Windows 主机内存告警处理', tag:'Zabbix · 主机', status:'已发布', time:'11/23 10:18', detail:'核对可用内存、分页文件和进程工作集。结合告警持续时间判断是否存在持续增长。'},
-  {id:'doc-3', name:'网关证书续期与回滚', tag:'Gateway API · 证书', status:'已发布', time:'11/21 14:52', detail:'先确认现网证书和绑定关系。更新后校验握手、有效期、域名和证书链。'},
-];
-const entries = {
-  policy: [
-    {id:'policy-1', name:'生产事件聚合', idText:'prod-event-merge', scope:'生产', extra:'30 分钟', status:'已生效'},
-    {id:'policy-2', name:'测试诊断输出', idText:'test-findings', scope:'测试', extra:'15 分钟', status:'停用'},
-  ],
-  environments: [
-    {id:'env-prod', name:'生产', idText:'production', scope:'1 个集群', extra:'业务生产环境', status:'已启用'},
-    {id:'env-test', name:'测试', idText:'testing', scope:'1 个集群', extra:'集成验证与联调', status:'已启用'},
-    {id:'env-dev', name:'研发', idText:'development', scope:'1 个集群', extra:'开发自测', status:'已启用'},
-  ],
-  business: [
-    {id:'biz-pay', name:'支付', idText:'payment', scope:'1 个集群', extra:'支付与清结算', status:'已启用'},
-    {id:'biz-ops', name:'运维', idText:'ops', scope:'2 个集群', extra:'平台运维', status:'已启用'},
-    {id:'biz-data', name:'数据平台', idText:'data', scope:'0 个集群', extra:'离线与实时数据', status:'停用'},
-  ],
-  governance: [
-    {id:'gov-1', name:'内存告警复盘建议', idText:'候选内容', scope:'故障事件', extra:'11/25 11:32', status:'待复核'},
-    {id:'gov-2', name:'网关证书续期与回滚', idText:'知识文档', scope:'人工维护', extra:'11/21 14:52', status:'已发布'},
-  ],
-  users: [
-    {id:'user-1', name:'平台管理员', idText:'admin', scope:'本地账号', extra:'平台管理员', status:'已启用'},
-    {id:'user-2', name:'值班工程师', idText:'oncall', scope:'LDAP', extra:'诊断值班', status:'已启用'},
-    {id:'user-3', name:'研发观察员', idText:'dev-viewer', scope:'LDAP', extra:'只读观察', status:'停用'},
-  ],
-  roles: [
-    {id:'role-1', name:'平台管理员', idText:'platform-admin', scope:'全局', extra:'系统管理、资源管理', status:'已启用'},
-    {id:'role-2', name:'诊断值班', idText:'diagnostic-oncall', scope:'生产 / 运维', extra:'诊断控制台、运维知识库', status:'已启用'},
-    {id:'role-3', name:'只读观察', idText:'read-only', scope:'研发', extra:'诊断控制台', status:'已启用'},
-  ],
-  groups: [
-    {id:'group-1', name:'SRE 值班', idText:'sre-oncall', scope:'2 名成员', extra:'诊断值班', status:'已启用'},
-    {id:'group-2', name:'研发观察员', idText:'dev-viewers', scope:'1 名成员', extra:'只读观察', status:'已启用'},
-  ],
-  audit: [
-    {id:'audit-1', name:'验证 Zabbix 连接', idText:'admin', scope:'数据源管理', extra:'11/25 13:58', status:'成功'},
-    {id:'audit-2', name:'重新校验 Kubernetes 集群', idText:'oncall', scope:'集群管理', extra:'11/25 13:53', status:'失败'},
-    {id:'audit-3', name:'更新角色归属', idText:'admin', scope:'权限管理', extra:'11/25 10:21', status:'成功'},
-  ],
-};
-const detailInfo = new Map();
-const records = [...issues, ...clusters, ...sources, ...documents, ...Object.values(entries).flat()];
-for (const record of records) detailInfo.set(record.id, record);
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icons={
+grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+alert:'M12 3 1.8 20h20.4L12 3ZM12 9v5m0 3v.2',doc:'M5 2h10l4 4v16H5ZM14 2v5h5M8 11h8m-8 4h6',gear:'M9 3h6l.5 2 2.4 1.4 2-.3 2.2 4-1.9 1.5v2l1.7 1.2-2.4 4-2-.6-2.1 1.1L15 22H9l-.7-2.6L6 18l-2 .6-2-4 1.8-1.3v-2.6L2 9.3l2.2-3.8 2 .6L8.5 5ZM16 12.3a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+pulse:'M3 12h4l3-8 4 16 3-8h4',cpu:'M5 5h14v14H5ZM9 9h6v6H9ZM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',task:'M9 4H5v17h14V4h-4M9 2h6v4H9zM8 12l3 3 5-5',scan:'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M2 12h20M8 8v1m4-1v1m4-1v1M8 15v1m4-1v1m4-1v1',tune:'M3 6h4m4 0h10M7 4h4v4H7ZM3 17h11m4 0h3m-7-2h4v4h-4Z',history:'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5M12 7v5l3 2',cube:'m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10',book:'M12 6Q8 3 2 5v14q5-2 10 1 5-3 10-1V5Q16 3 12 6v14',
+spark:'M10 3q1.5 8 9 9-7.5 1-9 9-1.5-8-8-9 6.5-1 8-9ZM19 2v6m-3-3h6M19 16v5m-2.5-2.5h5',
+down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',left:'m15 6-6 6 6 6',fold:'M3 5h18M3 12h10M3 19h18m0-11-4 4 4 4',menu:'M3 5h18M3 12h18M3 19h18',search:'M17 10.5A6.8 6.8 0 1 1 3.4 10.5a6.8 6.8 0 0 1 13.6 0Zm-2 5 6 6',bell:'M5 10a7 7 0 1 1 14 0q0 6 2 7H3q2-1 2-7M10 20q2 2 4 0',mode:'M3 4h18v16H3zM3 9h18M9 9v11',refresh:'M21 10a9 9 0 0 0-16-4L3 9m0-6v6h6m-6 5a9 9 0 0 0 16 4l2-3m0 6v-6h-6',plus:'M12 4v16M4 12h16',close:'m5 5 14 14M19 5 5 19',help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 5 2.3Q12 12 12 14m0 3v.1',folder:'M2 5h8l2 2h10v13H2zM2 10h20',server:'M3 3h18v7H3zM3 14h18v7H3zM6 6.5h2m-2 11h2',user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',bot:'M3 8h18v12H3ZM12 8V3m-2 0h4M8 12v2m8-2v2M1 12v4m22-4v4M10 17h4',sort:'M8 3v18m-4-14 4-4 4 4m4-4v18m-4-4 4 4 4-4'};
+function I(n,s=17){return '<svg class="icon" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(icons[n]||icons.grid)+'"/></svg>'}
+const logo='<svg viewBox="0 0 38 52" width="30" height="43"><defs><linearGradient id="brand"><stop stop-color="#00d2c3"/><stop offset="1" stop-color="#0076ff"/></linearGradient></defs><path fill="url(#brand)" d="M2 13 23 2q4-2 4 3v34L5 29 19 11 2 23ZM2 32l28 13-7 4L2 40Z"/><circle cx="27" cy="39" r="10" fill="#03d4b4"/><path fill="white" d="m20 39 13-5-5 10-2-4 4-4-6 4Z"/></svg>';
+const btn=(txt,fn,cl='btn',ic='')=>'<button class="'+cl+'" onclick="'+esc(fn)+'">'+(ic?I(ic,16):'')+txt+'</button>',ib=(ic,fn,t,cl='')=>'<button title="'+t+'" aria-label="'+t+'" class="'+cl+'" onclick="'+esc(fn)+'">'+I(ic,cl.includes('arrowbtn')?16:18)+'</button>',sel=(label,arr,val,fn,id='')=>'<select aria-label="'+label+'" '+(id?'id="'+id+'"':'')+' onchange="'+esc(fn)+'">'+(label?[label,...arr]:arr).map((s,i)=>'<option value="'+esc(!i&&label?'':s)+'" '+(s===val?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select>',search=(text,fn,val='',id='q')=>'<label class="search">'+I('search',16)+'<input id="'+id+'" type="search" placeholder="'+text+'" value="'+esc(val)+'" oninput="'+esc(fn)+'"></label>',tabbar=(names,index,fn,cl='tabs')=>'<div class="'+cl+'">'+names.map((v,i)=>btn(v,fn+'('+i+')',i===index?'on':'')).join('')+'</div>',info=a=>'<div class="info">'+a.map(([k,v])=>'<span>'+k+'</span><div>'+v+'</div>').join('')+'</div>',table=(keys,rows)=>'<div class="tablebox"><table><thead><tr>'+keys.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(rows.length?'':'<div class="empty">暂无匹配记录</div>')+'</div>',field=(name,html)=>'<label class="field">'+name+html+'</label>',input=(v,id,type='text')=>'<input id="'+id+'" type="'+type+'" value="'+esc(v)+'">';
+let timer;
+function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',2500)}
+function closeD(){$('#overlay').innerHTML='';document.body.style.overflow='';}
+function drawer(title,body,foot='',center=false){$('#overlay').innerHTML='<div class="mask" onclick="if(event.target===this)closeD()"><section role="dialog" aria-modal="true" aria-label="'+esc(title)+'" class="drawer '+(center?'center':'')+'"><header class="between"><h2>'+title+'</h2>'+ib('close','closeD()','关闭')+'</header><div class="content">'+body+'</div>'+(foot?'<footer class="actions">'+foot+'</footer>':'')+'</section></div>';document.body.style.overflow='hidden';$('.drawer header button').focus()}
+const cancel=btn('取消','closeD()'), gap='<div class="space"></div>';
+function ask(title,body,fn,action='确认'){drawer(title,body,cancel+btn(action,fn,'btn primary'),true)}
 
-function view() {
-  const path = location.hash.slice(1).split('?')[0];
-  if (path === '/login') return 'login';
-  return Object.keys(pages).find(key => pages[key].path === path) || 'overview';
-}
+const groups=['诊断控制台','Arthas 工作台','资源管理','运维知识库','AI 服务','系统管理'],menus=[
+['诊断总览','故障事件','原有诊断结果','诊断策略'],['运行总览','JVM 实例','诊断任务','识别规则','运行策略','JVM 操作记录'],['Kubernetes 集群管理','环境管理','业务线管理','数据源管理'],['知识检索','知识治理'],['AI 服务配置','MCP 客户端','MCP 服务端','AI 技能'],['认证配置','用户管理','权限管理','修改密码','操作审计']];
+const pics=[['grid','alert','doc','tune'],['pulse','cpu','task','scan','gear','history'],['cube','server','folder','pulse'],['book','doc'],['spark','server','cube','bot'],['lock','user','tune','lock','history']];
+const rootNames=['诊断控制台','资源管理','运维知识库','AI 服务','系统管理'],rootIds=[0,2,3,4,5];
+let G=0,P=0,embed=true,opens=new Set([0,1]),sub=0,query='',pg=1,limit=5,env='',cluster='',biz='',source='',sev='',status='',days=7,day=-1,reverse=false,readonly=false;
+const current=()=>menus[G][P],mobile=()=>innerWidth<=840;
+function fold(){if(mobile())document.body.classList.toggle('showMenu');else{document.documentElement.classList.toggle('compact');sidebar()}}
+function toggleGroup(i){if(document.documentElement.classList.contains('compact')){document.documentElement.classList.remove('compact');opens.add(i)}else if(opens.has(i))opens.delete(i);else opens.add(i);sidebar();if(opens.has(i))$('#menu .grp[data-g=\"'+i+'\"]')?.nextElementSibling?.scrollIntoView({block:'nearest'})}
+function sidebar(){let y=$('#menu')?.scrollTop||0;$('#side').innerHTML=`<div class="between sidehead"><h2>${embed?'智能运维':groups[G===1?0:G]}</h2>${ib(document.documentElement.classList.contains('compact')?'menu':'fold','fold()','折叠菜单')}</div><div id="menu">${groups.map((name,i)=>{
+if(!embed&&!mobile()&&(i===1?0:i)!==(G===1?0:G))return '';let show=opens.has(i);
+return `<button data-g="${i}" class="grp ${show?'':'closed'}" title="${name}" onclick="toggleGroup(${i})">${show?'':I(pics[i][0])}<span>${!embed&&i===0?'诊断工作区':name}</span>${I('down',14)}</button>`+(show?menus[i].map((m,j)=>`<button title="${m}" onclick="go(${i},${j})" class="lnk ${G===i&&P===j?'sel':''}">${I(pics[i][j])}<span>${m}</span></button>`).join(''):'')}).join('')}</div><button class="foot" title="原型说明" onclick="help()">${I('help')}<span>原型说明 · 演示数据</span></button>`;$('#menu').scrollTop=y}
+function shell(){
+$('#top').innerHTML=`${ib('menu','fold()','打开菜单','mobile')}<button class="brand" onclick="go(0,0)">${embed?logo:I('cube',28)}<span>${embed?'科脉鲲鹏':'kube-aiops'}</span></button><nav>${embed?['资源管理','自动化运维','持续交付','智能监控','智能运维','运营分析','系统管理'].map((n,i)=>i===4?btn(n,'go(0,0)','active'):`<span class="host" title="科脉鲲鹏原有模块">${n}</span>`).join(''):rootNames.map((n,i)=>btn(n,'go('+rootIds[i]+',0)',(G===1?0:G)===rootIds[i]?'active':'')).join('')}</nav>
+<div class="row tools">${btn(embed?'平台嵌入':'独立运行','mode()','switch','mode')}<i class="vline"></i>${ib('search','quick()','搜索功能  Ctrl + K')}${ib('bot','assistant()','诊断助手','extra')}${ib('bell','alerts()','消息','notify')}<button class="user" onclick="account()"><span class="avatar">伟</span><span>阿伟</span>${I('down',13)}</button></div>`;
+sidebar()}
+function mode(){embed=!embed;render();toast(embed?'平台嵌入视图 · 共用顶部导航':'独立运行视图 · 使用项目导航')}
+function go(g,p=0){closeD();G=g;P=p;sub=0;query='';pg=1;day=-1;source=sev=status='';reverse=false;opens.add(g);document.body.classList.remove('showMenu');render();$('#menu .sel')?.scrollIntoView({block:'nearest'});window.scrollTo(0,0)}
+function help(){drawer('原型说明',`<div class="notice">本地演示 · 全部操作仅影响当前页面，刷新浏览器后重置。未接入生产集群、登录系统或模型。</div><h3>平台嵌入</h3><p>暂以「智能运维」为入口。深色顶栏和账号区由科脉鲲鹏承载，其他宿主栏目仅作位置参照。接入时由宿主决定菜单、登录态和数据范围。</p><h3>独立运行</h3><p>点顶栏的布局按钮切换到 kube-aiops 的五模块导航，当前页面和筛选条件会保留。按 Ctrl + K 查找功能。</p><h3>试用路径</h3>${btn('故障事件与 AI 分析','go(0,1)','lnk','alert')}${btn('JVM 实例与会话诊断','go(1,1)','lnk','cpu')}${btn('堆快照与控制窗口','session(0)','lnk','task')}${btn('分层会话有效期','go(1,4)','lnk','history')}${btn('集群与命名空间归属','go(2,0)','lnk','cube')}${btn('切换演示权限','account()','lnk','user')}<h3>代码依据</h3><p>基于项目 889fb9d 的导航、诊断分级与运行策略。看板统计是示例数据，环比按等长周期计算。</p>${['domain/page-registry.ts','domain/unified-diagnostics.ts','views/diagnosis/java-session-ttl.ts'].map(p=>'<a target="_blank" rel="noopener" href="https://github.com/abchw517/kube-aiops/blob/889fb9d5d3bd0a37491fff8eb3b9cdd9c661f9bc/web/src/'+p+'">'+p+'</a><br>').join('')}`)}
+function quick(){drawer('搜索功能',search('输入菜单名称，如「运行策略」','quickList(this.value)','','quickQ')+gap+'<div id="links"></div>');quickList('');$('#quickQ').focus()}
+function quickList(q){$('#links').innerHTML=menus.map((a,i)=>a.map((m,j)=>(groups[i]+m).toLowerCase().includes(q.toLowerCase())?btn(groups[i]+'　/　'+m,`go(${i},${j})`,'lnk',pics[i][j]):'').join('')).join('')||'暂无匹配的功能'}
+function account(){drawer('演示账号',info([['当前用户','阿伟'],['模式',readonly?'只读体验':'管理员体验'],['数据范围','演示环境与模拟生产环境']])+gap+'<div class="notice">只读体验下无法修改配置、启动会话或执行 Arthas 命令。</div>',btn('原型说明','help()')+btn('独立登录页','loginDemo()')+btn(readonly?'恢复管理员体验':'切换只读体验','readonly=!readonly;closeD();render()','btn primary'),true)}
+function guard(fn){if(readonly)return toast('当前为只读体验，无法执行该操作');fn()}
+const clusters=['ack-prod-01','tke-prod-02','k8s-dev','k8s-test','k8s-staging'],envs=['生产','生产','研发','测试','预发'],business=['云零售','餐饮云','基础平台'],apps=['cloudpos-order-api','payment-service','merchant-api','arch-sms-open-api','kalala-data-purge','gateway-service','stock-sync','member-center'],ns=['cloudpos','payment','cloudpos','arch','dev-base','gateway','stock','member'];
+const srcs=['K8sGPT','Alertmanager','故障事件','Zabbix','Webhook'],colors=['#2789ff','#24c8bd','#8d83f8','#ffb64d','#62c4ff'],levels=['严重','警告','信息'],states=['待确认','处理中','已恢复','已关闭'];
+const symptoms=[
+['Pod 频繁重启','容器在 10 分钟内重启 6 次，最近一次退出原因为 OOMKilled。','检查 JVM 堆外内存与容器内存上限，核对最近发布记录。'],
+['CPU 使用率过高','CPU 使用率连续 5 分钟高于 85%，P99 延迟升至 820 ms。','检查热点线程与 CPU 节流占比，确认流量变化。'],
+['服务可用副本不足','期望 4 个副本，当前仅 2 个就绪。','检查就绪探针、滚动发布进度和容器事件。'],
+['磁盘空间不足','数据盘使用率达到 87%，可用空间不足 20 GiB。','核对日志增长量、保留策略及数据卷扩容条件。'],
+['容器资源配置建议','容器缺少内存请求值，调度时无法准确预估容量。','按过去七天的内存工作集设置 requests。'],
+['网关请求延迟升高','HTTP 请求 P99 达到 1.6 秒，超过 1 秒告警线。','对比上游连接耗时、队列及 5xx 响应。'],
+['镜像拉取失败','Pod 事件出现 ImagePullBackOff，重试持续 3 分钟。','核对仓库地址、镜像版本和命名空间授权。'],
+['JVM 堆内存持续增长','老年代使用率超过 80%，回收后下降不足 5%。','对比堆使用趋势与 GC 日志，评估快照采集影响。']];
+const records=[],pad=n=>String(n).padStart(2,'0'),date=d=>new Date(Date.UTC(2026,11,14-d)).toISOString().slice(5,10).replace('-','/');
+let seed=175;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+for(let d=0;d<60;d++){
+let count=[49,33,58,35,46,23,32,31,21,46,29,40,19,37][d]||Math.floor(18+rand()*41);
+for(let j=0;j<count;j++){
+let first=!d&&j<8,k=first?j:Math.floor(rand()*8),r=rand(),s=first?[0,1,2,3,0,4,2,1][k]:r<.41?0:r<.67?1:r<.84?2:r<.94?3:4;
+let a=first?j:Math.floor(rand()*8),c=first?[0,1,0,3,2,0,4,1][k]:Math.floor(rand()*5);
+let m=(d?1439:1088)-j*(d?22:19)-Math.floor(rand()*12);
+records.push({id:records.length,d,k,s,a,c,b:a%3,l:!first&&[0,2,7].includes(k)&&(j+d)%5>(d<7?0:1)?((j+d)%4===1?2:1):[0,1,0,1,2,1,1,0][k],st:first?[0,1,1,0,2,2,0,1][k]:d>1?2+Math.floor(rand()*2):Math.floor(rand()*4),time:date(d)+' '+pad(Math.floor(m/60))+':'+pad(m%60)+':'+pad(Math.floor(rand()*60)),title:symptoms[k][0],obj:s===3?'node-'+pad(c+1)+'-worker-'+(a+1):apps[a]})
+}}
+function badge(t,i){return `<span class="badge" style="--bb:${['#fff0f0','#fff5e5','#eaf4ff','#e6f8f3','#edf1f6'][i]};--cc:${['#e63c49','#c57600','#1477d7','#078e70','#65748a'][i]}">${t}</span>`}
+const pip=c=>'<i class="pip" style="--c:'+c+'"></i>',state=(label,i=2)=>'<span class="state">'+pip(['#ff9b2c','#228aff','#11b68a','#a5afbe','#eb5364'][i])+label+'</span>';
+function scope(k,v){if(k==='env'){env=v;cluster=''}if(k==='cluster')cluster=v;if(k==='biz')biz=v;day=-1;pg=1;render()}
+function filters(){return sel('全部环境',[...new Set(envs)],env,"scope('env',this.value)")+sel('全部业务',business,biz,"scope('biz',this.value)")+sel('全部集群',clusters.filter((x,i)=>!env||envs[i]===env),cluster,"scope('cluster',this.value)")+ib('refresh','render();toast("已刷新演示数据")','刷新','btn arrowbtn')+btn('诊断助手','assistant()','btn primary aiBtn','spark')}
+function scoped(r){return (!env||envs[r.c]===env)&&(!cluster||clusters[r.c]===cluster)&&(!biz||business[r.b]===biz)}
+function art(i){
+let [a,b,c]=[['#77d4ff','#358cff','#135bdb'],['#ffb4aa','#ff6f75','#ef3d56'],['#ffe590','#ffb437','#f78517'],['#80efee','#27c9c7','#059da9']][i],x='url(#art'+i+')',y='url(#edge'+i+')';
+let front=[`<g transform="matrix(.95 -.29 0 1 23 24)"><rect x="6" width="60" height="48" rx="6" fill="${c}"/><rect width="61" height="48" rx="6" fill="${x}" stroke="white" stroke-width="1.2"/><path d="M10 13h17" stroke="white" stroke-width="3" stroke-linecap="round" opacity=".8"/><path fill="#ccefff" d="M11 27h7v11h-7z"/><path fill="white" d="M26 19h7v19h-7zM41 10h7v28h-7z"/></g>`,
+`<g transform="rotate(-8 55 45)"><path d="M49 15Q55 5 65 11L96 57Q100 66 90 69H26Z" fill="${y}"/><path d="M46 16Q52 6 59 16L87 58Q92 69 80 70H24Q13 68 19 57Z" fill="${x}" stroke="white" stroke-width="1.2"/><path d="M53 30v16m0 11v.5" stroke="white" stroke-width="6" stroke-linecap="round"/></g>`,
+`<g transform="rotate(15 56 45)"><circle cx="55" cy="18" r="8" fill="${c}"/><circle cx="56" cy="65" r="10" fill="${c}"/><path d="M22 59Q31 52 31 38C31 7 80 5 80 38Q80 52 89 59L89 64Q57 73 22 64Z" fill="${y}"/><path d="M22 59Q31 52 31 38C31 7 80 5 80 38Q80 52 89 59Q55 68 22 59Z" fill="${x}" stroke="#fff" stroke-width="1"/><path d="M42 35q2-7 8-9" stroke="#fff" opacity=".8" stroke-width="4" fill="none" stroke-linecap="round"/></g>`,
+`<g transform="rotate(12 56 42)"><ellipse cx="62" cy="40" rx="30" ry="33" fill="${y}"/><ellipse cx="55" cy="40" rx="29" ry="33" fill="${x}" stroke="#fff" stroke-width="1.5"/><path d="M55 24v1m0 12v17" stroke="#fff" stroke-width="7" stroke-linecap="round"/></g>`][i];
+return `<svg class="art" viewBox="0 0 114 96" aria-hidden="true"><defs><linearGradient id="art${i}" x2=".75" y2="1"><stop stop-color="${a}"/><stop offset=".56" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient><linearGradient id="edge${i}" x2=".5" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><path d="m5 67 51-22 53 22v6L57 96 5 73Z" fill="${x}" opacity=".15"/><path d="m5 67 51-22 53 22-52 23Z" fill="${a}" fill-opacity=".27" stroke="white"/><path d="m13 62 44-19 43 19v6L57 87 13 68Z" fill="${x}" opacity=".32"/><path d="m13 62 44-19 43 19-43 19Z" stroke="white" fill="${a}" fill-opacity=".5"/><ellipse cx="57" cy="64" rx="25" ry="7" fill="${c}" opacity=".13"/>${front}<g fill="${b}" opacity=".65"><path d="m96 9 6 4v7l-6 3-6-3v-7Z"/><path d="m12 32 4 2v5l-4 2-4-2v-5Z"/></g><path d="m90 13 6 3 6-3M96 16v7" stroke="white" opacity=".8" fill="none"/><circle cx="102" cy="41" r="2.3" fill="${a}"/></svg>`}
+function kpis(data,prior){return '<section class="kpis">'+['诊断记录总数','严重','警告','信息'].map((n,i)=>{
+let count=rows=>rows.filter(r=>!i||r.l===i-1).length,v=count(data),was=count(prior),t=was?(v-was)/was*100:0;
+return `<button class="card kpi ${i&&levels[i-1]===sev?'picked':''}" style="--tint:${['#f4faff','#fff8f8','#fffbf4','#f3fdfc'][i]}" onclick="pickLevel(${i})" title="筛选${n}"><div><label>${n}</label><strong class="big">${v.toLocaleString()}</strong><small>较上周期 <span class="${t>0?'rise':t<0?'fall':''}">${!was?'—':(t>0?'↑ ':t<0?'↓ ':'')+Math.abs(t).toFixed(1)+'%'}</span></small></div>${art(i)}</button>`}).join('')+'</section>'}
+function pickLevel(i){sev=sev===levels[i-1]?'':levels[i-1]||'';if(!i){source=status=query='';day=-1}pg=1;render();showList()}
+function showList(){$('#recent')?.scrollIntoView({behavior:'smooth',block:'nearest'})}
+let chartRows=[],hiddenSeries=new Set();
+const series=['诊断总数','警告','严重'],cLine=['#2386ff','#ffa323','#fb606b'];
+function windowDays(i){days=[7,14,30][i];day=-1;pg=1;render()}
+function trend(data){
+chartRows=Array.from({length:days},(_,j)=>{let rows=data.filter(r=>r.d===days-j-1);return [rows.length,rows.filter(r=>r.l===1).length,rows.filter(r=>r.l===0).length]});
+let max=Math.max(...chartRows.map(r=>r[0])),step=Math.max(1,Math.ceil(max/20)*5),yt=v=>100-25*v/step;
+let lines=series.map((n,i)=>{if(hiddenSeries.has(i))return '';let d='',last,dx=100/(days-1);chartRows.forEach((row,j)=>{let x=dx*j,y=yt(row[i]);d+=j?` C${x-dx*.55} ${last} ${x-dx*.45} ${y} ${x} ${y}`:'M0 '+y;last=y});
+return (i===0?`<path d="${d}V100H0Z" fill="url(#wash)"/>`:'')+`<path d="${d}" stroke="${cLine[i]}" stroke-width="2.4" vector-effect="non-scaling-stroke" fill="none"/>`}).join('');
+return `<section class="card"><div class="chartHeader"><h2>诊断趋势</h2>${tabbar(['近 7 天','近 14 天','近 30 天'],[7,14,30].indexOf(days),'windowDays','seg')}</div><div class="row legend">${series.map((n,i)=>btn('<i class="line" style="--c:'+cLine[i]+'"></i>'+n,`toggleSeries(${i})`,hiddenSeries.has(i)?'faded':'')).join('')}</div>
+<div class="plot" onmousemove="hoverChart(event,this)" onmouseleave="this.querySelector('.float').innerHTML=''" onclick="chartClick(event,this)" style="cursor:crosshair">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#248aff" stop-opacity=".22"/><stop offset="1" stop-color="#248aff" stop-opacity=".012"/></linearGradient></defs>${[0,25,50,75,100].map(y=>`<path d="M0 ${y}H100" stroke="#dce5f0" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" stroke-width="1"/>`).join('')}${lines}</svg>
+${[0,1,2,3,4].map(j=>`<span class="ay" style="top:${100-j*25}%">${j*step}</span>`).join('')}
+${chartRows.map((r,j)=>`${days===7||j===days-1||j%(days===14?2:5)===0&&j<days-2?`<span class="ax" style="left:${100*j/(days-1)}%">${date(days-j-1)}</span>`:''}${days===7?r.map((v,i)=>hiddenSeries.has(i)?'':`<i style="position:absolute;width:7px;height:7px;background:white;border:2px solid ${cLine[i]};border-radius:50%;left:${j*100/6}%;top:${yt(v)}%;transform:translate(-50%,-50%)"></i>`).join(''):''}`).join('')}<div class="float"></div></div></section>`}
+function toggleSeries(i){if(hiddenSeries.has(i))hiddenSeries.delete(i);else if(hiddenSeries.size<2)hiddenSeries.add(i);else return toast('请至少保留一项指标');render()}
+function pos(e,el){return Math.max(0,Math.min(days-1,Math.round((e.clientX-el.getBoundingClientRect().left)/el.clientWidth*(days-1))))}
+function hoverChart(e,el){let j=pos(e,el),x=j/(days-1)*100;el.querySelector('.float').innerHTML=`<div class="guide" style="left:${x}%"></div><div class="tip" style="${x>50?'right:'+(100-x):'left:'+x}%;margin:0 8px"><b>${date(days-j-1)}</b>${series.map((v,i)=>`<div class="between"><span>${pip(cLine[i])} ${v}</span>${chartRows[j][i]}</div>`).join('')}</div>`}
+function chartClick(e,el){day=days-pos(e,el)-1;pg=1;render();showList()}
+let dist=0;
+function ring(data){
+let offset=0,names=dist?levels:srcs,cs=dist?['#fb6269','#ffb334','#21c5c6']:colors,counts=names.map((v,i)=>data.filter(r=>(dist?r.l:r.s)===i).length),perc=counts.map(n=>data.length?n/data.length*100:0),act=i=>dist?`pickLevel(${i+1})`:`pickSource(${i})`;
+return `<section class="card"><div class="chartHeader"><h2>${dist?'严重度分布':'诊断来源分布'}</h2>${sel('',['按来源','按严重度'],dist?'按严重度':'按来源','dist=this.selectedIndex;render()')}</div><div class="donutarea"><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="#f1f5fb" stroke-width="13"/>${perc.map((p,i)=>{let h=p?`<circle data-p="${i}" onclick="${act(i)}" cx="50" cy="50" r="40" pathLength="100" stroke-dasharray="${p===100?100:Math.max(.05,p-.65)} 100" stroke-dashoffset="-${offset}" stroke-width="13" stroke="${cs[i]}" fill="none"><title>${names[i]}　${counts[i]} 条</title></circle>`:'';offset+=p;return h}).join('')}</svg><div class="ringlabel"><strong class="big">${data.length.toLocaleString()}</strong>诊断总数</div></div><div class="parts">${names.map((n,i)=>btn(`${pip(cs[i])}<span>${n}</span><b class="num">${counts[i]}</b><span class="muted num">${perc[i].toFixed(1)}%</span>`,act(i),'part')).join('')}</div></div></section>`}
+function pickSource(i){source=source===srcs[i]?'':srcs[i];pg=1;render();showList()}
 
-function navigation() {
-  const module = groupOf(state.page);
-  document.getElementById('top-nav').innerHTML = modules.map(item => `<a href="${link(item.groups[0][1][0])}"${item === module ? ' aria-current="true"' : ''}>${item.title}</a>`).join('');
-  document.getElementById('sidebar').innerHTML = `<div class="side-inner"><p class="side-title">${module.title}</p><nav class="side-nav" aria-label="模块导航">${module.groups.map(([label, keys]) => `<div class="side-group"><p>${label}</p>${keys.map(key => `<a href="${link(key)}"${key === state.page ? ' aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">${pages[key].icon}</span>${pages[key].title}</a>`).join('')}</div>`).join('')}</nav></div>`;
-  const firstKey = module.groups[0][1][0];
-  return `<nav class="breadcrumb" aria-label="面包屑"><a href="${link(firstKey)}">${module.title}</a><span aria-hidden="true">/</span><span aria-current="page">${pages[state.page].title}</span></nav>
-    <div class="mobile-nav"><select aria-label="模块页面" data-mobile-page>${module.groups.flatMap(([,keys]) => keys).map(key => option(key,pages[key].title,state.page)).join('')}</select></div>`;
-}
+function recent(){
+return `<section id="recent" class="card tablecard"><div class="between tablehead"><h2>${P?current():'最近诊断'}</h2><div class="actions">${day>=0?btn(date(day)+'　×','day=-1;render()','btn light'):''}${search('搜索诊断内容、对象','query=this.value;pg=1;rows()',query)}${P?'':sel('全部来源',srcs,source,'source=this.value;pg=1;rows()')}${sel('全部级别',levels,sev,'sev=this.value;pg=1;rows()')}${sel('全部状态',states,status,'status=this.value;pg=1;rows()')}${btn('重置','resetRecent()','link')}</div></div><div id="rows"></div></section>`}
+function resetRecent(){query=sev=source=status='';pg=1;day=-1;reverse=false;render()}
+function rows(){
+let data=records.filter(r=>r.d<(P?30:days)&&scoped(r)&&(day<0||r.d===day)&&(P?r.s===(P===1?2:0):!source||srcs[r.s]===source)&&(!sev||levels[r.l]===sev)&&(!status||states[r.st]===status)&&[r.title,r.obj,clusters[r.c],srcs[r.s],ns[r.a],r.id].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
+if(reverse)data.reverse();let last=Math.max(1,Math.ceil(data.length/limit));pg=Math.min(pg,last);
+let keys=['级别','诊断内容','关联对象','所属集群','来源','状态',btn('发现时间','reverse=!reverse;pg=1;rows()','','sort'),'操作'];
+$('#rows').innerHTML=table(keys,data.slice((pg-1)*limit,pg*limit).map(r=>[badge(levels[r.l],r.l),btn(r.title,`detail(${r.id})`,'name'),r.obj,clusters[r.c],srcs[r.s],state(states[r.st],r.st),r.time,`<div class="row">${btn('详情',`detail(${r.id})`,'link')}<i class="sep"></i>${btn('AI 分析',`detail(${r.id},2)`,'link')}</div>`]))+
+`<div class="pager"><span>共 ${data.length} 条</span> ${sel('',[5,10,15].map(x=>x+' 条/页'),limit+' 条/页','limit=parseInt(this.value);pg=1;rows()')}<button aria-label="上一页" ${pg<=1?'disabled':''} onclick="pg--;rows()">${I('left',14)}</button>${Array.from({length:last},(_,j)=>j+1).map(j=>Math.abs(pg-j)<2||j===1||j===last?btn(j,`pg=${j};rows()`,pg===j?'active':''):Math.abs(pg-j)===2?'…':'').join('')}<button aria-label="下一页" ${pg>=last?'disabled':''} onclick="pg++;rows()">${I('right',14)}</button></div>`}
+let opened=0;
+function detailTab(i){detail(opened,i)}
+function detail(id,i=0){
+opened=id;let r=records[id],sym=symptoms[r.k],scopeTxt=clusters[r.c]+' / '+ns[r.a];
+let content=[info([['关联对象',r.obj],['影响范围',envs[r.c]+' · '+business[r.b]],['集群 / 空间',scopeTxt],['诊断来源',srcs[r.s]],['首次发现','2026/'+r.time],['处理状态',state(states[r.st],r.st)]])+'<h3>异常现象</h3><p>'+sym[1]+'</p><h3>排查建议</h3><div class="notice">'+sym[2]+'</div>',
+['告警记录','指标与事件','变更记录'].map((n,j)=>`<details class="surface" ${j?'':'open'}><summary>${n}</summary><p>${[r.time+' · '+srcs[r.s]+' · '+r.obj,sym[1],'上次发布版本 v2.16.3，需核对异常发生前后的配置差异。'][j]}</p></details>`).join(gap),
+`<div class="notice">${I('spark')}　AI 根因分析 · 演示结果</div><h3>初步判断</h3><p>${r.obj} 出现${r.title}。${sym[1]}</p><h3>建议先验证</h3><p>${sym[2]} 结合变更时间线判断，当前证据不足以确定由最近发布引起。</p>${btn('查看依据','detailTab(1)','link','doc')}<h3>继续调查</h3>${btn('带入上下文追问',`assistant(${id})`,'btn light','spark')}`,
+`<div class="flow">${[business[r.b],clusters[r.c],r.s===3?'主机组':ns[r.a],r.obj].map((t,j)=>(j?I('down'):'')+'<div class="node '+(j===3?'err':'')+'">'+t+'</div>').join('')}</div>`][i];
+drawer('诊断详情',`<div class="row">${badge(levels[r.l],r.l)}<h2>${r.title}</h2></div>${tabbar(['详情','关联证据','AI 根因分析','关联拓扑'],i,'detailTab')}${content}`,
+(r.s===2&&r.st<3?btn(['确认接手','标记恢复','关闭事件'][r.st],`guard(()=>{records[${id}].st++;render();detail(${id});toast("状态已更新")})`):'')+(r.s===3?'':btn('JVM 诊断',`start(${r.a},${r.c})`,'btn','cpu'))+(i===2?btn('查找知识',`go(3);query="${r.title.slice(0,2)}";render()`,'btn primary','book'):btn('AI 分析','detailTab(2)','btn primary','spark')))}
+function loginDemo(ldap=false){
+drawer('kube-aiops · 独立登录预览','<div class="loginart">'+I('cube',45)+'<div><h2>智能运维平台</h2><div>kube-aiops</div></div></div>'+gap+
+field('演示账号','<input disabled value="'+(ldap?'ops-demo':'admin')+'">')+field('演示密码','<input disabled value="••••••••">')+'<label class="row"><input type="checkbox" onchange="loginDemo(this.checked)" '+(ldap?'checked':'')+'>使用 LDAP 登录</label><small>仅预览独立运行时的登录界面，不收集凭据。</small>',btn('返回','closeD()')+btn('直接体验','embed=false;go(0,0)','btn primary'),true)}
+function alerts(){drawer('待确认的故障事件',records.filter(r=>r.s===2&&!r.st&&scoped(r)).slice(0,6).map(r=>`<div class="item"><div class="between">${btn(r.title,'detail('+r.id+')','name')}${badge(levels[r.l],r.l)}</div><small>${r.obj} · ${r.time}</small></div>`).join('')||'当前范围内没有待确认事件',btn('全部故障事件','go(0,1)','btn primary'))}
+let context=-1;
+function assistant(id=-1){context=id;let r=records[id];drawer('诊断助手',`<div class="notice">${r?'当前诊断 · '+r.obj+' / '+r.title:'知识问答 · 本地示例回答'}</div>${gap}<div id="chats"><div class="bubble">${r?symptoms[r.k][1]+' '+symptoms[r.k][2]:'选择常见问题，或输入要排查的现象。'}</div></div><div class="row wrap">${['Pod 频繁重启','CPU 使用率过高','JVM 堆内存增长'].map(t=>btn(t,"reply('"+t+"')",'btn light')).join('')}</div>${gap}<textarea id="msg" placeholder="输入问题，按 Enter 发送" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();reply()}"></textarea>`,btn('知识检索','go(3)')+btn('发送','reply()','btn primary','spark'))}
+function reply(text){let q=text||$('#msg').value.trim();if(!q)return toast('请输入问题');let k=symptoms.findIndex(x=>q.toLowerCase().includes(x[0].slice(0,3).toLowerCase()));if(k<0)k=records[context]?.k??-1;$('#chats').insertAdjacentHTML('beforeend',`<div class="bubble me">${esc(q)}</div><div class="bubble">${k<0?'演示知识中未匹配到该问题。可以从故障详情带入上下文。':symptoms[k][2]+'<br>'+btn('参考 · '+symptoms[k][0],'article('+k+')','link')}</div>`);$('#msg').value='';$('.content').scrollTop=$('.content').scrollHeight}
+function render(){
+shell();let label=current(),home=!G&&P<3,hd=`<div class="head"><div class="headL"><h1>${label}</h1><div class="trail">${embed?'智能运维'+I('right',12):'kube-aiops'+I('right',12)}${groups[G]}${I('right',12)}<span>${label}</span></div></div><div class="actions">${home?filters():btn('诊断助手','assistant()','btn light','spark')}</div></div>`;
+let data=records.filter(scoped),now=data.filter(r=>r.d<days),prior=data.filter(r=>r.d>=days&&r.d<2*days);
+$('#main').innerHTML=hd+'<div class="stack">'+(home?(!P?kpis(now,prior)+'<div class="charts">'+trend(now)+ring(now)+'</div>':'')+recent():workspace())+'</div>';if(home)rows();else if($('#catalog'))catalogRows();else if($('#simple')&&G===1&&query)filterRows(query)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeD();document.body.classList.remove('showMenu')}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();quick()}if(e.key==='Tab'&&$('.drawer')){const a=$$('.drawer button:not(:disabled),.drawer a,.drawer input,.drawer select,.drawer textarea,.drawer summary');if(e.shiftKey&&document.activeElement===a[0]){e.preventDefault();a.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===a.at(-1)){e.preventDefault();a[0].focus()}}});
+let lastMobile=mobile();window.addEventListener('resize',()=>{if(mobile())document.documentElement.classList.remove('compact');else document.body.classList.remove('showMenu');if(mobile()!==lastMobile){lastMobile=mobile();sidebar()}});
+document.addEventListener('click',e=>{if(mobile()&&!e.target.closest('aside,.top'))document.body.classList.remove('showMenu')});
 
-function pageHead(action = '') {
-  const { title, intro } = pages[state.page];
-  return `<header class="page-head"><div><h1>${title}</h1><p>${intro}</p></div>${action ? `<div class="actions">${action}</div>` : ''}</header>`;
-}
+const instanceC=[0,1,0,3,2,0,4,1],scopeKey=(a,c)=>[clusters[c],ns[a],apps[a]].join(' / ');
+let rules=[['全局','所有新会话',15],['环境','研发',30],['集群',clusters[1],20],['应用',scopeKey(0,0),10]],preview=0;
+function resolve(a,c){return rules.filter(r=>['所有新会话',envs[c],clusters[c],scopeKey(a,c)].includes(r[1])).sort((a,b)=>['应用','集群','环境','全局'].indexOf(a[0])-['应用','集群','环境','全局'].indexOf(b[0]))[0]}
+const logs=[['查看 JVM 信息',apps[0],'阿伟','成功'],['创建会话',apps[0],'阿伟','成功'],['更新会话有效期','研发','admin','成功']];
+const sessions=apps.slice(0,5).map((n,i)=>({a:i,c:instanceC[i],n,rule:[...resolve(i,instanceC[i])],st:i<2?0:i===2?1:2,at:['18:06','17:59','16:25','15:04','13:40'][i],elapsed:[3,10,15,6,7][i],cmd:'jvm',path:'/tmp/dump.hprof'}));
+function policy(){return `<section class="card tablecard">${tabbar(['会话有效期','诊断执行器','Arthas 调试镜像','Java 证据调查'],sub,'tab')}${sub?catalog():ttl()}</section>`}
+function tab(i){sub=i;query='';render()}
+function ttl(){let r=resolve(preview,instanceC[preview]);return `<div class="space"></div><div class="notice row wrap">${I('history',19)}<strong>全局默认　${rules[0][2]} 分钟</strong>${btn('编辑默认值','editRule(0)','link')}<div class="grow"></div>应用 → 集群 → 环境 → 全局　仅影响新会话</div>${gap}<div class="cols"><div class="surface"><div class="between"><h2>范围覆盖</h2>${btn('新增覆盖','editRule(-1)','btn primary','plus')}</div>${gap}${table(['范围','目标','有效期','操作'],rules.slice(1).map(([level,name,m],i)=>[badge(level,2),name.split(' / ').join('<br>'),m+' 分钟','<div class="row">'+btn('编辑','editRule('+(i+1)+')','link')+btn('删除','removeRule('+(i+1)+')','danger')+'</div>']))}</div><div class="surface"><h2>生效预览</h2>${gap}${field('选择应用',sel('',apps,apps[preview],'preview=this.selectedIndex;render()'))}${info([['环境',envs[instanceC[preview]]],['集群',clusters[instanceC[preview]]],['命名空间',ns[preview]],['配置来源',badge(r[0],2)],['生效时长','<b>'+r[2]+' 分钟</b>']])}</div></div>${gap}`}
+function removeRule(i){guard(()=>ask('删除范围覆盖','删除后，新会话将继承上一级配置。','rules.splice('+i+',1);closeD();render();toast("已恢复继承")','删除'))}
+const ruleTargets=t=>t==='应用'?apps.map((n,i)=>scopeKey(i,instanceC[i])):t==='集群'?clusters:[...new Set(envs)];
+function editRule(i,t='应用'){guard(()=>{let r=rules[i]||[t,ruleTargets(t)[0],15];ask(i===0?'编辑全局默认':i>0?'编辑范围覆盖':'新增范围覆盖',
+(i===0?'':field('范围',i<0?sel('',['应用','集群','环境'],r[0],'editRule(-1,this.value)'):r[0])+field('目标',sel('',ruleTargets(r[0]),r[1],'','target')))+field('有效期（1–30 分钟）',`<input id="minutes" type="number" min="1" max="30" step="1" value="${r[2]}">`)+'<small>已创建的会话保留原到期时间。</small>',`saveRule(${i},'${r[0]}')`,'保存')})}
+function saveRule(i,t){let n=Number($('#minutes').value),target=$('#target')?.value||'所有新会话';if(n<1||n>30||!Number.isInteger(n))return toast('请输入 1 到 30 的整数');if(rules.some((r,j)=>r[1]===target&&j!==i))return toast('已有相同目标，请编辑原规则');rules[i<0?rules.length:i]=[t,target,n];logs.unshift(['更新会话有效期',target,'阿伟','成功']);closeD();render();toast('已保存，适用于新会话')}
+function start(a,c){guard(()=>{let r=resolve(a,c);ask('启动 JVM 诊断',info([['应用',apps[a]],['集群',clusters[c]],['命名空间',ns[a]],['配置来源',r[0]],['会话有效期',r[2]+' 分钟']])+gap+'<div class="notice">原型模拟启动，操作会写入演示记录。</div>',`launch(${a},${c})`,'启动诊断')})}
+function launch(a,c){sessions.unshift({a,c,n:apps[a],rule:[...resolve(a,c)],st:0,at:'18:09',elapsed:0,cmd:'jvm',path:'/tmp/dump.hprof'});logs.unshift(['创建会话',apps[a],'阿伟','成功']);go(1,2);session(0)}
+let active=0,workTab=0;
+function work(i){session(active,i)}
+function session(i,t=0){
+active=i;workTab=t;let s=sessions[i],r=s.rule,enabled=!readonly&&!s.st;
+let output={jvm:'JDK 21.0.3  ·  Linux amd64\nPID 1   |   已加载类 17622\n当前线程 96   |   守护线程 92\n峰值线程 108  |   死锁线程 0',memory:'heap      635M / 768M   82.7%\nnonheap   140M / 704M   19.9%', 'thread -n 3':'ID    NAME                 CPU\n16    http-nio-worker-1     21%\n19    kafka-consumer        12%\n22    GC Thread             6%', 'dashboard -n 1':'CPU 34%   |   Threads 96   |   Heap 82.7%\nGC count 1332   |   Uptime 13h 28m'};
+let run=`<div class="row wrap">${Object.keys(output).map((k,j)=>btn(['JVM 概览','内存分析','热点线程','仪表盘'][j],`execute('${k}')`,k===s.cmd?'btn light':'btn')).join('')}</div>`,consoleBox=`<pre>[arthas@1]$ ${s.cmd}\n${output[s.cmd]}</pre>`;
+drawer('会话诊断',`<h2>${s.n}</h2><p class="sub">${clusters[s.c]} / ${ns[s.a]}　·　PID 1</p><div class="notice">${['进行中','已过期','已停止'][s.st]}　·　有效期 ${r[2]} 分钟（${r[0]}）　·　${s.st?'耗时 '+s.elapsed:'剩余 '+(r[2]-s.elapsed)} 分钟</div>
+${tabbar(['诊断模板','JVM 堆快照','Arthas 控制窗口'],t,'work')}
+${!enabled?'<p class="danger">'+(readonly?'只读体验，缺少执行权限。':'会话已结束，可查看保留的诊断结果。')+'</p>':''}
+${t===0?(enabled?run:'')+consoleBox+'<h3>证据与 AI</h3>'+btn('调查 JVM 证据','javaAI()','btn light','spark'):
+t===1?field('目标容器中的文件路径',`<input id="path" value="${esc(s.path)}" ${enabled?'':'disabled'}>`)+`<label class="row"><input id="live" type="checkbox" ${s.live===false?"":"checked"} ${enabled?"":"disabled"}>仅存活对象（--live）</label><p class="sub">采集可能触发 Full GC。请预留磁盘空间，快照可能包含敏感数据。</p>${enabled?btn('快照','heap()','btn primary','plus'):''}${s.file?'<div class="item"><b>已生成 · 模拟文件</b><p>'+esc(s.file)+'</p>'+(enabled?btn('下载示例清单','manifest()','link','download'):'')+'</div>':''}`:
+enabled?`<p>${I('lock',15)} 已获得演示执行权限，操作将记录到 JVM 操作记录。</p>${run}${consoleBox}<div class="row"><input class="grow mono" id="command" value="${s.cmd}" onkeydown="if(event.key==='Enter')execute(this.value)">${btn('执行','execute(document.getElementById("command").value)','btn primary')}</div><p class="muted">仅模拟上方四条命令，无真实终端连接。</p>`:consoleBox}`,btn('查看任务列表','go(1,2)')+(enabled?btn('停止诊断','stopSession()','btn danger'):''))}
+function javaAI(){let s=sessions[active];drawer('调查 JVM 证据','<div class="notice">'+s.n+' · '+s.cmd+'</div><p>当前线程快照中未见死锁。堆使用率为 82.7%，单次采样无法证明内存泄漏。建议比较完整 GC 后的存活量和请求高峰时的分配速率。</p><small>基于示例 JVM 数据</small>',btn('返回会话','work(0)'))}
+function execute(cmd){if(!['jvm','memory','thread -n 3','dashboard -n 1'].includes(cmd.trim()))return toast('请选择上方支持的演示命令');sessions[active].cmd=cmd.trim();logs.unshift([cmd,sessions[active].n,'阿伟','成功']);work(workTab)}
+function stopSession(){ask('停止诊断','结束后无法继续执行命令或下载快照。','sessions[active].st=2;logs.unshift(["停止会话",sessions[active].n,"阿伟","成功"]);closeD();render();toast("会话已停止")','确认停止')}
+function heap(){let s=sessions[active],v=$('#path').value.trim();if(!/^\/(?:[\w.-]+\/)*[\w.-]+\.hprof$/.test(v)||v.includes('..'))return toast('请输入以 .hprof 结尾的绝对路径');s.path=v;s.live=$('#live').checked;s.file='heapdump '+($('#live').checked?'--live ':'')+v;logs.unshift([s.file,s.n,'阿伟','成功']);work(1)}
+function manifest(){let s=sessions[active],a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['仅演示下载，不含 JVM 内存数据。\n'+s.n+'\n'+s.file],{type:'text/plain'}));a.download='heapdump-demo.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function javaPage(){
+let list=P===1?apps.map((n,a)=>[n,clusters[instanceC[a]],ns[a],'21.0.3',state('运行中'),resolve(a,instanceC[a])[2]+' 分钟',btn('启动诊断',`start(${a},${instanceC[a]})`,'link')]):sessions.map((s,i)=>[s.n,clusters[s.c],s.at,s.elapsed+' 分钟',s.rule[2]+' 分钟 · '+s.rule[0],state(['进行中','已过期','已停止'][s.st],[1,3,3][s.st]),btn(s.st?'查看结果':'进入会话','session('+i+')','link')]);
+return (!P?'<div class="kpis">'+['JVM 实例','运行中会话','已过期','已停止'].map((v,i)=>btn(`<div>${v}<strong class="big">${i?sessions.filter(s=>s.st===i-1).length:apps.length}</strong></div>${art(i)}`,i?'go(1,2);status="'+['','进行中','已过期','已停止'][i]+'";render()':'go(1,1)','card kpi')).join('')+'</div>':'')+`<div class="card pad"><div class="between wrap"><h2>${P===1?'可诊断实例':'我的诊断任务'}</h2><div class="actions">${search('搜索应用、集群','filterRows(this.value)',query)}${P===1?btn('运行策略','go(1,4)'):sel('全部状态',['进行中','已过期','已停止'],status,'status=this.value;render()')+btn('选择诊断目标','go(1,1)','btn primary','plus')}</div></div>${gap}<div id="simple">${table(P===1?['应用','所属集群','命名空间','JDK','状态','会话有效期','操作']:['目标 JVM','集群','开始时间','实际耗时','有效期与来源','状态','操作'],list.filter(r=>!status||r[5].includes(status)))}</div></div>`}
+function filterRows(q){let n=0;$$('#simple tbody tr').forEach(r=>{r.hidden=!r.textContent.toLowerCase().includes(q.toLowerCase());if(!r.hidden)n++});$('#simple .emptySearch')?.remove();if(!n&&$('#simple tbody tr'))$('#simple').insertAdjacentHTML('beforeend','<div class="empty emptySearch">暂无匹配记录</div>')}
 
-const severityTotals = {'': [24, 76, 12], 生产: [18, 45, 8], 测试: [4, 19, 3], 研发: [2, 12, 1]};
-const series = ['故障事件','K8sGPT','Zabbix'];
-const levels = ['严重','警告','信息'];
-function dailySeries(offset) {
-  const recent = [[2,4,2],[1,2,3],[2,5,4],[0,3,3],[2,3,2],[3,4,4],[3,3,6]];
-  if (offset >= -6) return recent[offset + 6];
-  const i = offset + 29;
-  const counts = [[1,0,1],[0,1,1],[1,1,0]][i % 3].slice();
-  if (i < 20 && i % 4 === 0) counts[i % 3]++;
-  return counts;
-}
-const dailyBuckets = new Map();
-let allocated = [0,0,0];
-const environmentTotals = envList.map(name => severityTotals[name].reduce((sum,count) => sum + count, 0));
-let seen = 0;
-for (let day = -29; day <= 0; day++) {
-  const bucket = new Map(envList.map(name => [name,[0,0,0]]));
-  const counts = dailySeries(day);
-  counts.forEach((count,seriesIndex) => {
-    for (let i = 0; i < count; i++) {
-      seen++;
-      const deficits = allocated.map((value,envIndex) => seen * environmentTotals[envIndex] / 112 - value);
-      const env = deficits.indexOf(Math.max(...deficits));
-      allocated[env]++;
-      bucket.get(envList[env])[seriesIndex]++;
-    }
-  });
-  bucket.set('',counts);
-  dailyBuckets.set(day,bucket);
-}
-function countForDay(offset) {
-  return dailyBuckets.get(offset).get(state.env);
-}
-function dateForDay(offset) {
-  const date = new Date(Date.UTC(2026,10,25 + offset));
-  return `${date.getUTCMonth()+1}/${String(date.getUTCDate()).padStart(2,'0')}`;
-}
-
-function trend() {
-  const rows = Array.from({length:state.days}, (_, i) => {
-    const offset = i - state.days + 1;
-    return { date: dateForDay(offset), counts: countForDay(offset) };
-  });
-  const sum = a => a.reduce((total,value) => total + value, 0);
-  const max = Math.max(4, Math.ceil(Math.max(...rows.map(({counts}) => sum(counts))) / 4) * 4);
-  const active = rows[state.day] || rows.at(-1);
-  return `<article class="panel">
-    <div class="panel-head"><div><h2>诊断趋势</h2><p>${rows[0].date} – ${rows.at(-1).date} · UTC+8 · 按首次发现日统计</p></div>
-    ${segment([[7,'7天'],[14,'14天'],[30,'30天']],state.days,'days','诊断趋势窗口')}</div>
-    <div class="chart">
-      <div class="plot-area"><div class="axis" aria-hidden="true">${[1,.75,.5,.25,0].map(f => `<span>${max*f}</span>`).join('')}</div>
-        <div class="plot" role="group" aria-label="每日诊断量" style="--days:${state.days}">${rows.map(({date,counts},i) => {
-          const label = date + ' · ' + series.map((key,j) => key + ' ' + counts[j]).join(' · ');
-          return `<button class="day" type="button" data-day="${i}" title="${label}" aria-label="${label}" aria-pressed="${state.day===i}">${counts.map((count,j) => count ? `<span class="bar series-${j}" style="--share:${count*100/max}%"></span>` : '').join('')}</button>`;
-        }).join('')}</div></div>
-      <div class="x-axis" aria-hidden="true">${[0,Math.round((rows.length-1)/3),Math.round((rows.length-1)*2/3),rows.length-1].map(i => `<span>${rows[i].date}</span>`).join('')}</div>
-      <div class="chart-footer"><span><strong>${active.date} · ${sum(active.counts)} 条</strong>　窗口内 ${sum(rows.map(row => sum(row.counts)))} 条</span>
-        <div class="legend">${series.map((name,i) => `<span><i class="swatch series-${i}"></i>${name} ${active.counts[i]}</span>`).join('')}</div></div>
-    </div>
-  </article>`;
-}
-
-function overviewContent() {
-  const values = severityTotals[state.env];
-  const total = values.reduce((sum,n) => sum+n,0);
-  const options = [['','全部环境'],...envList];
-  const distribution = `<article class="panel"><div class="panel-head"><div><h2>严重度分布</h2><p>${state.env || '全部环境'} · 当前诊断记录</p></div></div>
-    <div class="distribution"><div class="ring" aria-hidden="true" style="--critical:${values[0]/total*100}%;--warning-edge:${(values[0]+values[1])/total*100}%"><div class="ring-inner"><strong>${total}</strong><small>诊断记录</small></div></div>
-    ${levels.map((level,i) => `<div class="distribution-row"><span><i class="swatch ${tone[level]}"></i>${level}</span><strong>${values[i]}</strong><small>${Math.round(values[i]/total*100)}%</small></div>`).join('')}</div></article>`;
-  const recent = issues.filter(item => (!state.env || item.env === state.env) && (!state.level || item.level === state.level));
-  return pageHead(`<label class="field">环境范围<select aria-label="环境范围" data-overview-env>${options.map(item => Array.isArray(item) ? option(item[0],item[1],state.env) : option(item,item,state.env)).join('')}</select></label>`) +
-    `<div class="stack">
-      <section class="metrics" aria-label="诊断记录统计">${['',...levels].map((level,i) => `<button class="panel metric" type="button" data-level="${level}" aria-controls="recent-issues" aria-pressed="${state.level===level}"><span class="metric-top"><span class="metric-icon" aria-hidden="true">${['▤','!','△','i'][i]}</span>${level || '诊断记录总数'}</span><strong>${[total,...values][i]}</strong></button>`).join('')}</section>
-      <section class="analysis-grid" aria-label="诊断数据分析">${trend()}${distribution}</section>
-      <section class="panel table-panel" id="recent-issues"><div class="panel-head"><div><h2>最近诊断${state.level ? ' · '+state.level : ''}</h2><p>按首次发现时间倒序 · UTC+8</p></div><a class="btn small" href="${link('incidents')}">查看故障事件</a></div>
-      ${recent.length ? issueTable(recent) : empty('该范围暂无最近记录','可切换环境或点击「诊断记录总数」重置级别。')}</section>
-    </div>`;
-}
-
-function issueTable(rows) {
-  return wrap(['问题','级别','处置状态','来源','首次发现'], rows.map(row =>
-    [rowLink(row.name,row.id,row.resource),badge(row.level),badge(row.status),safe(row.kind),safe(row.time)]));
-}
-function clusterTable(rows) {
-  return wrap(['集群','环境 / 业务线','接入方式','采集状态','节点健康','最近采集','操作'], rows.map(row =>
-    [rowLink(row.name,row.id,row.id),safe(row.env + ' / ' + row.business),safe(row.mode),badge(row.status),safe(row.nodes),safe(row.time),
-      `<button class="btn small" type="button" data-edit-cluster="${safe(row.id)}">${row.mode === '本地自动采集' ? '编辑归属' : '编辑配置'}</button>`]));
-}
-function sourceTable(rows) {
-  return wrap(['数据源','类型','环境','用途','运行状态','最近活动'], rows.map(row =>
-    [rowLink(row.name,row.id,row.endpoint),safe(row.kind),safe(row.env),safe(row.usage),badge(row.status),safe(row.time)]));
-}
-function entryTable(rows, [scope,extra]) {
-  return wrap(['名称',scope,extra,'状态'], rows.map(row => [rowLink(row.name,row.id,row.idText),safe(row.scope),safe(row.extra),badge(row.status)]));
-}
-
-function currentList() {
-  const summary = {
-    incidents: { rows: issues.filter(item => item.kind === '故障事件'), table: issueTable, search: '搜索事件或受影响对象' },
-    findings: { rows: issues.filter(item => item.kind === 'K8sGPT'), table: issueTable, search: '搜索资源或诊断名称' },
-    clusters: { rows: clusters, table: clusterTable, search: '搜索集群名称、实例 ID' },
-    sources: { rows: sources.filter(row => row.tab === state.sourceTab), table: sourceTable, search: '搜索名称、类型或访问地址' },
-    wiki: { rows: documents, search: '搜索标题、标签或正文摘要' },
-  };
-  const headers = { policy:['作用范围','合并周期'], environments:['关联范围','说明'], business:['关联范围','说明'],
-    governance:['来源','更新时间'], users:['身份来源','角色'], audit:['操作模块','时间 · UTC+8'] };
-  if (state.page === 'access') {
-    const role = state.accessTab === '角色';
-    if (state.accessTab === '权限目录') {
-      const rows = modules.flatMap(module => module.groups.flatMap(([label,keys]) => keys.map(key => ({
-        name:pages[key].title, scope:module.title, extra:label, key }))));
-      return { rows, search:'搜索模块或页面名称', table: items => wrap(['页面','一级模块','导航分组'],
-        items.map(row => [`<a class="text-btn" href="${link(row.key)}">${row.name}</a>`,row.scope,row.extra])) };
-    }
-    return { rows: entries[role ? 'roles' : 'groups'], search:'搜索名称或标识', table: rows => entryTable(rows,role ? ['授权范围','已授权模块'] : ['成员','关联角色']) };
-  }
-  return summary[state.page] || { rows: entries[state.page], table: rows => entryTable(rows,headers[state.page]), search:'搜索名称或标识' };
-}
-function listKey() { return state.page + (state.page === 'sources' ? state.sourceTab : state.page === 'access' ? state.accessTab : ''); }
-function listFilter() { return filtersByPage.get(listKey()) || {}; }
-function listRows(config) {
-  const f = listFilter();
-  const query = (f.query ?? '').trim().toLowerCase();
-  return config.rows.filter(row => (!f.env || row.env === f.env) && (!f.status || row.status === f.status)
-    && (!f.kind || row.kind === f.kind) && (!query || Object.values(row).some(value => String(value).toLowerCase().includes(query))));
-}
-function cards(rows) {
-  return `<div class="catalog-grid">${rows.map(row => `<article class="panel doc-card"><small>${row.tag}</small><h2>${rowLink(row.name,row.id)}</h2><p>${row.detail}</p><small>更新于 ${row.time}</small></article>`).join('')}</div>`;
-}
-function listBody(config, rows) {
-  if (!rows.length) return `<div class="panel">${empty()}</div>`;
-  if (state.page === 'wiki') return cards(rows);
-  if (state.page === 'sources' && state.clustered) {
-    return `<div class="panel table-panel">${[...new Set(rows.map(row => row.kind))].map(kind => {
-      const items = rows.filter(row => row.kind === kind);
-      return `<details class="group" open><summary>${kind} <small>${items.length} 个</small></summary>${sourceTable(items)}</details>`;
-    }).join('')}</div>`;
-  }
-  return `<div class="panel table-panel">${config.table(rows)}</div>`;
-}
-function listPage() {
-  const config = currentList();
-  const rows = listRows(config);
-  const f = listFilter();
-  const action = {
-    sources: button('＋ 新增数据源','add-source','primary'), clusters: button('＋ 接入集群','add-cluster','primary'),
-    environments:button('＋ 新增环境','add-entry','primary'), business:button('＋ 新增业务线','add-entry','primary'),
-  }[state.page];
-  const possible = key => [...new Set(config.rows.map(row => row[key]).filter(Boolean))];
-  let tabbar = '';
-  if (state.page === 'sources') tabbar = tabs([['monitor','监控与诊断'],['assets','资产数据源']],state.sourceTab,'source-tab','数据源类别');
-  if (state.page === 'access') tabbar = tabs(['角色','用户组','权限目录'].map(item => [item,item]),state.accessTab,'access-tab','权限工作区');
-  return pageHead(action) + `<div class="stack">${tabbar}<section class="panel panel-pad filters" aria-label="列表筛选">
-    <label class="field search">搜索<input type="search" name="query" data-filter value="${safe(f.query)}" placeholder="${config.search}"></label>
-    ${possible('kind').length > 1 && state.page === 'sources' ? selectField('类型','kind',[['','全部类型'],...possible('kind')],f.kind,'data-filter') : ''}
-    ${possible('env').length ? selectField('环境','env',[['','全部环境'],...envList],f.env,'data-filter') : ''}
-    ${possible('status').length > 1 && state.page !== 'wiki' ? selectField('状态','status',[['','全部状态'],...possible('status')],f.status,'data-filter') : ''}
-    ${state.page === 'sources' ? `<label class="check"><input type="checkbox" data-group-sources ${state.clustered?'checked':''}><span>按类型分组</span></label>` : ''}
-    <span class="result" data-list-count aria-live="polite">${rows.length} 项</span></section>
-    <div id="list-results">${listBody(config,rows)}</div></div>`;
-}
-
-function settingsPage() {
-  if (state.page === 'password') return pageHead() + `<form class="panel panel-pad stack" data-form="password" style="max-width:620px">
-    ${field('当前密码','old','','type="password" autocomplete="off" required')}
-    ${field('新密码','new','','type="password" autocomplete="new-password" minlength="8" required')}
-    ${field('确认新密码','repeat','','type="password" autocomplete="new-password" minlength="8" required')}
-    <div class="actions"><button class="btn primary">保存密码</button><output role="status"></output></div></form>`;
-  return pageHead() + `<form class="panel panel-pad stack" data-form="ldap" style="max-width:780px"><h2>LDAP 连接</h2>
-    <div class="form-grid">${field('服务器地址','endpoint','ldaps://ldap.example.com:636','required')}${field('搜索 Base DN','base','dc=example,dc=com','required')}</div>
-    ${check('启用 LDAP 登录','enabled',true)}<div class="actions"><button class="btn primary">保存配置</button>${button('测试连接','test-ldap')}<output role="status"></output></div></form>`;
-}
-
-function loginPage() {
-  return `<section class="panel login-card"><div><p class="login-kicker">kube-aiops</p><h1>登录控制台</h1><p class="cell-meta">使用平台账号或企业 LDAP 账号登录。</p></div>
-    <form class="stack" data-form="login">${field('账号','username','','placeholder="输入演示账号" required')}
-    ${field('密码','secret','','type="password" autocomplete="off" placeholder="输入演示密码" required')}
-    ${check('使用 LDAP 账号','ldap')}
-    <button class="btn primary" type="submit">登录</button></form></section>`;
-}
-function paint(focusKey = '') {
-  document.body.classList.toggle('login-mode',state.page === 'login');
-  if (state.page === 'login') {
-    document.querySelector('#top-nav [aria-current]')?.removeAttribute('aria-current');
-    pageEl.innerHTML = loginPage();
-    return;
-  }
-  pageEl.innerHTML = navigation() + (state.page === 'overview' ? overviewContent() :
-    ['ldap','password'].includes(state.page) ? settingsPage() : listPage());
-  if (focusKey) pageEl.querySelector(focusKey)?.focus({preventScroll:true});
-}
-function refreshList() {
-  const config = currentList();
-  const rows = listRows(config);
-  document.getElementById('list-results').innerHTML = listBody(config,rows);
-  pageEl.querySelector('[data-list-count]').textContent = rows.length + ' 项';
-}
-function notify(message) {
-  window.clearTimeout(toastTimer);
-  toast.textContent = message;
-  toast.hidden = false;
-  toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3400);
-}
-
-function showOverlay(title, subtitle, body, footer, {drawer = false, form = ''} = {}) {
-  if (!modal.open) opener = document.activeElement;
-  modal.classList.toggle('drawer',drawer);
-  const tag = form ? 'form' : 'div';
-  modal.innerHTML = `<${tag} class="overlay" ${form ? `data-form="${form}"` : ''}>
-    <header class="overlay-head"><div><h2 id="overlay-title" tabindex="-1">${title}</h2>${subtitle ? `<p>${subtitle}</p>` : ''}</div><button type="button" class="close" aria-label="关闭" data-action="dismiss">×</button></header>
-    <div class="overlay-body">${body}</div>
-    <footer class="overlay-foot">${footer}</footer></${tag}>`;
-  if (!modal.open) modal.showModal();
-  modal.querySelector('h2').focus();
-}
-modal.addEventListener('close', () => {
-  if (modal.open) return;
-  modal.replaceChildren();
-  if (opener?.isConnected) opener.focus();
-  else pageEl.querySelector('.page-head button, h1')?.focus();
-});
-const cancel = button('取消','dismiss');
-const save = text => `<button type="submit" class="btn primary">${text}</button>`;
-const footer = (actions, hint = '') => `<small role="status" data-overlay-status>${hint}</small><div class="actions">${actions}</div>`;
-const describe = rows => `<dl class="details-list">${rows.map(([label,value]) => `<dt>${label}</dt><dd>${safe(value)}</dd>`).join('')}</dl>`;
-
-function openDetail(id) {
-  const item = detailInfo.get(id);
-  if (!item) return;
-  const fields = [
-    ['实例 ID', item.nodes ? item.id : ''],['状态',item.status],['级别',item.level],['来源 / 类型',item.kind],
-    ['环境',item.env],['业务线',item.business],['主机或资源',item.resource],['接入方式',item.mode],['节点健康',item.nodes],
-    ['访问地址',item.endpoint],['关联范围',item.scope],['说明',item.extra],['标签',item.tag],['时间 · UTC+8',item.time],
-  ].filter(([,value]) => value);
-  let action = button('关闭','dismiss');
-  if (item.nodes) action += `<button type="button" class="btn primary" data-edit-cluster="${safe(item.id)}">${item.mode === '本地自动采集' ? '编辑归属' : '编辑配置'}</button>`;
-  if (item.tab && item.kind === 'Zabbix') action += `<button type="button" class="btn primary" data-edit-source="${safe(item.id)}">调整连接</button>`;
-  if (state.page === 'environments' || state.page === 'business') action += `<button type="button" class="btn primary" data-edit-entry="${safe(item.id)}">编辑</button>`;
-  showOverlay(safe(item.name),safe(pages[state.page].title),
-    `<div class="stack"><section class="box"><h3>基本信息</h3>${describe(fields)}</section>
-    ${item.detail ? `<section class="box"><h3>${item.tag ? '处理步骤' : '诊断说明'}</h3><p>${safe(item.detail)}</p></section>` : ''}
-    ${item.level ? `<details class="box"><summary>关联证据</summary><p>${safe(item.kind)} · ${safe(item.resource)} · ${safe(item.time)}</p></details>` : ''}</div>`,
-    footer(action),{drawer:true});
-}
-
-const connectors = {
-  monitor: [['Zabbix','同步问题和主机组'],['Prometheus','提供指标证据'],['VictoriaLogs','提供日志证据'],['Alertmanager','同步告警'],['Grafana','提供诊断仪表盘']],
-  assets: [['阿里云 ECS','同步云主机资产'],['腾讯云 CVM','同步云主机资产']],
-};
-function sourceChooser() {
-  showOverlay('新增数据源',state.sourceTab === 'monitor' ? '监控与诊断' : '资产数据源',
-    `<div class="catalog-grid">${connectors[state.sourceTab].map(([name,usage]) => `<button type="button" class="btn" data-connector="${name}"><div><strong>${name}</strong><small class="cell-meta">${usage}</small></div></button>`).join('')}</div>`,footer(cancel));
-}
-function sourceSetup(kind, id = '') {
-  const item = detailInfo.get(id);
-  const isZabbix = kind === 'Zabbix';
-  const auth = isZabbix ? `<div class="form-grid" aria-label="认证方式">
-    <label class="option-card"><input type="radio" name="auth" value="token" checked><span><strong>API Token</strong><small>用于长期同步</small></span></label>
-    <label class="option-card"><input type="radio" name="auth" value="password"><span><strong>账号密码</strong><small>使用只读账号</small></span></label>
-    </div><div data-account hidden>${field('账号','username','','autocomplete="off"')}</div>${field('API Token','secret','','type="password" autocomplete="new-password" placeholder="输入演示凭据" required')}`
-    : field('访问凭据','secret','','type="password" autocomplete="new-password" placeholder="输入演示凭据" required');
-  const connection = `<section class="box stack"><h3>连接</h3><div class="form-grid">
-    ${selectField('环境','env',[['','请选择环境'],...envList],item?.env,'required')}${field('名称','name',item?.name,'placeholder="例如 生产主机监控" required')}</div>
-    ${field(state.sourceTab === 'assets' ? '服务地址' : kind + ' 访问地址','endpoint',item?.endpoint,'type="url" placeholder="https://monitoring.example.com" required')}
-    ${auth}<p role="status" data-test-feedback></p></section>`;
-  const scope = `<section class="box stack"><h3>${isZabbix?'采集范围':'接入验证'}</h3><div data-scope-result class="subdued-box"><p>${isZabbix?'测试连接成功后，可选择主机组并预览问题。':'测试连接成功后，可确认数据源的可读状态。'}</p></div></section>`;
-  showOverlay((id ? '调整 ' : '接入 ') + safe(kind),'填写连接信息后，在同一页完成测试和保存。',
-    `<div class="overlay-grid" data-source-kind="${safe(kind)}" data-edit-id="${safe(id)}">${connection}${scope}</div>`,
-    footer(cancel + button('测试连接','test-source') + `<button type="submit" class="btn primary" disabled>${id?'保存配置':'保存并启用'}</button>`,'先测试连接'),{form:'source'});
-}
-function sourceReady(form) {
-  const kind = form.querySelector('[data-source-kind]').dataset.sourceKind;
-  const ready = form.dataset.tested === 'true' && (kind !== 'Zabbix' || !!form.elements.group?.checked);
-  form.querySelector('[type=submit]').disabled = !ready;
-  form.querySelector('[data-overlay-status]').textContent = ready ? '已验证 · 可保存' : form.dataset.tested === 'true' ? '请选择采集主机组' : '先测试连接';
-  if (kind === 'Zabbix' && form.dataset.tested === 'true') form.querySelector('[data-scope-preview]').textContent =
-    ready ? '8 台主机 · 2 条活跃问题' : '选择主机组后查看问题预览。';
-}
-function testSource(form) {
-  for (const name of ['env','name','endpoint','username','secret']) {
-    const field = form.elements[name];
-    if (field && !field.closest('[hidden]') && !field.reportValidity()) return;
-  }
-  form.dataset.tested = 'true';
-  form.querySelector('[data-test-feedback]').innerHTML = badge('已验证') + '　连接成功 · 演示结果';
-  const box = form.querySelector('[data-scope-result]');
-  const zabbix = form.querySelector('[data-source-kind]').dataset.sourceKind === 'Zabbix';
-  box.innerHTML = zabbix ? `<strong>采集主机组</strong>${check('演示主机组 · Windows 应用主机','group')}<p data-scope-preview></p>`
-    : '<strong>连接测试成功</strong><p>演示范围内的资源可读。</p>';
-  sourceReady(form);
-}
-function clusterSetup(id = '') {
-  const item = detailInfo.get(id);
-  const local = item?.mode === '本地自动采集';
-  const basic = `<section class="box stack" data-pane="basic"><h3>名称与归属</h3><div class="form-grid">
-    ${field('实例 ID','id',item?.id,id ? 'readonly required' : 'required placeholder="例如 prod-k8s"')}
-    ${field('集群名称','name',item?.name,'required')}
-    ${selectField('环境','env',[['','请选择环境'],...envList],item?.env,'required')}
-    ${selectField('业务线','business',['运维','支付','数据平台'],item?.business,'required')}</div>
-    ${local ? '' : check('启用实例','enabled',item?.enabled !== false)}</section>`;
-  const connection = `<section class="box stack" data-pane="connect" hidden><h3>Kubernetes API 与直连凭据</h3>
-    ${field('Kubernetes API 地址','endpoint',item?.endpoint,'type="url" placeholder="https://kubernetes.example.com:6443"')}
-    ${selectField('凭据方式','credential',['沿用 kubeconfig','Token 与 CA'])}</section>`;
-  const observe = `<section class="box stack" data-pane="observe" hidden><h3>诊断 Engine</h3><div class="form-grid">
-    ${field('Engine 命名空间','namespace','k8sgpt-operator-system')}${field('Engine 实例名','engine','k8sgpt')}</div>
-    <details class="box"><summary>观测证据源</summary><div class="stack">${field('Prometheus 地址','prometheus')}${field('VictoriaLogs 地址','victorialogs')}${field('Alertmanager 地址','alertmanager')}</div></details>
-    ${check('启用 AI 复核（读取目标 Engine Secret）','ai',item?.ai)}</section>`;
-  const nav = `<nav class="step-nav" aria-label="配置分区">${[['basic','基本信息'],['connect','连接与凭据'],['observe','观测与诊断']].map(([key,name]) =>
-    `<button type="button" data-step="${key}" aria-pressed="${key==='basic'}">${name}</button>`).join('')}</nav>`;
-  showOverlay(id ? local ? '编辑集群归属' : '编辑集群配置' : '新增外部直连集群',
-    item ? safe(item.name + ' · ' + item.mode) : '外部直连',
-    local ? basic : `<div class="step-form">${nav}<div>${basic}${connection}${observe}</div></div>`,
-    footer(cancel + (local ? '' : button('测试连接','test-cluster')) + save('保存配置')),{form:'cluster'});
-  modal.querySelector('form').dataset.editId = id;
-}
-function entrySetup(id = '') {
-  const item = detailInfo.get(id);
-  const label = state.page === 'environments' ? '环境' : '业务线';
-  showOverlay((id?'编辑':'新增')+label,'名称用于页面展示，ID 用于绑定和筛选。',
-    `<div class="stack">${field('名称','name',item?.name,'required')}${field('ID','id',item?.idText,id?'readonly required':'required')}
-    ${field('说明','extra',item?.extra)}${check('启用','enabled',item?.status !== '停用')}</div>`,
-    footer(cancel + save('保存')),{form:'entry'});
-  modal.querySelector('form').dataset.editId = id;
-}
-function saveForm(form) {
-  const data = new FormData(form);
-  const value = name => String(data.get(name) ?? '').trim();
-  let row;
-  let collection;
-  let editingId = form.dataset.editId;
-  if (form.dataset.form === 'source') {
-    if (form.querySelector('[type=submit]').disabled) return;
-    const holder = form.querySelector('[data-source-kind]');
-    const {sourceKind:kind, editId} = holder.dataset;
-    editingId = editId;
-    const prior = detailInfo.get(editingId);
-    collection = sources;
-    row = {...prior,id:editingId || 'source-demo-'+Date.now(), name:value('name'), env:value('env'),kind,
-      usage:connectors[state.sourceTab].find(item => item[0] === kind)[1],status:'同步正常',endpoint:value('endpoint'),time:'刚刚',tab:state.sourceTab};
-  } else if (form.dataset.form === 'cluster') {
-    const prior = detailInfo.get(editingId);
-    collection = clusters;
-    if (!editingId && clusters.some(row => row.id === value('id'))) {
-      form.querySelector('[data-overlay-status]').textContent = '实例 ID 已存在，请输入其他 ID。';
-      return;
-    }
-    row = {...prior,id:value('id'),name:value('name'),env:value('env'),business:value('business'),
-      mode:prior?.mode ?? '外部直连',status:prior?.mode === '本地自动采集' || data.has('enabled') ? '在线' : '停用',
-      nodes:prior?.nodes ?? '待采集',time:'刚刚',endpoint:value('endpoint'),enabled:data.has('enabled'),ai:data.has('ai')};
-  } else {
-    const prior = detailInfo.get(editingId);
-    collection = entries[state.page];
-    if (!editingId && collection.some(row => row.idText === value('id'))) {
-      form.querySelector('[data-overlay-status]').textContent = 'ID 已存在，请输入其他 ID。';
-      return;
-    }
-    row = {...prior,id:editingId || 'catalog-demo-'+Date.now(),name:value('name'),idText:value('id'),
-      status:data.has('enabled')?'已启用':'停用',scope:prior?.scope ?? '0 个集群',extra:value('extra')};
-  }
-  if (editingId) collection.splice(collection.findIndex(item => item.id === editingId),1,row);
-  else collection.unshift(row);
-  detailInfo.set(row.id,row);
-  modal.close();
-  refreshList();
-  notify('已保存演示配置');
-}
-
-document.addEventListener('click', event => {
-  const trigger = event.target.closest('button');
-  if (!trigger) return;
-  const data = trigger.dataset;
-  if (data.days) { state.days = Number(data.days); state.day = state.days-1; paint('[data-days="'+data.days+'"]'); return; }
-  if (Object.hasOwn(data,'day')) { state.day = Number(data.day); paint('[data-day="'+data.day+'"]'); return; }
-  if (Object.hasOwn(data,'level')) { state.level = data.level; paint('[data-level="'+data.level+'"]'); return; }
-  if (data.sourceTab) { state.sourceTab = data.sourceTab; paint('[data-source-tab="'+data.sourceTab+'"]'); return; }
-  if (data.accessTab) { state.accessTab = data.accessTab; paint('[data-access-tab="'+data.accessTab+'"]'); return; }
-  if (data.detail) { openDetail(data.detail); return; }
-  if (data.connector) { sourceSetup(data.connector); return; }
-  if (data.editCluster) { clusterSetup(data.editCluster); return; }
-  if (data.editEntry) { entrySetup(data.editEntry); return; }
-  if (data.editSource) { sourceSetup('Zabbix',data.editSource); return; }
-  if (data.step) {
-    for (const step of modal.querySelectorAll('[data-step]')) step.setAttribute('aria-pressed',String(step === trigger));
-    for (const panel of modal.querySelectorAll('[data-pane]')) panel.hidden = panel.dataset.pane !== data.step;
-    return;
-  }
-  const form = trigger.closest('form');
-  switch (data.action) {
-    case 'dismiss': modal.close(); break;
-    case 'add-source': sourceChooser(); break;
-    case 'add-cluster': clusterSetup(); break;
-    case 'add-entry': entrySetup(); break;
-    case 'test-source': testSource(form); break;
-    case 'test-cluster': form.querySelector('[data-overlay-status]').textContent = '演示结果 · Kubernetes API 连接成功'; break;
-    case 'test-ldap': form.querySelector('output').textContent = '演示结果 · LDAP 连接成功'; break;
-  }
-});
-document.addEventListener('input', event => {
-  const target = event.target;
-  if (target.matches('[data-filter]')) {
-    filtersByPage.set(listKey(),{...listFilter(),[target.name]:target.value});
-    refreshList();
-  }
-  const form = target.form;
-  if (form?.dataset.form !== 'source') return;
-  if (target.name === 'auth') {
-    const password = target.value === 'password';
-    form.querySelector('[data-account]').hidden = !password;
-    form.elements.username.required = password;
-    form.elements.secret.value = '';
-    form.elements.secret.closest('label').firstChild.textContent = password ? '密码' : 'API Token';
-  }
-  if (target.name !== 'group') {
-    if (form.dataset.tested === 'true') {
-      form.dataset.tested = 'false';
-      form.querySelector('[data-test-feedback]').textContent = '';
-      form.querySelector('[data-scope-result]').textContent = '连接信息已修改，请重新测试。';
-    }
-  }
-  sourceReady(form);
-});
-document.addEventListener('change', event => {
-  const target = event.target;
-  if (target.matches('[data-mobile-page]')) location.hash = link(target.value);
-  if (target.matches('[data-group-sources]')) { state.clustered = target.checked; refreshList(); }
-  if (target.matches('[data-overview-env]')) { state.env = target.value; paint('[data-overview-env]'); }
-});
-document.addEventListener('invalid', event => {
-  const pane = event.target.closest('[data-pane][hidden]');
-  if (pane) modal.querySelector('[data-step="' + pane.dataset.pane + '"]')?.click();
-}, true);
-document.addEventListener('submit', event => {
-  const form = event.target;
-  if (!form.dataset.form) return;
-  event.preventDefault();
-  if (form.dataset.form === 'login') {
-    location.hash = link('overview');
-  } else if (form.dataset.form === 'password') {
-    const matches = form.elements.new.value === form.elements.repeat.value;
-    form.querySelector('output').textContent = matches ? '演示结果 · 密码已更新' : '两次输入的新密码不一致。';
-    if (matches) form.reset();
-  } else if (form.dataset.form === 'ldap') form.querySelector('output').textContent = '已保存演示配置';
-  else saveForm(form);
-});
-function route() {
-  const next = view();
-  if (modal.open) modal.close();
-  state.page = next;
-  paint();
-  window.scrollTo(0,0);
-}
-window.addEventListener('hashchange', () => { if (location.hash !== '#main') route(); });
-route();
-</script>
-</body>
-</html>
+const entries={
+'诊断策略':[['策略名称','适用范围','触发条件','状态'],[['故障聚合','生产','5 分钟内同一对象','已启用'],['AI 深度调查','云零售','严重事件','已启用'],['重复告警抑制','全部环境','10 分钟内同一来源','已停用']]],
+'识别规则':[['识别条件','适用容器','优先级','状态'],[['language_type=java','业务容器','1','已启用'],['kube-aiops.io/java-containers=true','业务容器','2','已启用'],['排除 sidecar、init 及临时容器','所有容器','系统规则','已启用']]],
+'诊断执行器':[['集群','命名空间','连接身份','状态'],clusters.map((c,i)=>[c,ns[[0,1,4,3,6][i]],'继承集群连接身份','已启用'])],
+'Arthas 调试镜像':[['镜像','生效范围','版本','状态'],[['arthas-debug:4.3.4-heapdump.1','平台全局','v3','当前生效'],['arthas-debug:4.3.4-session','平台全局','v2','历史版本']]],
+'Java 证据调查':[['共享服务','环境','命名空间','状态'],[['Holmes','生产','cloudpos','已绑定'],['Holmes','研发','dev-base','已绑定']]],
+'JVM 操作记录':[['操作 / 命令','目标','操作人','结果'],logs],
+'环境管理':[['环境','标识','集群数','状态'],[...new Set(envs)].map((e,i)=>[e,['production','development','testing','staging'][i],String(envs.filter(x=>x===e).length),'已启用'])],
+'业务线管理':[['业务线','负责人','接入环境','状态'],business.map((b,i)=>[b,['张晨','李浩','阿伟'][i],'研发、测试、预发、生产','已启用'])],
+'数据源管理':[['数据源','关联集群','用途','连接状态'],['Prometheus','VictoriaLogs','Alertmanager','Zabbix'].flatMap((v,i)=>clusters.map((c,j)=>[v+' · '+c,c,['监控指标','日志查询','告警事件','主机监控'][i],j===3&&i===1?'异常':'正常']))],
+'知识治理':[['文档名称','分类','版本','状态'],symptoms.map(([s],i)=>[s+'排查手册',i===7?'Java':'Kubernetes','v1.'+i,i===2?'待审核':'已发布'])],
+'AI 服务配置':[['服务名称','提供方','适用范围','状态'],[['共享 Holmes','HolmesGPT','故障根因分析、知识问答','已启用'],['诊断推理模型','第三方模型','生产、预发','已启用'],['Java 证据调查','HolmesGPT','研发','已启用']]],
+'MCP 客户端':[['连接名称','接入方式','工具范围','状态'],[['集群诊断','内置数据源','Kubernetes','已启用'],['日志查询','Streamable HTTP','VictoriaLogs','已启用'],['主机告警','Legacy SSE','Zabbix','已停用']]],
+'MCP 服务端':[['服务端','接入地址','开放工具','状态'],[['诊断查询','/mcp/diagnostics','事件与证据查询','已启用'],['知识检索','/mcp/wiki','知识文档检索','已停用']]],
+'AI 技能':[['技能名称','所属场景','版本','状态'],[['Pod 重启排查','故障根因分析','v1.3','已发布'],['Java 线程分析','JVM 诊断','v1.1','待审核'],['节点压力分析','故障复核','v1.4','已发布']]],
+'认证配置':[['认证方式','账户来源','使用范围','状态'],[['本地认证','本地用户','管理与应急登录','已启用'],['LDAP / AD','企业目录','企业用户','已启用']]],
+'用户管理':[['用户名','用户组','角色','状态'],[['阿伟','运维中心','平台管理员','已启用'],['张晨','研发一组','诊断工程师','已启用'],['李浩','交付组','只读用户','已启用']]],
+'权限管理':[['角色','分配方式','数据范围','状态'],[['平台管理员','用户组','全部环境','已启用'],['诊断工程师','用户组','研发、测试','已启用'],['只读用户','直接分配','云零售','已启用']]],
+'操作审计':[['操作人','操作项','操作对象','结果'],[['阿伟','修改会话有效期','研发','成功'],['张晨','发起 JVM 诊断',apps[0],'成功'],['李浩','更新运行策略','生产','权限不足']]]};
+const sources=['Prometheus','VictoriaLogs','Alertmanager','Zabbix'];
+function entryName(){return G===1&&P===4?['','诊断执行器','Arthas 调试镜像','Java 证据调查'][sub]:current()}
+const canEdit=()=>!['操作审计','JVM 操作记录','环境管理','认证配置','业务线管理','Arthas 调试镜像','诊断执行器','数据源管理'].includes(entryName());
+function catalog(){return `${G===2&&P===3?tabbar(sources,sub,'tab'):''}<div class="between tablehead wrap"><h2>${entryName()}</h2><div class="actions">${search('输入关键字进行过滤','query=this.value;catalogRows()',query)}${canEdit()?btn('新增','editEntry(-1)','btn primary','plus'):ib('refresh','render();toast("列表已刷新")','刷新','btn arrowbtn')}</div></div><div id="catalog"></div>${gap}`}
+function catalogRows(){let name=entryName(),[keys,data]=entries[name];$('#catalog').innerHTML=table([...keys,'操作'],data.map((r,i)=>({r,i})).filter(({r})=>(name!=='数据源管理'||r[0].startsWith(sources[sub]))&&r.join(' ').toLowerCase().includes(query.toLowerCase().trim())).map(({r,i})=>[...r.map((x,j)=>j===3?state(esc(x),['异常','权限不足'].includes(x)?4:['已停用','历史版本'].includes(x)?3:x==='待审核'?0:2):esc(x)),`<div class="row">${btn('详情','entryDetail('+i+')','link')}${canEdit()?btn('编辑','editEntry('+i+')','link'):name==='数据源管理'?btn('测试连接','testSource('+i+')','link'):''}</div>`]))}
+function testSource(i){let r=entries['数据源管理'][1][i];drawer('连接测试',info([['目标',r[0]],['结果',r[3]==='正常'?state('模拟连接成功'):state('连接超时 · 请核对地址和网络',4)]]),btn('关闭','closeD()'),true)}
+function entryDetail(i){let name=entryName(),[keys,data]=entries[name],r=data[i];drawer(name+'详情',info(keys.map((k,j)=>[k,esc(r[j])]))+gap+(name==='权限管理'?'<h3>权限范围预览</h3>'+groups.map((g,j)=>'<details class="surface"><summary>'+g+'</summary>'+menus[j].map(m=>'<p>'+m+'　'+badge(i===0?'管理':i===1&&j<2?'诊断':'查看',2)+'</p>').join('')+'</details>').join(''):name==='知识治理'?'<p>'+esc(symptoms[i]?.[2]||'暂无正文')+'</p>':name==='Arthas 调试镜像'?'<div class="notice">新会话采用当前生效版本。运行中的会话保持启动时的镜像。</div>':''),btn('关闭','closeD()')+(canEdit()?btn('编辑','editEntry('+i+')','btn primary'):''))}
+function editEntry(i){guard(()=>{let [keys,data]=entries[entryName()],r=data[i]||['','','',data[0][3]];ask((i<0?'新增':'编辑')+entryName(),keys.map((k,j)=>field(k,j===3?sel('',[...new Set([...data.map(x=>x[3]),...(data[0][3]==='已启用'?['已停用']:[])])],r[j],'','f3'):input(r[j],'f'+j))).join('')+'<small>仅修改本地示例记录。</small>','saveEntry('+i+')','保存')})}
+function saveEntry(i){let row=[0,1,2,3].map(j=>$('#f'+j).value.trim());if(row.includes(''))return toast('请填写完整信息');let data=entries[entryName()][1];if(data.some((v,j)=>i!==j&&v[0]===row[0]))return toast('名称已存在');data[i<0?data.length:i]=row;entries['操作审计'][1].unshift(['阿伟',i<0?'新增':'编辑',row[0],'成功']);closeD();query='';render();toast('示例记录已保存')}
+let resourceCluster=-1,treeQuery='',treeEnv='',treeFold=new Set();
+function resource(){return `<div class="split"><div class="card tree">${search('输入关键字进行过滤','treeQuery=this.value;treeList()',treeQuery,'treeSearch')}<div id="branches">${branches()}</div></div>
+<div class="card tablecard">${tabbar(['集群列表','命名空间归属','关联数据源'],sub,'tab')}<div class="between tablehead wrap">${search('搜索集群、命名空间','filterRows(this.value)')}${btn('数据源管理','go(2,3)','btn light','server')}</div><div id="simple">${resourceTable()}</div>${gap}</div></div>`}
+function treeList(){$('#branches').innerHTML=branches()}
+function branches(){return btn('全部集群','chooseC(-1)','lnk '+(resourceCluster<0&&!treeEnv?'sel':''),'cube')+[...new Set(envs)].map((e,k)=>{
+let list=clusters.map((c,j)=>envs[j]===e&&(e+c).toLowerCase().includes(treeQuery.toLowerCase())?btn(c,'chooseC('+j+')','lnk child '+(resourceCluster===j?'sel':''),'server'):'').join('');
+return list?btn(e+'环境','chooseEnv('+k+')','lnk '+(treeEnv===e?'sel':''),treeFold.has(e)?'right':'down')+(treeFold.has(e)&&!treeQuery?'':list):''}).join('')}
+function chooseEnv(k){let e=[...new Set(envs)][k];if(treeEnv===e&&!treeFold.has(e))treeFold.add(e);else treeFold.delete(e);resourceCluster=-1;treeEnv=e;render()}
+function chooseC(i){resourceCluster=i;treeEnv='';render()}
+function resourceTable(){let test=i=>(resourceCluster===-1||resourceCluster===i)&&(!treeEnv||treeEnv===envs[i]);if(!sub)return table(['集群名称','环境','平台','节点数','连接状态','操作'],clusters.flatMap((c,i)=>test(i)?[[btn(c,'clusterInfo('+i+')','name'),envs[i],['阿里云 ACK','腾讯云 TKE','自建','自建','自建'][i],[24,16,8,6,10][i],state('已连接'),btn('命名空间归属','sub=1;chooseC('+i+')','link')]]:[]));
+if(sub===1)return table(['命名空间','所属集群','业务线','关联应用','操作'],apps.flatMap((a,i)=>test(instanceC[i])?[[ns[i],clusters[instanceC[i]],business[i%3],a,btn('启动诊断','start('+i+','+instanceC[i]+')','link')]]:[]));
+return table(['数据源','集群','用途','操作'],entries['数据源管理'][1].flatMap((r,i)=>test(clusters.indexOf(r[1]))?[[r[0],r[1],r[2],btn('测试连接','testSource('+i+')','link')]]:[]))}
+function clusterInfo(i){drawer('集群详情',info([['集群',clusters[i]],['环境',envs[i]],['连接状态',state('已连接')],['应用',apps.filter((a,j)=>instanceC[j]===i).join('、')]]),btn('查看诊断','env="";biz="";cluster=clusters['+i+'];go(0)','btn primary'))}
+function article(i){let a=symptoms[i];drawer(a[0]+'排查手册','<div class="row">'+badge(i===7?'Java':'Kubernetes',2)+'<small>运维知识库 · 示例文档</small></div><h3>识别现象</h3><p>'+a[1]+'</p><h3>定位步骤</h3><p>1. 确定受影响的集群、应用和时间范围，核对当前副本与最近变更。</p><p>2. '+a[2]+'</p><p>3. 记录调整前后的指标，确认告警是否恢复，并检查同一业务线的关联应用。</p><h3>验收</h3><p>观察至少两个告警窗口，确认异常未复现且业务错误率回到基线。</p>',btn('查看相关诊断','go(0);query=symptoms['+i+'][0];render()','btn primary')+btn('知识问答','assistant()'))}
+function wikiList(){return symptoms.map((r,i)=>r.join('').toLowerCase().includes(query.toLowerCase())?`<article class="item"><div class="between wrap">${btn(r[0]+'排查手册','article('+i+')','name','doc')}${badge(i===7?'Java':'Kubernetes',2)}</div><p class="sub">${r[2]}</p></article>`:'').join('')||'<div class="empty">未找到匹配文档</div>'}
+function workspace(){
+if(G===1&&P<=2)return javaPage();if(G===1&&P===4)return policy();if(G===2&&!P)return resource();
+if(G===3&&!P)return `<div class="card pad"><div class="between wrap"><h2>知识检索</h2><div class="actions">${search('搜索排障文档','query=this.value;document.getElementById("docs").innerHTML=wikiList()',query)}${btn('知识问答','assistant()','btn primary','spark')}</div></div><div id="docs">${wikiList()}</div></div>`;
+if(G===5&&P===3)return '<section class="card pad"><div style="max-width:440px"><h2>修改密码</h2>'+gap+'<div class="notice">原型使用模拟输入，请勿填写真实密码。点击下方按钮体验校验流程。</div>'+gap+['当前密码','新密码','确认新密码'].map((t,i)=>field(t,'<input disabled id="pw'+i+'" type="password" placeholder="等待填入演示值">')).join('')+btn('填入示例','demoPass()')+'　'+btn('模拟提交','submitPass()','btn primary')+'</div></section>';
+return '<div class="card tablecard">'+catalog()+'</div>'}
+function demoPass(){for(let i=0;i<3;i++)$('#pw'+i).value=i?'ExampleOnly12':'MockOld1'}
+function submitPass(){guard(()=>{if(!$('#pw1').value)return toast('请先填入示例');render();toast('演示校验通过，真实账户未变更')})}
+const startPage = { "#clusters": [2,0], "#tasks": [1,2], "#wiki": [3,0], "#ai": [4,0], "#users": [5,1] }[location.hash];
+if (startPage) go(...startPage);
+else render();
+</script></body></html>

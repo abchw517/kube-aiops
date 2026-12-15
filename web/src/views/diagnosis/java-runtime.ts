@@ -402,10 +402,14 @@ function renderTasks(page: JavaRuntimePage): string {
         <div class="table-wrap"><table aria-label="Java 诊断任务">
           <thead><tr><th>任务 ID</th><th>目标 JVM</th><th>开始时间</th><th>实际耗时</th><th>会话有效期</th><th>到期时间</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>${tasks.map((task) => `<tr data-java-task data-recent="${isRecentJavaTask(task, page.taskCheckedAt ?? Date.now())}" data-state="${task.state}" data-cluster="${escapeHtml(task.target.cluster)}" data-search="${escapeHtml(`${task.id} ${task.target.pod} ${task.target.container} ${task.target.cluster} ${task.target.namespace}`.toLowerCase())}">
-            <td><code title="${escapeHtml(task.id)}">${escapeHtml(task.id.slice(0, 12))}</code></td>
-            <td><strong>${escapeHtml(task.target.pod)} / ${escapeHtml(task.target.container)}</strong><br><span class="muted">${escapeHtml(task.target.cluster)} / ${escapeHtml(task.target.namespace)}</span></td>
-            <td>${javaSessionDate(task.createdAt)}</td><td>${javaSessionDuration(task)}</td><td>${javaSessionTTLMinutes(task)}</td><td>${javaSessionDate(task.expiresAt)}</td><td><span class="status-pill ${task.state === "FAILED" ? "danger" : isTerminalSession(task.state) ? "" : "warning"}">${javaSessionLabels[task.state]}</span></td>
-            <td><div class="java-row-actions"><a class="button ${isTerminalSession(task.state) ? "secondary" : ""}" href="${escapeHtml(javaWorkbenchLink(task.id))}">${isTerminalSession(task.state) ? "查看结果" : "继续诊断"}</a>
+            <td data-label="任务 ID"><code title="${escapeHtml(task.id)}">${escapeHtml(task.id.slice(0, 12))}</code></td>
+            <td data-label="目标 JVM"><strong>${escapeHtml(task.target.pod)} / ${escapeHtml(task.target.container)}</strong><br><span class="muted">${escapeHtml(task.target.cluster)} / ${escapeHtml(task.target.namespace)}</span></td>
+            <td data-label="开始时间">${javaSessionDate(task.createdAt)}</td>
+            <td data-label="实际耗时">${javaSessionDuration(task)}</td>
+            <td data-label="会话有效期" title="配置来源 · ${escapeHtml(javaSessionTTLLabel(task.ttlPolicy))}">${javaSessionTTLMinutes(task)}</td>
+            <td data-label="到期时间">${javaSessionDate(task.expiresAt)}</td>
+            <td data-label="状态"><span class="status-pill ${task.state === "FAILED" ? "danger" : isTerminalSession(task.state) ? "" : "warning"}">${javaSessionLabels[task.state]}</span></td>
+            <td data-label="操作"><div class="java-row-actions"><a class="button ${isTerminalSession(task.state) ? "secondary" : ""}" href="${escapeHtml(javaWorkbenchLink(task.id))}">${isTerminalSession(task.state) ? "查看结果" : "继续诊断"}</a>
               <button class="button secondary" type="button" data-java-task-detail="${escapeHtml(task.id)}">${task.state === "FAILED" ? "错误详情" : "详情"}</button></div></td>
           </tr>`).join("")}</tbody>
         </table></div>

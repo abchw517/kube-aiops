@@ -27,7 +27,7 @@ import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
 import { apiClient } from "./api/client.ts";
 import { diagnosticListPaths, diagnosticListView, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
 import { bindJavaRuntimePage, clearJavaRuntimeQuery, javaRuntimeCachedScopeQuery, javaRuntimeError, loadJavaRuntimePage, previewJavaRuntimeQuery, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
-import { renderPortalShell } from "./components/portal-shell.ts";
+import { bindPortalShell, openPortalSearch, renderPortalShell } from "./components/portal-shell.ts";
 import {
   authenticationConfigError,
   authenticationRequiredState,
@@ -102,6 +102,10 @@ export class PortalApp {
   }
 
   start(): void {
+    window.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !event.isComposing &&
+          !document.querySelector("dialog[open]") && openPortalSearch(this.root)) event.preventDefault();
+    });
     window.addEventListener("hashchange", () => void this.route());
     this.root.addEventListener("click", (event) => {
       void handleClusterMaintenanceClick(event);
@@ -735,11 +739,12 @@ export class PortalApp {
       javaRuntimeRead: this.javaRuntimeRead,
       javaRuntimeAudit: this.javaRuntimeAudit,
     });
+    bindPortalShell(this.root);
     if ((this.canUseAssistant || assistantFinding) && !signedOut && !this.mustChangePassword) {
       const assistant = document.createElement("div");
       assistant.className = "portal-ai-assistant";
       assistant.innerHTML = `<button type="button" class="button ai-assistant-trigger" data-open-wiki-ask aria-haspopup="dialog"><span aria-hidden="true">✦</span>诊断助手</button>${renderKnowledgeAsk(true, assistantFinding)}`;
-      this.root.append(assistant);
+      (this.root.querySelector(".page-intro") ?? this.root).append(assistant);
       bindKnowledgeAsk(assistant, assistantFinding, this.root.querySelector<HTMLElement>("[data-findings-assistant]"));
     }
     if (mainFocused) this.root.querySelector<HTMLElement>("#portal-content")?.focus({ preventScroll: true });
@@ -792,8 +797,11 @@ export class PortalApp {
     button.setAttribute("aria-expanded", String(isOpen));
     if (isOpen) {
       const sidebar = this.root.querySelector(".portal-sidebar");
-      (sidebar?.querySelector<HTMLAnchorElement>('a[aria-current="page"]') ??
-        sidebar?.querySelector<HTMLAnchorElement>("a"))?.focus();
+      const link = sidebar?.querySelector<HTMLAnchorElement>('a[aria-current="page"]') ??
+        sidebar?.querySelector<HTMLAnchorElement>("a");
+      const group = link?.closest("details");
+      if (group) group.open = true;
+      link?.focus();
     } else {
       button.focus();
     }

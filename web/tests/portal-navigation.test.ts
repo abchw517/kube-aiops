@@ -60,3 +60,17 @@ test("Arthas 工作台 groups scoped destinations and highlights task detail", (
   assert.ok(admin.groups.flatMap(({ links }) => links).some(({ label }) => label === "识别规则"));
   assert.ok(resolvePortalNavigation(workbench).groups.every(({ label }) => label !== "Arthas 工作台"));
 });
+
+test("search and embedded navigation share the allowed pages across modules", () => {
+  const nav = resolvePortalNavigation({ ...state, javaRuntimeRead: true, canChangePassword: true });
+  const links = nav.allGroups.flatMap(group => group.links.map(link => link.href));
+  assert.ok(links.includes("#/resources/environments"));
+  assert.ok(links.includes("#/diagnostics/java-runtime/tasks"));
+  assert.ok(links.includes("#/admin/password"));
+  assert.ok(!links.includes("#/resources/clusters"));
+  assert.ok(!links.includes("#/admin/users"));
+  assert.ok(!links.includes("#/diagnostics/java-runtime/rules"));
+  assert.ok(nav.groups.every(group => nav.allGroups.includes(group)));
+  assert.deepEqual(resolvePortalNavigation({ ...state, signedOut: true }).allGroups, []);
+  assert.deepEqual(resolvePortalNavigation({ ...state, mustChangePassword: true }).allGroups, []);
+});

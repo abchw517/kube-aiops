@@ -74,7 +74,7 @@ type DiagnosticRecord = {
   observed?: string;
 };
 
-type Day = { date: string; incident: number; finding: number; zabbix: number; alertmanager: number; webhook?: number };
+type Day = { date: string; incident: number; finding: number; zabbix: number; alertmanager: number; webhook?: number; warning: number; critical: number };
 const dayMs = 86_400_000;
 const utc8OffsetMs = 8 * 3_600_000;
 
@@ -137,7 +137,7 @@ export function aggregateDiagnostics(incidents: Incident[], findings: Finding[],
   const daily = new Map<string, Day>();
   for (let offset = days - 1; offset >= 0; offset--) {
     const date = utc8Date(now - offset * dayMs);
-    daily.set(date, { date, incident: 0, finding: 0, zabbix: 0, alertmanager: 0 });
+    daily.set(date, { date, incident: 0, finding: 0, zabbix: 0, alertmanager: 0, warning: 0, critical: 0 });
   }
   const counts: Record<Severity, number> = { critical: 0, warning: 0, info: 0 };
   const records = rows.filter((item) => !severity || item.severity === severity)
@@ -152,7 +152,9 @@ export function aggregateDiagnostics(incidents: Incident[], findings: Finding[],
       continue;
     }
     const bucket = daily.get(utc8Date(record.time));
-    if (bucket && record.time <= now) bucket[record.source] = (bucket[record.source] ?? 0) + 1;
+    if (!bucket || record.time > now) continue;
+    bucket[record.source] = (bucket[record.source] ?? 0) + 1;
+    if (record.severity === "critical" || record.severity === "warning") bucket[record.severity]++;
   }
   return { total: records.length, counts, daily: [...daily.values()], undated, records };
 }

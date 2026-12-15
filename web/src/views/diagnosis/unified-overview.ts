@@ -8,6 +8,7 @@ import { aggregateDiagnostics, diagnosticLevels, incidentLevel, maxOverviewPageS
   overviewRecordPage, overviewSearch, type OverviewDays } from "../../domain/unified-diagnostics.ts";
 import { incidentHref } from "./incident-filters.ts";
 import { filterRecent, recentFilters, recentLevels, recentSources, recordDate, recordStatus, recordTags, recordTarget, type RecentRecord } from "./recent-records.ts";
+import { metricIcon } from "./overview-icons.ts";
 import { bindOverviewTrend, renderOverviewTrend, type Trend } from "./unified-trend.ts";
 import { zabbixHealth } from "../resources/datasource-rows.ts";
 
@@ -85,20 +86,22 @@ function renderScope(clusters: Cluster[], query: URLSearchParams, severity: Seve
   const scopeLabel = entries.find(([id]) => id === instance)?.[1] ?? "全部可见实例";
   return `<section class="panel overview-panel overview-scope">
     <form class="overview-toolbar" data-unified-filters aria-label="诊断总览筛选">
+    <button class="overview-filter-toggle" type="button" aria-expanded="false" aria-controls="overview-fields">范围筛选</button>
+    <div id="overview-fields">
     <label>来源<select name="source">${choices([["", "全部来源"], ["incident", "故障事件"], ["finding", "K8sGPT"],
       ...(hasZabbix ? [["zabbix", "Zabbix"] as [string, string], ["alertmanager", "Alertmanager"] as [string, string], ["webhook", "Webhook"] as [string, string]] : [])], query.get("source") ?? "")}</select></label>
     <label>环境<select name="environmentId">${scopeChoices("environment")}</select></label>
     <label>业务<select name="businessId">${scopeChoices("business")}</select></label>
       <label>集群实例<select name="clusterId">${choices([["", "全部可见实例"], ...entries], instance)}</select></label>
       <label>诊断级别<select name="severity">${choices([["", "全部级别"], ...levels], severity ?? "")}</select></label>
-      ${hasZabbix ? `<label>Zabbix 状态<select name="recent">${choices([["", "当前记录"], ["true", "含最近恢复"]], query.get("recent") ?? "")}</select></label>` : ""}
+      ${hasZabbix ? `<label>Zabbix 状态<select name="recent">${choices([["", "Zabbix 当前记录"], ["true", "含最近恢复"]], query.get("recent") ?? "")}</select></label>` : ""}
       ${hasZabbix && query.get("source") === "alertmanager" ? `<label>告警状态<select name="alertRecent">${choices([["", "活动告警"], ["true", "包含非活动告警"]], query.get("alertRecent") ?? "")}</select></label>` : ""}
       <input type="hidden" name="trendDays" value="${overviewDays(query.get("trendDays"))}">
       <input type="hidden" name="recentPageSize" value="${query.get("recentPageSize") ?? overviewPageSizes[0]}">
       <div class="overview-filter-actions"><button class="button" type="submit">应用筛选</button>
-      <a class="overview-text-link" href="${clearScope(query)}">清除筛选</a></div>
+      <a class="overview-text-link" href="${clearScope(query)}">清除筛选</a></div></div>
     </form>
-    <p class="overview-current-scope">当前范围 <strong>${escapeHtml(scopeLabel)} · ${severity ? diagnosticLevels[severity] : "全部级别"}</strong> <span>${sourceLabel(query.get("source"), hasZabbix)}</span>
+    <p class="overview-current-scope"><strong>${[query.get("environmentId"), query.get("businessId")].filter(Boolean).map(escapeHtml).join(" / ")} ${escapeHtml(scopeLabel)} · ${severity ? diagnosticLevels[severity] : "全部级别"}</strong> <span>${sourceLabel(query.get("source"), hasZabbix)}</span>
       <button type="button" class="overview-jump" data-overview-jump>跳到最近诊断 ↓</button></p>
   </section>`;
 }
@@ -251,14 +254,18 @@ function renderMetrics(data: Overview | undefined, query: URLSearchParams, sever
     ...levels.map(([level, label]): [Severity, string, number | undefined] => [level, label, data?.counts[level]])];
   return `<div class="overview-metrics" aria-label="诊断指标">${metrics.map(([level, label, count]) => {
     const classes = `panel overview-metric metric-${level || "total"}`;
-    const icon = level ? { critical: "!", warning: "△", info: "i" }[level] : "▤";
-    const body = `<span class="overview-metric-label"><span aria-hidden="true">${icon}</span>${label}</span><strong>${count ?? "—"}</strong>`;
+    const share = data?.total && count !== undefined ? `${(count / data.total * 100).toFixed(1)}%` : "—";
+    const hint = level ? `占当前范围 ${share}` : severity ? "查看全部级别" : "当前范围";
+    const body = `<span class="overview-metric-label">${label}</span><strong>${count ?? "—"}</strong><small>${hint}</small>${metricIcon(level)}`;
     return data ? `<a class="${classes}" href="${severityHref(query, level, severity)}"
       ${(severity ?? "") === level ? 'aria-current="true"' : ""}>${body}</a>` : `<div class="${classes}">${body}</div>`;
   }).join("")}</div>`;
 }
 
 function renderDistribution(data: Overview | undefined, query: URLSearchParams, severity: Severity | undefined, incomplete: boolean) {
+  const sourceCounts = new Map<string, number>();
+  for (const row of data?.records ?? []) sourceCounts.set(row.source, (sourceCounts.get(row.source) ?? 0) + 1);
+  const sources = Object.entries(recentSources).filter(([key]) => sourceCounts.has(key));
   const clearLevel = severity ? `<a href="${severityHref(query, severity, severity)}">查看全部级别</a>` : "";
   const percent = (count: number) => data?.total ? count / data.total * 100 : 0;
   const critical = data?.counts.critical ?? 0;
@@ -266,7 +273,9 @@ function renderDistribution(data: Overview | undefined, query: URLSearchParams, 
   const mapped = warnings + (data?.counts.info ?? 0);
   return `<section class="panel overview-distribution-panel" aria-labelledby="overview-distribution-title">
     <header class="overview-heading"><div><h2 id="overview-distribution-title">严重度分布</h2>
-    <p>${data ? `${incomplete ? "已获取记录" : "当前筛选范围"} · ${data.total} 条` : "暂不可用"}</p></div></header>
+    <p>${data ? `${incomplete ? "已获取记录" : "当前筛选范围"} · ${data.total} 条` : "暂不可用"}</p></div>
+      ${sources.length ? `<select aria-label="分布维度" data-distribution><option value="level">按严重度</option><option value="source">按来源</option></select>` : ""}</header>
+    <div data-level-distribution>
     <div class="overview-distribution-body">
     ${data ? `<div class="overview-ring" aria-hidden="true" data-overview-ring="${percent(critical)} ${percent(warnings)} ${percent(mapped)}"><div><strong>${data.total}</strong><small>诊断记录</small></div></div>` : ""}
     <ul class="overview-distribution">${levels.map(([level, label]) => {
@@ -278,6 +287,18 @@ function renderDistribution(data: Overview | undefined, query: URLSearchParams, 
     }).join("")}</ul></div>
     ${data && data.total > mapped ? `<p class="overview-chart-note">未映射级别 · ${data.total - mapped} 条</p>` : ""}
     ${data ? `<p class="overview-distribution-foot"><span>点击级别筛选总览</span>${clearLevel}</p>` : ""}
+    </div>
+    ${sources.length ? `<div data-source-distribution hidden>
+      <div class="overview-distribution-body">
+        <div class="overview-ring" data-source-ring aria-hidden="true"><div><strong>${data?.total}</strong><small>诊断记录</small></div></div>
+        <ul class="overview-distribution">${sources.map(([key, label]) => {
+          const count = sourceCounts.get(key) ?? 0;
+          return `<li class="overview-series-${key}" data-share="${percent(count)}">
+            <button type="button" data-source-records="${key}"><span class="overview-distribution-row">
+              <span class="overview-distribution-label">${label}</span><span><strong>${count}</strong><small>${percent(count).toFixed(1)}%</small></span>
+            </span></button></li>`;
+        }).join("")}</ul>
+      </div><p class="overview-distribution-foot">点击来源查看该来源的全部近期记录</p></div>` : ""}
   </section>`;
 }
 
@@ -308,25 +329,23 @@ function renderRecent(rows: Overview["records"], query: URLSearchParams, canRead
       `<button type="button" class="problem" data-recent-record="${index}" aria-label="${escapeHtml(row.title)}，${escapeHtml(recordTarget(row))}">${escapeHtml(row.title)}</button>`;
     const ai = row.source === "finding" ? "AI 复核" : row.source === "incident" ? "事件 RCA" : "AI 调查";
     return `<div class="record" role="listitem">
-      <div>${title}<div class="chips">${recordTags(row)}</div></div>
-      <div><span class="origin">${origin}</span><small>${escapeHtml(recordTarget(row))}</small></div>
+      <div class="recent-title">${title}</div><div class="chips">${recordTags(row)}</div>
+      <div class="recent-target">${escapeHtml(recordTarget(row))}</div><div class="origin">${origin}</div>
       <div class="time"><time datetime="${escapeHtml(row.observed)}">${escapeHtml(date[0])}<small>${escapeHtml(date[1])}</small></time></div>
       <div class="actions"><button type="button" class="btn" data-recent-record="${index}">查看详情</button>
         ${row.source !== "finding" || canReview(row) ? `<button type="button" class="btn ai" data-recent-record="${index}" data-recent-ai>${ai}</button>` : ""}</div>
     </div>`;
   }).join("");
-  return `<section class="overview-records recent-workspace" aria-labelledby="overview-recent-title">
-    <header class="head overview-record-heading row between"><div><h2 id="overview-recent-title" tabindex="-1">最近诊断</h2><p class="subtitle">按首次发现时间倒序 · UTC+8</p></div><div class="actions overview-actions">
+  return `<section class="overview-records recent-workspace panel" aria-labelledby="overview-recent-title">
+    <header class="overview-record-heading row"><div><h2 id="overview-recent-title" tabindex="-1">最近诊断</h2></div><div class="row" data-recent-count aria-live="polite">${recentCount(filtered, available, incomplete)}</div><div class="actions overview-actions">
       <a class="btn" href="${escapeHtml(href(diagnosticListPaths.events, canReadIncidents ? eventQuery : findingsQuery))}">查看故障事件</a>
       <a class="btn" href="${escapeHtml(href(diagnosticListPaths.findings, findingsQuery))}">查看原有诊断结果</a></div></header>
-    <div class="hero row between"><div><strong>先核对告警与证据，再发起 AI 调查</strong><p>选择记录查看原始问题、所属范围和关联证据。</p></div>
-      <div class="row" data-recent-count aria-live="polite">${recentCount(filtered, available, incomplete)}</div></div>
-    <section class="panel recent-list" aria-label="最近诊断记录">
+    <section class="recent-list" aria-label="最近诊断记录">
       <div class="filters"><input type="search" data-recent-filter="recentText" aria-label="搜索诊断" placeholder="搜索问题、主机或实例" maxlength="120" value="${escapeHtml(query.get("recentText"))}">
         ${select("recentSource","来源",recentSources)}${select("recentLevel","级别",recentLevels)}
         ${select("recentStatus","状态",Object.fromEntries([...new Set(rows.map(recordStatus))].map(label => [label,label])))}
         <button class="btn quiet reset" type="button" data-recent-clear>清除筛选</button></div>
-      <div data-recent-items>${results ? `<div class="table-head" aria-hidden="true"><span>问题 / 级别与状态</span><span>来源 / 主机或实例</span><span>首次发现</span><span>操作</span></div>
+      <div data-recent-items>${results ? `<div class="table-head" aria-hidden="true"><span>诊断内容</span><span>级别与状态</span><span>主机或实例</span><span>来源</span><span>首次发现 ↓ UTC+8</span><span>操作</span></div>
         <div class="unified-recent" role="list" aria-label="按首次发现倒序的诊断记录">${results}</div>` : `<div class="empty"><p>${!available ? "最近诊断暂不可用" : rows.length ? "没有符合当前筛选的诊断记录。" : incomplete ? "当前范围尚未取得诊断记录" : "当前范围暂无诊断记录"}</p>
         ${available && rows.length ? '<button class="btn" type="button" data-recent-clear>清除筛选</button>' : available ? `<a href="${clearScope(query)}">清除总览筛选</a>` : ""}</div>`}</div>
       <div data-recent-pager>${results ? renderRecordPager(page, pages, size, start, end, filtered.length, incomplete) : ""}</div>
@@ -367,6 +386,12 @@ function bindUnifiedOverview(root: HTMLElement, trend: Trend, query: URLSearchPa
   const chart = root.querySelector<HTMLElement>("[data-overview-trend]");
   const overview = root.querySelector<HTMLElement>(".unified-overview");
   if (!form || !chart || !overview) return;
+  const toggle = form.querySelector<HTMLButtonElement>(".overview-filter-toggle");
+  toggle?.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? "收起筛选" : "范围筛选";
+  });
   const ring = overview.querySelector<HTMLElement>("[data-overview-ring]");
   if (ring) {
     // Set the stops through CSSOM so they also render under the Portal CSP.
@@ -374,6 +399,25 @@ function bindUnifiedOverview(root: HTMLElement, trend: Trend, query: URLSearchPa
     ring.style.setProperty("--overview-ring-critical", `${critical}%`);
     ring.style.setProperty("--overview-ring-warning", `${warning}%`);
     ring.style.setProperty("--overview-ring-mapped", `${mapped}%`);
+  }
+  const dimension = overview.querySelector<HTMLSelectElement>("[data-distribution]");
+  const bySource = overview.querySelector<HTMLElement>("[data-source-distribution]");
+  const byLevel = overview.querySelector<HTMLElement>("[data-level-distribution]");
+  const sourceRing = overview.querySelector<HTMLElement>("[data-source-ring]");
+  if (dimension && bySource && byLevel && sourceRing) {
+    let end = 0;
+    const stops = [...bySource.querySelectorAll<HTMLElement>("[data-share]")].map(item => {
+      const start = end;
+      end += Number(item.dataset.share);
+      return `${getComputedStyle(item).getPropertyValue("--series")} ${start}% ${end}%`;
+    });
+    sourceRing.style.backgroundImage = `conic-gradient(${stops.join(",")})`;
+    dimension.addEventListener("change", () => {
+      byLevel.hidden = dimension.value === "source";
+      bySource.hidden = !byLevel.hidden;
+      const title = overview.querySelector("#overview-distribution-title");
+      if (title) title.textContent = byLevel.hidden ? "诊断来源分布" : "严重度分布";
+    });
   }
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -443,6 +487,18 @@ function bindOverviewRecords(root: HTMLElement, total: () => number, query: URLS
       section.querySelector<HTMLElement>("[data-overview-page]:not(:disabled)") ??
       section.querySelector<HTMLElement>("#overview-recent-title");
     control?.focus({ preventScroll: true });
+  }
+
+  // 复用总览合并后的记录，避免单独重查来源时再次计入已关联的故障。
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-source-records]")) {
+    button.addEventListener("click", () => {
+      const source = button.dataset.sourceRecords;
+      if (!source || !Object.hasOwn(recentSources, source)) return;
+      for (const key of recentFilters) query.delete(key);
+      query.set("recentSource", source);
+      showPage(1, current().size, "#overview-recent-title");
+      section.querySelector("#overview-recent-title")?.scrollIntoView({ block: "start" });
+    });
   }
 
   const cancelLimit = () => {

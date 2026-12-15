@@ -1,47 +1,58 @@
-/* Semantic tokens for the warm white and sage Portal theme. */
+/* Portal 语义色。交互蓝与成功、告警、危险状态分开。 */
 :root {
-  --ink: #203a34;
-  --muted: #516960;
-  --surface: #fffefa;
-  --surface-soft: #f1f6ef;
-  --surface-raised: #f8fbf5;
-  --field-bg: #fbfdfa;
-  --bg: #f3f6f2;
-  --line: #dfe9e1;
-  --control-line: #9ab3a5;
-  --accent: #275f52;
-  --accent-hover: #1e5144;
-  --accent-soft: #e1efe5;
-  --accent-line: #b8d7c6;
-  --focus: #477d69;
-  --teal: #176861;
-  --red: #8d3f35;
-  --critical-surface: #fae8e1;
-  --critical-ink: #8d3f35;
-  --warning-surface: #f8edd8;
-  --warning-ink: #7f501c;
-  --info-surface: #e4f1eb;
-  --info-ink: #265b4c;
-  --ai-surface: #f0ebf7;
-  --ai-ink: #5b4878;
-  --text-body: 1rem;
-  --text-control: .9375rem;
-  --text-label: .875rem;
-  --text-meta: .8125rem;
-  --text-title: clamp(1.75rem, 3.4vw, 2.375rem);
-  --control-radius: .8125rem;
-  --section-radius: 1.125rem;
-  --panel-radius: 1.5625rem;
-  --dialog-radius: 1.625rem;
-  --pill-radius: 999px;
-  --panel-shadow: 0 18px 42px -33px rgb(33 76 59 / 42%);
-  --dialog-shadow: 0 21px 72px rgb(25 59 51 / 27%);
-  --backdrop: rgb(35 63 54 / 46%);
-  --topbar-height: 67px;
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --ink: #202c41;
+  --muted: #596a82;
+  --surface: #fff;
+  --surface-soft: #f5f7fb;
+  --surface-raised: #f8faff;
+  --field-bg: #fff;
+  --bg: #eff4fa;
+  --line: #e5ebf3;
+  --control-line: #ccd6e4;
+  --brand-blue: #087df5;
+  --accent: #066acb;
+  --accent-hover: #055bb5;
+  --accent-soft: #e3f3ff;
+  --accent-line: #9bcfff;
+  --focus: #237cd2;
+  --teal: #087e77;
+  --red: #bc3544;
+  --critical-surface: #fff0f1;
+  --critical-ink: #bf3148;
+  --warning-surface: #fff4df;
+  --warning-ink: #975b04;
+  --info-surface: #eaf4ff;
+  --info-ink: #1264aa;
+  --ai-surface: #eef1ff;
+  --ai-ink: #4b50b4;
+  --text-body: .875rem;
+  --text-control: .875rem;
+  --text-label: .8125rem;
+  --text-meta: .75rem;
+  --text-title: 1.25rem;
+  --control-radius: 4px;
+  --section-radius: 6px;
+  --panel-radius: 6px;
+  --dialog-radius: 8px;
+  --pill-radius: 4px;
+  --panel-shadow: 0 1px 4px rgb(40 70 110 / 4%);
+  --dialog-shadow: 0 16px 52px rgb(19 44 77 / 19%);
+  --backdrop: rgb(12 30 56 / 40%);
+  --topbar-height: 62px;
+  --workspace-gap: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   font-synthesis: none;
   color-scheme: light;
   color: var(--ink);
   background: var(--bg);
   scroll-padding-block-start: calc(var(--topbar-height) + 12px);
+}
+@media (max-width: 1400px) {
+  :root { --workspace-gap: 14px; --topbar-height: 56px; }
+}
+@media (max-width: 680px) {
+  :root { --workspace-gap: 12px; --topbar-height: 52px; }
+}
+@media (min-width: 1650px) {
+  :root { --workspace-gap: 20px; }
 }

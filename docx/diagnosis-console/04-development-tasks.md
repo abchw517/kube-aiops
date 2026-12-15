@@ -421,3 +421,7 @@ Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号�
 ## Arthas 会话有效期
 
 实现规则存储、优先级解析、真实目标身份确认、会话创建事务校验、审计、OpenAPI 契约和工作台交互。保留旧命名空间策略回退及历史会话时限。
+
+## 浅蓝工作区
+
+在 `unified-overview.ts` 和 `unified-trend.ts` 复用筛选与日聚合，在 `java-runtime.ts` 保留原任务分页、详情及会话操作。图表不增加数据请求。 [交互原型](../portal-ui/layout.html#tasks)
