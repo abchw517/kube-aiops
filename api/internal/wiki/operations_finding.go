@@ -255,6 +255,7 @@ func (a *Service) findingLinks(ctx context.Context, p identity.Principal, key st
 		target := Target{Cluster: link.Cluster, Namespace: link.Namespace}
 		if ok, err := a.canRead(withWikiOperation(ctx, "knowledge.document.version", authorization.CapabilityWikiRead), p, doc, &target, false); err == nil && ok {
 			link.Title = doc.Title
+			link.ArchiveAvailable = a.hasArchivedRevision(ctx, link.FindingSource)
 			filtered = append(filtered, link)
 		}
 	}

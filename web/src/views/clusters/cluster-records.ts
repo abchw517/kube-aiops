@@ -39,7 +39,7 @@ export function collectionStatus(item: ClusterEntry): string {
   if (item.mode === "push") {
     if (!item.reportedAt) return "等待首次上报";
     if (Date.now() / 1000 - item.reportedAt > 180) return "采集离线";
-    return item.firstCollectedAt ? "已接入" : "上报在线，等待首次诊断";
+    return item.firstCollectedAt ? "已接入" : "上报在线，等待原生资源快照";
   }
   const timedOut = item.validatedAt > 0 && Date.now() / 1000 - item.validatedAt >= 300;
   if (!item.firstCollectedAt) {
@@ -97,7 +97,7 @@ export function clusterCategory(item: ClusterEntry): string {
   const label = collectionStatus(item);
   if (item.deleted) return "removed";
   if (!item.enabled) return "paused";
-  if (["等待首次上报", "上报在线，等待首次诊断", "等待首次采集", "已接入 · 等待节点数据"].includes(label)) return "waiting";
+  if (["等待首次上报", "上报在线，等待原生资源快照", "等待首次采集", "已接入 · 等待节点数据"].includes(label)) return "waiting";
   if (!["已接入", "已接入 · 当前集群正常"].includes(label) || item.collection?.namespaceError) return "issue";
   return "normal";
 }

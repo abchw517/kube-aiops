@@ -4,7 +4,6 @@ import { bindIntegration, loadIntegration } from "./views/integrations/workspace
 import { bindAISkills, loadAISkills } from "./views/ai/skills.ts";
 import { bindAIServices, loadAIServices, type BindingFeedback } from "./views/ai/services.ts";
 import { mountAgent } from "./views/diagnosis/agent-drawer.ts";
-import { shortTitle, type Target } from "./domain/assistant-skills.ts";
 import { bindResourceCatalog } from "./views/resources/catalog-workspace.ts";
 import type { Catalog, CatalogFilters } from "./views/resources/catalog-model.ts";
 import { renderObservabilityDashboardLinks } from "./views/diagnosis/observability-sources.ts";
@@ -20,13 +19,10 @@ import { handleClusterMaintenanceClick, updateClusterCredential } from "./views/
 import { changeNamespaceOwnership } from "./views/clusters/namespace-ownership.ts";
 import {
   ApiError,
-  type Cluster,
-  type Namespace,
 } from "./api/generated.ts";
 import { invalidateLDAPDraft, renderIdentityAdmin } from "./views/permissions/identity-admin.ts";
 import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-data.ts";
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
-import { apiClient } from "./api/client.ts";
 import { diagnosticListPaths, diagnosticListView, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
 import { bindJavaRuntimePage, clearJavaRuntimeQuery, javaRuntimeCachedScopeQuery, javaRuntimeError, loadJavaRuntimePage, previewJavaRuntimeQuery, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { bindPortalShell, openPortalSearch, renderPortalShell } from "./components/portal-shell.ts";
@@ -44,16 +40,12 @@ import { bindTopologyPage, loadTopologyPage } from "./views/diagnosis/incident-t
 import { bindPoliciesPage, loadPoliciesPage, policiesPath } from "./views/diagnosis/diagnostic-settings.ts";
 import { bindDatasourcesWorkspace, loadDatasourcesPage } from "./views/resources/datasource-management.ts";
 import { bindIncidentDetail, loadIncidentDetail } from "./views/diagnosis/incident-detail.ts";
-import { bindSeverityHelp, dismissSeverityHelp } from "./views/diagnosis/severity-help.ts";
+import { dismissSeverityHelp } from "./views/diagnosis/severity-help.ts";
 
 const demoMode = document.querySelector('meta[name="kube-aiops-demo"][content="true"]') !== null;
 
 export class PortalApp {
   private readonly root: HTMLElement;
-  private clusters: Cluster[] | undefined;
-  private namespaces = new Map<string, Namespace[]>();
-  private knownKinds = new Set<string>();
-  private knownKindsScope = "";
   private renderGeneration = 0;
   private identityAdmin = false;
   private permissionCatalog = false;
@@ -150,7 +142,7 @@ export class PortalApp {
       const isJavaRuntimeRoute = Boolean(javaRuntimeView(window.location.hash));
       try {
         const javaCacheScope = isJavaRuntimeRoute ? javaRuntimeCachedScopeQuery() : "";
-        const response = await fetch("/api/v1/admin/status" + javaCacheScope);
+        const response = await fetch(`/api/v1/admin/status${javaCacheScope}`);
         if (generation !== this.renderGeneration) return;
         if (!isJavaRuntimeRoute && response.status === 401) {
           this.renderAuthenticationExpired();
@@ -482,9 +474,6 @@ export class PortalApp {
       this.renderShell(authorizationDeniedState());
       return;
     }
-    this.clusters = undefined;
-    this.namespaces = new Map();
-    this.knownKinds.clear();
     this.showLogout = false;
     this.identityAdmin = false;
     this.permissionCatalog = false;
@@ -594,7 +583,7 @@ export class PortalApp {
     bindPortalShell(this.root);
     if ((this.canUseAssistant || this.incidentsAvailable || this.resourceAccess.datasources) && !signedOut && !this.mustChangePassword) {
       this.disposeAgent = mountAgent(this.root, {
-        wiki:this.canUseAssistant, 
+        wiki:this.canUseAssistant,
         incidents:this.incidentsAvailable, java:this.javaRuntimeRead, javaAudit:this.javaRuntimeAudit,
         clusters:this.resourceAccess.clusters, datasources:!!this.resourceAccess.datasources, policies:this.diagnosticSettings.policies,
         admin:this.identityAdmin, audit:this.auditRead, catalog:this.permissionCatalog,
@@ -674,9 +663,6 @@ export class PortalApp {
       });
       if (response.status === 204) {
         form.reset();
-        this.clusters = undefined;
-        this.namespaces = new Map();
-        this.knownKinds.clear();
         this.showLogout = true;
         await this.route();
       } else if (response.status === 401) {
@@ -705,10 +691,7 @@ export class PortalApp {
       });
       if (response.status !== 204) throw new Error("logout failed");
       clearJavaRuntimeQuery();
-      this.clusters = undefined;
       this.catalogFilters.clear();
-      this.namespaces = new Map();
-      this.knownKinds.clear();
       this.showLogout = false;
       this.identityAdmin = false;
       this.mustChangePassword = false;

@@ -1,7 +1,7 @@
 import { createOverviewClient } from "../../api/client.ts";
 import { ApiError, type HealthInvestigation, type IncidentEvidence, type JavaRuntimeAlertSuggestion } from "../../api/generated.ts";
 import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
-import { javaRuntimePaths, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
+import { javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { incidentHref } from "./incident-filters.ts";
 import { bindRcaPage, loadRcaPage } from "./incident-rca.ts";
 import { recentSources, recordDate, recordStatus, recordTags, recordTarget, type RecentRecord } from "./recent-records.ts";

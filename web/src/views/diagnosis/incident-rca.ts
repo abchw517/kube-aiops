@@ -176,7 +176,7 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
           if(!form.isConnected)return;
           const text=[answer.judgment,answer.gaps,answer.next,answer.references.join("、")].filter(Boolean).join("\n");
           const record=document.createElement("pre");
-          record.className="pre";record.textContent=question+"\n"+text;
+          record.className="pre";record.textContent=`${question}\n${text}`;
           output.append(record);history.push(question,text.slice(0,1000));field.value="";status.textContent="";
         }catch{status.textContent="追问失败，问题已保留。请核对模型绑定、当前权限及结论版本。";}
         finally{button.disabled=false;}

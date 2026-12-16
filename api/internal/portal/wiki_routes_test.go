@@ -86,7 +86,7 @@ func TestPortalWikiAskUsesScopedEvidenceAndModel(t *testing.T) {
 	t.Setenv("HOLMES_BINDINGS_FILE", bindings)
 
 	bundle := defaultProductionBundle(testLogger())
-	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil, nil)
+	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

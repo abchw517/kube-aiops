@@ -231,7 +231,7 @@ code { overflow-wrap:anywhere; }
 const $ = (selector, root = document) => root.querySelector(selector);
 const page = $("#page"), modal = $("#modal"), form = $("#form"), fields = $("#fields"), submit = $("#submit");
 const envNames = { prod:"生产", dev:"研发", stage:"预发布", test:"测试" };
-const kindNames = { zabbix:"Zabbix 告警", alertmanager:"Alertmanager 告警", webhook:"Webhook 告警", finding:"诊断复核", incident:"故障根因分析", wiki:"知识问答" };
+const kindNames = { zabbix:"Zabbix 告警", alertmanager:"Alertmanager 告警", webhook:"Webhook 告警",  incident:"故障根因分析", wiki:"知识问答" };
 const skillLabels = { review:"待审核", enabled:"已启用", disabled:"已停用" };
 const aliases = ["fast-model","accurate-model","accurate-backup"];
 const endpoint = "http://holmes-pilot-holmes.holmes-pilot.svc";
@@ -252,7 +252,6 @@ const state = {
   records:[
     {...sources[0], key:"a", ns:"", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
     {key:"b", name:"故障根因分析", kind:"incident", env:"dev", business:"kemai", cluster:"local", ns:"dev-bae", model:"accurate-model", live:{name:"故障根因分析",provider:"智谱 AI",fast:"accurate-model",accurate:"accurate-model",paused:false}, draft:null, version:3, liveVersion:3},
-    {key:"c", name:"诊断复核", kind:"finding", cluster:"local", ns:"dev-bae", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
     {key:"d", name:"知识问答", kind:"wiki", raw:"published-excerpts", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
   ],
   skills:[
@@ -441,7 +440,7 @@ function configuration() {
       <section class="panel"><div class="side-title">${icon("↑","sand")}<h2>待发布配置</h2></div>
       ${waiting.length ? waiting.map(row => `<button type="button" class="release" data-action="publish" data-id="${esc(row.key)}"><b>${esc(row.draft.name)}</b><small>草稿 v${row.version} · 查看发布差异</small></button>`).join("") : '<p class="side-note">暂无待发布的草稿。</p>'}</section>
       <section class="panel"><div class="side-title">${icon("⌁","lilac")}<h2>模型档位</h2></div>
-      <p class="side-note"><b>快速模型</b>用于知识问答和增强复核。<br><b>深度模型</b>用于告警调查、初步复核和事件 RCA。</p>
+      <p class="side-note"><b>快速模型</b>用于知识问答。<br><b>深度模型</b>用于告警调查和事件 RCA。</p>
       ${button("architecture","查看调用链路","small")}</section>
     </aside>
   </div>`;
@@ -496,7 +495,7 @@ function skillsPage() {
     <aside class="stack" aria-label="技能操作">
       <section class="panel"><div class="side-title">${icon("✓","sand")}<h2>待我审核</h2></div>
       ${review.filter(skill => skill.author !== state.actor).map(skill => `<button type="button" class="release" data-action="skill-view" data-id="${esc(skill.id)}"><b>${esc(skill.name)}</b><small>${esc(skill.author)}提交 · ${esc(scopeText(byKey(skill.scope)))}</small></button>`).join("") || '<p class="side-note">当前身份没有待审核项。</p>'}</section>
-      <section class="panel"><div class="side-title">${icon("⌁")}<h2>技能何时生效</h2></div><p class="side-note">绑定范围与关键词匹配时，深度调查和 Finding 初步复核会引用已启用的技能。也可在 Finding 会话中按名称请求使用。</p>
+      <section class="panel"><div class="side-title">${icon("⌁")}<h2>技能何时生效</h2></div><p class="side-note">绑定范围与关键词匹配时，深度调查会引用已启用的技能。也可在 Finding 会话中按名称请求使用。</p>
       <a href="#configuration">查看绑定范围</a></section>
     </aside>
   </div>`;
@@ -663,7 +662,7 @@ function showBindingDelete(row) {
   const rows = visibleBindings();
   const index = rows.indexOf(row);
   const nextKey = rows[index + 1]?.key || rows[index - 1]?.key;
-  const use = {zabbix:"Zabbix 告警调查",alertmanager:"Alertmanager 告警调查",incident:"故障根因分析",finding:"诊断复核",wiki:"知识问答"}[row.kind];
+  const use = {zabbix:"Zabbix 告警调查",alertmanager:"Alertmanager 告警调查",incident:"故障根因分析",wiki:"知识问答"}[row.kind];
   openDialog("删除范围绑定？", `
     ${bindingContext(row)}
     <div class="binding-impact"><b>删除后的影响</b><ul>
@@ -885,7 +884,7 @@ const mcpDemo = {
   enabled:false, published:["get_incident_summary"], draft:null, paramsOpen:false, grants:[], version:1,
 };
 const mcpDemoTools = [
-  ["list_findings","关联故障的 K8sGPT 诊断摘要"],["list_alerts","最近 90 天的 Webhook 告警摘要"],["get_incident_summary","按故障 ID 查阅摘要"],
+  ["list_incidents","授权范围内的故障事件摘要"],["list_alerts","最近 90 天的 Webhook 告警摘要"],["get_incident_summary","按故障 ID 查阅摘要"],
 ];
 const mcpDemoURL = "https://aiops.example.com/api/v1/mcp";
 const mcpDemoConfig = () => JSON.stringify({url:mcpDemoURL,transport:"streamable-http",headers:{Authorization:"Bearer <MCP_ACCESS_TOKEN>"}},null,2);

@@ -22,17 +22,14 @@ type collectionState struct {
 }
 
 type collectionData struct {
-	Version         int                     `json:"version,omitempty"`
-	Nodes           []kubernetes.NodeStatus `json:"nodes,omitempty"`
-	Namespaces      []kubernetes.Namespace  `json:"namespaces,omitempty"`
-	CheckedAtNanos  int64                   `json:"checkedAtNanos,omitempty"`
-	NodeSampleAt    int64                   `json:"nodeSampleAt,omitempty"`
-	NodeFailures    int                     `json:"nodeFailures,omitempty"`
-	NodeError       string                  `json:"nodeError,omitempty"`
-	NamespaceError  bool                    `json:"namespaceError,omitempty"`
-	FindingError    bool                    `json:"findingError,omitempty"`
-	FindingCount    int                     `json:"findingCount,omitempty"`
-	WorkloadFinding bool                    `json:"workloadFinding,omitempty"`
+	Version        int                     `json:"version,omitempty"`
+	Nodes          []kubernetes.NodeStatus `json:"nodes,omitempty"`
+	Namespaces     []kubernetes.Namespace  `json:"namespaces,omitempty"`
+	CheckedAtNanos int64                   `json:"checkedAtNanos,omitempty"`
+	NodeSampleAt   int64                   `json:"nodeSampleAt,omitempty"`
+	NodeFailures   int                     `json:"nodeFailures,omitempty"`
+	NodeError      string                  `json:"nodeError,omitempty"`
+	NamespaceError bool                    `json:"namespaceError,omitempty"`
 }
 
 type collectionSource interface {

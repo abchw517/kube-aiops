@@ -179,3 +179,30 @@ func BenchmarkKnowledgeSearch10000(b *testing.B) {
 	slices.Sort(samples)
 	b.ReportMetric(float64(samples[(len(samples)-1)*95/100].Microseconds())/1000, "p95-ms")
 }
+
+func TestArchiveLinkNeedsOriginalScopeAndReview(t *testing.T) {
+	a := operationsFixture(t)
+	src := FindingSource{Cluster: "dev", Namespace: "orders", ID: "pod-a", Revision: 3}
+	available := func(want bool) {
+		t.Helper()
+		if a.hasArchivedRevision(t.Context(), src) != want {
+			t.Fatalf("expected available=%v", want)
+		}
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := a.store.Exec(sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	available(false)
+	exec(`INSERT INTO diagnostic_archive VALUES('dev','pod-a','old','{"namespace":"orders"}')`)
+	available(false)
+	exec(`INSERT INTO finding_reviews VALUES('old',3,'saved')`)
+	available(true)
+	src.Namespace = "other"
+	available(false)
+	src.Namespace = "orders"
+	exec(`INSERT INTO diagnostic_archive VALUES('dev','pod-a','recreated','{"namespace":"other"}')`)
+	available(false)
+}

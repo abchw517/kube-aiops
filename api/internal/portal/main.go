@@ -56,7 +56,7 @@ func Run() {
 		case len(os.Args) == 2 && os.Args[1] == "cluster-report":
 			run = clusterReport
 		default:
-			logger.Error("usage: kube-aiops-api [identity-import|admin-reset-password|cluster-report]")
+			logger.Error("usage: kube-aiops-api [identity-import|admin-reset-password|cluster-report|archive-import]")
 			os.Exit(2)
 		}
 		if err := run(); err != nil {
@@ -123,7 +123,7 @@ func Run() {
 				APIURL: cfg.KubernetesAPIURL, CAFile: cfg.KubernetesCAFile, TokenFile: cfg.KubernetesTokenFile,
 			}
 		}
-		wrap, err = configureIdentityHandler(ctx, &bundle, store, nil, managed, correlator)
+		wrap, err = configureIdentityHandler(ctx, &bundle, store, managed, correlator)
 		if err != nil {
 			logger.Error("identity configuration invalid", "reason", "identity_config_invalid", "error", err)
 			os.Exit(1)
@@ -224,7 +224,7 @@ func Run() {
 	logger.Info("kube-aiops-api stopped")
 }
 
-func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, store *identitystore.Store, _ any, managed *onboarding, correlators ...correlation.Correlator) (func(http.Handler) http.Handler, error) {
+func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, store *identitystore.Store, managed *onboarding, correlators ...correlation.Correlator) (func(http.Handler) http.Handler, error) {
 	if store == nil {
 		sessions, err := permissions.Configure(bundle)
 		if sessions == nil {
@@ -311,7 +311,7 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 	}
 	go wikis.RunSchedule(ctx)
 	return func(next http.Handler) http.Handler {
-		handler := wrapAdmin(admin, wikis, sessions, next, nil, managed, incidents)
+		handler := wrapAdmin(admin, wikis, sessions, next, managed, incidents)
 		return sessions.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := holmes.WithWorkspace(r.Context(), workspace, func(ctx context.Context, id string, revision int, scope holmes.Scope) bool {
 				actor, err := sessions.Authenticate(ctx, r)

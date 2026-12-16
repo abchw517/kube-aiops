@@ -66,10 +66,11 @@ type Metadata struct {
 }
 
 type FindingSource struct {
-	Cluster   string `json:"cluster"`
-	Namespace string `json:"namespace"`
-	ID        string `json:"id"`
-	Revision  int    `json:"revision"`
+	ArchiveAvailable bool   `json:"archiveAvailable,omitempty"`
+	Cluster          string `json:"cluster"`
+	Namespace        string `json:"namespace"`
+	ID               string `json:"id"`
+	Revision         int    `json:"revision"`
 }
 
 const publishedQuery = `SELECT d.id,d.cluster,d.namespace,d.environment,d.business,d.document_type,d.title,d.body,d.created_at,
@@ -171,8 +172,24 @@ func (a *Service) projectTargets(ctx context.Context, principal identity.Princip
 		allowed, err := a.findingAllowed(ctx, principal, *src)
 		if err != nil || !allowed {
 			doc.Metadata.Finding = nil
+		} else {
+			src.ArchiveAvailable = a.hasArchivedRevision(ctx, *src)
 		}
 	}
+}
+
+// Old links contain no UID. Only expose a live link for a unique object with
+// the original namespace and a matching review revision.
+func (a *Service) hasArchivedRevision(ctx context.Context, src FindingSource) bool {
+	if strings.HasPrefix(src.ID, "incident:") {
+		return false
+	}
+	var ok bool
+	err := a.store.QueryRowContext(ctx, `SELECT count(*)=1 AND coalesce(max(
+ coalesce(json_extract(document,'$.namespace'),'')=? AND EXISTS(
+ SELECT 1 FROM finding_reviews r WHERE r.finding_key=d.review_key AND r.revision=?
+ )),0) FROM diagnostic_archive d WHERE cluster=? AND id=?`, src.Namespace, src.Revision, src.Cluster, src.ID).Scan(&ok)
+	return err == nil && ok
 }
 
 func (a *Service) findingAllowed(ctx context.Context, principal identity.Principal, src FindingSource) (bool, error) {

@@ -124,6 +124,18 @@ def test_retired_dependencies_are_absent() -> None:
     assert role["rules"] == [{"apiGroups": [""], "resources": ["nodes", "namespaces"], "verbs": ["list"]}]
 
 
+def test_native_diagnosis_rules():
+    sample = ROOT / "deploy/examples/observability/native-diagnosis.rules"
+    rules = yaml.safe_load(sample.read_text())["groups"][0]["rules"]
+    assert len({rule["alert"] for rule in rules}) == len(rules)
+    for rule in rules:
+        assert rule["annotations"]["summary"] and rule["labels"]["severity"]
+        assert re.fullmatch(r"[1-9][0-9]*m", rule["for"])
+    expressions = " ".join(rule["expr"] for rule in rules)
+    for signal in ("ImagePullBackOff", "CrashLoopBackOff", "kube_persistentvolumeclaim_status_phase"):
+        assert signal in expressions, signal
+
+
 def main() -> int:
     tests = [value for name, value in globals().items() if name.startswith("test_")]
     failures = []

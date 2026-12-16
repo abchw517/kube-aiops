@@ -158,7 +158,7 @@ details .details-body{padding:1px 15px 15px}
       <div class="rail" role="tablist" aria-label="配置分区">
         <button type="button" class="nav-item" id="tab-basic" role="tab" aria-controls="basic" aria-selected="true"><strong>基本信息</strong><span>名称、归属和启用状态</span></button>
         <button type="button" class="nav-item" id="tab-connect" role="tab" aria-controls="connect" aria-selected="false" tabindex="-1"><strong>连接与凭据</strong><span>API 地址和认证方式</span></button>
-        <button type="button" class="nav-item" id="tab-observe" role="tab" aria-controls="observe" aria-selected="false" tabindex="-1"><strong>观测与诊断</strong><span>Engine、证据源和 AI 复核</span></button>
+        <button type="button" class="nav-item" id="tab-observe" role="tab" aria-controls="observe" aria-selected="false" tabindex="-1"><strong>观测与诊断</strong><span>证据源和 AI 复核</span></button>
       </div>
       <div class="scroll" id="content">
         <section class="panel" id="basic" role="tabpanel" aria-labelledby="tab-basic">
@@ -188,14 +188,7 @@ details .details-body{padding:1px 15px 15px}
         </section>
 
         <section class="panel" id="observe" role="tabpanel" aria-labelledby="tab-observe" hidden>
-          <h3>观测与诊断</h3><p class="hint">设置诊断 Engine，并按需配置指标、日志和告警证据源。</p>
-          <div class="card">
-            <h4>诊断 Engine</h4>
-            <div class="grid">
-              <div class="field"><label for="engineNamespace">Engine 命名空间 <span class="req" aria-hidden="true">*</span></label><input id="engineNamespace" name="engineNamespace" required></div>
-              <div class="field"><label for="engineName">Engine 实例名 <span class="req" aria-hidden="true">*</span></label><input id="engineName" name="engineName" required></div>
-            </div>
-          </div>
+          <h3>观测与诊断</h3><p class="hint">按需配置指标、日志和告警证据源。</p>
           <details class="card" id="sources"><summary>观测证据源 <span class="count" id="source-count"></span></summary>
             <div class="details-body"><p class="hint">地址均为可选。清空已填写地址后保存，即移除该证据源配置。</p><div class="grid">
               <div class="field"><label for="prometheusURL">Prometheus 地址</label><input id="prometheusURL" name="prometheusURL" type="url" placeholder="https://prometheus.example.com"></div>
@@ -203,7 +196,6 @@ details .details-body{padding:1px 15px 15px}
               <div class="field"><label for="alertmanagerURL">Alertmanager 地址</label><input id="alertmanagerURL" name="alertmanagerURL" type="url" placeholder="https://alertmanager.example.com"></div>
             </div></div>
           </details>
-          <div class="card switch-row"><div><label for="aiEnabled">启用 AI 复核</label><p class="hint" id="ai-help">启用时，平台会读取目标 Engine Secret。</p></div><input type="checkbox" class="switch" role="switch" id="aiEnabled" name="aiEnabled" aria-describedby="ai-help"></div>
         </section>
       </div>
     </div>
@@ -239,8 +231,8 @@ const credentialIds = ["kubeconfig", "token", "ca", "certificate", "privateKey"]
 const kindNames = { kubeconfig: "kubeconfig", token: "ServiceAccount Token", certificate: "客户端证书" };
 let stored = {
   group: "研发-K8S集群", name: "dev-k8s", business: "全局", clusterType: "shared", enabled: true,
-  apiURL: "https://kube-api.dev.example.com:6443", engineNamespace: "k8sgpt-operator-system",
-  engineName: "k8sgpt-zhipu", prometheusURL: "", victoriaLogsURL: "", alertmanagerURL: "", aiEnabled: false
+  apiURL: "https://kube-api.dev.example.com:6443",
+  prometheusURL: "", victoriaLogsURL: "", alertmanagerURL: ""
 };
 let storedKind = "kubeconfig";
 let busy = false;
@@ -361,7 +353,7 @@ function isWebURL(value) {
   }
 }
 function validationError() {
-  for (const id of ["group", "name", "apiURL", ...credentialIds, "engineNamespace", "engineName", ...sourceIds]) {
+  for (const id of ["group", "name", "apiURL", ...credentialIds, ...sourceIds]) {
     const field = byId(id);
     if (field.disabled) continue;
     const label = field.labels[0].childNodes[0].textContent.trim();

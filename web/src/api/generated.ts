@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: b435af59 8e3ac4cf 3151ec2c 79bec3cc c9a299cc 01abbbd4 ebdb3d2a 40b12885
+// Contract source SHA-256 groups: 47246496 5eabd9b8 be7fa705 3c0a7a02 6338fb2a 62bf6fd5 da8a6389 f5534ec0
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -736,6 +736,16 @@ export interface Pagination {
   "continue"?: string;
 }
 
+export interface HistoricalDiagnosis {
+  "item": Finding;
+  "history": Array<HistoricalReview>;
+}
+
+export interface HistoricalReview {
+  "revision": number;
+  "conclusion": string;
+}
+
 export interface FindingPage {
   "items": Array<Finding>;
   "pagination": Pagination;
@@ -1188,6 +1198,11 @@ export interface GetResourceParams {
   "kind": "pod" | "pods" | "deployment" | "deployments";
   "namespace": string;
   "name": string;
+}
+
+export interface GetHistoricalDiagnosisParams {
+  "cluster": string;
+  "id": string;
 }
 
 export interface ListFindingsParams {
@@ -1704,6 +1719,16 @@ export class KubeAIOpsApiClient {
   async getResource(params: GetResourceParams): Promise<ResourceDetail> {
     let path = `/api/v1/clusters/${encodeURIComponent(String(params["cluster"]))}/resources/${encodeURIComponent(String(params["kind"]))}/${encodeURIComponent(String(params["namespace"]))}/${encodeURIComponent(String(params["name"]))}`;
     return this.request<ResourceDetail>(path);
+  }
+
+  async getHistoricalDiagnosis(params: GetHistoricalDiagnosisParams): Promise<HistoricalDiagnosis> {
+    let path = `/api/v1/history/diagnoses`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("id", String(params["id"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<HistoricalDiagnosis>(path);
   }
 
   async listFindings(params: ListFindingsParams = {}): Promise<FindingPage> {

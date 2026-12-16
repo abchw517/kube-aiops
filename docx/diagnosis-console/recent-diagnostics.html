@@ -224,15 +224,15 @@ function update(changes) {
 }
 function focusTo(selector) { main.querySelector(selector)?.focus({preventScroll:true}); }
 
-const sources = ['Zabbix','故障事件','K8sGPT','Alertmanager'];
+const sources = ['Zabbix','故障事件','Webhook','Alertmanager'];
 const templates = [
   ['Windows 可用内存持续低于 1 GB','警告','Zabbix','增长较快的进程内存值得优先核对。'],
   ['容器重启次数异常增加','严重','故障事件','查看最近发布、退出码与探针事件。'],
-  ['Pod 等待调度，节点资源不足','警告','K8sGPT','对比 Pending Pod 的请求量和匹配节点可用资源。'],
+  ['Pod 等待调度，节点资源不足','警告','Webhook','对比 Pending Pod 的请求量和匹配节点可用资源。'],
   ['应用日志卷空间使用率超过 85%','警告','Zabbix','确认日志增长速率、轮转任务与持久卷剩余空间。'],
   ['网关证书进入续期窗口','信息','Zabbix','核对证书到期日及自动续期任务。'],
   ['上游请求错误率持续升高','严重','Alertmanager','按路由和后端服务拆分 5xx 与连接失败。'],
-  ['Deployment 可用副本数偏低','警告','K8sGPT','查看滚动发布条件、可用副本和近期事件。'],
+  ['Deployment 可用副本数偏低','警告','Webhook','查看滚动发布条件、可用副本和近期事件。'],
   ['业务 API 连接占用异常','信息','故障事件','联合查看并发连接数与响应耗时。']
 ];
 const leading = [
@@ -248,7 +248,7 @@ const records = [
     const [title,level,source,note]=templates[i%templates.length];
     const day=24-Math.floor(i/3);
     const hour=16-i%3*4;
-    const hosts={Zabbix:'应用节点','故障事件':'prod / payments',K8sGPT:'dev / default',Alertmanager:'prod / gateway'};
+    const hosts={Zabbix:'应用节点','故障事件':'prod / payments',Webhook:'dev / default',Alertmanager:'prod / gateway'};
     return {id:i+6,title,host:hosts[source]+' · '+String(i+6).padStart(2,'0'),time:`2026/11/${day} ${hour}:21:00`,level,source,status:i%5===2?'已恢复':source==='故障事件'?'待排查':'未恢复',note};
   })
 ];
@@ -296,7 +296,7 @@ function diagnostics() {
   return `<header class="page-head"><div><h1>诊断总览</h1><p>查看当前范围内的诊断记录与处置状态。</p></div></header>
     <section class="panel table-panel" aria-labelledby="recent-title">
       <header class="panel-head"><div><h2 id="recent-title">最近诊断</h2><p>按首次发现时间倒序 · UTC+8</p></div><div class="actions">
-        ${btn('查看故障事件','incidents','small')}${btn('查看原有诊断结果','findings','small')}</div></header>
+        ${btn('查看故障事件','incidents','small')}</div></header>
       <form class="record-filters" data-form="records" aria-label="最近诊断筛选">
         ${select('来源','source',defaultOption('全部来源',sources),source,'data-record-filter')}
         ${select('级别','level',defaultOption('全部级别',['严重','警告','信息']),level,'data-record-filter')}
@@ -437,7 +437,7 @@ function readDoc(id) {
 }
 function sourcePreview(source) {
   const visible=recordsState().list.filter(item=>item.source===source);
-  showDrawer(source==='K8sGPT'?'原有诊断结果':'故障事件',`<p class="dialog-meta">当前筛选范围内的记录 · UTC+8</p>`,
+  showDrawer('故障事件',`<p class="dialog-meta">当前筛选范围内的记录 · UTC+8</p>`,
     visible.length?visible.map(rec=>`<article class="preview-box"><h3>${e(rec.title)}</h3><p>${badge(rec.level)}　${rec.status} · ${e(rec.host)} · ${rec.time}</p><p>${e(rec.note)}</p></article>`).join(''):'<div class="empty"><strong>当前筛选范围暂无此来源记录</strong></div>');
 }
 function render(focus='') {
@@ -497,7 +497,6 @@ document.addEventListener('click',event=>{
     case 'clear-facets': change({...Object.fromEntries(dimensions.map(([key])=>[key,''])),page:''},'.filter-card summary'); break;
     case 'clear-knowledge': change({...Object.fromEntries(dimensions.map(([key])=>[key,''])),q:'',page:''},'[name="q"]'); break;
     case 'incidents': sourcePreview('故障事件'); break;
-    case 'findings': sourcePreview('K8sGPT'); break;
     case 'close': drawer.close(); break;
   }
 });

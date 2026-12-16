@@ -9,7 +9,7 @@ import { clusterManagementTitle } from "../../domain/resource-routes.ts";
 const fields = [
   ["id", "实例 ID", true], ["name", "实例名称", true],
   ["environment", "环境", true], ["business", "业务线", true], ["group", "集群名称", true],
-  ["apiURL", "Kubernetes API 地址", false], 
+  ["apiURL", "Kubernetes API 地址", false],
    ["prometheusURL", "Prometheus 地址", false],
   ["victoriaLogsURL", "VictoriaLogs 地址", false], ["alertmanagerURL", "Alertmanager 地址", false],
 ] as const;

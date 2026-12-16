@@ -3,7 +3,6 @@ import { ApiError, type Incident, type KubeAIOpsApiClient } from "../../api/gene
 import {
   availableSkills,
   recentTarget,
-  shortTitle,
   sameScope,
   skills,
   targetSkill,
@@ -24,7 +23,6 @@ import { recentSources, recordDate, type RecentRecord } from "./recent-records.t
 import { readPages } from "./unified-overview.ts";
 import { javaAnswer, platformAnswer } from "./agent-platform.ts";
 
-import { requestJSON } from "./agent-request.ts";
 export function failure(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401) return "会话已失效，请重新登录。";
@@ -42,7 +40,7 @@ async function ask(
   question: string,
   access: AssistantAccess,
   signal: AbortSignal,
-  wikiOnly: boolean,
+  _wikiOnly: boolean,
 ): Promise<AgentAnswer> {
   if (!access.wiki) throw new ApiError(403, null);
   const prior = thread.turns.filter((prev) => prev.answer.channel === "wiki").map((turn) => turn.question);

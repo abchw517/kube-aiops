@@ -35,7 +35,7 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil, managed)
+	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, managed)
 	if err != nil {
 		t.Fatal(err)
 	}

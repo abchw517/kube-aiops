@@ -364,7 +364,7 @@
         {
           "action": "C",
           "code": "diagnosis.related.draft",
-          "label": "从复核创建案例草稿",
+          "label": "从事件结论创建案例草稿",
           "method": "POST",
           "path": "/api/v1/wiki/incident",
           "risk": "敏感",

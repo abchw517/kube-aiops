@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Incident, ZabbixProblem } from "../src/api/generated.ts";
-import { aggregateDiagnostics, overviewDays, overviewLevel, overviewSearch } from "../src/domain/unified-diagnostics.ts";
+import { aggregateDiagnostics, overviewDays, overviewSearch } from "../src/domain/unified-diagnostics.ts";
 
 const now = Date.parse("2026-11-24T13:00:00Z");
 const scope = { clusterId: "test", environmentId: "testing", namespace: "default" };

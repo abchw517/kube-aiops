@@ -65,7 +65,7 @@ func TestPermissionCatalogAndExactWikiActions(t *testing.T) {
 	}
 	sessions.ValidateSession = admin.ValidateSession
 	wikis := wiki.New(store, admin, origin)
-	handler := sessions.Wrap(wrapAdmin(admin, wikis, sessions, http.NotFoundHandler(), nil, nil))
+	handler := sessions.Wrap(wrapAdmin(admin, wikis, sessions, http.NotFoundHandler(), nil))
 	call := func(method, path, body string, cookie *http.Cookie, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

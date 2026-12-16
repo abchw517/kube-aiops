@@ -20,7 +20,7 @@ const fixtureMCPClient = {id:"grafana-mcp",version:1,data:{name:"Grafana MCP",pr
 let aiBindingDiscoveryAttempts = 0;
 let aiSkills = [];
 
-let observationRequests = 0;
+const _observationRequests = 0;
 let knowledgeCandidate;
 let savedInterfaceGrants;
 let administratorGroupSaved = false;
@@ -68,7 +68,7 @@ const clusters = [
   { id: "test-k8s", name: "测试实例", status: "ready", environment: "测试", business: "平台", group: "测试集群" },
 ];
 
-let warningEvidenceRequests = 0;
+const _warningEvidenceRequests = 0;
 let authenticationRequired = false;
 let authenticated = false;
 const ldapReaderId = "ldap:cn=reader,ou=安全组,ou=公共支撑部,ou=研发管理中心,ou=platform-engineering," + "ou=regional-infrastructure,dc=example,dc=internal";
@@ -210,7 +210,7 @@ async function javaRuntime(request, response, url) {
     return json(response, 200, { policy: javaPolicy, canEdit: javaRuntimeMode !== "readonly",
       discoveryConfigured: true, executorConfigured: true, canConfigureExecutor: javaRuntimeMode !== "readonly",
       executorState: executorConfig.enabled ? "verified" : "unconfigured", executor: executorConfig,
-      changes: executorChanges.map(change => ({ ...change, action: "executor:" + change.action, scope: "local/default" })),
+      changes: executorChanges.map(change => ({ ...change, action: `executor:${change.action}`, scope: "local/default" })),
       executionReason: !javaPolicy.enabled ? "EXECUTION_POLICY_DISABLED" : javaRuntimeMode === "blocked" ? "EXECUTION_CLUSTER_UNBOUND" : "AVAILABLE", investigationBound: false });
   }
   if (path === "runtime-images") {

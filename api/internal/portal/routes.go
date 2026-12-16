@@ -21,7 +21,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/wiki"
 )
 
-func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, next http.Handler, _ any, managed *onboarding, incidentServers ...*incident.Server) http.Handler {
+func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, next http.Handler, managed *onboarding, incidentServers ...*incident.Server) http.Handler {
 	mux := http.NewServeMux()
 	registerJavaRuntimeRoutes(mux, a, s, managed)
 	registerJavaRuleRoutes(mux, a, s, managed)

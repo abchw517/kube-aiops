@@ -9,7 +9,7 @@ import { diagnosticListPaths } from "../../domain/diagnostic-routes.ts";
 import { aggregateDiagnostics, diagnosticLevels, incidentLevel, maxOverviewPageSize, overviewDays, overviewLevel, overviewPageSize, overviewPageSizes,
   overviewRecordPage, overviewSearch, type OverviewDays } from "../../domain/unified-diagnostics.ts";
 import { incidentHref } from "./incident-filters.ts";
-import { filterRecent, recentFilters, recentLevels, recentSources, recordDate, recordStatus, recordTags, recordTarget, type RecentRecord } from "./recent-records.ts";
+import { filterRecent, recentFilters, recentLevels, recentSources, recordDate, recordStatus, recordTags, recordTarget, } from "./recent-records.ts";
 import { metricIcon } from "./overview-icons.ts";
 import { bindOverviewTrend, renderOverviewTrend, type Trend } from "./unified-trend.ts";
 import { zabbixHealth } from "../resources/datasource-rows.ts";
@@ -300,7 +300,7 @@ function renderRecent(rows: Overview["records"], query: URLSearchParams, canRead
 ) {
   const eventQuery = new URLSearchParams(query);
   for (const key of ["trendDays", "source", "recent", "alertRecent", "recentPage", "recentPageSize", ...recentFilters]) eventQuery.delete(key);
-  const cluster = query.get("clusterId");
+  const _cluster = query.get("clusterId");
   const severity = overviewLevel(query.get("severity"));
   if (severity) {
     const entry = Object.entries(incidentLevel).find(([, level]) => level === severity);

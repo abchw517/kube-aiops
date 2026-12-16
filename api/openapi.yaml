@@ -132,6 +132,39 @@ paths:
           $ref: '#/components/responses/BadGateway'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/history/diagnoses:
+    get:
+      tags: [Findings]
+      operationId: getHistoricalDiagnosis
+      summary: 读取唯一匹配且当前仍有权限的历史诊断与复核版本
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 最多返回最近五十个有权读取的复核版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoricalDiagnosis'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 归档缺失、范围不可见或同名冲突
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/findings:
     get:
       tags: [Findings]
@@ -5528,6 +5561,24 @@ components:
           minimum: 1
           maximum: 200
         continue:
+          type: string
+    HistoricalDiagnosis:
+      type: object
+      required: [item, history]
+      properties:
+        item:
+          $ref: '#/components/schemas/Finding'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoricalReview'
+    HistoricalReview:
+      type: object
+      required: [revision, conclusion]
+      properties:
+        revision:
+          type: integer
+        conclusion:
           type: string
     FindingPage:
       type: object

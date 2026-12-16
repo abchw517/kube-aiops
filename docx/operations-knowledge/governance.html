@@ -76,7 +76,7 @@ const actor = document.querySelector("#actor");
 const toast = document.querySelector("#toast");
 const kinds = ["排障手册", "故障复盘", "操作规程", "常见问题"];
 const scopes = {
-  test: { environment:"测试", business:"", label:"测试 / test-a / k8sgpt-demo" },
+  test: { environment:"测试", business:"", label:"测试 / test-a / orders-demo" },
   prod: { environment:"生产", business:"运维", label:"生产 · 运维 / prod-a / platform" }
 };
 const templates = {
@@ -195,9 +195,9 @@ function detail(id,params){
 function finding(){
   const doc=getDoc("pvc");
   const known=links.get("pvc");
-  return headline("诊断详情","test-a / k8sgpt-demo / PersistentVolumeClaim",anchor("查找手册","#/wiki?q=PVC+Pending"))+
+  return headline("诊断详情","test-a / orders-demo / PersistentVolumeClaim",anchor("查找手册","#/wiki?q=PVC+Pending"))+
   '<div class="cols equal"><section class="panel stack"><div class="row"><h2>PVC 引用的 StorageClass 不存在</h2>'+pill("警告","warn")+'</div>'+
-  '<div class="inset"><strong>K8sGPT 原始说明</strong><p>存储类 demo-retired 不存在，PVC 仍处于 Pending。</p></div><dl><dt>诊断编号</dt><dd>finding-pvc-018</dd><dt>资源</dt><dd>reports-data</dd><dt>发现时间</dt><dd>2026-11-20 09:48:12</dd></dl>'+
+  '<div class="inset"><strong>历史诊断原文</strong><p>存储类 demo-retired 不存在，PVC 仍处于 Pending。</p></div><dl><dt>诊断编号</dt><dd>finding-pvc-018</dd><dt>资源</dt><dd>reports-data</dd><dt>发现时间</dt><dd>2026-11-20 09:48:12</dd></dl>'+
   '<section><h3>现场证据</h3><p class="meta">09:49:02 · Kubernetes Event</p><p><code>ProvisioningFailed</code> · StorageClass demo-retired not found</p></section></section>'+
   '<section class="panel stack"><div class="row"><h2>AI 复核</h2>'+pill(savedReview?"复核 v2 已保存":"尚未保存",savedReview?"good":"warn")+'</div>'+
   '<p>建议核对实际渲染的 storageClassName。已确认部署模板沿用了已退役存储类。</p>'+
@@ -255,7 +255,7 @@ function sourcePage(){
   '<div class="cols equal"><section class="panel stack"><h2>批量导入</h2><form id="upload-form" class="stack"><label>选择文件<input name="files" type="file" accept=".md,.txt,.docx" multiple></label>'+
   '<button class="btn primary">生成候选</button><p class="meta">原型用文件名模拟导入，正文保留待补充。</p></form></section>'+
   '<section class="panel stack"><div class="row"><h2>公司 Wiki</h2>'+pill(sourceActive?"已启用":"已停用",sourceActive?"good":"warn")+'</div>'+
-  '<dl><dt>目录</dt><dd>平台运维 / Kubernetes 手册</dd><dt>目标范围</dt><dd>测试 · test-a / k8sgpt-demo</dd><dt>同步计划</dt><dd>每日 03:00 · Asia/Shanghai</dd><dt>绑定凭据</dt><dd>已配置</dd></dl>'+
+  '<dl><dt>目录</dt><dd>平台运维 / Kubernetes 手册</dd><dt>目标范围</dt><dd>测试 · test-a / orders-demo</dd><dt>同步计划</dt><dd>每日 03:00 · Asia/Shanghai</dd><dt>绑定凭据</dt><dd>已配置</dd></dl>'+
   '<div class="actions">'+(sourceActive?button(syncRunning?"同步中…":"立即同步","sync","primary")+button("停用来源","disable-source","danger"):"")+'</div>'+
   (syncResult?'<p class="notice" role="status">'+esc(syncResult)+'</p>':"")+'</section></div>';
 }

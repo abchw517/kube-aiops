@@ -78,6 +78,9 @@ func importArchive() error {
 	if err = tx.QueryRow("SELECT count(*) FROM (SELECT id FROM diagnostic_archive WHERE cluster=? GROUP BY id HAVING count(*)>1)", id).Scan(&ambiguous); err != nil {
 		return err
 	}
+	if err = permissions.RecordDiagnosticOperation(context.Background(), tx, "archive-import", "archive_imported", fmt.Sprintf("%s added=%d ambiguous_ids=%d", id, n, ambiguous)); err != nil {
+		return err
+	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
