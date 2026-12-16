@@ -19,7 +19,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ROLE_PATH = ROOT / "deploy" / "api" / "clusterrole.yaml"
 
 EXPECTED = {
-    (("core.k8sgpt.ai",), ("results",), ("get", "list", "watch")),
     (("",), ("namespaces",), ("list",)),
     (("",), ("nodes",), ("get", "list", "watch")),
     (("",), ("pods",), ("get",)),

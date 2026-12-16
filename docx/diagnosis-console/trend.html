@@ -42,7 +42,7 @@ select,.button{min-height:34px;border:1px solid #c9d7e8;border-radius:6px;backgr
       <div class="page-links"><a href="#recent">跳到最近诊断 ↓</a><label class="demo">演示状态<select id="scenario"><option value="normal">正常</option><option value="quiet">近 7 天无新增</option><option value="partial">部分来源不可用</option><option value="unavailable">全部来源不可用</option></select></label></div>
     </header>
     <form id="filters" class="panel filters" aria-label="诊断总览筛选">
-      <label>来源<select name="source"><option value="">全部来源</option><option value="incident">故障事件</option><option value="finding">K8sGPT</option><option value="zabbix">Zabbix</option></select></label>
+      <label>来源<select name="source"><option value="">全部来源</option><option value="incident">故障事件</option><option value="finding">Webhook</option><option value="zabbix">Zabbix</option></select></label>
       <label>环境<select name="environment"><option value="">全部环境</option><option value="prod">生产</option><option value="test">测试</option></select></label>
       <label>业务<select name="business"><option value="">全部业务</option><option value="retail">零售</option><option value="ops">运维</option></select></label>
       <label>集群实例<select name="cluster"><option value="">全部可见实例</option><option value="east">华东容器集群</option><option value="test">测试集群</option></select></label>
@@ -86,7 +86,7 @@ select,.button{min-height:34px;border:1px solid #c9d7e8;border-radius:6px;backgr
 <script>
 "use strict";
 const levels = { critical: "严重", warning: "警告", info: "信息" };
-const sourceNames = { incident: "故障事件", finding: "K8sGPT", zabbix: "Zabbix" };
+const sourceNames = { incident: "故障事件", finding: "Webhook", zabbix: "Zabbix" };
 const sourceOrder = Object.keys(sourceNames);
 const dayMs = 86400000;
 const referenceDay = Date.UTC(2026, 10, 24);

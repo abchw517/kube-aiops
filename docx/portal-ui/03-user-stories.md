@@ -4,6 +4,16 @@
 
 全站外框、导航、视觉和登录是本模块的维护范围。业务页面流程分别维护在对应模块中。当前以[浅蓝工作区](layout.html)为视觉基准。
 
+<a id="current-98"></a>
+
+## 导航与旧书签兼容（当前版本）
+
+用户从知识正文打开旧诊断链接，能阅读授权历史或返回总览。无权限时不泄露对象是否存在。
+
+[PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)
+
+> 下文与本节冲突的旧引擎接入、实时诊断结果和在线复核流程已退役。存量升级见[迁移清单](../install-deployment.md#存量实例切换清单)。
+
 ## 登录页
 
 | 用户 | 情境 | 可验收结果 |

@@ -46,7 +46,7 @@ type exposedTool struct {
 }
 
 var mcpCatalogue = []exposedTool{
-	{"list_findings", "查询最近与故障事件关联的 K8sGPT 诊断摘要，最多 20 条。"},
+	{"list_incidents", "查询授权范围内的最近故障事件摘要，最多 20 条。"},
 	{"list_alerts", "查询近 90 天的已接收 Webhook 告警摘要，最多 20 条。"},
 	{"get_incident_summary", "按故障 ID 查询授权范围内的故障摘要。"},
 }

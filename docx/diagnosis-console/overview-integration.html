@@ -17,22 +17,22 @@ main{padding:20px 24px 38px;min-width:0;width:100%;max-width:1690px;margin:0}.sc
 </head>
 <body>
 <header class="top"><a href="#/diagnostics" class="brand"><span class="mark">K</span>kube-aiops</a><a href="#/diagnostics" class="top-module" style="color:white">诊断控制台</a><span class="demo">原型 · 示例数据</span></header>
-<div class="layout"><aside aria-label="诊断栏目"><h2>诊断控制台</h2><a data-page="overview" href="#/diagnostics">诊断总览</a><a data-page="incident" href="#/diagnostics/events">故障事件</a><a data-page="finding" href="#/findings">原有诊断结果</a></aside><main id="content"></main></div>
+<div class="layout"><aside aria-label="诊断栏目"><h2>诊断控制台</h2><a data-page="overview" href="#/diagnostics">诊断总览</a><a data-page="incident" href="#/diagnostics/events">故障事件</a><a data-page="finding" href="#/webhooks">Webhook 告警</a></aside><main id="content"></main></div>
 <script>
 "use strict";
-const base="/diagnostics", events=base+"/events", findings="/findings";
+const base="/diagnostics", events=base+"/events", findings="/webhooks";
 const levels={critical:"严重",warning:"警告",info:"信息"};
 const scopeNames={dev:"dev-k8s · dev",test:"test-k8s · test"};
 const dates={end:"2026-11-24",ms:86400000};
 const labels={investigating:"处理中",pending:"待确认",recovered:"已恢复"};
 const records=[
- {id:"dev-pvc",type:"finding",cluster:"dev",level:"warning",title:'StorageClass "k8sgpt-non-existent-storageclass" 未找到',source:"K8sGPT",at:"2026-11-16T10:07:21Z"},
- {id:"dev-deploy",type:"finding",cluster:"dev",level:"warning",title:"Deployment crashloop-demo 需要 1 个副本，当前 0 个可用",source:"K8sGPT",at:"2026-11-16T10:01:35Z"},
- {id:"dev-pod",type:"finding",cluster:"dev",level:"warning",title:"Pod 镜像拉取失败，处于 ImagePullBackOff",source:"K8sGPT",at:"2026-11-16T10:01:35Z"},
+ {id:"dev-pvc",type:"finding",cluster:"dev",level:"warning",title:'StorageClass "demo-missing-storageclass" 未找到',source:"Webhook",at:"2026-11-16T10:07:21Z"},
+ {id:"dev-deploy",type:"finding",cluster:"dev",level:"warning",title:"Deployment crashloop-demo 需要 1 个副本，当前 0 个可用",source:"Webhook",at:"2026-11-16T10:01:35Z"},
+ {id:"dev-pod",type:"finding",cluster:"dev",level:"warning",title:"Pod 镜像拉取失败，处于 ImagePullBackOff",source:"Webhook",at:"2026-11-16T10:01:35Z"},
  {id:"test-p1",type:"incident",cluster:"test",level:"critical",title:"订单接口 5xx 超过告警阈值",source:"Alertmanager",status:"investigating",at:"2026-11-24T04:16:00Z"},
- {id:"test-k8s",type:"finding",cluster:"test",level:"warning",title:"订单服务 Pod 就绪探针连续失败",source:"K8sGPT",at:"2026-11-24T03:30:00Z"},
+ {id:"test-k8s",type:"finding",cluster:"test",level:"warning",title:"订单服务 Pod 就绪探针连续失败",source:"Webhook",at:"2026-11-24T03:30:00Z"},
  {id:"test-p2",type:"incident",cluster:"test",level:"warning",title:"测试实例节点磁盘压力",source:"Kubernetes 事件",status:"recovered",at:"2026-11-22T03:05:00Z"},
- {id:"test-info",type:"finding",cluster:"test",level:"info",title:"日志采集组件未设置资源请求",source:"K8sGPT",at:"2026-11-20T09:40:00Z"}
+ {id:"test-info",type:"finding",cluster:"test",level:"info",title:"日志采集组件未设置资源请求",source:"Webhook",at:"2026-11-20T09:40:00Z"}
 ];
 const main=document.querySelector("main");
 const e=(value="")=>String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
@@ -68,7 +68,7 @@ function filters(q){
  '<label>集群实例<select name="clusterId">'+option("*","全部可见实例",cluster||"*")+Object.entries(scopeNames).map(([k,v])=>option(k,v,cluster)).join("")+'</select></label>'+
  '<label>诊断级别<select name="severity">'+option("","全部级别",level)+Object.entries(levels).map(([k,v])=>option(k,v,level)).join("")+'</select></label>'+
  '<button type="submit" class="btn primary">应用筛选</button><a class="reset" href="'+e(href(base,clearQuery(q)))+'">清除筛选</a></form>'+
- '<p class="scope">当前范围 <strong>'+e(scopeNames[cluster]||(cluster||"全部可见实例"))+' · '+(levels[level]||"全部级别")+'</strong><span>故障事件与 K8sGPT</span></p></section>';
+ '<p class="scope">当前范围 <strong>'+e(scopeNames[cluster]||(cluster||"全部可见实例"))+' · '+(levels[level]||"全部级别")+'</strong><span>故障事件与 Webhook</span></p></section>';
 }
 function metrics(rows,q,failed){
  const chosen=selection(q).level;
@@ -94,7 +94,7 @@ function rowViews(rows,q){
 function recordPanel(rows,q,overview){
  return '<section class="panel records" aria-label="'+(overview?"最近诊断":"诊断记录")+'"><header class="head"><div><h2>'+
  (overview?"最近诊断":"诊断记录")+'</h2><p class="muted">'+(overview?"按首次发现时间倒序，最多 5 条":"当前范围共 "+rows.length+" 条")+
- ' · UTC+8</p></div>'+(overview?'<div class="actions"><a class="btn" href="'+e(href(events,q))+'">查看故障事件</a><a class="btn" href="'+e(href(findings,q))+'">查看原有诊断结果</a></div>':"")+
+ ' · UTC+8</p></div>'+(overview?'<div class="actions"><a class="btn" href="'+e(href(events,q))+'">查看故障事件</a><a class="btn" href="'+e(href(findings,q))+'">查看Webhook 告警</a></div>':"")+
  '</header>'+rowViews(overview?rows.slice(0,5):rows,q)+'</section>';
 }
 function daysOf(rows,count){
@@ -116,12 +116,12 @@ function trend(rows,q){
    (scope.days===7&&rows.length?'<a class="reset" href="'+e(href(base,update(q,{trendDays:"14"})))+'">查看近 14 天</a>':"")+'</div>';
  }else{
   content='<div class="plot" style="--days:'+scope.days+'">'+days.map((d,index)=>{
-   const n=d.incident+d.finding, label=d.day+"（UTC）共 "+n+" 条，故障 "+d.incident+" 条，K8sGPT "+d.finding+" 条";
+   const n=d.incident+d.finding, label=d.day+"（UTC）共 "+n+" 条，故障 "+d.incident+" 条，Webhook "+d.finding+" 条";
    const show=scope.days===7||index===0||index===scope.days-1||index%(scope.days===14?4:7)===0;
    return '<button type="button" class="day" data-count="'+n+'" data-plot="'+e(label)+'" aria-pressed="false" aria-label="'+e(label)+'" title="'+e(label)+'">'+
     '<span class="pile" aria-hidden="true"><span style="height:'+d.incident/maximum*100+'%"></span><span style="height:'+d.finding/maximum*100+'%"></span></span>'+
     '<span aria-hidden="true">'+(show?d.day.slice(5):"")+'</span></button>';
-  }).join("")+'</div><div class="legend"><small>故障事件</small><small>K8sGPT</small></div><p class="plot-note" role="status" id="plot-note">'+(scope.demo==="partial"?"已获取 ":"窗口内 ")+total+' 条</p>';
+  }).join("")+'</div><div class="legend"><small>故障事件</small><small>Webhook</small></div><p class="plot-note" role="status" id="plot-note">'+(scope.demo==="partial"?"已获取 ":"窗口内 ")+total+' 条</p>';
  }
  return '<section class="panel pad" aria-label="诊断趋势"><header class="head"><div><h2>诊断趋势</h2><p class="muted">'+days[0].day+' 至 '+days.at(-1).day+'（UTC）</p></div>'+toggles+'</header>'+content+'</section>';
 }
@@ -135,7 +135,7 @@ function distribution(rows,q){
 }
 function overview(q){
  const rows=getRows(q), {demo}=selection(q);
- const warning=demo==="partial"?"故障事件暂不可用。指标、分布和最近诊断仅展示已取得的 K8sGPT 记录。":
+ const warning=demo==="partial"?"故障事件暂不可用。指标、分布和最近诊断仅展示已取得的 Webhook 记录。":
   demo==="failed"?"诊断数据暂不可用。当前筛选已保留。":"";
  const note=warning?'<p class="note" role="status"><span>'+warning+'</span><a class="btn" href="'+e(href(base,update(q,{demo:""})))+'">重试</a></p>':"";
  return header("诊断总览")+filters(q)+note+metrics(rows,q,demo==="failed")+
@@ -154,7 +154,7 @@ function render(){
  }
  let body;
  if(mode==="overview")body=overview(q);
- else if(!target)body=header(isFinding?"原有诊断结果":"故障事件",href(base,view))+recordPanel(getRows(q).filter(r=>r.type===mode),q,false);
+ else if(!target)body=header(isFinding?"Webhook 告警":"故障事件",href(base,view))+recordPanel(getRows(q).filter(r=>r.type===mode),q,false);
  else{
   const row=records.find(r=>r.id===target&&r.type===mode);
   body=header(isFinding?"诊断详情":"故障详情",href(base,view))+

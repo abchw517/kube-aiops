@@ -1,6 +1,6 @@
 # kube-aiops 安装与部署
 
-在已有 Kubernetes 集群中按顺序完成 [预检](#1-依赖和预检) → [安装 K8sGPT](#2-安装-k8sgpt) → [准备镜像](#3-准备-api-和-web-镜像) → [部署 API 与 Web Portal](#4-部署-api-与-web-portal)。已有 K8sGPT 部署时，先核对其 Namespace、实例名和 Result。API 清单默认读取 `k8sgpt-operator-system/k8sgpt-engine`，使用其他实例时，按实际配置调整 API 清单中的 `K8SGPT_NAMESPACE` 和 `K8SGPT_NAME`，并核对 ServiceAccount 的读取权限。
+在已有 Kubernetes 集群中按顺序完成 [预检](#1-依赖和预检) → [迁移检查](#2-新装与旧版本迁移) → [准备镜像](#3-准备-api-和-web-镜像) → [部署 API 与 Web Portal](#4-部署-api-与-web-portal)。已有 K8sGPT 部署时，先核对其 Namespace、实例名和 Result。API 清单默认读取 `k8sgpt-operator-system/k8sgpt-engine`，使用其他实例时，按实际配置调整 API 清单中的 `K8SGPT_NAMESPACE` 和 `K8SGPT_NAME`，并核对 ServiceAccount 的读取权限。
 
 部署基础服务后，可按需 [接入多个集群](#在控制台接入-kubernetes-集群)、[配置数据源](#配置可观测性来源) 和 [部署 HolmesGPT](#部署-holmesgpt)。API 和 Web 的 Docker 构建均以仓库根目录为上下文。
 
@@ -12,7 +12,7 @@
 PORTAL_DEMO_HOST=0.0.0.0 PORTAL_DEMO_PORT=4173 make portal-demo
 ```
 
-从可访问部署主机的浏览器打开 `http://<服务器IP>:4173/#/findings`，查看样例诊断和关联证据。仅本机查看时执行 `make portal-demo`，打开 <http://127.0.0.1:4173/#/findings>。自动检查 Demo 和四类证据来源时，先停止正在运行的 Demo，再执行：
+打开 `http://<服务器IP>:4173/#/diagnostics` 查看本地只读样例。以下命令自动检查门户、原生资源和事件样例。
 
 ```bash
 make portal-demo-check
@@ -57,165 +57,61 @@ python3 -c 'import yaml'
 make platform-check
 ```
 
-安装和验收使用 Helm 3，工具缓存位置可通过 `KUBE_AIOPS_TOOLS_DIR` 指定。安装身份需要管理项目 CRD、Namespace、Secret、Lease、RBAC 和工作负载，并可模拟 ServiceAccount 进行授权检查。
+## 2. 新装与旧版本迁移
 
-## 2. 安装 K8sGPT
+**新装**　从第 3 节直接准备 API 和 Web 镜像。无需安装 K8sGPT、注册 CRD 或提供 Engine Secret。默认 API 角色不读取诊断自定义资源。模型不可用不阻塞登录、资源发现、故障事件或知识检索。
 
-使用内网仓库时，先按 [使用内网镜像仓库](#使用内网镜像仓库) 同步 Operator、RBAC Proxy 和 Engine。默认 CR 使用 OpenAI、`gpt-4o-mini` 和 5 分钟分析周期。需要自定义模型、语言或兼容端点时，执行 [配置 Engine 模型与语言](#配置-engine-模型与语言) 中的安装步骤，然后继续 [验证部署](#验证部署)。
+### 存量实例切换清单
 
-```bash
-make bootstrap
+| 步骤 | 操作与放行条件 |
+| --- | --- |
+| 盘点 | 按实例记录环境、接入模式、旧采集器最近上报、告警覆盖、外部 API 与 MCP 消费者、范围绑定和角色。登记资源归属，标明共享 Operator、CRD 和 Secret。 |
+| 备份 | 停写后制作一致的 SQLite 备份并验证能恢复。保留旧镜像、配置、采集任务和权限清单。对旧对象做按实例隔离的完整导出，确认 UID、命名空间和实例标签。导出文件按敏感资料保管。 |
+| 离线归档 | 先在副本上演练。切换窗口暂停旧写入，用新二进制在停写库执行下述命令。对比总数、冲突数与未匹配复核键。抽查带复核、无原文、重名、跨租户四类链接。 |
+| 切中心 | 部署新 API、Web、入口及 RBAC。核对绑定、权限、就绪和告警覆盖。旧列表、汇总、详情和关联接口经原授权后返回 410，错误码为 FINDINGS_RETIRED。MCP 客户端改用 list_incidents，其返回事件摘要。 |
+| 切采集 | 先中心后采集器。各环境依次验收。旧数组仅兼容存量上报，不能建立新实例首次采集记录。成功接收 v2 后拒绝 v1 覆盖。检查采集时间、节点、命名空间、环境锁定及凭据轮换。 |
+| 独立退役 | 至少观察完整采集、巡检和策略周期。确认所有调用方已切换、关键告警可见、可恢复后再停旧任务。按归属撤销旧授权，单独变更专用 Engine、Operator 和 Secret。共享命名空间与 CRD 不由本升级删除。 |
 
-provider_secret="$(kubectl -n k8sgpt-operator-system get secret k8sgpt-openai-secret --ignore-not-found -o name)"
-if [[ -z "$provider_secret" ]]; then
-  read -rsp 'Provider API key: ' OPENAI_TOKEN
-  printf '\n'
-  (export OPENAI_TOKEN; make bootstrap-secret)
-  unset OPENAI_TOKEN
-fi
+### 离线盘点授权与绑定
 
-K8SGPT_OPERATOR_MEMORY_LIMIT=1Gi make install
-make verify
-make status
-make results
-```
-
-`1Gi` 是 Operator 内存上限示例。已有部署时，按本次发布参数运行 `make install` 进行升级。使用内网仓库时，按下方对应小节调整安装命令。切换 Provider 时，先用对应 API Key 更新 Secret。
-
-当前 Engine 为 `v0.4.41`。升级时保留现有模型、Base URL 和资源覆盖参数。需要中文诊断时，设置 `K8SGPT_AI_LANGUAGE=Chinese`。使用内网仓库时，先同步新版 Engine 镜像，再执行安装或升级。
-
-### 使用内网镜像仓库
-
-将下面三张镜像同步到节点可访问的镜像仓库，并保留各自的版本标签。`K8SGPT_IMAGE_REGISTRY` 指定 `仓库地址[:端口][/项目路径]`，安装器以 `仓库/镜像:版本` 拉取。
-
-| 镜像 | 默认仓库 | 使用 `mharbor-cs.cloud.kemai.cn/public` 时 | 单独覆盖的变量 |
-| --- | --- | --- | --- |
-| Operator | `ghcr.io/k8sgpt-ai/k8sgpt-operator` | `mharbor-cs.cloud.kemai.cn/public/k8sgpt-operator:v0.2.29` | `K8SGPT_OPERATOR_IMAGE_REPOSITORY` |
-| RBAC Proxy | `quay.io/brancz/kube-rbac-proxy` | `mharbor-cs.cloud.kemai.cn/public/kube-rbac-proxy:v0.19.1` | `K8SGPT_RBAC_PROXY_IMAGE_REPOSITORY` |
-| Engine | `ghcr.io/k8sgpt-ai/k8sgpt` | `mharbor-cs.cloud.kemai.cn/public/k8sgpt:v0.4.41` | `K8SGPT_ENGINE_IMAGE_REPOSITORY` |
-
-在能访问上游仓库和 Harbor 的机器上同步镜像。以下命令按项目基线 digest 选择上游镜像，并将所有架构复制到 Harbor 的对应版本标签。
+在升级前的 SQLite 一致性副本上执行。没有文件绑定时省略 `--bindings` 参数。报告包含账号、组和授权范围，应限制文件读取权限。
 
 ```bash
-mirror=mharbor-cs.cloud.kemai.cn/public
-skopeo copy --all \
-  docker://ghcr.io/k8sgpt-ai/k8sgpt-operator@sha256:82d0adcce816182bbfbef9f1d535db93ab0901f08d45a3a9e572c6e795c5bfa8 \
-  "docker://${mirror}/k8sgpt-operator:v0.2.29"
-skopeo copy --all \
-  docker://quay.io/brancz/kube-rbac-proxy@sha256:9f21034731c7c3228611b9d40807f3230ce8ed2b286b913bf2d1e760d8d866fc \
-  "docker://${mirror}/kube-rbac-proxy:v0.19.1"
-skopeo copy --all \
-  docker://ghcr.io/k8sgpt-ai/k8sgpt@sha256:1bc581442ac9c3a9e2f9a2f818c2bd84ba476b445d46fcb168073799caa58640 \
-  "docker://${mirror}/k8sgpt:v0.4.41"
+umask 077
+python3 scripts/retirement_inventory.py /backup/portal.db --bindings /backup/holmes-bindings.json > /backup/retirement-inventory.json
 ```
 
-仅配置镜像仓库时，可以在第 2 节安装步骤中使用以下命令：
+按 `roles` 核对将停用和转为只读的授权，结合 `accounts` 的直接角色和继承组检查影响。报告只分析平台持久化的自定义授权，固定管理员、访客和外部授权策略需另行核对。逐项复查 `inactiveBindings` 的环境、业务及命名空间，按需建立独立的事件绑定。脚本不会修改数据库或将旧权限换成新操作权限。
+
+### 归档导入与核对
+
+命令以本地实例和一台 Push 实例为例。替换为原项目的实例 ID 和备份路径。导入器不访问集群。export 模式只接受无分页续标、最大 64 MiB 的完整 ResultList。禁止跨实例混用导出文件。snapshot 只读取该实例保留的最后一份旧数组。
 
 ```bash
-K8SGPT_IMAGE_REGISTRY=mharbor-cs.cloud.kemai.cn/public make install
-make verify
+AUTH_SQLITE_PATH=/backup/portal.db ARCHIVE_CLUSTER=local ARCHIVE_ENGINE_NAMESPACE=k8sgpt-operator-system ARCHIVE_ENGINE_NAME=k8sgpt-engine .build/kube-aiops-api archive-import < /backup/local-results.json
+AUTH_SQLITE_PATH=/backup/portal.db ARCHIVE_CLUSTER=dev-yunfan-01 ARCHIVE_SOURCE=snapshot .build/kube-aiops-api archive-import
 ```
 
-单镜像变量接收 `仓库地址/项目/镜像名`，优先于统一前缀。安装器为覆盖的镜像追加基线版本标签，默认上游镜像继续按基线 digest 拉取。升级或重跑时继续传入相同变量。安装日志会显示三张镜像的完整引用。需要认证的 Harbor 项目应提前配置集群的镜像拉取凭据。Chart 仍由安装主机从 `charts.k8sgpt.ai` 下载并校验。
+相同记录重跑应显示 `added=0`。同键内容不同会回滚整批。不同 UID 同名计入 `ambiguous_ids`，旧链接不猜测归属。所有集群导完后核对 `unmatched_review_keys_global`，不得将孤立复核强行拼到其他对象。存量事件和已发布知识保留，归档不会生成新事件。按旧书签打开历史详情，最多返回 50 个复核版本。
 
-### 调整 Operator 资源
+### 主动发现与灰度验收
 
-以下变量适用于首次安装和已有 Release 的升级，作用于 Operator Deployment 的 `manager` 容器。安装器会打印生效值，并校验每项 request 不超过对应 limit。
+新版本不再定期生成 Result。接入前核对监控是否覆盖以下信号。建议按实例设置集群标签，并校验命名空间归属。每类至少回放一条异常和一条恢复，核对监控触发、告警接收、总览可见、事件证据与恢复状态。采集失败要单独告警。
 
-| 变量 | 作用 | 默认值 |
-| --- | --- | --- |
-| `K8SGPT_OPERATOR_CPU_REQUEST` | CPU request | `50m` |
-| `K8SGPT_OPERATOR_MEMORY_REQUEST` | 内存 request | `128Mi` |
-| `K8SGPT_OPERATOR_CPU_LIMIT` | CPU limit | `500m` |
-| `K8SGPT_OPERATOR_MEMORY_LIMIT` | 内存 limit | `256Mi` |
+| 对象 | 核对信号 |
+| --- | --- |
+| Pod | 拉取失败、持续重启、Pending、OOM 与调度事件 |
+| Deployment、StatefulSet、DaemonSet | 期望与可用副本持续不符、发布停滞 |
+| PVC、节点 | Pending、挂载失败、NotReady、状态未知、磁盘或内存压力 |
+| Job、CronJob | 失败、超期、漏调度，排除主动暂停 |
+| Service、Ingress、HPA | 无可用后端、入口探测失败、取指标失败、扩容受限 |
 
-仅提高内存上限时，可在使用内网仓库的安装命令中增加 `K8SGPT_OPERATOR_MEMORY_LIMIT`。这里的 `1Gi` 是配置示例，实际值按容器峰值和节点余量确定。
+[规则样例](../deploy/examples/observability/native-diagnosis.rules) 适用于已采集相应 kube-state-metrics 指标的 Prometheus 兼容系统。按实际标签与阈值调整，导入监控系统并核验告警路由。该文件不是 Kubernetes 清单。告警与故障事件分别计数，告警调查不会自动建单。
 
-```bash
-K8SGPT_IMAGE_REGISTRY=mharbor-cs.cloud.kemai.cn/public \
-K8SGPT_OPERATOR_MEMORY_LIMIT=1Gi \
-make install
-```
+### 回滚边界
 
-同时指定 CPU 和内存时，将需要的变量一并传给安装命令。重跑或升级时复用相同变量。RBAC Proxy 和 Engine 的资源由各自的配置管理。
+切换失败先暂停新采集与自动策略，保留增量事件、审计及知识数据。对账后恢复成套的旧 API、Web、配置、授权和切换前数据库，恢复旧采集任务并核对最后时间。已切换 v2 的实例不能仅靠降级采集器恢复。若已卸载旧组件，还需按旧发行包恢复依赖和对象。不要把旧库直接覆盖到仍有新写入的生产库。
 
-```bash
-kubectl -n k8sgpt-operator-system get deployment -l app.kubernetes.io/name=k8sgpt-operator \
-  -o jsonpath='{range .items[*].spec.template.spec.containers[?(@.name=="manager")]}{.resources}{"\n"}{end}'
-```
-
-### 配置 Engine 模型与语言
-
-以下参数适用于首次安装和升级，可与内网镜像仓库、Operator 资源参数同时使用。
-
-| 变量 | K8sGPT CR 字段 | 默认值 |
-| --- | --- | --- |
-| `K8SGPT_AI_MODEL` | `spec.ai.model` | `gpt-4o-mini` |
-| `K8SGPT_AI_BASE_URL` | `spec.ai.baseUrl` | 由 OpenAI backend 选择默认端点 |
-| `K8SGPT_AI_LANGUAGE` | `spec.ai.language` | `english` |
-
-以下示例将智谱 `glm-5.2`、中文诊断、内网镜像和 Operator 内存上限用于同一次安装或升级。Base URL 填 API 根路径。[智谱 OpenAI 兼容文档](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)
-
-首次安装或切换 Provider 时，用目标 Provider 的 API Key 创建或更新 `k8sgpt-openai-secret`。`OPENAI_TOKEN` 是安装命令读取凭据的变量名。已有正确凭据时可直接执行安装。
-
-```bash
-(
-  set -e
-  read -rsp 'Provider API key: ' OPENAI_TOKEN
-  printf '\n'
-  export OPENAI_TOKEN
-  make bootstrap-secret
-)
-```
-
-将示例镜像前缀替换为实际内网仓库和项目路径，并按实际负载设置 Operator `manager` 容器的内存上限。`1Gi` 为示例值。
-
-```bash
-export K8SGPT_AI_MODEL=glm-5.2
-export K8SGPT_AI_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-export K8SGPT_AI_LANGUAGE=Chinese
-
-K8SGPT_IMAGE_REGISTRY=mharbor-cs.cloud.kemai.cn/public \
-K8SGPT_OPERATOR_MEMORY_LIMIT=1Gi \
-make install && make verify
-```
-
-Engine 继续使用 `openai` backend，需能访问配置的端点。仓库的 Engine 出站策略允许 DNS 以及 TCP 443、6443；使用其他端口时需按实际 Provider 配置出站策略。升级时复用这些变量。`make verify` 会核对当前会话中指定的模型、Base URL 和语言是否已写入 CR，实际调用与结果生成在目标集群中验收。
-
-```bash
-kubectl -n k8sgpt-operator-system get k8sgpt k8sgpt-engine \
-  -o jsonpath='{.spec.version}{"\t"}{.spec.ai.backend}{"\t"}{.spec.ai.model}{"\t"}{.spec.ai.baseUrl}{"\t"}{.spec.ai.language}{"\n"}'
-kubectl -n k8sgpt-operator-system get deployment k8sgpt-engine \
-  -o jsonpath='{.spec.template.spec.containers[?(@.name=="k8sgpt")].image}{"\n"}'
-```
-
-等待一次分析周期后，检查分析状态与诊断结果。验收中文时，查看升级后新产生的 Result 中的 `spec.details`。资源名称、事件原文和分析器的错误字段可能仍为英文。
-
-```bash
-REQUIRE_ANALYSIS_HEALTH=true make verify
-make results
-kubectl -n k8sgpt-operator-system get results \
-  -l 'k8sgpts.k8sgpt.ai/name=k8sgpt-engine,k8sgpts.k8sgpt.ai/namespace=k8sgpt-operator-system' \
-  --sort-by=.metadata.creationTimestamp \
-  -o custom-columns='CREATED:.metadata.creationTimestamp,NAME:.metadata.name,AI_DETAILS:.spec.details'
-```
-
-### 验证部署
-
-```bash
-kubectl -n k8sgpt-operator-system get deployments,pods
-kubectl -n k8sgpt-operator-system get k8sgpts.core.k8sgpt.ai k8sgpt-engine
-make status
-```
-
-在测试集群中生成故障样例。等待至少一次分析周期后查看 Result，再执行严格验收。
-
-```bash
-make demo
-kubectl -n k8sgpt-demo get pods,pvc
-make results
-STRICT_RESULTS=true make verify
-```
 
 ## 3. 准备 API 和 Web 镜像
 
@@ -373,7 +269,7 @@ kubectl -n kube-aiops-system get pvc kube-aiops-identity
 kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
 kubectl -n kube-aiops-system rollout status deployment/kube-aiops-web --timeout=180s
 curl -fsS https://kube-aiops.example.com/portal-healthz
-curl -sS -o /dev/null -w '%{http_code}\n' https://kube-aiops.example.com/api/v1/findings
+curl -sS -o /dev/null -w '%{http_code}\n' https://kube-aiops.example.com/api/v1/diagnostics/incidents
 ```
 
 PVC 应为 `Bound`，匿名诊断请求应返回 `401`。
@@ -561,22 +457,22 @@ portal_url="https://$portal_host"
 curl -fsS --max-time 10 "$portal_url/portal-healthz"
 curl -fsS --max-time 10 -o /dev/null "$portal_url/"
 test "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
-  "$portal_url/api/v1/findings")" = 401
+  "$portal_url/api/v1/diagnostics/incidents")" = 401
 ```
 
 使用已获准的登录会话在浏览器完成列表、详情和证据验收。自动验收时，可将认证 Header 或 Cookie 交由受控的 curl 配置文件提供。`allowed_curl_config` 和 `denied_curl_config` 分别对应允许和缺少 `findings:list` 权限的已认证账号。
 
 ```bash
-curl --config "$allowed_curl_config" -fsS --max-time 10 "$portal_url/api/v1/findings" |
+curl --config "$allowed_curl_config" -fsS --max-time 10 "$portal_url/api/v1/diagnostics/incidents" |
   jq -e '.items | type == "array"' >/dev/null
 test "$(curl --config "$denied_curl_config" -sS --max-time 10 -o /dev/null -w '%{http_code}' \
-  "$portal_url/api/v1/findings")" = 403
+  "$portal_url/api/v1/diagnostics/incidents")" = 403
 ```
 
 | 检查 | 放行标准 |
 | --- | --- |
 | 认证和授权 | 具备目标能力的账号读取列表、详情和关联证据成功；无权账号对同一受保护资源收到 `403`；跨命名空间请求无法读取范围外的数据 |
-| K8sGPT 和证据 | `make verify` 通过；用实际 Result 对照 Finding 详情，验证已启用数据源及其状态 |
+| 事件与证据 | 采集授权范围的事件证据，验证失效、拒绝、来源不可用及正常恢复。归档不出现在当前总数中。 |
 | 审计 | API 审计记录能关联到同一次请求，日志中无明文凭据 |
 | 稳定性 | API 和 Web rollout 完成，探针稳定；Operator 无新增 OOM 重启，主要请求的错误率和延迟符合本次发布标准 |
 
@@ -593,57 +489,23 @@ kubectl apply --dry-run=server "${manifests[@]}"
 kubectl apply "${manifests[@]}"
 kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
 kubectl -n kube-aiops-system rollout status deployment/kube-aiops-web --timeout=180s
-make verify
 ```
 
-首次发布且尚无上一版时，撤销本次新增的流量入口并保留工作负载供排查。K8sGPT 安装过程中的失败由安装器按 Lease 和快照处理回滚。若安装已成功但需回退配置，使用上一版获批的源码和参数重新执行 `make install`，然后运行 `make verify`。安装器报告回滚失败时，先按日志给出的快照和恢复报告检查 Helm、RBAC 与 K8sGPT CR 状态。
+首次发布且尚无上一版时，撤销本次新增的流量入口并保留工作负载供排查。升级回滚参照第 2 节。
 
 ## 在控制台接入 Kubernetes 集群
 
 以系统管理员身份打开 **资源管理 → Kubernetes 集群管理 → 接入集群**。本地集群由平台自动发现，直接在列表中查看或编辑归属。远端集群从同一个入口选择接入方式。
 
-1. **外部直连**适用于中心 API 能访问目标集群 Kubernetes API 的情况。在「基本信息」填写实例 ID、名称、环境和业务归属。在「连接与凭据」提交目标集群的专用只读 kubeconfig，或填写 API 地址、CA 和 Token／客户端证书。在「观测与诊断」填写目标 K8sGPT Engine 的命名空间和名称，点击「测试连接」，通过后点击「保存配置」。直连凭据由平台加密保存。
-2. **采集上报**适用于目标集群主动向中心上报的情况。在控制台登记并启用实例，保存后记录仅显示一次的上报凭据。为目标集群采集端配置该凭据，并按[采集 CronJob 示例](../deploy/collector/cronjob.yaml)填写 Portal HTTPS 地址和实例 ID。首次收到快照后，在集群列表查看上报状态。
+1. **外部直连**使用 HTTPS API 地址和目标集群专用只读凭据。检查节点和命名空间读取，以有效节点样本确定首次采集。观测源单独配置。
+2. **采集上报**在控制台登记启用实例并保存一次性凭据。在目标集群准备 `kube-aiops-system` 和 `kube-aiops-collector` Secret 的 `token` 键。替换[采集清单](../deploy/collector/cronjob.yaml)中的镜像、中心 HTTPS 地址和实例 ID。新版请求使用 `X-Snapshot-Version: 2`、Bearer 凭据及 RFC3339 格式的 `X-Snapshot-Captured-At`，请求体包含 `version: 2`、非空 nodes 和 namespaces。拒绝超过 15 分钟、未来超过 1 分钟或乱序的数据，失败保留最后有效快照。
 3. 在 **系统管理 → 权限管理** 按目标实例和命名空间授权，再用值班账号检查「诊断总览」中的集群筛选和诊断数据。
 
 详细表单和凭据要求见[资源管理 · Kubernetes 集群管理](resource-management/04-development-tasks.md#kubernetes-集群管理当前实现)。
 
-## 启用诊断详情的 AI 分析
+## 启用事件 RCA 与追问
 
-完成 [配置 Engine 模型与语言](#配置-engine-模型与语言) 和 [生产身份接入](#生产身份接入) 后，将下列变量合并到 API 容器的 `env` 中：
-
-```yaml
-- name: FINDING_AI_ENGINE_ENABLED
-  value: "true"
-```
-
-可选清单位于 `deploy/examples/`。发布 API 和 Web 时分别选择 `deploy/api/`、`deploy/web/`，按所需功能单独应用示例。
-
-先应用 [Engine 读取权限](../deploy/examples/finding-ai/engine-reader.yaml)，再应用本次 API Deployment：
-
-```bash
-kubectl --context "$target_context" apply -f deploy/examples/finding-ai/engine-reader.yaml
-kubectl --context "$target_context" apply -f "$release_dir/api.yaml"
-kubectl --context "$target_context" -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
-```
-
-默认 Role 仅允许 API ServiceAccount 在 `k8sgpt-operator-system` 对 `k8sgpt-engine` 和 `k8sgpt-openai-secret` 执行单对象 `get`。自定义 Engine 名称、命名空间或 Secret 名称时，分别更新 API 的 `K8SGPT_NAMESPACE`、`K8SGPT_NAME` 以及 Role/RoleBinding 的命名空间和 Role 的 `resourceNames`。Kubernetes RBAC 按整个 Secret 授权，Engine 密钥应放在专用 Secret 中。
-
-默认只批准 `https://api.openai.com/v1/chat/completions`。使用智谱等兼容端点时，在 Portal API 的环境变量中设置 `FINDING_AI_ALLOWED_ENDPOINT` 为平台批准的完整 HTTPS 请求地址，例如 `https://open.bigmodel.cn/api/paas/v4/chat/completions`。地址必须与 Engine Base URL 推导出的请求地址完全一致，切换模型供应商时同步更新 API 清单。地址校验在读取 Secret 前执行。
-
-使用既有模型路径时，Portal 会读取 Engine 的模型、Base URL 和其引用 Secret 的指定键。轮换同一个 Secret 的值后，下次使用该路径即可读取新密钥。命中 Holmes 绑定时，Holmes 按其自身模型配置和凭据调用。
-
-管理员在诊断详情展开 **AI 复核**，查看模型对关联证据的判断、待验证项和下一步。可以补充现场观察后重新复核。API 在当前诊断的集群、命名空间、资源和时间窗口内查询关联证据，例如 Kubernetes 事件以及已配置的 Prometheus、VictoriaLogs 和 Alertmanager。请勿提交凭据或个人敏感信息。
-
-核对并编辑复核结论后，点击 **保存复核结论**。需沉淀知识时，从诊断详情创建故障案例草稿，再进入运维知识库按治理流程发布。若结论已被其他人更新，请先加载最新版本。
-
-诊断 AI 复核（包括补充观察后的重新复核）的模型请求默认等待 90 秒。API 容器环境变量 `FINDING_AI_PROVIDER_TIMEOUT` 支持 `5s` 到 `120s`，本地和手动接入实例共用该配置。升级前已显式配置旧值的环境需同步调整该值才能使用较长的等待时间。复核总时限为 180 秒，包含 Holmes 最多 45 秒、Engine 回退模型最多 120 秒，以及证据和配置读取余量。关联证据查询最多占 5 秒。启用诊断复核时，API 响应写入时限为 185 秒。知识库问答继续使用自身 30 秒总时限。
-
-发布时同步更新 API、Web 和 [API HTTPRoute](../deploy/api/httproute.yaml)。该清单为 `/api/v1/admin/finding-analysis` 设置 195 秒请求时限和 190 秒后端时限。域名前有 NGINX 时，将同一路径的 `proxy_read_timeout` 设为至少 `195s`。如果仍超时，检查 API 日志 `AI provider request failed` 中的 `elapsed_ms` 和 `upstream_status`，分别核对 API 等待时间与上游实际返回的超时状态。
-
-诊断分析返回 JSON `504 AI_PROVIDER_TIMEOUT` 时，现场观察内容保留，可直接重新复核。持续超时时查看 API 日志中 `AI provider request failed` 的 `elapsed_ms`、`client_timeout_ms` 和 `upstream_status`。上游状态为 408 或 504 时，排查模型服务或它的上游网关。`finding AI falling back from Holmes` 记录 Holmes 阶段失败的信息，可按诊断 ID 与随后发生的 `finding AI review failed` 日志对照。`AI_REVIEW_DEADLINE_EXCEEDED` 表示触及整次复核的时限。入口返回 504 且缺少 Portal 错误码时，检查 Envoy Gateway 和前置代理。
-
-手动保存复核结论后，Portal 展示 SQLite 中的最新结论。原始 K8sGPT 诊断和已有复核版本可在弹窗中查看，弹窗展示最近五版。具有该诊断读取权限的用户可查看最新结论。
+在 AI 服务配置中选择「故障根因分析」，按实际事件的环境、业务、集群及命名空间绑定可用模型。旧复核绑定仅供删除，不转换成新模型授权。在角色中分别核对事件、证据、RCA 读取与运行、修订、追问和知识创建权限。授权账号在事件详情采集证据，运行 RCA 并检查引用。完整 RCA 页面支持追问、按版本创建知识草稿和关联已发布手册。旧复核写权限不会自动转换为上述权限。
 
 
 ## 配置可观测性来源
@@ -691,7 +553,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=
 
 ## 部署 HolmesGPT
 
-建议先接一条 Zabbix 告警，跑通后再扩展到 Alertmanager、Finding、事件 RCA 和 Wiki。本例使用智谱 BigModel 的 `glm-5.2`，命名空间和 Helm 发布名均为 `holmes-pilot`，模型别名为 `accurate-model`。在一台已配置集群访问权限的管理机上，从 kube-aiops 仓库根目录执行。准备 Helm 3、kubectl 和有效的智谱 BigModel API Key。
+建议先接一条 Zabbix 告警，跑通后再扩展到 Alertmanager、事件 RCA 和 Wiki。本例使用智谱 BigModel 的 `glm-5.2`，命名空间和 Helm 发布名均为 `holmes-pilot`，模型别名为 `accurate-model`。在一台已配置集群访问权限的管理机上，从 kube-aiops 仓库根目录执行。准备 Helm 3、kubectl 和有效的智谱 BigModel API Key。
 
 ```bash
 kubectl config current-context
@@ -699,7 +561,7 @@ kubectl -n kube-aiops-system get deployment kube-aiops-api kube-aiops-web
 helm version --short
 ```
 
-确认当前集群正确，且 API、Web 已部署为包含 Holmes 接入的版本。Finding 和事件 RCA 还需先启用[现有诊断模型](#启用诊断详情的-ai-分析)，保留回退路径。
+确认使用当前 API、Web 和正确的集群。对每个使用 RCA 的数据范围逐条核对 Holmes 绑定。
 
 ### 1. 创建命名空间、服务账号与模型 Secret
 
@@ -822,7 +684,7 @@ kubectl -n holmes-pilot exec deployment/holmes-pilot-holmes -- \
   -d '{"ask":"请只回复 OK","model":"accurate-model"}'
 ```
 
-两条请求均返回 `HTTP 200`，且第二条返回的 JSON 中 `analysis` 有内容后，再配置 Portal。Portal 通过 Holmes 的模型列表发现别名 `accurate-model`。试点只配置了这一个别名时，页面的两个档位都可以选它。用于 Finding 初步复核和事件 RCA 时，还要用实际模型验证 `response_format`。如需让 Holmes 查询实时指标或日志，按试点范围单独配置只读数据源和凭据。[Chart 配置](https://holmesgpt.dev/0.48.0/reference/helm-configuration/) · [HTTP API](https://holmesgpt.dev/0.48.0/reference/http-api/)
+两条请求均返回 `HTTP 200`，且第二条返回的 JSON 中 `analysis` 有内容后，再配置 Portal。Portal 通过 Holmes 的模型列表发现别名 `accurate-model`。试点只配置了这一个别名时，页面的两个档位都可以选它。用于 事件 RCA 时，还要用实际模型验证 `response_format`。如需让 Holmes 查询实时指标或日志，按试点范围单独配置只读数据源和凭据。[Chart 配置](https://holmesgpt.dev/0.48.0/reference/helm-configuration/) · [HTTP API](https://holmesgpt.dev/0.48.0/reference/http-api/)
 
 仅轮换 Secret 中的密钥时，保存后重启 Deployment，再复跑模型验证。
 
@@ -846,7 +708,6 @@ kubectl -n holmes-pilot rollout status deployment/holmes-pilot-holmes --timeout=
 | --- | --- |
 | Zabbix | 选择数据源，由页面带出数据源 ID、环境和业务。 |
 | Alertmanager | 选择数据源，由页面带出数据源 ID、环境、业务和集群。填写告警自身的命名空间。 |
-| Finding | 填写 Finding 的集群 ID 和命名空间。 |
 | 事件 RCA | 填写事件详情中的环境、业务、集群 ID 和命名空间。 |
 | 知识问答 | 固定范围 `wiki / published-excerpts`。新装使用共享 pilot 的 Wiki 专用入口，已有部署可在迁移期间使用独立服务。 |
 
@@ -884,7 +745,7 @@ kubectl -n holmes-pilot rollout status deployment/holmes-pilot-holmes --timeout=
    kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=180s
    ```
 
-4. 用授权和无授权账号对照问答与引用，核对 fallback 行为，并回归现有诊断调用。观察问答回退率、耗时和诊断可用性。在回滚窗口保留旧实例和配置。需要回滚时，仅切回 Wiki 路由。完成观察和回滚演练后，再下线独立实例及其专属凭据。
+4. 对比不同权限账号的问答和引用，验证模型不可用时仍可检索及阅读有权限的知识。
 
    ```bash
    kubectl -n kube-aiops-system set env deployment/kube-aiops-api HOLMES_WIKI_MODE=dedicated
@@ -986,7 +847,7 @@ kubectl -n kube-aiops-system logs deployment/kube-aiops-api --since=10m --tail=1
 | `HOLMES_UNAVAILABLE` | 在 Portal API 日志检查范围配置和调查失败记录。 |
 | 账号无法发起调查 | 核对数据源读取权限和 `diagnosis.health.investigate` 的范围。 |
 
-暂停某个范围时，在连接编辑页勾选「暂停此范围的 Holmes 调用」，保存草稿并发布。Finding、事件 RCA 和 Wiki 使用各自的回退路径，健康告警仍在总览显示。
+暂停时在连接编辑页勾选「暂停此范围的 Holmes 调用」，保存草稿并发布。RCA 与知识问答不会转发到其他模型，告警和已生成的结论仍可查看。
 
 ## 排查与清理
 
@@ -997,10 +858,8 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 | 现象 | 核对项 |
 | --- | --- |
 | 下载依赖失败 | 主机能否通过 HTTPS 访问 `go.dev`、`nodejs.org`、`dl.k8s.io`、`get.helm.sh` 及下载重定向地址。也可提前安装工具并加入 `PATH` |
-| 安装提示缺少 Secret | 当前 context、目标 Namespace 以及 `make bootstrap-secret` 的输出 |
 | Helm 等待就绪，Pod 出现 `ErrImagePull` 或 `ImagePullBackOff` | 安装日志中的镜像引用、Pod 事件，以及 Pod 所在节点到对应仓库的连通性、TLS 和拉取凭据 |
-| Engine 已就绪但 Finding 为空 | 分析周期、Provider 凭据、K8sGPT Result 及 Result 的实例标签 |
-| API 的 `/readyz` 返回 503 | Result CRD、K8sGPT Namespace 和 API ServiceAccount 的 Result 读取权限 |
+| API 的 `/readyz` 返回 503 | 核对本地 Kubernetes API 地址配置、身份库连接和服务启动日志。节点采集错误在集群管理中单独排查。 |
 | 页面打开但 API 返回 HTML 或 404 | 同源入口的 `/api/v1/` 转发路径和 API Service 端口 |
 | LDAP 搜索密码或测试按钮未出现 | 检查 API 与 Web 是否来自同一源码版本。更新镜像后确认两个 Deployment 已就绪，再重新打开认证配置 |
 | LDAP 配置无法保存 | 在浏览器 Network 检查 `PUT /api/v1/admin/ldap`。成功应返回 204，测试请求应返回 JSON。更换 LDAP 地址或搜索 DN 后重新填写密码，并确认 API 使用 SQLite 身份存储 |
@@ -1010,7 +869,6 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 清理 Portal 时，先下线两条专用 HTTPRoute，再删除本次发布的 Deployment、Service 和 NetworkPolicy。按发布清单核对资源归属后再删除；共享 Gateway、证书和其他系统的资源由平台维护。
 
-在已有测试集群中，`make clean-demo` 清理故障样例，`make uninstall` 清理 K8sGPT Release、实例和项目 RBAC。默认保留 Secret、Namespace 和 CRD。使用 `PURGE_SECRET=true make uninstall` 可同时删除 Provider Secret。
 
 ## 配置 Webhook 告警源和 MCP
 

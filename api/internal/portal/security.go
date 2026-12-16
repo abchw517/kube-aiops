@@ -31,14 +31,14 @@ func buildHandler(
 
 	switch mode {
 	case security.ModeDevelopment:
-		return httpapi.NewHandlerWithOptions(logger, backend, readyTimeout, httpapi.HandlerOptions{
+		return httpapi.NewHandlerWithOptions(logger, backend, readyTimeout, httpapi.HandlerOptions{RetireFindings: true,
 			Correlator: correlator,
 		}), nil
 	case security.ModeProduction:
 		if err := bundle.ValidateForProduction(); err != nil {
 			return nil, err
 		}
-		return httpapi.NewHandlerWithOptions(logger, backend, readyTimeout, httpapi.HandlerOptions{
+		return httpapi.NewHandlerWithOptions(logger, backend, readyTimeout, httpapi.HandlerOptions{RetireFindings: true,
 			Authenticator: bundle.Authenticator,
 			Authorizer:    bundle.Authorizer,
 			AuditSink:     bundle.AuditSink,

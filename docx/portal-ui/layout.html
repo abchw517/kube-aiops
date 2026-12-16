@@ -80,7 +80,7 @@ function quickList(q){$('#links').innerHTML=menus.map((a,i)=>a.map((m,j)=>(group
 function account(){drawer('演示账号',info([['当前用户','阿伟'],['模式',readonly?'只读体验':'管理员体验'],['数据范围','演示环境与模拟生产环境']])+gap+'<div class="notice">只读体验下无法修改配置、启动会话或执行 Arthas 命令。</div>',btn('原型说明','help()')+btn('独立登录页','loginDemo()')+btn(readonly?'恢复管理员体验':'切换只读体验','readonly=!readonly;closeD();render()','btn primary'),true)}
 function guard(fn){if(readonly)return toast('当前为只读体验，无法执行该操作');fn()}
 const clusters=['ack-prod-01','tke-prod-02','k8s-dev','k8s-test','k8s-staging'],envs=['生产','生产','研发','测试','预发'],business=['云零售','餐饮云','基础平台'],apps=['cloudpos-order-api','payment-service','merchant-api','arch-sms-open-api','kalala-data-purge','gateway-service','stock-sync','member-center'],ns=['cloudpos','payment','cloudpos','arch','dev-base','gateway','stock','member'];
-const srcs=['K8sGPT','Alertmanager','故障事件','Zabbix','Webhook'],colors=['#2789ff','#24c8bd','#8d83f8','#ffb64d','#62c4ff'],levels=['严重','警告','信息'],states=['待确认','处理中','已恢复','已关闭'];
+const srcs=['Webhook','Alertmanager','故障事件','Zabbix'],colors=['#2789ff','#24c8bd','#8d83f8','#ffb64d','#62c4ff'],levels=['严重','警告','信息'],states=['待确认','处理中','已恢复','已关闭'];
 const symptoms=[
 ['Pod 频繁重启','容器在 10 分钟内重启 6 次，最近一次退出原因为 OOMKilled。','检查 JVM 堆外内存与容器内存上限，核对最近发布记录。'],
 ['CPU 使用率过高','CPU 使用率连续 5 分钟高于 85%，P99 延迟升至 820 ms。','检查热点线程与 CPU 节流占比，确认流量变化。'],
@@ -95,7 +95,7 @@ let seed=175;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
 for(let d=0;d<60;d++){
 let count=[49,33,58,35,46,23,32,31,21,46,29,40,19,37][d]||Math.floor(18+rand()*41);
 for(let j=0;j<count;j++){
-let first=!d&&j<8,k=first?j:Math.floor(rand()*8),r=rand(),s=first?[0,1,2,3,0,4,2,1][k]:r<.41?0:r<.67?1:r<.84?2:r<.94?3:4;
+let first=!d&&j<8,k=first?j:Math.floor(rand()*8),r=rand(),s=first?[0,1,2,3,0,0,2,1][k]:r<.41?0:r<.67?1:r<.84?2:r<.94?3:0;
 let a=first?j:Math.floor(rand()*8),c=first?[0,1,0,3,2,0,4,1][k]:Math.floor(rand()*5);
 let m=(d?1439:1088)-j*(d?22:19)-Math.floor(rand()*12);
 records.push({id:records.length,d,k,s,a,c,b:a%3,l:!first&&[0,2,7].includes(k)&&(j+d)%5>(d<7?0:1)?((j+d)%4===1?2:1):[0,1,0,1,2,1,1,0][k],st:first?[0,1,1,0,2,2,0,1][k]:d>1?2+Math.floor(rand()*2):Math.floor(rand()*4),time:date(d)+' '+pad(Math.floor(m/60))+':'+pad(m%60)+':'+pad(Math.floor(rand()*60)),title:symptoms[k][0],obj:s===3?'node-'+pad(c+1)+'-worker-'+(a+1):apps[a]})

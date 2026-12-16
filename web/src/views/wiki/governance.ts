@@ -4,7 +4,7 @@ import { escapeHtml } from "../../components/html.ts";
 import { authorizationDeniedState } from "../../components/states.ts";
 
 export interface Target { cluster: string; namespace: string; environment?: string }
-export interface Source { cluster: string; namespace: string; id: string; revision: number }
+export interface Source { archiveAvailable?: boolean; cluster: string; namespace: string; id: string; revision: number }
 export interface WikiDocument {
   knowledgeId?: string;
   revision?: number;
@@ -98,7 +98,7 @@ function editor(doc: WikiDocument, candidate?: Candidate, existing?: string): st
       ${field("资源类型", "resourceType", metadata.resourceType)}${field("责任团队", "team", metadata.team)}${field("下次复核日期", "reviewBy", metadata.reviewBy, "date")}
       ${field("适用与排除条件摘要", "applicability", metadata.applicability)}${field("匹配信号（用顿号分隔）", "signals", metadata.signals?.join("、"))}
       <label>可见目标（每行一个 实例/命名空间）<textarea name="targets" rows="2"${metadata.finding ? " readonly" : ""}>${h(targets)}</textarea></label>
-      ${metadata.finding ? `<p>来源诊断 ${h(metadata.finding.id)} · 复核 v${metadata.finding.revision}</p>` : field("来源", "source", metadata.source)}
+      ${metadata.finding ? `<p>${metadata.finding.id.startsWith("incident:") ? "事件 RCA" : "历史复核"} · ${h(metadata.finding.id)} · v${metadata.finding.revision}</p>` : field("来源", "source", metadata.source)}
       <div class="wiki-import-form" data-wiki-chapters>${chapterFields(doc.documentType, metadata.sections)}</div>
       ${doc.body ? `<details><summary>导入或原始正文</summary><textarea name="body" rows="4">${h(doc.body)}</textarea></details>` : ""}
       <div class="system-actions"><button class="button secondary" value="save">保存草稿</button>

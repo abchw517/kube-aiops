@@ -48,7 +48,7 @@ export async function loadAISkills() {
       <section class="panel"><div class="side-title">${icon("✓","sand")}<h2>待我审核</h2></div>
         ${mine.length ? mine.map(entry => `<button class="release" type="button" data-skill-view="${data.skills.indexOf(entry)}"><b>${h(entry.data.name)}</b><small>${h(entry.data.author)}提交 · ${h(scopeSummary(entry.data.scope))}</small></button>`).join("") : '<p class="side-note">当前身份没有待审核项。</p>'}</section>
       <section class="panel"><div class="side-title">${icon("⌁")}<h2>技能何时生效</h2></div>
-        <p class="side-note">绑定范围与关键词匹配时，深度调查和 Finding 初步复核会引用已启用的技能。也可在 Finding 会话中按名称请求使用。</p>
+        <p class="side-note">绑定范围与关键词匹配时，深度调查会引用已启用的技能。也可在 Finding 会话中按名称请求使用。</p>
         <a href="#/ai">查看绑定范围</a></section></aside>
     </div>${aiDialogMarkup}</div>` };
 }

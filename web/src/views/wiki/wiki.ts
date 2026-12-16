@@ -89,7 +89,9 @@ function renderDocument(id: string, doc: WikiDocument, query: URLSearchParams, c
       `<a href="${h(documentHref(id, doc.revision, key, back))}"${active === key ? ' aria-current="location"' : ""}>${h(wikiSectionLabel(key, doc.documentType))}</a>`).join("")}</nav>` : ""}
     ${renderWikiSections(doc)}
     ${renderFeedback(id, doc.revision ?? 1, active)}
-    ${sources.length ? `<section><h3>关联诊断</h3><ul>${sources.map(source =>
+    ${sources.length ? `<section><h3>关联诊断</h3><ul>${sources.map(source => source.id.startsWith("incident:") ?
+      `<li><a href="#/diagnostics/incidents/${encodeURIComponent(source.id.split(":")[1]??"")}/rca?run=${encodeURIComponent(source.id.split(":")[2]??"")}">查看故障事件</a> · RCA v${h(source.revision)}</li>` :
+      !source.archiveAvailable ? `<li>历史复核 v${h(source.revision)} · 来源不可核验</li>` :
       `<li><a href="#/findings/${encodeURIComponent(source.id)}?cluster=${encodeURIComponent(source.cluster)}">${h(source.id)}</a> · 复核 v${h(source.revision)}</li>`).join("")}</ul></section>` : ""}
   </article>`;
 }

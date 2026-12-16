@@ -26,7 +26,7 @@ const paths = {
 
 type Icon = keyof typeof paths;
 const pageIcons: Record<string, Icon> = {
-  "diagnosis.overview": "grid", "diagnosis.incidents": "alert", "diagnosis.findings": "doc", "diagnosis.policy": "tune",
+  "diagnosis.overview": "grid", "diagnosis.incidents": "alert", "diagnosis.policy": "tune",
   "diagnosis.java-runtime": "pulse", "diagnosis.java-instances": "cpu", "diagnosis.java-tasks": "task",
   "diagnosis.java-rules": "scan", "diagnosis.java-policy": "gear", "diagnosis.java-operations": "history",
   "resource.clusters": "cube", "resource.environments": "server", "resource.business": "folder", "resource.datasources": "pulse",

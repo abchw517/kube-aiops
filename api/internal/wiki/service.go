@@ -10,17 +10,17 @@ import (
 
 type Service struct {
 	authorization.Authorizer
-	store         *identitystore.Store
-	resolve       TargetResolver
-	find          FindingLookup
-	origin        string
-	wikiTransport http.RoundTripper
+	store          *identitystore.Store
+	resolve        TargetResolver
+	lookupIncident IncidentLookup
+	origin         string
+	wikiTransport  http.RoundTripper
 }
 
 func New(store *identitystore.Store, authorizer authorization.Authorizer, origin string) *Service {
 	return &Service{store: store, Authorizer: authorizer, origin: origin}
 }
-func (a *Service) SetFindingLookup(find FindingLookup) { a.find = find }
+func (a *Service) SetIncidentSource(find IncidentLookup) { a.lookupIncident = find }
 
 func (a *Service) SetTargetResolver(resolve TargetResolver) { a.resolve = resolve }
 
@@ -45,7 +45,10 @@ func (a *Service) Register(mux *http.ServeMux, s *identity.Sessions, ask AskMode
 	source("sources/{id}/schedule", "knowledge.schedule.read", "", "knowledge.schedule.save", "", a.handleWikiSchedule)
 	source("sources/{id}/credential", "knowledge.credential.status", "", "", "knowledge.credential.unbind", a.handleWikiCredential)
 
-	resource("finding", "", "", "", a.findingKnowledge)
+	resource("incident", "", "", "", a.incidentKnowledge)
+	resource("finding", "", "", "", func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+		http.Error(w, "请从故障事件 RCA 关联知识", 410)
+	})
 	resource("governance", "knowledge.governance.list", "", publish, a.governanceList)
 	resource("candidates", "knowledge.candidate.list", "knowledge.candidate.create", publish, a.candidates)
 	resource("candidates/{id}", "knowledge.candidate.read", "", publish, a.candidate)

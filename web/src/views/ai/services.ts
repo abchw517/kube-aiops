@@ -7,7 +7,7 @@ import { bindModelRegistry, modelRegistryMarkup, registryEndpoint, type ModelReg
 export const endpoint = aiServicesEndpoint;
 export const skillsEndpoint = "/api/v1/admin/ai-skills";
 const sources: Record<string, string> = {
-  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", webhook: "Webhook 告警", finding: "诊断复核", incident: "故障根因分析", wiki: "知识问答", "java-runtime": "Java 证据调查",
+  zabbix: "Zabbix 告警", alertmanager: "Alertmanager 告警", webhook: "Webhook 告警", incident: "故障根因分析", wiki: "知识问答", "java-runtime": "Java 证据调查",
 };
 
 export type Scope = { source: string; sourceId: string; environmentId: string; businessId: string; clusterId?: string; namespace?: string };
@@ -116,7 +116,7 @@ export async function loadAIServices() {
           <div class="actions binding-actions" role="group" aria-label="${h(name)}的操作"><button class="btn small" type="button" data-ai-probe="${index}">${live ? "测试档位" : "测试"}</button>
           <button class="btn small" type="button" data-ai-edit="${index}">${entry ? "编辑档位" : "配置档位"}</button>
           ${entry?.data.previous ? `<button class="btn small" type="button" data-ai-rollback="${index}">回滚</button>` : ""}
-          ${model.managed && model.bindingVersion ? `<button class="btn binding-edit small" type="button" data-ai-edit-binding="${index}">修改绑定</button>
+          ${model.source === "finding" ? `<span>历史绑定 · 已停用</span>${model.managed && model.bindingVersion ? `<button class="btn quiet small" data-ai-delete-binding="${index}">删除绑定</button>` : ""}` : model.managed && model.bindingVersion ? `<button class="btn binding-edit small" type="button" data-ai-edit-binding="${index}">修改绑定</button>
             <details class="binding-more"><summary class="btn quiet small" aria-label="${h(name)}的更多操作" title="更多操作"><span aria-hidden="true">•••</span></summary>
               <div class="binding-menu">${draft ? `<button class="btn quiet small" type="button" data-ai-publish="${index}">发布档位</button>` : ""}
                 <button class="btn quiet small" type="button" data-ai-delete-binding="${index}">删除绑定</button></div>
@@ -128,7 +128,7 @@ export async function loadAIServices() {
           ${waiting.length ? waiting.map(({index, entry, name}) => `<button class="release" type="button" data-ai-publish="${index}"><b>${h(entry?.data.desired.name || name)}</b><small>草稿 v${entry?.version} · 查看发布差异</small></button>`).join("") : '<p class="side-note">暂无待发布的草稿。</p>'}
         </section>
         <section class="panel"><div class="side-title">${icon("⌁","lilac")}<h2>模型档位</h2></div>
-          <p class="side-note"><b>快速模型</b>用于知识问答和增强复核。<br><b>深度模型</b>用于告警调查、初步复核和事件 RCA。</p>
+          <p class="side-note"><b>快速模型</b>用于知识问答。<br><b>深度模型</b>用于告警调查和事件 RCA。</p>
           <button class="btn small" type="button" data-ai-architecture>查看调用链路</button></section>
       </aside>
     </div>${aiDialogMarkup}

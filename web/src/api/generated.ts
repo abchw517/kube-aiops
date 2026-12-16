@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 9aa7ca32 d77cfff3 eaaef40d dd94223f f3f77241 047d3eb9 20418ce0 82e5246d
+// Contract source SHA-256 groups: 47246496 5eabd9b8 be7fa705 3c0a7a02 6338fb2a 62bf6fd5 da8a6389 f5534ec0
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -322,6 +322,12 @@ export interface ZabbixProblems {
 export interface RCAInput {
   "observation"?: string;
   "evidenceIds"?: Array<string>;
+}
+
+export interface RCAQuestion {
+  "version": number;
+  "question": string;
+  "history"?: Array<string>;
 }
 
 export interface RCAConclusion {
@@ -728,6 +734,16 @@ export interface Finding {
 export interface Pagination {
   "limit": number;
   "continue"?: string;
+}
+
+export interface HistoricalDiagnosis {
+  "item": Finding;
+  "history": Array<HistoricalReview>;
+}
+
+export interface HistoricalReview {
+  "revision": number;
+  "conclusion": string;
 }
 
 export interface FindingPage {
@@ -1184,6 +1200,11 @@ export interface GetResourceParams {
   "name": string;
 }
 
+export interface GetHistoricalDiagnosisParams {
+  "cluster": string;
+  "id": string;
+}
+
 export interface ListFindingsParams {
   "cluster"?: string;
   "environment"?: string;
@@ -1317,6 +1338,12 @@ export interface GetRcaRunParams {
 export interface CancelRcaRunParams {
   "id": string;
   "runId": string;
+}
+
+export interface AskRcaQuestionParams {
+  "id": string;
+  "runId": string;
+  "body": RCAQuestion;
 }
 
 export interface SaveRcaConclusionParams {
@@ -1694,6 +1721,16 @@ export class KubeAIOpsApiClient {
     return this.request<ResourceDetail>(path);
   }
 
+  async getHistoricalDiagnosis(params: GetHistoricalDiagnosisParams): Promise<HistoricalDiagnosis> {
+    let path = `/api/v1/history/diagnoses`;
+    const query = new URLSearchParams();
+    query.set("cluster", String(params["cluster"]));
+    query.set("id", String(params["id"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<HistoricalDiagnosis>(path);
+  }
+
   async listFindings(params: ListFindingsParams = {}): Promise<FindingPage> {
     let path = `/api/v1/findings`;
     const query = new URLSearchParams();
@@ -1882,6 +1919,13 @@ export class KubeAIOpsApiClient {
     let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/rca-runs/${encodeURIComponent(String(params["runId"]))}/cancel`;
     const headers: Record<string, string> = {};
     return this.request<void>(path, { method: "POST", headers });
+  }
+
+  async askRcaQuestion(params: AskRcaQuestionParams): Promise<RCAConclusion> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/rca-runs/${encodeURIComponent(String(params["runId"]))}/questions`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<RCAConclusion>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
   async saveRcaConclusion(params: SaveRcaConclusionParams): Promise<RCARevision> {

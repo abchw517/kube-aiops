@@ -20,7 +20,7 @@ func TestPlatformGuestPasswordResetRevokesExistingSessions(t *testing.T) {
 	}
 	defer store.Close()
 	bundle := defaultProductionBundle(testLogger())
-	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil, nil)
+	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

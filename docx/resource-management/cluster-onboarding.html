@@ -45,7 +45,7 @@ const catalog={
  ]
 };
 const sampleClusters = [
- {id:"local",name:"本地集群",environment:"研发",business:"架构",group:"研发平台",type:"共用集群",mode:"本地自动采集",state:"已接入 · 集群状态信息采集异常",locked:true,nodeForbidden:true,ns:["default","platform","api","apps","backups","batch","build","cert-manager","ci","data","events","gateway","ingress-nginx","k8sgpt-system","kube-node-lease","kube-public","kube-system","logging","metrics","monitoring","observability","sandbox","storage","testing"],assigned:{default:["architecture","ops"],platform:["architecture"]},nodes:[["dev-worker-1","Ready"],["dev-worker-2","NotReady"]]},
+ {id:"local",name:"本地集群",environment:"研发",business:"架构",group:"研发平台",type:"共用集群",mode:"本地自动采集",state:"已接入 · 集群状态信息采集异常",locked:true,nodeForbidden:true,ns:["default","platform","api","apps","backups","batch","build","cert-manager","ci","data","events","gateway","ingress-nginx","kube-node-lease","kube-public","kube-system","logging","metrics","monitoring","observability","sandbox","storage","testing"],assigned:{default:["architecture","ops"],platform:["architecture"]},nodes:[["dev-worker-1","Ready"],["dev-worker-2","NotReady"]]},
  {id:"test-main",name:"测试集群",environment:"测试",business:"云帆",group:"测试应用",type:"独立业务集群",mode:"外部直连",state:"待接入",url:"https://test-api.example:6443",ns:["payments"],nodes:[]},
  {id:"prod-report",name:"生产上报实例",environment:"生产",business:"有数",group:"生产平台",type:"共用集群",mode:"采集上报",state:"等待首次上报",ns:[],nodes:[]}
 ];
@@ -77,7 +77,6 @@ function clusterEditor(row,mode){
  (row.locked?field("环境","environment",row.environment,"readonly") : pick("环境","environment",choices,row.environment))+
  pick("业务线","business",catalog.business.map(x=>x.name),row.business)+field("集群名称","group",row.group,"required")+
  pick("集群类型","type",["共用集群","独立业务集群"],row.type)+(pull?field("Kubernetes API 地址","url",row.url,'type="url" disabled')+
- field("Engine 命名空间","engineNamespace","k8sgpt-system","required")+field("Engine 实例名","engineName","k8sgpt","required")+
  pick("直连凭据方式","credential",["kubeconfig","ServiceAccount Token","客户端证书与私钥"],"kubeconfig"):"")+'</div>'+
  (row.locked?"<small>首次采集已成功，集群环境已锁定。</small>":"")+
  (pull?'<p>直连凭据加密保存在 SQLite 中。直连轮换校验通过后切换。</p><div id="credential-fields"><label>kubeconfig<textarea rows="4"></textarea></label></div><p id="check-result" role="status"></p>':""),

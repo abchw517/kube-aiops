@@ -85,7 +85,7 @@ func TestIncidentPortalKeepsBusinessGrantsSeparateInSharedNamespace(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := sessions.Wrap(wrapAdmin(admin, wiki.New(store, admin, origin), sessions, http.NotFoundHandler(), nil, managed, server))
+	handler := sessions.Wrap(wrapAdmin(admin, wiki.New(store, admin, origin), sessions, http.NotFoundHandler(), managed, server))
 
 	call := func(method, path, body string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 		t.Helper()

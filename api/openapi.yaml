@@ -132,11 +132,45 @@ paths:
           $ref: '#/components/responses/BadGateway'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/history/diagnoses:
+    get:
+      tags: [Findings]
+      operationId: getHistoricalDiagnosis
+      summary: 读取唯一匹配且当前仍有权限的历史诊断与复核版本
+      security:
+        - PortalSession: []
+      parameters:
+        - name: cluster
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 最多返回最近五十个有权读取的复核版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoricalDiagnosis'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: 归档缺失、范围不可见或同名冲突
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/findings:
     get:
       tags: [Findings]
       operationId: listFindings
-      summary: List normalized K8sGPT findings
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       parameters:
         - $ref: '#/components/parameters/FindingCollectionClusterQuery'
         - $ref: '#/components/parameters/FindingEnvironmentQuery'
@@ -162,6 +196,12 @@ paths:
             type: string
             minLength: 1
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: "Finding page. Empty results are represented as items: []."
           content:
@@ -184,7 +224,8 @@ paths:
     get:
       tags: [Findings]
       operationId: summarizeFindings
-      summary: Summarize normalized K8sGPT findings
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       parameters:
         - $ref: '#/components/parameters/FindingCollectionClusterQuery'
         - $ref: '#/components/parameters/FindingEnvironmentQuery'
@@ -195,6 +236,12 @@ paths:
         - $ref: '#/components/parameters/SeverityQuery'
         - $ref: '#/components/parameters/ProblemQuery'
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Finding summary.
           content:
@@ -215,11 +262,18 @@ paths:
     get:
       tags: [Findings]
       operationId: getFinding
-      summary: Read one normalized K8sGPT finding
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       parameters:
         - $ref: '#/components/parameters/FindingIDPath'
         - $ref: '#/components/parameters/ClusterQuery'
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Finding detail.
           content:
@@ -240,7 +294,8 @@ paths:
     get:
       tags: [Correlation]
       operationId: getFindingCorrelation
-      summary: Read bounded sanitized observability evidence correlated to one resolved Finding
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       description: >-
         Resolves the Finding first, derives its real cluster/namespace/resource scope, authorizes
         correlations:read on that scope, and executes only fixed backend-owned adapters. The client
@@ -249,6 +304,12 @@ paths:
         - $ref: '#/components/parameters/FindingIDPath'
         - $ref: '#/components/parameters/ClusterQuery'
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Safe correlation bundle. Individual disabled or unavailable sources are explicit.
           content:
@@ -1073,6 +1134,66 @@ paths:
           required: true
           schema:
             type: string
+  /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/questions:
+    post:
+      tags:
+        - Incidents
+      operationId: askRcaQuestion
+      summary: 基于已保存的结论和证据追问
+      security:
+        - PortalSession: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '200':
+          description: 基于已保存的结论和证据追问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RCAConclusion'
+        '409':
+          description: 当前状态与请求冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '412':
+          description: 版本不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 模型输出无效或调用失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RCAQuestion'
   /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/conclusion:
     patch:
       tags:
@@ -4415,6 +4536,24 @@ components:
           type: array
           items:
             type: string
+    RCAQuestion:
+      type: object
+      additionalProperties: false
+      required: [version, question]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        question:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        history:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            maxLength: 4000
     RCAConclusion:
       type: object
       required:
@@ -5422,6 +5561,24 @@ components:
           minimum: 1
           maximum: 200
         continue:
+          type: string
+    HistoricalDiagnosis:
+      type: object
+      required: [item, history]
+      properties:
+        item:
+          $ref: '#/components/schemas/Finding'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoricalReview'
+    HistoricalReview:
+      type: object
+      required: [revision, conclusion]
+      properties:
+        revision:
+          type: integer
+        conclusion:
           type: string
     FindingPage:
       type: object

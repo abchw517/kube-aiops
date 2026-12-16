@@ -4,9 +4,7 @@ import { escapeHtml } from "../../components/html.ts";
 const modules = [
   ["clusters:list", "集群列表", "查看平台已接入的集群"],
   ["namespaces:list", "命名空间列表", "查看所选集群的命名空间名称"],
-  ["findings:list", "诊断列表", "打开诊断列表并查看授权范围内的结果"],
-  ["findings:summary", "诊断汇总", "查看授权范围内的诊断统计"],
-  ["findings:read", "诊断详情", "查看单条诊断及分析结论"],
+  ["findings:read", "历史诊断", "只读查看已归档的诊断记录"],
   ["resources:read", "资源详情", "查看诊断关联的 Kubernetes 资源"],
   ["correlations:read", "关联证据", "查看诊断关联的事件、指标、日志和告警"],
   ["wiki:read", "知识库浏览", "查看授权范围内的文档"],
