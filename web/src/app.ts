@@ -1,3 +1,4 @@
+import {renderArchive} from "./views/diagnosis/archive.ts";
 import { bindMCPServer, loadMCPServer } from "./views/ai/mcp-server.ts";
 import { bindIntegration, loadIntegration } from "./views/integrations/workspace.ts";
 import { bindAISkills, loadAISkills } from "./views/ai/skills.ts";
@@ -36,25 +37,6 @@ import {
   errorState,
   loadingState,
 } from "./components/states.ts";
-import {
-  allClusters,
-  changeFindingScope,
-  matchingFindingClusters,
-  parseFindingFilters,
-  scopeDimensions,
-  serializeFindingFilters,
-  toDetailCluster,
-  toListParams,
-  toSummaryParams,
-  type FindingFilters,
-} from "./domain/filters.ts";
-import {
-  renderCorrelationError,
-  renderCorrelationEvidence,
-  renderCorrelationLoading,
-  renderCorrelationSection,
-} from "./views/diagnosis/correlation.ts";
-import { bindFindingKnowledge, findingKnowledgePanel } from "./views/diagnosis/finding-knowledge.ts";
 import { bindIncidentWorkspace, incidentError, loadIncidentWorkspace } from "./views/diagnosis/incident-list.ts";
 import { incidentEvents, incidentPrefix } from "./views/diagnosis/incident-filters.ts";
 import { bindRcaPage, loadRcaPage } from "./views/diagnosis/incident-rca.ts";
@@ -62,9 +44,6 @@ import { bindTopologyPage, loadTopologyPage } from "./views/diagnosis/incident-t
 import { bindPoliciesPage, loadPoliciesPage, policiesPath } from "./views/diagnosis/diagnostic-settings.ts";
 import { bindDatasourcesWorkspace, loadDatasourcesPage } from "./views/resources/datasource-management.ts";
 import { bindIncidentDetail, loadIncidentDetail } from "./views/diagnosis/incident-detail.ts";
-import { bindFindingReview } from "./views/diagnosis/finding-review.ts";
-import { renderFindingDetail } from "./views/diagnosis/finding-detail.ts";
-import { renderFindingWorkspace } from "./views/diagnosis/finding-list.ts";
 import { bindSeverityHelp, dismissSeverityHelp } from "./views/diagnosis/severity-help.ts";
 
 const demoMode = document.querySelector('meta[name="kube-aiops-demo"][content="true"]') !== null;
@@ -81,12 +60,9 @@ export class PortalApp {
   private auditRead = false;
   private disposeAgent?: () => void;
   private canUseAssistant = false;
-  private canChatFinding = false;
   private wikiAccess: WikiAccess | undefined;
   private catalogFilters = new Map<Catalog, CatalogFilters>();
   private resourceAccess: ResourceAccess = { clusters: false, environments: false, "business-lines": false };
-  private findingAI = false;
-  private reviewAccess = false;
   private incidentsAvailable = false;
   private javaRuntimeRead = false;
   private javaRuntimeAudit = false;
@@ -128,7 +104,7 @@ export class PortalApp {
       completePasswordChange: () => {
         this.identityAdmin = false;
         this.mustChangePassword = false;
-        window.location.hash = "#/findings";
+        window.location.hash = "#/diagnostics";
         void this.route();
       },
       login: (event) => void this.login(event),
@@ -151,15 +127,6 @@ export class PortalApp {
     this.root.addEventListener("change", filterAccounts);
     this.root.addEventListener("change", (event) => void updateScopeOptions(event));
     this.root.addEventListener("change", updateLDAP);
-    this.root.addEventListener("change", (event) => this.handleFilterChange(event));
-    this.root.addEventListener("submit", (event) => {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-diagnostic-search")) return;
-      event.preventDefault();
-      const filters = parseFindingFilters(window.location.hash);
-      filters.problem = String(new FormData(form).get("problem") ?? "");
-      this.navigateFindingFilters(filters);
-    });
     window.addEventListener("keydown", (event) => dismissSeverityHelp(event, this.root));
     if (!window.location.hash) window.location.hash = diagnosticListPaths.overview;
     void this.route();
@@ -170,11 +137,8 @@ export class PortalApp {
     this.disposeAgent = undefined;
     const generation = ++this.renderGeneration;
     this.canUseAssistant = false;
-    this.canChatFinding = false;
-    this.findingAI = false;
-    this.reviewAccess = false;
     this.overviewRequest?.abort();
-    this.incidentsAvailable = false;
+    this.incidentsAvailable = demoMode;
     this.incidentCreate = false;
     this.javaRuntimeRead = false;
     this.javaRuntimeAudit = false;
@@ -188,7 +152,7 @@ export class PortalApp {
         const javaCacheScope = isJavaRuntimeRoute ? javaRuntimeCachedScopeQuery() : "";
         const response = await fetch("/api/v1/admin/status" + javaCacheScope);
         if (generation !== this.renderGeneration) return;
-        if (isAuthenticationRoute && response.status === 401) {
+        if (!isJavaRuntimeRoute && response.status === 401) {
           this.renderAuthenticationExpired();
           return;
         }
@@ -209,7 +173,6 @@ export class PortalApp {
         if (generation !== this.renderGeneration) return;
         this.identityAdmin = status.admin === true;
         this.canUseAssistant = status.wikiAsk === true;
-        this.canChatFinding = status.findingChat === true;
         this.permissionCatalog = status.permissionCatalog === true || this.identityAdmin;
         this.auditRead = status.auditRead === true || this.identityAdmin;
         this.wikiAccess = status.interfaceRoleAccount === true ? {
@@ -222,7 +185,6 @@ export class PortalApp {
           "business-lines": status.manageBusinessLines === true,
           datasources: status.diagnosticDatasources === true,
         };
-        this.findingAI = status.findingAI === true;
         this.incidentsAvailable = status.incidents === true;
         this.incidentCreate = status.incidentCreate === true;
         this.javaRuntimeRead = status.javaRuntimeRead === true;
@@ -236,7 +198,6 @@ export class PortalApp {
           datasourceTest: status.diagnosticDatasourceTest === true, policies: status.diagnosticPolicies === true,
           policyWrite: status.diagnosticPolicyWrite === true,
         };
-        this.reviewAccess = status.reviewAccess === true || this.identityAdmin;
         this.mustChangePassword = status.mustChangePassword === true;
         this.canChangePassword = status.canChangePassword === true;
         this.superAdministrator = status.superAdministrator === true;
@@ -249,7 +210,7 @@ export class PortalApp {
       }
       const hash = window.location.hash;
       if (!this.mustChangePassword && !this.canChangePassword && /^#\/admin\/password(?:[/?]|$)/.test(hash)) {
-        window.location.replace(this.identityAdmin ? "#/admin/users" : "#/findings");
+        window.location.replace(this.identityAdmin ? "#/admin/users" : "#/diagnostics");
         return;
       }
       if (!this.mustChangePassword && this.identityAdmin && /^#\/admin\/clusters(?:\/|$)/.test(hash)) {
@@ -455,7 +416,7 @@ export class PortalApp {
       this.overviewRequest = request;
       try {
         const overview = await loadUnifiedOverview(currentHash, this.incidentsAvailable,
-          AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]), this.resourceAccess.datasources, this.findingAI, this.reviewAccess);
+          AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]), this.resourceAccess.datasources);
         if (generation === this.renderGeneration) {
           this.renderShell(overview.html);
           overview.bind(this.root, request.signal);
@@ -465,9 +426,9 @@ export class PortalApp {
       }
       return;
     }
-    const createFromFinding = diagnosticPath === incidentEvents && this.incidentCreate &&
+    const createIncident = diagnosticPath === incidentEvents && this.incidentCreate &&
       new URLSearchParams(currentHash.split("?")[1]).get("create") === "1";
-    if ((this.incidentsAvailable || createFromFinding) && diagnosticPath === incidentEvents) {
+    if ((this.incidentsAvailable || createIncident) && diagnosticPath === incidentEvents) {
       await this.renderIncidentPage(currentHash, generation);
       return;
     }
@@ -481,10 +442,12 @@ export class PortalApp {
         this.renderShell(errorState("诊断记录链接格式无效。"));
         return;
       }
-      await this.renderDetail(id, generation);
+      const cluster=new URLSearchParams(currentHash.split("?")[1]).get("cluster")||"local";
+      const archive=await renderArchive(cluster,id);
+      if(generation===this.renderGeneration)this.renderShell(archive);
       return;
     }
-    await this.renderList(generation);
+    window.location.replace("#/diagnostics");
   }
 
   /** 审计会话恢复只重新读取当前固定路由，编辑草稿随旧会话销毁。 */
@@ -598,131 +561,14 @@ export class PortalApp {
     }
   }
 
-  private async renderList(generation: number): Promise<void> {
-    const hash = window.location.hash;
-    const filters = parseFindingFilters(hash);
-    const view = diagnosticListView(hash);
-    this.renderShell(loadingState("正在加载筛选选项和诊断结果。"));
-
-    try {
-      const clusters = await this.loadClusters();
-      if (generation !== this.renderGeneration) return;
-      this.clusters = clusters;
-      if (clusters.length === 0) {
-        this.renderShell(authorizationDeniedState());
-        return;
-      }
-      const cursor = view === "overview" ? undefined : new URLSearchParams(hash.split("?")[1]).get("continue") ?? undefined;
-      const [page, summary, namespaces] = await Promise.all([
-        apiClient.listFindings(view === "overview" ? { ...toListParams(filters), limit: 5 } : { ...toListParams(filters), continue: cursor }),
-        apiClient.summarizeFindings(toSummaryParams(filters)),
-        this.loadFindingNamespaces(clusters, filters),
-      ]);
-      if (generation !== this.renderGeneration) return;
-
-      const scope = serializeFindingFilters({
-        cluster: filters.cluster, environment: filters.environment, business: filters.business,
-        group: filters.group,
-      });
-      if (this.knownKindsScope !== scope) this.knownKinds.clear();
-      this.knownKindsScope = scope;
-      if (filters.kind) this.knownKinds.add(filters.kind);
-      for (const kind of Object.keys(summary.byKind)) this.knownKinds.add(kind);
-      this.renderShell(renderFindingWorkspace({
-        clusters,
-        namespaces,
-        filters,
-        page,
-        summary,
-        knownKinds: [...this.knownKinds],
-        cursor,
-        view,
-      }));
-      bindSeverityHelp(this.root);
-    } catch (error) {
-      if (generation !== this.renderGeneration) return;
-      this.renderRequestError(error);
-    }
-  }
-
-  private async renderDetail(id: string, generation: number): Promise<void> {
-    this.renderShell(loadingState("正在加载诊断详情。"));
-    try {
-      const finding = await apiClient.getFinding({ id, cluster: toDetailCluster(window.location.hash) });
-      if (generation !== this.renderGeneration) return;
-      const reviewEnabled = finding.cluster === "local" ? this.findingAI :
-        this.reviewAccess && (await this.loadClusters().catch(() => [])).some((instance) => instance.id === finding.cluster && instance.reviewEnabled);
-      if (generation !== this.renderGeneration) return;
-      const hash = window.location.hash;
-      const params = new URLSearchParams(hash.split("?")[1]);
-      const view = diagnosticListView(hash);
-      const returnView = params.get("from") === "overview" ? "overview" : view;
-      const assistantFinding: Target | undefined = reviewEnabled && this.canChatFinding ? { kind:"finding",title:shortTitle(finding.problem),chat:true,id, cluster: finding.cluster, namespace: finding.namespace } : undefined;
-      this.renderShell(renderFindingDetail(finding, reviewEnabled, params.get("return"), returnView, this.incidentCreate, Boolean(assistantFinding)) + renderCorrelationSection(id) + (demoMode ? "" : findingKnowledgePanel()), false, false, assistantFinding);
-      if (!demoMode) bindFindingKnowledge(this.root, id, finding.cluster, finding.reviewRevision);
-      if (reviewEnabled) bindFindingReview(this.root, id, finding.cluster);
-      if (finding.namespace) void this.loadObservabilityDashboards(generation, { clusterId: finding.cluster,
-        namespace: finding.namespace, anchor: finding.createdAt });
-      const region = this.root.querySelector<HTMLElement>("[data-correlation-finding]");
-      if (region) void this.loadCorrelation(id, generation, region);
-    } catch (error) {
-      if (generation !== this.renderGeneration) return;
-      this.renderRequestError(error);
-    }
-  }
-
   private async loadObservabilityDashboards(generation: number, params: Parameters<typeof renderObservabilityDashboardLinks>[0]) {
     if (demoMode || !params.namespace) return;
     const html = await renderObservabilityDashboardLinks(params);
     if (html && generation === this.renderGeneration) this.root.querySelector("main")?.insertAdjacentHTML("beforeend", html);
   }
 
-  private async loadCorrelation(id: string, generation: number, region: HTMLElement): Promise<void> {
-    region.setAttribute("aria-busy", "true");
-    region.innerHTML = renderCorrelationLoading();
-    let content: string;
-    try {
-      const bundle = await apiClient.getFindingCorrelation({ id, cluster: toDetailCluster(window.location.hash) });
-      content = renderCorrelationEvidence(bundle);
-    } catch (error) {
-      content = renderCorrelationError(error);
-    }
-    if (generation !== this.renderGeneration || !region.isConnected) return;
-    region.innerHTML = content;
-    region.removeAttribute("aria-busy");
-  }
-
-  private async loadClusters(): Promise<Cluster[]> {
-    return (await apiClient.listClusters()).items;
-  }
-
-  /** 合并当前范围内可读的命名空间，按名称去重。 */
-  private async loadFindingNamespaces(clusters: Cluster[], filters: FindingFilters): Promise<Namespace[]> {
-    if (filters.cluster && filters.cluster !== allClusters) {
-      return this.loadNamespaces(filters.cluster);
-    }
-    const batches = await Promise.all(matchingFindingClusters(clusters, filters).map(async ({ id }) => {
-      try {
-        return await this.loadNamespaces(id);
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 403) return [];
-        throw error;
-      }
-    }));
-    return [...new Map(batches.flat().map((namespace) => [namespace.name, namespace])).values()];
-  }
-
-  private async loadNamespaces(cluster: string): Promise<Namespace[]> {
-    const cache = this.namespaces;
-    const cached = cache.get(cluster);
-    if (cached) return cached;
-    const response = await apiClient.listNamespaces({ cluster });
-    cache.set(cluster, response.items);
-    return response.items;
-  }
-
   /** 更新统一外框，并恢复仍然存在的全局导航焦点。 */
-  private renderShell(content: string, signedOut = false, contentOwnsHeading = false, assistantFinding?: Target): void {
+  private renderShell(content: string, signedOut = false, contentOwnsHeading = false): void {
     this.disposeAgent?.();
     this.disposeAgent = undefined;
     const active = document.activeElement;
@@ -746,13 +592,13 @@ export class PortalApp {
       javaRuntimeAudit: this.javaRuntimeAudit,
     });
     bindPortalShell(this.root);
-    if ((this.canUseAssistant || assistantFinding) && !signedOut && !this.mustChangePassword) {
+    if ((this.canUseAssistant || this.incidentsAvailable || this.resourceAccess.datasources) && !signedOut && !this.mustChangePassword) {
       this.disposeAgent = mountAgent(this.root, {
-        wiki:this.canUseAssistant, chat:this.canChatFinding, localReview:this.findingAI, review:this.reviewAccess,
+        wiki:this.canUseAssistant, 
         incidents:this.incidentsAvailable, java:this.javaRuntimeRead, javaAudit:this.javaRuntimeAudit,
         clusters:this.resourceAccess.clusters, datasources:!!this.resourceAccess.datasources, policies:this.diagnosticSettings.policies,
         admin:this.identityAdmin, audit:this.auditRead, catalog:this.permissionCatalog,
-      },assistantFinding);
+      });
     }
     if (mainFocused) this.root.querySelector<HTMLElement>("#portal-content")?.focus({ preventScroll: true });
     if (activeLink) {
@@ -787,15 +633,6 @@ export class PortalApp {
       if (button) this.setPortalMenu(button, button.getAttribute("aria-expanded") !== "true");
     }
     if (action === "retry") void this.route();
-    if (action === "retry-correlation") {
-      const region = target.closest<HTMLElement>("[data-correlation-finding]");
-      const id = region?.dataset.correlationFinding;
-      if (region && id) void this.loadCorrelation(id, this.renderGeneration, region);
-    }
-    if (action === "clear-filters") {
-      const { cluster, environment, business, group } = parseFindingFilters(window.location.hash);
-      this.navigateFindingFilters({ cluster, environment, business, group });
-    }
   }
 
   /** 同步移动栏目状态，并在菜单和触发按钮之间转移键盘焦点。 */
@@ -812,46 +649,6 @@ export class PortalApp {
     } else {
       button.focus();
     }
-  }
-
-  private handleFilterChange(event: Event): void {
-    const target = event.target;
-    if (!(target instanceof HTMLSelectElement)) return;
-    if (target.hasAttribute("data-role-directory")) {
-      const field = target.form?.elements.namedItem("cluster");
-      if (field instanceof HTMLInputElement && target.value) field.value = target.value;
-      return;
-    }
-    if (!target.dataset.filter) return;
-
-    const filters = parseFindingFilters(window.location.hash);
-    const value = target.value || undefined;
-    const scopeKey = [...scopeDimensions, "cluster" as const].find((key) => key === target.dataset.filter);
-    if (scopeKey) {
-      const next = changeFindingScope(this.clusters ?? [], filters, scopeKey, value);
-      this.navigateFindingFilters(next);
-      return;
-    }
-    switch (target.dataset.filter) {
-      case "namespace":
-        filters.namespace = value;
-        break;
-      case "kind":
-        filters.kind = value;
-        break;
-      case "severity":
-        filters.severity = value as FindingFilters["severity"];
-        break;
-      default:
-        return;
-    }
-
-    this.navigateFindingFilters(filters);
-  }
-
-  private navigateFindingFilters(filters: FindingFilters): void {
-    const view = diagnosticListView(window.location.hash);
-    window.location.hash = `${diagnosticListPaths[view]}?${serializeFindingFilters(filters)}`;
   }
 
   private async login(event: Event): Promise<void> {

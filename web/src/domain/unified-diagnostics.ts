@@ -1,5 +1,5 @@
 import type { WebhookAlert } from "../views/integrations/workspace.ts";
-import type { Finding, Incident, IncidentSeverity, ObservabilityAlert, Severity, ZabbixProblem } from "../api/generated.ts";
+import type { Incident, IncidentSeverity, ObservabilityAlert, Severity, ZabbixProblem } from "../api/generated.ts";
 
 export const diagnosticLevels = { critical: "严重", warning: "警告", info: "信息" } as const;
 export const incidentLevel: Record<IncidentSeverity, Severity> = { P1: "critical", P2: "warning", P3: "info" };
@@ -45,7 +45,7 @@ export function overviewSearch(query: URLSearchParams): URLSearchParams {
     if (value) result.set(key, value);
   }
   const source = query.get("source");
-  if (source === "incident" || source === "finding" || source === "zabbix" || source === "alertmanager" || source === "webhook") result.set("source", source);
+  if (source === "incident" || source === "zabbix" || source === "alertmanager" || source === "webhook") result.set("source", source);
   if (query.get("recent") === "true") result.set("recent", "true");
   if (query.get("alertRecent") === "true") result.set("alertRecent", "true");
   if (days !== 7) result.set("trendDays", String(days));
@@ -66,7 +66,7 @@ type DiagnosticRecord = {
   cluster: string;
   title: string;
   severity: Severity | "";
-  source: "incident" | "finding" | "zabbix" | "alertmanager" | "webhook";
+  source: "incident" | "zabbix" | "alertmanager" | "webhook";
   webhook?: WebhookAlert;
   alert?: ObservabilityAlert;
   problem?: ZabbixProblem;
@@ -75,7 +75,7 @@ type DiagnosticRecord = {
   observed?: string;
 };
 
-type Day = { date: string; incident: number; finding: number; zabbix: number; alertmanager: number; webhook?: number; warning: number; critical: number };
+type Day = { date: string; incident: number; zabbix: number; alertmanager: number; webhook?: number; warning: number; critical: number };
 const dayMs = 86_400_000;
 const utc8OffsetMs = 8 * 3_600_000;
 
@@ -83,9 +83,6 @@ function utc8Date(time: number): string {
   return new Date(time + utc8OffsetMs).toISOString().slice(0, 10);
 }
 
-function findingKey(cluster: string, id: string): string {
-  return JSON.stringify([cluster, id]);
-}
 
 /** Resolve only redirects that end in a visible incident in the same instance. */
 function visibleMergeTarget(item: Incident, byID: ReadonlyMap<string, Incident>): boolean {
@@ -105,22 +102,15 @@ function timestamp(value: string | undefined): number | undefined {
   return Number.isFinite(time) ? time : undefined;
 }
 
-export function aggregateDiagnostics(incidents: Incident[], findings: Finding[], severity?: Severity, now = Date.now(),
+export function aggregateDiagnostics(incidents: Incident[], severity?: Severity, now = Date.now(),
   days: OverviewDays = 7, problems: ZabbixProblem[] = [], alerts: ObservabilityAlert[] = [], webhooks: WebhookAlert[] = []) {
   const incidentByID = new Map(incidents.map((item) => [item.id, item]));
-  const linked = new Set(incidents.flatMap(({ scope, findingId }) =>
-    findingId ? [findingKey(scope.clusterId, findingId)] : []));
-  const uniqueFindings = new Map(findings.map((item) => [findingKey(item.cluster, item.id), item]));
   const rows: DiagnosticRecord[] = [];
   for (const item of incidentByID.values()) {
     if (visibleMergeTarget(item, incidentByID)) continue;
     rows.push({ id: item.id, cluster: item.scope.clusterId, namespace:item.scope.namespace, title: item.title,
       severity: incidentLevel[item.severity], source: "incident", origin: item.source,
       status: item.status, observed: item.firstSeen });
-  }
-  for (const [key, item] of uniqueFindings) {
-    if (!linked.has(key)) rows.push({ id: item.id, cluster: item.cluster, namespace:item.namespace, title: item.problem,
-      severity: item.severity, source: "finding", origin: "K8sGPT", observed: item.createdAt });
   }
 
   for (const problem of problems) {
@@ -138,7 +128,7 @@ export function aggregateDiagnostics(incidents: Incident[], findings: Finding[],
   const daily = new Map<string, Day>();
   for (let offset = days - 1; offset >= 0; offset--) {
     const date = utc8Date(now - offset * dayMs);
-    daily.set(date, { date, incident: 0, finding: 0, zabbix: 0, alertmanager: 0, warning: 0, critical: 0 });
+    daily.set(date, { date, incident: 0, zabbix: 0, alertmanager: 0, warning: 0, critical: 0 });
   }
   const counts: Record<Severity, number> = { critical: 0, warning: 0, info: 0 };
   const records = rows.filter((item) => !severity || item.severity === severity)

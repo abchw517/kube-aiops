@@ -27,7 +27,6 @@ function createForm(clusters: Cluster[], draft: URLSearchParams): string {
   const candidates = clusters.map(({ id, name }) => [id, name] as const);
   if (cluster && !clusters.some(({ id }) => id === cluster)) candidates.push([cluster, cluster]);
   const names = options(candidates, cluster);
-  const finding = draft.get("findingId");
   const asset = draft.get("assetId");
   return `
     <section class="panel incident-create">
@@ -39,7 +38,7 @@ function createForm(clusters: Cluster[], draft: URLSearchParams): string {
           <label>集群实例<select name="clusterId" required><option value="">选择实例</option>${names}</select></label>
           <label>命名空间<select name="namespace" required disabled><option value="">选择命名空间</option></select></label>
           <label>业务 ID<input name="businessId" maxlength="253" value="${escapeHtml(draft.get("businessId"))}" placeholder="共享命名空间时填写"></label>
-          ${finding ? `<p>关联 Finding <code>${escapeHtml(finding)}</code></p>` : asset ?
+          ${asset ?
           `<p>关联资产 <code>${escapeHtml(asset)}</code></p>` : '<label>资源类型<select name="kind"><option value="">命名空间</option><option value="Pod">Pod</option><option value="Deployment">Deployment</option></select></label><label>资源名称<input name="name" maxlength="253" placeholder="指定 Pod 或 Deployment 时填写"></label>'}
           <label class="incident-form-wide">故障描述<textarea name="description" maxlength="1300"></textarea></label>
         </div>
@@ -158,9 +157,8 @@ export function bindIncidentWorkspace(root: HTMLElement, hash: string): void {
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
   if (!cluster || !namespace || !message || !button) return;
 
-  const anchored = draft.get("findingId") ?? undefined;
   const assetId = draft.get("assetId") ?? undefined;
-  if (anchored || assetId) {
+  if (assetId) {
     cluster.disabled = true;
     if (draft.get("namespace")) namespace.innerHTML = options([[draft.get("namespace") ?? "", draft.get("namespace") ?? ""]]);
   }
@@ -180,7 +178,7 @@ export function bindIncidentWorkspace(root: HTMLElement, hash: string): void {
       if (form.isConnected && generation === namespaceRequest) message.textContent = incidentError(error);
     }
   };
-  if (!anchored && !assetId) {
+  if (!assetId) {
     cluster.addEventListener("change", () => void updateNamespaces());
     void updateNamespaces(draft.get("namespace") || undefined);
   }
@@ -203,7 +201,7 @@ export function bindIncidentWorkspace(root: HTMLElement, hash: string): void {
     }
     const body: CreateIncidentInput = {
       title: String(fields.get("title") ?? "").trim(), description: String(fields.get("description") ?? "").trim(),
-      severity: fields.get("severity") as IncidentSeverity, findingId: anchored, assetId,
+      severity: fields.get("severity") as IncidentSeverity, assetId,
       scope: { clusterId: cluster.value, namespace: namespace.value, businessId: String(fields.get("businessId") ?? "").trim() || undefined },
       resource: kind ? { kind, name } : undefined,
     };

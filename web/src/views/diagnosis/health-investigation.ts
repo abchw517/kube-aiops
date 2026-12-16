@@ -4,8 +4,6 @@ import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
 import { javaRuntimePaths, javaWorkbenchLink } from "../../domain/diagnostic-routes.ts";
 import { incidentHref } from "./incident-filters.ts";
 import { bindRcaPage, loadRcaPage } from "./incident-rca.ts";
-import { renderCorrelationError, renderCorrelationEvidence, renderCorrelationSection } from "./correlation.ts";
-import { bindFindingReview, findingReviewPanel, findingReviewTrigger } from "./finding-review.ts";
 import { recentSources, recordDate, recordStatus, recordTags, recordTarget, type RecentRecord } from "./recent-records.ts";
 
 const button = (action: string, label: string, tone = "") => `<button type="button" class="btn ${tone}" data-workbench="${action}">${label}</button>`;
@@ -14,7 +12,7 @@ function required<T extends HTMLElement>(root: ParentNode, selector: string): T 
   if (!element) throw new Error(`Missing recent diagnosis element: ${selector}`);
   return element;
 }
-const aiTitle = (row: RecentRecord) => row.source === "finding" ? "Finding AI 复核" : row.source === "incident" ? "事件 RCA" : "AI 深度调查";
+const aiTitle = (row: RecentRecord) => row.source === "incident" ? "事件 RCA" : "AI 深度调查";
 const card = (title: string, content: string) => `<section class="card"><h3>${title}</h3>${content}</section>`;
 const fields = (items: [string, string | undefined][]) => `<dl class="meta">${items.map(([key, value]) => `<dt>${key}</dt><dd>${h(value || "—")}</dd>`).join("")}</dl>`;
 
@@ -75,7 +73,7 @@ function healthAnalysis(result: HealthInvestigation, row: RecentRecord) {
 }
 
 export function bindHealthInvestigation(root: HTMLElement, rows: RecentRecord[], lifetime: AbortSignal,
-  query: URLSearchParams, canReview: (row: RecentRecord) => boolean): void {
+  query: URLSearchParams): void {
   root.addEventListener("click", event => {
     const opener = event.target instanceof Element && event.target.closest<HTMLElement>("[data-recent-record]");
     if (opener instanceof HTMLAnchorElement && (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
@@ -83,20 +81,18 @@ export function bindHealthInvestigation(root: HTMLElement, rows: RecentRecord[],
     const row = rows[Number(opener.dataset.recentRecord)];
     if (!row) return;
     event.preventDefault();
-    openRecord(root, opener, row, lifetime, query, canReview(row));
+    openRecord(root, opener, row, lifetime, query);
   }, {signal:lifetime});
 }
 
-function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, lifetime: AbortSignal, query: URLSearchParams, review: boolean) {
+function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, lifetime: AbortSignal, query: URLSearchParams) {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, lifetime]);
   const client = createOverviewClient(signal);
-  const finding = row.source === "finding";
   const incident = row.source === "incident";
   const health = row.source === "zabbix" || row.source === "alertmanager" || row.source === "webhook";
-  const showAI = health || incident || review;
+  const showAI = health || incident;
   const incidentURL = incidentHref(row.id, query.toString(), true);
-  const findingURL = `#/findings/${encodeURIComponent(row.id)}?${new URLSearchParams({cluster:row.cluster,from:"overview",return:query.toString()})}`;
   const host = document.createElement("div");
   host.className = "recent-workspace";
   host.innerHTML = `<dialog id="workbench" aria-labelledby="record-title">
@@ -106,13 +102,13 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
     <div class="drawer-body"><div data-record-detail>
       ${card("问题详情", fields([["记录编号",row.problem?.eventId ?? row.id],["来源",recentSources[row.source]],
         ["主机或实例",recordTarget(row)],["所属范围",scopeOf(row)],["首次发现",`${recordDate(row)} · UTC+8`],["处置状态",recordStatus(row)]]))}
-      ${card(finding ? "K8sGPT 原始诊断" : incident ? "事件记录" : "原始告警", `<pre class="pre" tabindex="-1" data-finding-explanation>${h(row.title)}</pre>${health ? snapshot(row) : ""}`)}
+      ${card(incident ? "事件记录" : "原始告警", `<pre class="pre" tabindex="-1" data-event-explanation>${h(row.title)}</pre>${health ? snapshot(row) : ""}`)}
       ${health ? card("关联证据", `<details class="evidence" data-health-snapshot><summary>${h(row.origin)} 告警快照 · 1 条</summary><div class="inside">${snapshot(row)}</div></details>`) :
         `<div data-record-enrichment><p role="status" class="notice">正在读取详细记录…</p></div>`}
       ${row.alert?.javaSuggestion && row.alert.sourceId ? card("Java 运行时诊断", `${button("java-check","核对 JVM 诊断目标")}<div data-java-alert-suggestion aria-live="polite"></div>`) : ""}
-      ${finding || incident ? `<a class="btn" href="${h(incident ? incidentURL : findingURL)}">打开完整${incident ? "故障事件" : "诊断结果"}</a>` : ""}
+      ${incident ? `<a class="btn" href="${h(incidentURL)}">打开完整故障事件</a>` : ""}
       </div><div data-record-ai hidden><section class="card"><div class="row between"><h3>${aiTitle(row)}</h3><span class="pill ai">只读证据</span></div>
-        <p class="muted">${finding ? "基于当前 Finding 和关联证据复核，可补充现场观察。" : incident ? "按事件范围核对关联告警、变更和时间线。" : "使用当前告警及其授权范围内的证据。"}</p>
+        <p class="muted">${incident ? "按事件范围核对关联告警、变更和时间线。" : "使用当前告警及其授权范围内的证据。"}</p>
         <p class="cycle">${h(scopeOf(row) || recordTarget(row))}</p></section>
         <div data-investigation-content></div></div></div>
     <footer class="drawer-foot row between"><small>${h(recordDate(row))} · UTC+8</small><div class="actions" data-workbench-actions></div></footer></dialog>`;
@@ -136,20 +132,11 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
     if (activeTab === "ai") {
       markup = button("detail","返回详情","quiet");
       if (health && sourceId) markup += request ? button("cancel","取消调查","danger") : button("run",runLabel,"primary");
-      if (finding && review) markup += button("assess","发起 AI 复核","primary");
       if (incident && investigation.querySelector("[data-rca-start]")) markup += button("run-rca","运行事件 RCA","primary");
     }
     actions.innerHTML = markup;
-    if (activeTab === "ai" && finding) syncFindingControls();
   }
 
-  const syncFindingControls = () => {
-    const trigger = actions.querySelector<HTMLButtonElement>("[data-workbench=assess]");
-    const assess = investigation.querySelector<HTMLButtonElement>("[data-review-action=assess]");
-    if (!trigger) return;
-    trigger.disabled = !assess || assess.disabled;
-    trigger.textContent = assess?.textContent?.trim() || "发起 AI 复核";
-  };
 
   function select(tab: "ai" | "detail", focus = true) {
     activeTab = tab;
@@ -159,23 +146,12 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
     for (const item of dialog.querySelectorAll<HTMLButtonElement>(".drawer-tabs button")) item.setAttribute("aria-pressed",String(item.dataset.workbench === tab));
     if (tab === "ai" && !aiLoaded) {
       aiLoaded = true;
-      if (finding && review) mountFindingReview();
       if (incident) void mountRca();
     }
     refreshActions();
     if (focus) dialog.querySelector<HTMLElement>(`.drawer-tabs [data-workbench=${tab}]`)?.focus();
   }
 
-  function mountFindingReview() {
-    investigation.innerHTML = `${findingReviewTrigger()}<div data-review-saved hidden></div>${findingReviewPanel(true)}`;
-    const trigger = investigation.querySelector<HTMLElement>("[data-review-action=toggle]");
-    if (trigger) trigger.hidden = true;
-    investigation.querySelector("#finding-review")?.removeAttribute("hidden");
-    bindFindingReview(dialog,row.id,row.cluster,{signal, onEvidence: () => select("detail",false)});
-    const observer = new MutationObserver(syncFindingControls);
-    observer.observe(investigation,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
-    signal.addEventListener("abort",()=>observer.disconnect(),{once:true});
-  }
 
   async function mountRca(hash = incidentURL) {
     investigation.innerHTML = '<p class="notice" role="status">正在读取事件 RCA…</p>';
@@ -199,18 +175,10 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
     const extra = detail.querySelector<HTMLElement>("[data-record-enrichment]");
     if (!extra) return;
     try {
-      if (finding) {
-        const item = await client.getFinding({id:row.id,cluster:row.cluster});
-        if (signal.aborted) return;
-        extra.innerHTML = card("资源范围",fields([["集群",item.cluster],["命名空间",item.namespace ?? item.resource.namespace],["资源",item.resource.name]])) +
-          renderCorrelationSection(row.id);
-        const explanation = detail.querySelector("[data-finding-explanation]");
-        if (explanation) explanation.textContent = item.originalDetails || item.details || item.problem;
-        await loadFindingEvidence();
-      } else if (incident) {
+      if (incident) {
         const {incident:item,actions: caps} = await client.getIncident({id:row.id});
         if (signal.aborted) return;
-        const explanation = detail.querySelector("[data-finding-explanation]");
+        const explanation = detail.querySelector("[data-event-explanation]");
         if (explanation) explanation.textContent = item.description || item.title;
         extra.innerHTML = card("资源范围",fields([["环境",item.scope.environmentId],["业务",item.scope.businessId],["集群",item.scope.clusterId],["命名空间",item.scope.namespace]])) +
           '<div data-incident-refs></div>';
@@ -225,17 +193,6 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
     }
   }
 
-  async function loadFindingEvidence() {
-    const target = detail.querySelector<HTMLElement>("[data-correlation-finding]");
-    if (!target) return;
-    target.setAttribute("aria-busy","true");
-    try {
-      const evidence = await client.getFindingCorrelation({id:row.id,cluster:row.cluster});
-      if (!signal.aborted) target.innerHTML = renderCorrelationEvidence(evidence);
-    } catch (error) {
-      if (!signal.aborted) target.innerHTML = renderCorrelationError(error);
-    } finally { target.removeAttribute("aria-busy"); }
-  }
 
   let javaSuggestion: JavaRuntimeAlertSuggestion | undefined;
   let checkingJava = false;
@@ -331,12 +288,10 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
       case "java-check": void checkJava(false); break;
       case "java-confirm": void checkJava(true); break;
       case "cancel": request?.abort(); break;
-      case "assess": investigation.querySelector<HTMLButtonElement>("[data-review-action=assess]")?.click(); break;
       case "retry-detail": void loadDetail(); break;
       case "run-rca": investigation.querySelector<HTMLFormElement>("[data-rca-start]")?.requestSubmit(); break;
       case "retry-rca": void mountRca(); break;
     }
-    if (event.target.closest("[data-action=retry-correlation]")) { event.stopPropagation(); void loadFindingEvidence(); }
     const link = event.target.closest<HTMLAnchorElement>("[data-embedded-rca-link]");
     if (link && event instanceof MouseEvent && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();

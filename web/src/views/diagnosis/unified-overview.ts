@@ -3,7 +3,7 @@ import { renderPagination } from "../../components/pagination.ts";
 import { readWebhookAlerts } from "../integrations/workspace.ts";
 import { bindHealthInvestigation } from "./health-investigation.ts";
 import { createOverviewClient } from "../../api/client.ts";
-import { ApiError, type Cluster, type Finding, type Incident, type Severity, type ZabbixHealth, type ZabbixProblems } from "../../api/generated.ts";
+import { ApiError, type Cluster, type Incident, type Severity, type ZabbixHealth, type ZabbixProblems } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
 import { diagnosticListPaths } from "../../domain/diagnostic-routes.ts";
 import { aggregateDiagnostics, diagnosticLevels, incidentLevel, maxOverviewPageSize, overviewDays, overviewLevel, overviewPageSize, overviewPageSizes,
@@ -90,7 +90,7 @@ function renderScope(clusters: Cluster[], query: URLSearchParams, severity: Seve
     <form class="overview-toolbar" data-unified-filters aria-label="诊断总览筛选">
     <button class="overview-filter-toggle" type="button" aria-expanded="false" aria-controls="overview-fields">范围筛选</button>
     <div id="overview-fields">
-    <label>来源<select name="source">${choices([["", "全部来源"], ["incident", "故障事件"], ["finding", "K8sGPT"],
+    <label>来源<select name="source">${choices([["", "全部来源"], ["incident", "故障事件"],
       ...(hasZabbix ? [["zabbix", "Zabbix"] as [string, string], ["alertmanager", "Alertmanager"] as [string, string], ["webhook", "Webhook"] as [string, string]] : [])], query.get("source") ?? "")}</select></label>
     <label>环境<select name="environmentId">${scopeChoices("environment")}</select></label>
     <label>业务<select name="businessId">${scopeChoices("business")}</select></label>
@@ -120,18 +120,17 @@ function scopeValue(label: string | undefined, kind: "environment" | "business",
 
 function sourceLabel(source: string | null, hasZabbix: boolean): string {
   if (source === "incident") return "故障事件";
-  if (source === "finding") return "K8sGPT";
   if (source === "alertmanager") return "Alertmanager";
   if (source === "webhook") return "Webhook";
   if (source === "zabbix") return "Zabbix";
-  return hasZabbix ? "故障事件、K8sGPT、Zabbix 与 Alertmanager" : "故障事件与 K8sGPT";
+  return hasZabbix ? "故障事件、Zabbix 与 Alertmanager" : "故障事件";
 }
 
 const coverageLabels: Record<Coverage, string> = {
   complete: "", partial: "覆盖不完整", unavailable: "暂不可用", restricted: "当前权限无法读取",
 };
 
-export async function loadUnifiedOverview(hash: string, canReadIncidents: boolean, signal: AbortSignal, canReadZabbix = false, findingAI = false, reviewAccess = false) {
+export async function loadUnifiedOverview(hash: string, canReadIncidents: boolean, signal: AbortSignal, canReadZabbix = false) {
   const query = overviewSearch(new URLSearchParams(hash.split("?")[1]));
   const cluster = query.get("clusterId");
   const severity = overviewLevel(query.get("severity"));
@@ -140,7 +139,6 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
   const businessId = query.get("businessId") ?? undefined;
   const source = query.get("source");
   const tryIncidents = !source || source === "incident";
-  const tryFindings = !source || source === "finding";
   const tryZabbix = canReadZabbix && (!source || source === "zabbix");
   const client = createOverviewClient(signal);
   const tryAlerts = canReadZabbix && (!source || source === "alertmanager");
@@ -151,11 +149,9 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
     if (error instanceof ApiError && error.status === 401) throw error;
     return undefined;
   };
-  const [incident, finding, catalog, zabbix, zabbixCatalog, alerts, webhook] = await Promise.all([
+  const [incident, catalog, zabbix, zabbixCatalog, alerts, webhook] = await Promise.all([
     tryIncidents && canReadIncidents ? readPages<Incident>((cursor) =>
       client.listIncidents({ clusterId: cluster ?? undefined, environmentId, businessId, limit: 100, continue: cursor }))
-      : { items: [], coverage: "restricted" as const },
-    tryFindings ? readPages<Finding>((cursor) => client.listFindings({ cluster: cluster || "*", limit: 100, continue: cursor }))
       : { items: [], coverage: "restricted" as const },
     client.listClusters().then(({ items }) => items, (error: unknown) => {
       if (error instanceof ApiError && error.status === 401) throw error;
@@ -174,7 +170,6 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
   ]);
   const sources = [
     ...(tryIncidents ? [["故障事件", incident.coverage] as const] : []),
-    ...(tryFindings ? [["K8sGPT", finding.coverage] as const] : []),
   ];
   const coverage = sources.filter(([, state]) => state !== "complete").map(([name, state]) => `${name}：${coverageLabels[state]}`);
   const withinZabbixScope = ({ scope }: { scope: ZabbixHealth["scope"] }) =>
@@ -209,19 +204,12 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
       tryAlerts && !alerts) || sources.some(([, state]) => state === "partial" || state === "unavailable") ||
     (tryZabbix && !zabbix) || zabbix?.truncated === true || zabbixSources.some(item => item.health !== "available");
   const sourceScopes = zabbixCatalog?.sources ?? zabbix?.sources ?? [];
-  const byCluster = new Map(catalog.map(item => [item.id, item]));
-  const findingRows = finding.items.filter(item => {
-    const metadata = byCluster.get(item.cluster);
-    return (!environmentId || scopeValue(metadata?.environment, "environment", sourceScopes) === environmentId)
-      && (!businessId || scopeValue(metadata?.business, "business", sourceScopes) === businessId);
-  });
   const notice = coverage.length ? `<div class="overview-notice" role="status"><span>${escapeHtml(coverage.join("；"))}。${hasData && incomplete ? "仅统计已获取记录。" : ""}</span>
     ${incomplete ? '<button type="button" class="button secondary" data-action="retry">重试</button>' : ""}</div>` : "";
   const now = Date.now();
-  const data = aggregateDiagnostics(incident.items, findingRows, severity, now, 30, problems, alerts?.items, webhook?.items);
+  const data = aggregateDiagnostics(incident.items, severity, now, 30, problems, alerts?.items, webhook?.items);
   const trend: Trend = { data, now, incomplete, available: hasData, sources: [] };
   if (incident.coverage === "complete" || incident.coverage === "partial") trend.sources.push("incident");
-  if (finding.coverage === "complete" || finding.coverage === "partial") trend.sources.push("finding");
   if (problems.length || zabbixSources.some(item => item.hasSnapshot)) trend.sources.push("zabbix");
   if (alertSources.some(item => item.syncedAt)) trend.sources.push("alertmanager");
   if (webhook?.items.length) trend.sources.push("webhook");
@@ -229,9 +217,8 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
   const renderWindow = (days: OverviewDays) => renderOverviewTrend(trend, days,
     window => overviewHref(query, { trendDays: String(window) })) + (alertCoverage.length
     ? `<p class="overview-chart-note">Alertmanager 从 ${new Date(Math.min(...alertCoverage) * 1000).toLocaleString("zh-CN")} 起有平台采集记录。</p>` : "");
-  const canReview = (row: RecentRecord) => row.cluster === "local" ? findingAI : reviewAccess && byCluster.get(row.cluster)?.reviewEnabled === true;
   const recentTotal = () => filterRecent(data.records, query).length;
-  const renderRecords = () => renderRecent(data.records, query, canReadIncidents, incomplete, hasData, canReview);
+  const renderRecords = () => renderRecent(data.records, query, canReadIncidents, incomplete, hasData);
   const html = `<section class="unified-overview" aria-label="诊断概况">
     ${renderScope(catalog, query, severity, canReadZabbix, sourceScopes)}${notice}${renderMetrics(counts, query, severity)}
     <div class="overview-analytics">
@@ -246,9 +233,9 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
     section?.addEventListener("click", event=>{
       const el=event.target instanceof Element?event.target.closest<HTMLElement>("[data-agent-recent]"):null;
       const row=data.records[Number(el?.dataset.agentRecent)];
-      if(el&&row)el.dispatchEvent(new CustomEvent("assistant-record",{bubbles:true,detail:recentTarget(row,canReview(row))}));
+      if(el&&row)el.dispatchEvent(new CustomEvent("assistant-record",{bubbles:true,detail:recentTarget(row)}));
     },{signal:lifetime});
-    if (section) bindHealthInvestigation(section, data.records, lifetime, query, canReview);
+    if (section) bindHealthInvestigation(section, data.records, lifetime, query);
   } };
 }
 
@@ -310,15 +297,12 @@ function renderDistribution(data: Overview | undefined, query: URLSearchParams, 
 }
 
 function renderRecent(rows: Overview["records"], query: URLSearchParams, canReadIncidents: boolean, incomplete: boolean, available: boolean,
-  canReview: (row: RecentRecord) => boolean) {
+) {
   const eventQuery = new URLSearchParams(query);
   for (const key of ["trendDays", "source", "recent", "alertRecent", "recentPage", "recentPageSize", ...recentFilters]) eventQuery.delete(key);
-  const findingsQuery = new URLSearchParams();
   const cluster = query.get("clusterId");
   const severity = overviewLevel(query.get("severity"));
-  if (cluster) findingsQuery.set("cluster", cluster);
   if (severity) {
-    findingsQuery.set("severity", severity);
     const entry = Object.entries(incidentLevel).find(([, level]) => level === severity);
     if (entry) eventQuery.set("severity", entry[0]);
   }
@@ -330,24 +314,22 @@ function renderRecent(rows: Overview["records"], query: URLSearchParams, canRead
   const results = filtered.slice(start, end).map(({row,index}) => {
     const date = recordDate(row).split(" ");
     const origin = recentSources[row.source];
-    const full = row.source === "incident" ? incidentHref(row.id, query.toString(), true) : row.source === "finding" ?
-      href(`${diagnosticListPaths.findings}/${encodeURIComponent(row.id)}`, new URLSearchParams({cluster:row.cluster,from:"overview",return:query.toString()})) : "";
+    const full = row.source === "incident" ? incidentHref(row.id,query.toString(),true) : "";
     const title = full ? `<a href="${escapeHtml(full)}" data-overview-return class="problem" data-recent-record="${index}">${escapeHtml(row.title)}</a>` :
       `<button type="button" class="problem" data-recent-record="${index}" aria-label="${escapeHtml(row.title)}，${escapeHtml(recordTarget(row))}">${escapeHtml(row.title)}</button>`;
-    const ai = row.source === "finding" ? "AI 复核" : row.source === "incident" ? "事件 RCA" : "AI 调查";
+    const ai = row.source === "incident" ? "事件 RCA" : "AI 调查";
     return `<div class="record" role="listitem">
       <div class="recent-title">${title}</div><div class="chips">${recordTags(row)}</div>
       <div class="recent-target">${escapeHtml(recordTarget(row))}</div><div class="origin">${origin}</div>
       <div class="time"><time datetime="${escapeHtml(row.observed)}">${escapeHtml(date[0])}<small>${escapeHtml(date[1])}</small></time></div>
       <div class="actions"><button type="button" class="btn" data-recent-record="${index}">查看详情</button>
-        ${row.source !== "finding" || canReview(row) ? `<button type="button" class="btn ai" data-recent-record="${index}" data-recent-ai>${ai}</button>` : ""}
+        <button type="button" class="btn ai" data-recent-record="${index}" data-recent-ai>${ai}</button>
         <button type="button" class="btn" data-agent-recent="${index}" aria-label="带入诊断助手">✦ 助手</button></div>
     </div>`;
   }).join("");
   return `<section class="overview-records recent-workspace panel" aria-labelledby="overview-recent-title">
     <header class="overview-record-heading row"><div><h2 id="overview-recent-title" tabindex="-1">最近诊断</h2></div><div class="row" data-recent-count aria-live="polite">${recentCount(filtered, available, incomplete)}</div><div class="actions overview-actions">
-      <a class="btn" href="${escapeHtml(href(diagnosticListPaths.events, canReadIncidents ? eventQuery : findingsQuery))}">查看故障事件</a>
-      <a class="btn" href="${escapeHtml(href(diagnosticListPaths.findings, findingsQuery))}">查看原有诊断结果</a></div></header>
+      ${canReadIncidents ? `<a class="btn" href="${escapeHtml(href(diagnosticListPaths.events,eventQuery))}">查看故障事件</a>` : ""}</div></header>
     <section class="recent-list" aria-label="最近诊断记录">
       <div class="filters"><input type="search" data-recent-filter="recentText" aria-label="搜索诊断" placeholder="搜索问题、主机或实例" maxlength="120" value="${escapeHtml(query.get("recentText"))}">
         ${select("recentSource","来源",recentSources)}${select("recentLevel","级别",recentLevels)}

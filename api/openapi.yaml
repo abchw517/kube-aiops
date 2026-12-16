@@ -136,7 +136,8 @@ paths:
     get:
       tags: [Findings]
       operationId: listFindings
-      summary: List normalized K8sGPT findings
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       parameters:
         - $ref: '#/components/parameters/FindingCollectionClusterQuery'
         - $ref: '#/components/parameters/FindingEnvironmentQuery'
@@ -162,6 +163,12 @@ paths:
             type: string
             minLength: 1
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: "Finding page. Empty results are represented as items: []."
           content:
@@ -184,7 +191,8 @@ paths:
     get:
       tags: [Findings]
       operationId: summarizeFindings
-      summary: Summarize normalized K8sGPT findings
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       parameters:
         - $ref: '#/components/parameters/FindingCollectionClusterQuery'
         - $ref: '#/components/parameters/FindingEnvironmentQuery'
@@ -195,6 +203,12 @@ paths:
         - $ref: '#/components/parameters/SeverityQuery'
         - $ref: '#/components/parameters/ProblemQuery'
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Finding summary.
           content:
@@ -215,11 +229,18 @@ paths:
     get:
       tags: [Findings]
       operationId: getFinding
-      summary: Read one normalized K8sGPT finding
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       parameters:
         - $ref: '#/components/parameters/FindingIDPath'
         - $ref: '#/components/parameters/ClusterQuery'
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Finding detail.
           content:
@@ -240,7 +261,8 @@ paths:
     get:
       tags: [Correlation]
       operationId: getFindingCorrelation
-      summary: Read bounded sanitized observability evidence correlated to one resolved Finding
+      deprecated: true
+      summary: 已下架，请使用故障事件或历史诊断归档
       description: >-
         Resolves the Finding first, derives its real cluster/namespace/resource scope, authorizes
         correlations:read on that scope, and executes only fixed backend-owned adapters. The client
@@ -249,6 +271,12 @@ paths:
         - $ref: '#/components/parameters/FindingIDPath'
         - $ref: '#/components/parameters/ClusterQuery'
       responses:
+        '410':
+          description: 在线诊断来源已退役
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Safe correlation bundle. Individual disabled or unavailable sources are explicit.
           content:

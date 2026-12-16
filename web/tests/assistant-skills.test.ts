@@ -78,18 +78,17 @@ test("recent records retain identity and only the title is shortened", () => {
       id: "id",
       cluster: "dev",
       namespace: "app",
-      source: "finding",
-      origin: "K8sGPT",
+      source: "incident",
+      origin: "manual",
       title: `重启\n${"x".repeat(250)}`,
       severity: "warning",
       time: 1,
     },
-    true,
   );
   assert.equal(t.title, "重启");
   assert.equal(t.id, "id");
-  assert.equal(targetSkill(t), "pod");
-  assert.equal(routeQuestion("当前诊断下一步是什么？", { ...conversation, target: t }), "ask");
+  assert.equal(targetSkill(t), "rca");
+  assert.equal(routeQuestion("当前诊断下一步是什么？", { ...conversation, target: t }), "rca");
   assert.equal(routeQuestion("查看日志", { ...conversation, target: t }), "logs");
   assert.ok(shortTitle("x".repeat(500)).length <= 68);
 });

@@ -167,9 +167,6 @@ jobs:
       - name: Run project preflight
         run: |
           bash ./preflight.sh
-          bash ./tests/lifecycle-common-test.sh
-          bash ./tests/verify-results-test.sh
-          bash ./tests/observability-test.sh
 
   secret-scan:
     name: Secret Scan

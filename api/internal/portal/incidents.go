@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -20,9 +19,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
-	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
-	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
 
 func configureIncidents(ctx context.Context, store *identitystore.Store, admin *permissions.Admin, sessions *identity.Sessions, o *onboarding, local correlation.Correlator) (*incident.Server, error) {
@@ -226,39 +223,9 @@ func (o *onboarding) resolveIncident(ctx context.Context, p identity.Principal, 
 	resource := finding.ResourceRef{APIVersion: "v1", Kind: "Namespace", Namespace: scope.Namespace, Name: scope.Namespace}
 	var first time.Time
 	if req.FindingID != "" {
-		if req.Resource != (finding.ResourceRef{}) {
-			return incident.Incident{}, incident.ErrBadScope
-		}
-		allowed, err := admin.AuthorizeBusinessOperation(ctx, p, catalog.FindingRead, authorization.CapabilityFindingsRead,
-			authorization.NamespaceScope(scope.ClusterID, scope.Namespace), false, scope.BusinessID)
-		if err != nil {
-			return incident.Incident{}, err
-		}
-		if !allowed {
-			return incident.Incident{}, incident.ErrForbidden
-		}
-		f, err := target.Backend.GetFinding(ctx, req.FindingID)
-		var apiErr *kubernetes.APIError
-		if errors.As(err, &apiErr) && apiErr.StatusCode == 404 {
-			return incident.Incident{}, incident.ErrNotFound
-		}
-		if err != nil {
-			return incident.Incident{}, err
-		}
-		f, err = sanitizer.Default().Finding(f)
-		if err != nil {
-			return incident.Incident{}, err
-		}
-		if f.Cluster != scope.ClusterID || f.Namespace != scope.Namespace || f.Resource.Namespace != "" && f.Resource.Namespace != scope.Namespace || f.Resource.Kind == "" || f.Resource.Name == "" {
-			return incident.Incident{}, incident.ErrNotFound
-		}
-		resource = f.Resource
-		resource.Namespace = scope.Namespace
-		first, _ = time.Parse(time.RFC3339Nano, f.CreatedAt)
-		if first.After(time.Now()) {
-			first = time.Time{}
-		}
-	} else {
+		return incident.Incident{}, incident.ErrBadScope
+	}
+	{
 		namespaces, err := target.Backend.ListNamespaces(ctx)
 		if err != nil {
 			return incident.Incident{}, err

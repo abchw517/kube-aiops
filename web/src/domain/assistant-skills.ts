@@ -12,9 +12,6 @@ export const modules = [
 ] as const;
 export interface AssistantAccess {
   wiki: boolean;
-  chat: boolean;
-  localReview: boolean;
-  review: boolean;
   incidents: boolean;
   java: boolean;
   javaAudit: boolean;
@@ -31,7 +28,6 @@ export type Target = {
   cluster: string;
   namespace?: string;
   title: string;
-  chat?: boolean;
   sourceId?: string;
   podUid?: string;
   container?: string;
@@ -57,7 +53,7 @@ export interface AgentAnswer {
   choices?: AgentChoice[];
   evidence?: string;
   follow?: Skill[];
-  channel?: "wiki" | "finding";
+  channel?: "wiki";
   scopeLabel?: string;
 }
 export interface Turn {
@@ -125,7 +121,7 @@ export function availableSkills(a: AssistantAccess, mode: Conversation["mode"]):
     return true;
   });
 }
-export function recentTarget(row: RecentRecord, review: boolean): Target {
+export function recentTarget(row: RecentRecord): Target {
   return {
     kind: row.source,
     id: row.id,
@@ -133,13 +129,10 @@ export function recentTarget(row: RecentRecord, review: boolean): Target {
     title: shortTitle(row.title),
     namespace: row.namespace ?? row.alert?.namespace ?? row.webhook?.scope.namespace,
     sourceId: row.problem?.sourceId ?? row.alert?.sourceId ?? row.webhook?.sourceId,
-    chat: review,
   };
 }
 export function targetSkill(target: Target): Skill {
   switch (target.kind) {
-    case "finding":
-      return "pod";
     case "incident":
       return "rca";
     case "java":
@@ -183,7 +176,6 @@ export function routeQuestion(q: string, thread: Conversation, selected?: Skill)
   ];
   const match = patterns.find(([re]) => re.test(q));
   if (match) return match[1];
-  if (thread.target?.kind === "finding") return "ask";
   if (/5xx|网关错误/i.test(q)) return "gw";
   if (/镜像拉取|ImagePullBackOff/i.test(q)) return "image";
   if (/Pod|频繁重启/i.test(q)) return "pod";

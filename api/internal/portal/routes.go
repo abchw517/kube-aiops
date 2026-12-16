@@ -36,6 +36,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		}
 	}
 	if managed != nil {
+		registerArchive(mux, a, s, managed)
 		registerJavaSessionRoutes(mux, a, s, managed)
 		registerJavaImageRoutes(mux, a, s, managed.store)
 		registerJavaRuntimePolicyRoutes(mux, a, s, managed)

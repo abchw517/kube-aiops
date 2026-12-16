@@ -1,6 +1,5 @@
 const anchor = Math.floor(Date.now() / 60_000) * 60;
 const timestamp = (seconds) => new Date(seconds * 1000).toISOString();
-const resultBase = "/apis/core.k8sgpt.ai/v1alpha1/namespaces/k8sgpt-operator-system/results";
 
 const cases = [
   {
@@ -26,21 +25,6 @@ const cases = [
     status: { replicas: 3, readyReplicas: 1, availableReplicas: 1 },
   },
 ];
-
-function resultFor(item) {
-  return {
-    metadata: {
-      name: item.id,
-      namespace: "k8sgpt-operator-system",
-      creationTimestamp: timestamp(item.time),
-      labels: {
-        "k8sgpts.k8sgpt.ai/name": "k8sgpt-engine",
-        "k8sgpts.k8sgpt.ai/namespace": "k8sgpt-operator-system",
-      },
-    },
-    spec: { targetRef: item.resource, error: [{ text: item.problem }], details: item.details },
-  };
-}
 
 function eventFor(item) {
   return {
@@ -84,11 +68,6 @@ function queryResponse(resultType, result) {
 
 export function fixtureResponse(url) {
   const path = url.pathname;
-  if (path === resultBase) return { metadata: {}, items: cases.map(resultFor) };
-  if (path.startsWith(`${resultBase}/`)) {
-    const item = cases.find((entry) => path === `${resultBase}/${entry.id}`);
-    return item ? resultFor(item) : undefined;
-  }
   if (path === "/api/v1/namespaces") {
     return { items: cases.map(({ resource }) => ({ metadata: { name: resource.namespace } })) };
   }
@@ -131,4 +110,17 @@ export function fixtureResponse(url) {
       filters.every((filter) => Object.entries(alert.labels).some(([name, value]) => filter === `${name}="${value}"`)));
   }
   return undefined;
+}
+
+// These read-only incidents live exclusively in the demo HTTP server.
+export function demoIncident(path) {
+ const base="/api/v1/diagnostics/incidents";
+ const items=cases.map((c,i)=>({id:c.id,title:c.problem,description:c.details,version:1,displayKey:"DEMO-"+(i+1),status:"pending",source:"manual",severity:i?"P2":"P1",firstSeen:timestamp(c.time),lastSeen:timestamp(c.time),createdAt:timestamp(c.time),updatedAt:timestamp(c.time),scope:{clusterId:"local",namespace:c.resource.namespace,environmentId:"demo"},resource:c.resource,resourceId:c.resource.name}));
+ if(path===base)return {items,pagination:{},coverage:"complete"};
+ for(const incident of items){
+ const detail=base+"/"+incident.id;
+ if(path===detail)return {incident,actions:{},rcaAccess:{}};
+ if(path===detail+"/evidence")return {items:[{id:"demo",source:"kubernetes-events",kind:"Event",observedAt:incident.firstSeen,collectedAt:incident.firstSeen,state:"available",summary:incident.description}],pagination:{}};
+ if(path.startsWith(detail+"/"))return {items:[],pagination:{}};
+ }
 }

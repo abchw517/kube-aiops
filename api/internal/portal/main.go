@@ -45,6 +45,8 @@ func Run() {
 	if len(os.Args) > 1 {
 		var run func() error
 		switch {
+		case len(os.Args) == 2 && os.Args[1] == "archive-import":
+			run = importArchive
 		case len(os.Args) == 2 && os.Args[1] == "identity-import":
 			run = permissions.Import
 		case len(os.Args) == 2 && os.Args[1] == "admin-reset-password":

@@ -19,7 +19,7 @@ const fixtureMCPClient = {id:"grafana-mcp",version:1,data:{name:"Grafana MCP",pr
 
 let aiBindingDiscoveryAttempts = 0;
 let aiSkills = [];
-const reviewHistory = [];
+
 let observationRequests = 0;
 let knowledgeCandidate;
 let savedInterfaceGrants;
@@ -450,20 +450,7 @@ createServer(async (request, response) => {
   const candidateID = "b".repeat(64);
   const syncRun = {id: "fixture-run", status: "partial", trigger: "manual", started: 1795150900,
     saved: 1, skipped: 0, failed: 1, missing: 0};
-  if (url.pathname === "/api/v1/wiki/finding" && url.searchParams.get("id") === "finding-critical") {
-    if (request.method === "GET") return json(response, 200, {items: [{...wikiDoc, revision: 1, matchReason: "命中 ContainerBackOff"}], links: [], status: "ready", canDraft: true});
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const input = JSON.parse(Buffer.concat(chunks).toString());
-    if (input.action !== "draft" || input.reviewRevision !== 1) return json(response, 409, {});
-    knowledgeCandidate = {
-      id: candidateID, knowledgeId: candidateID, version: 1, baseRevision: 0, status: "draft",
-      document: {title: "镜像拉取案例草稿", cluster: "local", namespace: "payments", documentType: "故障复盘",
-        metadata: {finding: {id: "finding-critical", revision: 1}, resourceType: "Pod",
-          sections: {impact: "Pod 无法拉取镜像", conclusion: reviewHistory[0].conclusion}}},
-    };
-    return json(response, 200, knowledgeCandidate);
-  }
+
   if (url.pathname === "/api/v1/wiki/candidates") return json(response, 200, knowledgeCandidate ? [knowledgeCandidate] : []);
   if (url.pathname === "/api/v1/wiki/governance") return json(response, 200, [{...wikiDoc, pendingFeedback: 1}]);
   if (url.pathname === `/api/v1/wiki/candidates/${candidateID}` && knowledgeCandidate) {
@@ -557,7 +544,7 @@ createServer(async (request, response) => {
     return json(response, 200, {saved:true});
   }
   if (url.pathname === "/api/v1/admin/ai-services" && adminSession) {
-    const model = {source: "finding", sourceId: "local", environmentId: "", businessId: "", clusterId: "local", namespace: "default", model: "accurate-model", service: "https://holmes.example"};
+    const model = {source: "incident", sourceId: "local", environmentId: "", businessId: "", clusterId: "local", namespace: "default", model: "accurate-model", service: "https://holmes.example"};
     const {model: _model, service: _service, ...scope} = model;
     if (url.searchParams.get("action") === "models") {
       if (request.method === "GET") return json(response, 200, modelRegistry);
@@ -630,40 +617,7 @@ createServer(async (request, response) => {
     aiSkills = [entry];
     return json(response, 200, entry);
   }
-  if (url.pathname === "/api/v1/admin/finding-analysis" && adminSession && url.searchParams.get("id") === "finding-critical") {
-    if (request.method === "GET") return json(response, 200, { original: "原始诊断结论", history: reviewHistory, canPublish: true });
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const input = JSON.parse(Buffer.concat(chunks).toString());
-    if (input.revision !== (reviewHistory[0]?.revision ?? 0)) return json(response, 409, {});
-    if (input.action === "assess") {
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 600));
-      if (input.observation && ++observationRequests === 1) return json(response, 504, { code: "AI_PROVIDER_TIMEOUT" });
-      if (input.observation && observationRequests === 2) return json(response, 504, { code: "AI_PROVIDER_TIMEOUT", upstreamStatus: 504 });
-      if (input.observation && observationRequests === 3) return json(response, 504, { code: "AI_REVIEW_DEADLINE_EXCEEDED" });
-      if (input.observation && observationRequests === 4) {
-        response.writeHead(504, { "Content-Type": "text/html" }).end("<h1>Gateway Timeout</h1>");
-        return;
-      }
-      return json(response, 200, {
-        assessment: { state: "insufficient", judgment: input.observation ? "镜像仓库返回 403，仍需核对当前响应。" : "已有历史事件支持排查镜像仓库。", gaps: "当前镜像仓库响应", next: "核对最近一次拉取事件" },
-        evidence: [
-          { source: "kubernetes-events", signalId: "event-critical", title: "ContainerBackOff", time: "2026-09-02T02:59:00Z", historical: true },
-          { source: "prometheus", signalId: "stale-metric", title: "上轮指标", historical: true },
-        ],
-        evidenceState: "available", sources: [{ source: "prometheus", state: "unavailable" }],
-        citations: [{ knowledgeId: "fixture-knowledge", revision: 1, title: "镜像拉取案例" }],
-      });
-    }
-    if (input.action === "chat" && input.messages?.at(-1)?.text === "当前诊断下一步是什么？") {
-      return json(response, 200, {reply: "先核对该 Pod 最近一次镜像拉取事件。"});
-    }
-    if (input.action === "save" && input.observation === "人工确认：镜像仓库拒绝访问") {
-      reviewHistory.unshift({ revision: input.revision + 1, conclusion: input.observation });
-      return json(response, 200, reviewHistory[0]);
-    }
-    return json(response, 400, { error: "invalid fixture evidence" });
-  }
+
   const catalogKind = url.pathname.split("/").at(-1);
   if (catalogKind in catalogs && adminSession) {
     const items = catalogs[catalogKind];
@@ -822,7 +776,7 @@ createServer(async (request, response) => {
       }
       if (change.action === "role-save" && change.name === "接口授权检查" && change.grants?.length === 3 &&
           change.grants.some(({ code, scope }) => code === "system.audit.list" && !scope.environment && !scope.cluster && !scope.business && !scope.namespace) &&
-          ["diagnosis.finding.list", "diagnosis.finding.summary"].every(expected =>
+          ["diagnosis.discovery.clusters", "diagnosis.discovery.namespaces"].every(expected =>
             change.grants.some(({ code, scope }) => code === expected && scope.environment === "testing" && !scope.cluster && !scope.business && !scope.namespace))) {
         savedInterfaceGrants = change.grants;
         response.setHeader("X-Operation-Audit-Ref", "ABCDEFGHIJKLMNOPQRSTUVWXY2");
@@ -887,7 +841,7 @@ createServer(async (request, response) => {
     if (request.method === "POST" && spec.name === "开发环境观察员" && spec.cluster === "local" &&
         JSON.stringify(spec.namespaces) === '["default","payments"]' &&
         JSON.stringify(spec.groups) === '["local:operators","ldap:CN=Readers,DC=example,DC=com"]' &&
-        JSON.stringify(spec.modules) === '["findings:list","correlations:read"]') {
+        JSON.stringify(spec.modules) === '["findings:read","correlations:read"]') {
       role = { ...spec, id: "observer-role", revision: 1 };
       response.writeHead(204).end();
       return;
@@ -901,29 +855,11 @@ createServer(async (request, response) => {
       (url.pathname.startsWith("/api/v1/findings") && url.searchParams.get("cluster") === "restricted")) {
     return json(response, 403, { error: { code: "FORBIDDEN" } });
   }
-  if (url.pathname === "/api/v1/findings/summary") {
-    const filtered = filterFindings(url);
-    return json(response, 200, summarize(filtered));
+  if (url.pathname === "/api/v1/history/diagnoses") {
+    const item = findings.find(r=>r.id===url.searchParams.get("id") && r.cluster===url.searchParams.get("cluster"));
+    return json(response,item?200:404,{item,history:[]});
   }
-  if (url.pathname === "/api/v1/findings") {
-    const limit = Number(url.searchParams.get("limit") ?? "50");
-    const offset = Number(url.searchParams.get("continue") ?? "0");
-    const filtered = filterFindings(url);
-    const next = offset + limit;
-    return json(response, 200, {
-      items: filtered.slice(offset, next),
-      pagination: { limit, continue: next < filtered.length ? String(next) : undefined }
-    });
-  }
-  const correlationPath = url.pathname.match(/^\/api\/v1\/findings\/([^/]+)\/correlation$/);
-  if (correlationPath) return correlationResponse(response, decodeURIComponent(correlationPath[1]), url.searchParams.get("cluster") ?? "local");
-  if (url.pathname.startsWith("/api/v1/findings/")) {
-    const id = decodeURIComponent(url.pathname.split("/").at(-1) ?? "");
-    const cluster = url.searchParams.get("cluster") ?? "local";
-    const finding = findings.find((item) => item.id === id && item.cluster === cluster) ??
-      (["finding-auth", "finding-forbidden"].includes(id) ? { ...findings[0], id } : undefined);
-    return finding ? json(response, 200, finding) : json(response, 404, { error: { code: "FINDING_NOT_FOUND", message: "finding not found" } });
-  }
+  if (url.pathname.startsWith("/api/v1/findings")) return json(response,410,{});
 
   try {
     // HTTP 路径始终使用斜线，避免在 Windows 上把资源请求解析成文件系统根路径。
@@ -939,64 +875,7 @@ createServer(async (request, response) => {
   }
 }).listen(port, "127.0.0.1", () => console.log(`mock server listening on ${port}`));
 
-function correlationResponse(response, id, cluster) {
-  if (id === "finding-auth") return json(response, 401, { error: { code: "UNAUTHORIZED" } });
-  if (id === "finding-forbidden") return json(response, 403, { error: { code: "FORBIDDEN" } });
-  const finding = findings.find((item) => item.id === id && item.cluster === cluster);
-  if (!finding) return json(response, 404, { error: { code: "FINDING_NOT_FOUND" } });
-  if (id === "finding-warning" && cluster === "local" && ++warningEvidenceRequests === 1) {
-    return json(response, 503, { error: { code: "CORRELATION_UNAVAILABLE", message: "private-provider-detail" } });
-  }
-  const signals = id === "finding-critical" ? [
-    { id: "event-critical", source: "kubernetes-events", type: "event", severity: "critical",
-      resource: finding.resource, name: "ContainerBackOff", count: 4, lastSeen: "2026-09-02T02:59:00Z",
-      summary: '<em id="evidence-markup-probe">Rendered as text</em>' },
-    { id: "event-info", source: "kubernetes-events", type: "event", severity: "info", name: "Started" },
-    { id: "log-oom", source: "victorialogs", type: "log", name: "out_of_memory", count: 2 },
-  ] : [];
-  return json(response, 200, {
-    findingId: id,
-    scope: { cluster: finding.cluster, namespace: finding.namespace, resource: finding.resource },
-    window: { start: new Date(Date.parse(finding.createdAt) - 1800_000).toISOString(), end: finding.createdAt },
-    budget: { windowSeconds: 1800, perSourceTimeoutMillis: 4000, maxSignalsPerSource: 50 },
-    sources: [
-      { source: "kubernetes-events", state: id === "finding-critical" ? "partial" : "available" },
-      { source: "prometheus", state: "unavailable" },
-      { source: "victorialogs", state: "available" },
-      { source: "alertmanager", state: "disabled" },
-    ],
-    signals,
-  });
-}
 
-function filterFindings(url) {
-  const selected = url.searchParams.get("cluster") ?? "local";
-  const scope = clusters.filter((cluster) => selected === "*" ?
-    ["environment", "business", "group"].every((key) => !url.searchParams.get(key) || cluster[key] === url.searchParams.get(key)) :
-    selected === cluster.id);
-  const instances = new Set(scope.map(({ id }) => id));
-  return findings.filter((item) => {
-    const severity = url.searchParams.get("severity");
-    const namespace = url.searchParams.get("namespace");
-    const kind = url.searchParams.get("kind");
-    const problem = url.searchParams.get("problem")?.toLowerCase();
-    return instances.has(item.cluster) && (!severity || item.severity === severity) &&
-      (!namespace || item.namespace === namespace) && (!kind || item.resource.kind === kind) &&
-      (!problem || item.problem.toLowerCase().includes(problem));
-  });
-}
-
-function summarize(items) {
-  const summary = { total: items.length, bySeverity: {}, byKind: {}, byNamespace: {} };
-  for (const item of items) {
-    summary.bySeverity[item.severity] = (summary.bySeverity[item.severity] ?? 0) + 1;
-    summary.byKind[item.resource.kind] = (summary.byKind[item.resource.kind] ?? 0) + 1;
-    summary.byNamespace[item.namespace] = (summary.byNamespace[item.namespace] ?? 0) + 1;
-  }
-  return summary;
-}
-
-// 为总览与列表提供依据同一范围筛选的故障夹具。
 function matchingIncidentFixture(query) {
   if (!incidentFixture) return undefined;
   const { scope, status, severity, title } = incidentFixture;

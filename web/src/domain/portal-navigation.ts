@@ -61,10 +61,10 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
       "diagnosis.incidents.rca" : "diagnosis.incident-detail";
     return [page, "diagnosis.incidents"];
   }
-  if (path.startsWith("#/findings/")) return ["diagnosis.finding-detail", "diagnosis.findings"];
+  if (path.startsWith("#/findings/")) return ["diagnosis.finding-detail", "diagnosis.overview"];
   if (path === "#/diagnostics/webhook-alerts") return ["diagnosis.overview", "diagnosis.overview"];
   const view = diagnosticListView(path);
-  const page = view === "overview" ? "diagnosis.overview" : view === "events" ? "diagnosis.incidents" : "diagnosis.findings";
+  const page = view === "overview" ? "diagnosis.overview" : view === "events" ? "diagnosis.incidents" : "diagnosis.overview";
   return [page, page];
 }
 
@@ -77,7 +77,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   const title = registry[pageId]?.label ?? moduleLabel;
   if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], allGroups: [], modules: [] };
   const allowed = [
-    "diagnosis.overview", "diagnosis.incidents", "diagnosis.findings",
+    "diagnosis.overview", "diagnosis.incidents",
     ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : []), ...(state.javaRuntimeAudit ? ["diagnosis.java-operations"] : [])] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),

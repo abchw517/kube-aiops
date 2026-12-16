@@ -20,7 +20,6 @@ FORBIDDEN_VERBS = {
     "update",
 }
 FORBIDDEN_RESOURCES = {"pods/log", "secrets", "serviceaccounts/token"}
-ENGINE_READER = ("Role", "kube-aiops-finding-ai-engine-reader", "k8sgpt-operator-system")
 JAVA_RUNTIME_ROLE = ("Role", "kube-aiops-java-runtime", "java-runtime-lab")
 JAVA_RUNTIME_RULES = [
     {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]},
@@ -102,10 +101,6 @@ def scan(root: pathlib.Path) -> tuple[list[str], int, int]:
                         f"{prefix} rule[{rule_index}] 包含禁止 verbs: {sorted(bad_verbs)}"
                     )
                 bad_resources = resources & FORBIDDEN_RESOURCES
-                if (resource_key(document) == ENGINE_READER and resources == {"secrets"}
-                        and verbs == {"get"} and api_groups == {""}
-                        and rule.get("resourceNames") == ["k8sgpt-openai-secret"]):
-                    bad_resources.discard("secrets")
                 if bad_resources:
                     errors.append(
                         f"{prefix} rule[{rule_index}] 包含禁止 resources: "
@@ -134,9 +129,6 @@ def scan(root: pathlib.Path) -> tuple[list[str], int, int]:
             errors.append(f"{prefix} roleRef.kind 非法: {ref_kind or '<empty>'}")
 
         subjects = document.get("subjects") or []
-        if ((ref_kind, ref_name, binding_namespace) == ENGINE_READER
-                and subjects != [{"kind": "ServiceAccount", "name": "kube-aiops-api", "namespace": "kube-aiops-system"}]):
-            errors.append(f"{prefix} Engine Secret 只允许授予 kube-aiops-api ServiceAccount")
         if (ref_kind, ref_name, binding_namespace) == JAVA_RUNTIME_ROLE and (
                 kind != "RoleBinding" or subjects != [JAVA_RUNTIME_SUBJECT]):
             errors.append(f"{prefix} Java 调试 Role 只允许授予专用 kube-aiops-java-runtime ServiceAccount")

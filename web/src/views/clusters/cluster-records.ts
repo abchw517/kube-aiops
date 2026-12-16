@@ -11,12 +11,9 @@ export type ClusterEntry = {
   business?: string;
   clusterType?: string;
   apiURL?: string;
-  engineNamespace?: string;
-  engineName?: string;
   prometheusURL?: string;
   victoriaLogsURL?: string;
   alertmanagerURL?: string;
-  aiEnabled?: boolean;
   mode: string;
   enabled: boolean;
   deleted?: boolean;
@@ -32,9 +29,6 @@ export type ClusterEntry = {
     nodeFailures?: number;
     nodeError?: string;
     namespaceError?: boolean;
-    findingError?: boolean;
-    findingCount?: number;
-    workloadFinding?: boolean;
   };
 };
 
@@ -95,10 +89,6 @@ export function renderCollection(item: ClusterEntry): string {
     </section><section class="resource-detail-card"><h3>命名空间</h3>
     ${data?.namespaceError ? "<p>命名空间采集异常</p>" : data?.namespaces?.length ?
       `<p>${data.namespaces.map(({ name }) => escapeHtml(name)).join("、")}</p>` : "<p>暂无数据。</p>"}
-    </section><section class="resource-detail-card"><h3>K8sGPT 诊断</h3>
-    ${data?.findingError ? "<p>诊断采集异常，请检查 K8sGPT 安装和 Result 读取权限</p>" :
-      data?.findingCount ? "<p>已收到 K8sGPT 诊断</p>" : "<p>尚未收到诊断。</p>"}
-    ${!data?.findingError && data?.workloadFinding ? "<p>发现工作负载故障</p>" : ""}
     </section>
   </div>`;
 }
@@ -108,14 +98,14 @@ export function clusterCategory(item: ClusterEntry): string {
   if (item.deleted) return "removed";
   if (!item.enabled) return "paused";
   if (["等待首次上报", "上报在线，等待首次诊断", "等待首次采集", "已接入 · 等待节点数据"].includes(label)) return "waiting";
-  if (!["已接入", "已接入 · 当前集群正常"].includes(label) || item.collection?.namespaceError || item.collection?.findingError) return "issue";
+  if (!["已接入", "已接入 · 当前集群正常"].includes(label) || item.collection?.namespaceError) return "issue";
   return "normal";
 }
 
 export function collectionCaption(item: ClusterEntry): string {
   const label = collectionStatus(item);
   if (["已接入 · 集群异常", "已接入 · 节点状态未知", "已接入 · 当前集群正常"].includes(label)) {
-    return item.collection?.namespaceError || item.collection?.findingError ? "部分采集异常" : "已采集";
+    return item.collection?.namespaceError ? "部分采集异常" : "已采集";
   }
   if (label === "已接入" && item.mode === "push") return "上报在线";
   if (item.deleted) return "已解除连接";

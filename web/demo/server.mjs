@@ -2,7 +2,7 @@ import { readFile, writeFile, readdir } from "node:fs/promises";
 import { createServer as createHTTPServer } from "node:http";
 import { createServer as createHTTPSServer } from "node:https";
 import { join } from "node:path";
-import { fixtureResponse } from "./fixtures.mjs";
+import { demoIncident, fixtureResponse } from "./fixtures.mjs";
 
 const [workDir, webHost, webPort, apiPort] = process.argv.slice(2);
 const loopbackHost = "127.0.0.1";
@@ -62,6 +62,8 @@ const upstream = createHTTPSServer({ cert: certificate, key }, (request, respons
 const portal = createHTTPServer(async (request, response) => {
   if (rejectWrite(request, response)) return;
   const url = new URL(request.url, `http://${loopbackHost}`);
+  const incident = demoIncident(url.pathname);
+  if (incident) return send(response,200,JSON.stringify(incident));
   const file = files.get(url.pathname);
   if (file) {
     send(response, 200, file[1], file[0]);

@@ -1,5 +1,5 @@
 import { createOverviewClient } from "../../api/client.ts";
-import { ApiError, type Finding, type Incident, type KubeAIOpsApiClient } from "../../api/generated.ts";
+import { ApiError, type Incident, type KubeAIOpsApiClient } from "../../api/generated.ts";
 import {
   availableSkills,
   recentTarget,
@@ -19,7 +19,6 @@ import { aggregateDiagnostics } from "../../domain/unified-diagnostics.ts";
 import { readWebhookAlerts } from "../integrations/workspace.ts";
 import { askKnowledge } from "../wiki/wiki-tools.ts";
 import { knowledgeLink, wikiSectionLabel } from "../wiki/governance.ts";
-import { renderCorrelationEvidence } from "./correlation.ts";
 import { incidentSubview } from "./incident-rca.ts";
 import { recentSources, recordDate, type RecentRecord } from "./recent-records.ts";
 import { readPages } from "./unified-overview.ts";
@@ -45,32 +44,6 @@ async function ask(
   signal: AbortSignal,
   wikiOnly: boolean,
 ): Promise<AgentAnswer> {
-  const t = thread.target;
-  if (!wikiOnly && t?.kind === "finding") {
-    if (!access.chat || !t.chat)
-      return {
-        text: "此记录未开通诊断追问，可查看关联证据或切换到 Chat 查询知识。",
-        follow: ["pod", "metrics", "logs"],
-      };
-    const endpoint = `/api/v1/admin/finding-analysis?${new URLSearchParams({ id: t.id, cluster: t.cluster })}`;
-    const { history } = await requestJSON<{ history: { revision: number }[] }>(endpoint, signal);
-    const messages = thread.turns
-      .filter(
-        (prev) => prev.answer.channel === "finding" && prev.target?.id === t.id && prev.target.cluster === t.cluster,
-      )
-      .slice(-9)
-      .flatMap((turn) => [
-        { role: "user", text: turn.question },
-        { role: "assistant", text: turn.answer.text.slice(0, 2000) },
-      ]);
-    messages.push({ role: "user", text: question });
-    const { reply } = await requestJSON<{ reply: string }>(endpoint, signal, {
-      action: "chat",
-      revision: history[0]?.revision ?? 0,
-      messages,
-    });
-    return { text: reply, channel: "finding", follow: ["metrics", "logs"] };
-  }
   if (!access.wiki) throw new ApiError(403, null);
   const prior = thread.turns.filter((prev) => prev.answer.channel === "wiki").map((turn) => turn.question);
   const data = await askKnowledge(question, prior, signal);
@@ -102,8 +75,7 @@ async function records(
   const summary = skill === "alerts";
   const hosts = access.datasources && !namespace && (summary || skill === "node");
   const alerts = access.datasources && (summary || skill === "alarm");
-  const incidents = access.incidents && (summary || ["rca", "topo", "ready"].includes(skill));
-  const findings = summary || ["pod", "image", "gw", "metrics", "logs"].includes(skill);
+  const incidents = access.incidents && (summary || ["pod","image","gw","metrics","logs","rca","topo","ready"].includes(skill));
   const query = new URLSearchParams();
   if (cluster) query.set("clusterId", cluster);
   let partial = false;
@@ -113,18 +85,7 @@ async function records(
     return undefined;
   };
   if (skill === "node" && namespace) return { text: "Zabbix 主机告警不属于命名空间。请在范围中仅选择集群。" };
-  const [f, i, z, a, w, c] = await Promise.all([
-    findings
-      ? readPages<Finding>((cursor) =>
-          client.listFindings({
-            cluster: cluster || "*",
-            namespace,
-            kind: skill === "pod" ? "Pod" : undefined,
-            limit: 100,
-            continue: cursor,
-          }),
-        )
-      : undefined,
+  const [i, z, a, w] = await Promise.all([
     incidents
       ? readPages<Incident>((cursor) =>
           client.listIncidents({ clusterId: cluster, namespace, limit: 100, continue: cursor }),
@@ -133,14 +94,12 @@ async function records(
     hosts ? client.listZabbixProblems().catch(optional) : undefined,
     alerts ? client.listObservabilityAlerts({ clusterId: cluster }).catch(optional) : undefined,
     alerts ? readWebhookAlerts(query, signal).catch(optional) : undefined,
-    findings && access.review ? client.listClusters().catch(optional) : undefined,
   ]);
-  if (!summary && (i?.coverage === "restricted" || f?.coverage === "restricted")) throw new ApiError(403, null);
-  if (!summary && (i?.coverage === "unavailable" || f?.coverage === "unavailable")) throw new ApiError(503, null);
+  if (!summary && (i?.coverage === "restricted")) throw new ApiError(403, null);
+  if (!summary && (i?.coverage === "unavailable")) throw new ApiError(503, null);
   if (
     z?.truncated ||
     a?.truncated ||
-    (f && f.coverage !== "complete") ||
     (i && i.coverage !== "complete") ||
     w?.truncated
   )
@@ -152,7 +111,6 @@ async function records(
   const now = Date.now();
   const result = aggregateDiagnostics(
     i?.items.filter((x) => sameScope(scope, x.scope.clusterId, x.scope.namespace)) ?? [],
-    f?.items.filter((x) => sameScope(scope, x.cluster, x.namespace)) ?? [],
     summary ? "critical" : undefined,
     now,
     7,
@@ -168,9 +126,7 @@ async function records(
     return true;
   };
   const choices = result.records.filter(match).map((row) => {
-    const review =
-      row.cluster === "local" ? access.localReview : !!c?.items.some((x) => x.id === row.cluster && x.reviewEnabled);
-    const target = recentTarget(row, review);
+    const target = recentTarget(row);
     if (row.problem && cluster) target.cluster = cluster;
     return {
       label: target.title,
@@ -190,57 +146,6 @@ async function records(
     choices,
     partial,
   );
-}
-
-async function findingAnswer(client: KubeAIOpsApiClient, t: Target, skill: Skill): Promise<AgentAnswer> {
-  const params = { id: t.id, cluster: t.cluster };
-  const item = await client.getFinding(params);
-  if (item.cluster !== t.cluster || item.id !== t.id || (t.namespace && item.namespace !== t.namespace))
-    throw new ApiError(409, null);
-  const bundle = await client.getFindingCorrelation(params).catch((error: unknown) => {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error;
-    return undefined;
-  });
-  if (!bundle)
-    return {
-      text: `${shortTitle(item.problem)}\n关联证据暂不可用，请重试或进入诊断详情。`,
-      original: [item.problem, item.details || item.originalDetails].filter(Boolean).join("\n"),
-      choices: [
-        {
-          label: "完整诊断详情",
-          href: `#/findings/${encodeURIComponent(t.id)}?${new URLSearchParams({ cluster: t.cluster })}`,
-        },
-      ],
-      follow: ["logs", "metrics"],
-    };
-  if (
-    bundle.findingId !== t.id ||
-    bundle.scope.cluster !== t.cluster ||
-    (item.namespace && bundle.scope.namespace !== item.namespace)
-  )
-    throw new ApiError(409, null);
-  const source = skill === "metrics" ? "prometheus" : skill === "logs" ? "victorialogs" : undefined;
-  const evidence = renderCorrelationEvidence(bundle);
-  return {
-    original: [item.problem, item.details || item.originalDetails].filter(Boolean).join("\n"),
-    text: [
-      shortTitle(item.problem),
-      [item.resource.kind, item.resource.name].filter(Boolean).join(" / "),
-      source
-        ? `${source === "prometheus" ? "指标" : "日志"}证据 ${bundle.signals.filter((x) => x.source === source).length} 条`
-        : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    evidence,
-    follow: ["metrics", "logs", "jvm"].filter((k): k is Skill => k !== skill),
-    choices: [
-      {
-        label: "完整诊断详情",
-        href: `#/findings/${encodeURIComponent(t.id)}?${new URLSearchParams({ cluster: t.cluster })}`,
-      },
-    ],
-  };
 }
 
 async function incidentAnswer(client: KubeAIOpsApiClient, t: Target, skill: Skill): Promise<AgentAnswer> {
@@ -298,8 +203,13 @@ export async function queryAgent(
   if (group === 4) return ask(thread, question, access, signal, true);
   if (group === 2) return javaAnswer(client, thread, skill);
   if (group >= 3 || skill === "strategy") return platformAnswer(client, thread.scope, skill, access, signal);
-  if (t?.kind === "finding" && ["pod", "metrics", "logs", "gw", "image"].includes(skill))
-    return findingAnswer(client, t, skill);
+  if(t?.kind==="incident" && ["pod","metrics","logs","gw","image"].includes(skill)){
+   const {incident}=await client.getIncident({id:t.id});
+   if(incident.id!==t.id||!sameScope(t,incident.scope.clusterId,incident.scope.namespace))throw new ApiError(409,null);
+   const page=await client.listIncidentEvidence({id:t.id});
+   const items=page.items.filter(item=>skill==="metrics"?item.source==="prometheus":skill==="logs"?item.source==="victorialogs":true);
+   return {text:items.map(item=>[item.source,item.kind,item.state,item.summary].filter(Boolean).join(" · ")).join("\n")||"当前事件没有对应证据，请先在故障事件中采集。",follow:["rca","topo"]};
+  }
   if (t?.kind === "incident" && (skill === "rca" || skill === "topo")) return incidentAnswer(client, t, skill);
   if (
     t &&
