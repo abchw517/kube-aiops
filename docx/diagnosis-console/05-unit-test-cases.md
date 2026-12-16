@@ -4,6 +4,16 @@
 
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
+<a id="current-98"></a>
+
+## 事件诊断与历史回溯（当前版本）
+
+模拟无模型、过期版本和非法证据引用。确认无跨范围请求、无错误保存。回放同集群同名对象，归档必须拒绝歧义结果。
+
+[DC-P98](01-pages.md#current-98) → [DC-F98](02-features.md#current-98) → [DC-US98](03-user-stories.md#current-98) → [DC-T98](04-development-tasks.md#current-98) → [DC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)
+
+> 下文与本节冲突的旧引擎接入、实时诊断结果和在线复核流程已退役。存量升级见[迁移清单](../install-deployment.md#存量实例切换清单)。
+
 ## 最近诊断分页
 
 浏览器验证三个来源类型的查看入口、列表筛选不改变汇总、关闭后恢复页码与焦点、失败重试及证据引用定位。窄屏下验证列表和抽屉无横向溢出。

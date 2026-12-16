@@ -62,6 +62,14 @@ func TestDiagnosticV2RCAVersionsAndLateCancellation(t *testing.T) {
 	}
 	decoded[map[string]any](t, f.request("PATCH", runPath+"/conclusion", "admin", requestJSON(t, modelResult), "", `"3"`), 412)
 
+	question := runPath + "/questions"
+	answer := decoded[RCAConclusion](t, f.request("POST", question, "admin", `{"version":4,"question":"why?","history":["context"]}`, "", ""), 200)
+	if !slices.Equal(answer.References, []string{eid}) {
+		t.Fatalf("invalid citations: %+v", answer)
+	}
+	decoded[map[string]any](t, f.request("POST", question, "admin", `{"version":3,"question":"stale"}`, "", ""), 412)
+	decoded[map[string]any](t, f.request("POST", question, "admin", `{"version":4,"question":" "}`, "", ""), 400)
+
 	started := make(chan struct{})
 	f.server.Model = func(ctx context.Context, _ Incident, _ string, _ []byte) (string, error) {
 		close(started)

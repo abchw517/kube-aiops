@@ -282,3 +282,13 @@ func AssessmentFormat() map[string]any {
 	props["references"] = map[string]any{"type": "array", "items": map[string]string{"type": "string"}}
 	return map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "assessment", "strict": true, "schema": map[string]any{"type": "object", "additionalProperties": false, "properties": props, "required": []string{"state", "judgment", "references", "gaps", "next"}}}}
 }
+
+// HasBinding resolves the same exact scope as Chat without invoking a model.
+func HasBinding(ctx context.Context, scope Scope) bool {
+	selected, err := configuredBinding(ctx, scope)
+	if err != nil || strings.TrimSpace(selected.Model) == "" {
+		return false
+	}
+	_, err = endpointFor(selected, "/api/chat")
+	return err == nil
+}

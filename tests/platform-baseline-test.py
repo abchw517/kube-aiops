@@ -11,15 +11,8 @@ EXPECTED = {
     "KUBERNETES_VERSION": "v1.36.4",
     "KUBECONFORM_KUBERNETES_VERSION": "1.36.0",
     "GO_VERSION": "1.26.5",
-    "K8SGPT_OPERATOR_VERSION": "0.2.29",
-    "K8SGPT_ENGINE_VERSION": "v0.4.41",
-    "K8SGPT_ENGINE_IMAGE": "ghcr.io/k8sgpt-ai/k8sgpt:v0.4.41@sha256:1bc581442ac9c3a9e2f9a2f818c2bd84ba476b445d46fcb168073799caa58640",
 }
 
-OPERATOR_IMAGE = (
-    "ghcr.io/k8sgpt-ai/k8sgpt-operator:"
-    "v0.2.29@sha256:82d0adcce816182bbfbef9f1d535db93ab0901f08d45a3a9e572c6e795c5bfa8"
-)
 
 # Kubernetes API versions removed long before/at the v1.36 support baseline.
 FORBIDDEN_API_VERSIONS = {
@@ -94,27 +87,6 @@ def validate_go() -> None:
     require_contains(dockerfile, "CGO_ENABLED=0", "Dockerfile")
 
 
-def validate_k8sgpt() -> None:
-    engine = read("deploy/k8sgpt/k8sgpt.yaml")
-    expected_version = EXPECTED["K8SGPT_ENGINE_IMAGE"].split(":", 1)[1]
-    require_contains(engine, f"version: {expected_version}", "deploy/k8sgpt/k8sgpt.yaml")
-    require_contains(engine, "runAsNonRoot: true", "deploy/k8sgpt/k8sgpt.yaml")
-    require_contains(engine, "allowPrivilegeEscalation: false", "deploy/k8sgpt/k8sgpt.yaml")
-    require_contains(engine, "readOnlyRootFilesystem: true", "deploy/k8sgpt/k8sgpt.yaml")
-    require_contains(engine, "anonymized: true", "deploy/k8sgpt/k8sgpt.yaml")
-
-    values = read("deploy/k8sgpt/values-production.yaml")
-    operator_tag = OPERATOR_IMAGE.split(":", 1)[1]
-    require_contains(values, f"tag: {operator_tag}", "deploy/k8sgpt/values-production.yaml")
-
-    for label, image in {
-        "K8sGPT Engine": EXPECTED["K8SGPT_ENGINE_IMAGE"],
-        "K8sGPT Operator": OPERATOR_IMAGE,
-    }.items():
-        if not re.search(r"@sha256:[0-9a-f]{64}$", image):
-            fail(f"{label} image is not digest-pinned: {image}")
-
-
 def validate_kubernetes_schema_baseline() -> None:
     preflight = read("preflight.sh")
     require_contains(
@@ -149,16 +121,12 @@ def validate_backend_api_surface() -> None:
         if path in client:
             fail(f"backend references removed Kubernetes API path: {path}")
 
-    # K8sGPT v1alpha1 is the upstream CRD API and must not be confused with a
-    # deprecated Kubernetes built-in beta API.
-    require_contains(client, "/apis/core.k8sgpt.ai/v1alpha1", "api/internal/kubernetes/client.go")
 
 
 def main() -> None:
     validate_version_source()
     validate_workflow(".github/workflows/ci.yml")
     validate_go()
-    validate_k8sgpt()
     validate_kubernetes_schema_baseline()
     validate_backend_api_surface()
     print("Platform baseline consistency: PASS (Kubernetes v1.36.4)")

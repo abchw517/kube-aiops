@@ -5,7 +5,7 @@
 | 模块 | 维护范围 | 设计方案 | 交互原型 |
 | --- | --- | --- | --- |
 | 前端 UI | 全局外框、导航、视觉、响应式、登录页 | [文档](portal-ui/design.md) | [原型](portal-ui/prototype.html) |
-| 诊断控制台 | 诊断总览与分页、故障事件、诊断结果、证据、AI 复核、拓扑和策略 | [文档](diagnosis-console/design.md) | [原型](diagnosis-console/prototype.html) |
+| 诊断控制台 | 诊断总览与分页、故障事件、事件证据、根因分析、历史归档、拓扑和策略 | [文档](diagnosis-console/design.md) | [原型](diagnosis-console/prototype.html) |
 | 运维知识库 | 检索、快速预览、全文、治理、版本、问答、反馈、导入与同步 | [文档](operations-knowledge/design.md) | [原型](operations-knowledge/prototype.html) |
 | 系统管理 | 用户、角色、LDAP/AD、会话与审计；AI 服务配置、MCP 双端及技能 | [文档](system-management/design.md) | [原型](system-management/prototype.html) |
 | 资源管理 | 环境与业务线、Kubernetes 集群与命名空间、监控诊断及资产数据源 | [文档](resource-management/design.md) | [原型](resource-management/prototype.html) |
@@ -52,7 +52,7 @@ python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
 | 变更线 | 开发入口 | 当前交付或联调边界 |
 | --- | --- | --- |
 | AI 服务、Holmes 0.48.0、绑定与技能 | [系统管理开发任务](system-management/04-development-tasks.md#ai-服务管理) | 模型发现、绑定维护、第三方连接及档位发布回滚、MCP 双端和技能审核已实现。真实端点、模型凭据及 Holmes 部署由运维维护。 |
-| 诊断总览、助手与调查超时 | [诊断控制台开发任务](diagnosis-console/04-development-tasks.md#诊断助手与-ai-深度调查) | 保留既有统计和回退；同时改动 API、Web 或超时值时联动检查 HTTPRoute。 |
+| 诊断总览、助手与调查超时 | [诊断控制台开发任务](diagnosis-console/04-development-tasks.md#诊断助手与-ai-深度调查) | 统计以事件和告警为准，同时改动 API、Web 或超时值时联动检查 HTTPRoute。 |
 | 资源编辑删除、Webhook、连接器与工具 | [资源管理开发任务](resource-management/04-development-tasks.md#告警接入和-holmes-数据源) | 四类数据源共享目录。Webhook 的生产接收按测试及启用修订确定，Holmes 证据连接保存草稿。 |
 | 全站外框与日志 | [前端开发任务](portal-ui/04-development-tasks.md#ai-服务导航与诊断助手外框) | 页面、应用日志与 NGINX 访问日志采用 UTC+8；镜像上集群后分别核对。 |
 | Wiki 证据隔离 | [运维知识库开发任务](operations-knowledge/04-development-tasks.md#ai-知识文档与问答) | Wiki 使用独立 Holmes，继续校验已发布章节、范围及引用。 |
@@ -92,7 +92,7 @@ python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
 | 校验场景 | 源码入口及规则 | 交互原型定位 |
 | --- | --- | --- |
 | 导航、登录与诊断助手 | [页面注册表](../web/src/domain/page-registry.ts)、[导航投影](../web/src/domain/portal-navigation.ts)、[Portal 入口](../web/src/app.ts)。按会话和权限显示导航，诊断助手位于诊断控制台。 | [全站](portal-ui/full-portal.html) · [登录专题](portal-ui/login.html) |
-| 最近诊断、证据与失败分支 | [诊断抽屉](../web/src/views/diagnosis/health-investigation.ts)、[健康调查 API](../api/internal/diagnosis/incident/health_investigation.go)。按来源区分健康调查、Finding 复核和事件 RCA，Finding 的事件、指标、日志、告警各自展示证据及来源状态。 | [最近诊断](diagnosis-console/recent-diagnosis-investigation.html) · [Finding 复核](diagnosis-console/finding-review.html) |
+| 最近诊断、证据与失败分支 | [诊断抽屉](../web/src/views/diagnosis/health-investigation.ts)、[健康调查 API](../api/internal/diagnosis/incident/health_investigation.go)。按来源区分告警调查、事件 RCA 和只读归档。 | [最近诊断](diagnosis-console/recent-diagnosis-investigation.html) · [只读归档](diagnosis-console/finding-review.html) |
 | 资源目录与 Webhook | [四页签](../web/src/views/resources/datasource-layout.ts)、[接入工作区](../web/src/views/integrations/workspace.ts)、[Webhook API](../api/internal/diagnosis/incident/webhook.go)。对照供数来源、生产与测试凭据、映射与过滤、草稿修订和投递记录。 | [数据源目录](resource-management/data-sources.html#alerts) · [完整 Webhook 演示](resource-management/integration-workspace.html#alerts) |
 | 模型连接、范围档位 | [模型列表与表单](../web/src/views/ai/model-registry.ts)、[绑定与档位](../web/src/views/ai/services.ts)、[模型注册 API](../api/internal/portal/ai_model_registry.go)。对照高级参数、测试、增改删、Secret 引用、别名回读及默认／草稿／生效值。 | [AI 服务配置](system-management/ai-service-workspace.html#configuration) |
 | MCP 双端 | [客户端工作区](../web/src/views/integrations/workspace.ts)、[服务端工作区](../web/src/views/ai/mcp-server.ts)、[客户端配置生成](../api/internal/portal/ai_connectors.go)、[服务端令牌与发布](../api/internal/portal/mcp_server.go)。对照外部工具测试、停用后删除、发布差异、限范围签发和撤销。 | [MCP 客户端](system-management/ai-service-workspace.html#mcp-client) · [MCP 服务端](system-management/ai-service-workspace.html#mcp-server) |

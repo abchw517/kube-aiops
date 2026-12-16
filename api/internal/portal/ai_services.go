@@ -55,9 +55,13 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 			return
 		}
 		action := r.URL.Query().Get("action")
+		if input.Source == "finding" && action != "delete-binding" {
+			http.Error(w, "原有复核绑定已下架，仅可移除", 410)
+			return
+		}
 		switch action {
 		case "discover-binding":
-			if !slices.Contains([]string{"zabbix", "alertmanager", "webhook", "finding", "incident", "wiki", holmes.JavaRuntimeSource}, input.Source) {
+			if !slices.Contains([]string{"zabbix", "alertmanager", "webhook", "incident", "wiki", holmes.JavaRuntimeSource}, input.Source) {
 				http.Error(w, "请选择绑定类型", 400)
 				return
 			}
@@ -113,7 +117,7 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 			}
 			adminhttp.WriteJSON(w, map[string]bool{"bound": true})
 		case "delete-binding":
-			if !validBindingScope(input.Scope) || input.Version <= 0 || input.ConnectionVersion < 0 {
+			if (!validBindingScope(input.Scope) && input.Source != "finding") || input.Version <= 0 || input.ConnectionVersion < 0 {
 				http.Error(w, "请提供准确的绑定范围及版本", http.StatusBadRequest)
 				return
 			}
@@ -322,8 +326,6 @@ func validBindingScope(scope holmes.Scope) bool {
 		return scope.SourceID != "" && scope.Environment != "" && scope.Business != "" && (scope.Namespace == "" || scope.Cluster != "")
 	case holmes.JavaRuntimeSource:
 		return scope.Cluster != "" && scope.SourceID == scope.Cluster && scope.Namespace != "" && scope.Environment == "" && scope.Business == ""
-	case "finding":
-		return scope.Cluster != "" && scope.SourceID == scope.Cluster && scope.Environment == "" && scope.Business == ""
 	case "incident":
 		return scope.Cluster != "" && scope.SourceID == scope.Cluster
 	case "wiki":

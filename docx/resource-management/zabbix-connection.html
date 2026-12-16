@@ -53,8 +53,8 @@ const problems = [
 ].map(problem=>({...problem,source:"Zabbix",asset:physicalHosts[problem.host].name,cluster:physicalHosts[problem.host].cluster}));
 const baseRows = [
   {id:"INC-042",source:"故障事件",cluster:"ACK 生产集群",asset:"ACK 生产集群",title:"支付网关后端错误率升高",level:"严重",day:24,time:"13:48",state:"处理中",environment:"生产",business:"运维"},
-  {id:"F-026",source:"K8sGPT",cluster:"TKE 生产集群",asset:"TKE 生产集群",title:"订单服务 Pod 重启次数异常",level:"警告",day:24,time:"12:35",state:"—",environment:"生产",business:"有数"},
-  {id:"F-019",source:"K8sGPT",cluster:"ACK 生产集群",asset:"ACK 生产集群",title:"应用未配置资源请求",level:"信息",day:22,time:"16:40",state:"—",environment:"生产",business:"运维"}
+  {id:"F-026",source:"Webhook",cluster:"TKE 生产集群",asset:"TKE 生产集群",title:"订单服务 Pod 重启次数异常",level:"警告",day:24,time:"12:35",state:"—",environment:"生产",business:"有数"},
+  {id:"F-019",source:"Webhook",cluster:"ACK 生产集群",asset:"ACK 生产集群",title:"应用未配置资源请求",level:"信息",day:22,time:"16:40",state:"—",environment:"生产",business:"运维"}
 ];
 const checkNames=["地址与版本","凭据认证","主机组读取","问题读取"];
 const failures = {
@@ -156,14 +156,14 @@ function rowTable(rows){
 }
 function trend(rows){
   const dates=Array.from({length:filters.days},(_,i)=>25-filters.days+i);
-  const bins=dates.map(day=>["Zabbix","K8sGPT","故障事件"].map(sourceName=>rows.filter(row=>row.day===day&&row.source===sourceName).length));
+  const bins=dates.map(day=>["Zabbix","Webhook","故障事件"].map(sourceName=>rows.filter(row=>row.day===day&&row.source===sourceName).length));
   const max=Math.max(1,...bins.map(xs=>xs.reduce((a,b)=>a+b,0)));
   const styles=["zabbix","finding","incident"];
   return '<section class="card block"><div class="between"><h3>诊断趋势</h3><label><span class="muted">时间窗</span><select data-filter="days" aria-label="趋势时间窗">'+options({7:"7 天",14:"14 天"},String(filters.days))+'</select></label></div>'+
     (bins.some(xs=>xs.some(Boolean))?'<div class="chart">'+dates.map((day,i)=>{
-      const hint='11-'+day+'，Zabbix '+bins[i][0]+' 条、K8sGPT '+bins[i][1]+' 条、故障事件 '+bins[i][2]+' 条';
+      const hint='11-'+day+'，Zabbix '+bins[i][0]+' 条、Webhook '+bins[i][1]+' 条、故障事件 '+bins[i][2]+' 条';
       return '<button type="button" class="chart-day" data-act="bucket" data-hint="'+hint+'" aria-label="'+hint+'"><span class="chart-stack" aria-hidden="true">'+bins[i].map((n,j)=>'<span class="'+styles[j]+'" style="height:'+n/max*100+'%"></span>').join("")+'</span><span>'+day+'</span></button>';
-    }).join("")+'</div><p class="muted inline"><span><i class="dot zabbix"></i>Zabbix</span><span><i class="dot finding"></i>K8sGPT</span><span><i class="dot incident"></i>故障事件</span></p>':'<p class="muted">当前记录在这段时间内没有首次发生项。</p>')+
+    }).join("")+'</div><p class="muted inline"><span><i class="dot zabbix"></i>Zabbix</span><span><i class="dot finding"></i>Webhook</span><span><i class="dot incident"></i>故障事件</span></p>':'<p class="muted">当前记录在这段时间内没有首次发生项。</p>')+
     '<small id="bucket-note" role="status">按当前记录的首次发生时间统计（北京时间）</small></section>';
 }
 function overviewPage(){
@@ -180,7 +180,7 @@ function overviewPage(){
   if(!source&&filters.source==="Zabbix")status='<div class="banner">还未接入 Zabbix。'+button("setup","接入数据源","plain")+'</div>';
   const empty=onlyUnavailable?'<div class="block muted">当前没有可展示的 Zabbix 数据。</div>':rowTable(rows.slice(0,5));
   return heading("诊断控制台 / 总览","诊断总览","查看已授权的故障、诊断与监控问题。",button("sources","数据源管理"))+
-    '<div class="card block vstack"><div class="filters"><label>来源<select data-filter="source">'+options({"":"全部来源","故障事件":"故障事件",K8sGPT:"K8sGPT",Zabbix:"Zabbix"},filters.source)+'</select></label><label>环境<select data-filter="environment">'+options({"":"全部环境",...filterOptions(Object.keys(businesses))},filters.environment)+'</select></label><label>业务<select data-filter="business">'+options({"":"全部业务",...filterOptions(filters.environment?businesses[filters.environment]:["运维","有数","云帆"])},filters.business)+'</select></label><label>集群实例<select data-filter="cluster">'+options({"":"全部可见资源","ACK 生产集群":"ACK 生产集群","TKE 生产集群":"TKE 生产集群"},filters.cluster)+'</select></label><label>级别<select data-filter="level">'+options({"":"全部级别","严重":"严重","警告":"警告","信息":"信息"},filters.level)+'</select></label><label>记录状态<select data-filter="state">'+options({active:"当前记录",recent:"含最近恢复"},filters.state)+'</select></label></div>'+status+'</div>'+
+    '<div class="card block vstack"><div class="filters"><label>来源<select data-filter="source">'+options({"":"全部来源","故障事件":"故障事件",Webhook:"Webhook",Zabbix:"Zabbix"},filters.source)+'</select></label><label>环境<select data-filter="environment">'+options({"":"全部环境",...filterOptions(Object.keys(businesses))},filters.environment)+'</select></label><label>业务<select data-filter="business">'+options({"":"全部业务",...filterOptions(filters.environment?businesses[filters.environment]:["运维","有数","云帆"])},filters.business)+'</select></label><label>集群实例<select data-filter="cluster">'+options({"":"全部可见资源","ACK 生产集群":"ACK 生产集群","TKE 生产集群":"TKE 生产集群"},filters.cluster)+'</select></label><label>级别<select data-filter="level">'+options({"":"全部级别","严重":"严重","警告":"警告","信息":"信息"},filters.level)+'</select></label><label>记录状态<select data-filter="state">'+options({active:"当前记录",recent:"含最近恢复"},filters.state)+'</select></label></div>'+status+'</div>'+
     '<div class="metrics">'+["",...levels].map(level=>'<button type="button" class="metric" data-act="level" data-level="'+level+'" aria-pressed="'+(filters.level===level)+'"><span>'+(level||(filters.state==="recent"?"记录总数 · 含已恢复":"当前记录总数"))+'</span><strong>'+(onlyUnavailable?"—":level?count(level):rows.length)+'</strong></button>').join("")+'</div>'+
     (noSnapshot&&!onlyUnavailable?'<p class="summary-note" style="margin-bottom:8px">指标统计已获取的其他来源。</p>':"")+
     '<section class="card"><div class="card-h between"><h2>最近诊断</h2><span class="muted">'+(onlyUnavailable?"数据暂不可用":rows.length+" 条，展示最近 "+Math.min(5,rows.length)+" 条")+'</span></div>'+empty+'</section>'+

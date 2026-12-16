@@ -16,10 +16,19 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
-	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
 
-type FindingLookup func(context.Context, string, string) (finding.Finding, string, error)
+// IncidentLookup returns an authorized, sanitized event and saved revision.
+type IncidentLookup func(context.Context, identity.Principal, string, string) (finding.Finding, int, string, error)
+
+func currentRevision(ctx context.Context, tx *sql.Tx, key string, version int) bool {
+	fields := strings.Split(key, ":")
+	if len(fields) != 3 || fields[0] != "incident" {
+		return false
+	}
+	var current int
+	return tx.QueryRowContext(ctx, "SELECT MAX(version) FROM diagnostic_rca_revision WHERE run_id=?", fields[2]).Scan(&current) == nil && current == version
+}
 
 type findingLink struct {
 	KnowledgeID  string `json:"knowledgeId"`
@@ -28,32 +37,20 @@ type findingLink struct {
 	FindingSource
 }
 
-func (a *Service) findingKnowledge(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+func (a *Service) incidentKnowledge(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	ctx := r.Context()
-	cluster := r.URL.Query().Get("cluster")
-	if cluster == "" {
-		cluster = "local"
-	}
-	id := r.URL.Query().Get("id")
-	if a.find == nil || len(id) == 0 || len(id) > 253 {
+	id, run := r.URL.Query().Get("id"), r.URL.Query().Get("runId")
+	if a.lookupIncident == nil || id == "" || run == "" || len(id)+len(run) > 240 || strings.Contains(id+run, ":") {
 		http.NotFound(w, r)
 		return
 	}
-	item, key, err := a.find(ctx, cluster, id)
-	if err != nil || item.Cluster != cluster {
+	safe, version, conclusion, err := a.lookupIncident(ctx, p, id, run)
+	if err != nil || safe.ID != id || safe.Cluster == "" || version < 1 {
 		http.NotFound(w, r)
 		return
 	}
-	source := FindingSource{Cluster: cluster, Namespace: item.Namespace, ID: item.ID}
-	if ok, err := a.findingAllowed(ctx, p, source); err != nil || !ok {
-		http.NotFound(w, r)
-		return
-	}
-	safe, err := sanitizer.Default().Finding(item)
-	if err != nil {
-		http.Error(w, "无法读取诊断", 503)
-		return
-	}
+	key := "incident:" + id + ":" + run
+	source := FindingSource{Cluster: safe.Cluster, Namespace: safe.Namespace, ID: key, Revision: version}
 	if r.Method == http.MethodGet {
 		scope := authorization.NamespaceScope(source.Cluster, source.Namespace)
 		if allowed, err := a.permit(ctx, p, "diagnosis.related.read", authorization.CapabilityFindingsRead, scope); err != nil || !allowed {
@@ -115,7 +112,7 @@ func (a *Service) findingKnowledge(w http.ResponseWriter, r *http.Request, p ide
 		WikiRevision int    `json:"wikiRevision"`
 	}
 	if !adminhttp.Decode(w, r, &input) || input.Revision < 1 {
-		http.Error(w, "请先保存复核结论", 400)
+		http.Error(w, "请先保存事件结论结论", 400)
 		return
 	}
 	if input.Action != "draft" && input.Action != "link" {
@@ -126,9 +123,8 @@ func (a *Service) findingKnowledge(w http.ResponseWriter, r *http.Request, p ide
 		http.Error(w, "无权维护此范围", 403)
 		return
 	}
-	var conclusion string
-	if err := a.store.QueryRowContext(ctx, "SELECT revision,conclusion FROM finding_reviews WHERE finding_key=? ORDER BY revision DESC LIMIT 1", key).Scan(&source.Revision, &conclusion); err != nil || source.Revision != input.Revision {
-		http.Error(w, "复核已更新，请重新加载", 409)
+	if source.Revision != input.Revision {
+		http.Error(w, "事件结论已更新，请重新加载", 409)
 		return
 	}
 
@@ -182,7 +178,17 @@ func (a *Service) draftFinding(w http.ResponseWriter, r *http.Request, p identit
 		return
 	}
 	c := Candidate{ID: hex.EncodeToString(candidateKey[:]), KnowledgeID: id, Owner: Owner(p), Status: draftStatus, Version: 1, BaseRevision: base.Revision, Document: doc}
-	if err := insertCandidate(ctx, a.store.DB, c); err != nil {
+	tx, err := a.store.BeginTx(ctx, nil)
+	if err != nil {
+		http.Error(w, "无法保存草稿", 503)
+		return
+	}
+	defer tx.Rollback()
+	if !currentRevision(ctx, tx, key, source.Revision) {
+		http.Error(w, "事件结论已更新，请刷新", 409)
+		return
+	}
+	if err := insertCandidate(ctx, tx, c); err != nil || tx.Commit() != nil {
 		http.Error(w, "无法保存草稿", 503)
 		return
 	}
@@ -213,10 +219,8 @@ func (a *Service) linkFinding(w http.ResponseWriter, r *http.Request, p identity
 	}
 	defer tx.Rollback()
 	saved, err := LoadDocument(ctx, tx, id)
-	var current int
-	revErr := tx.QueryRowContext(ctx, "SELECT MAX(revision) FROM finding_reviews WHERE finding_key=?", key).Scan(&current)
-	if err != nil || revErr != nil || saved.Withdrawn || saved.Revision != wikiRevision || current != source.Revision {
-		http.Error(w, "复核或知识版本已更新，请重新加载", 409)
+	if err != nil || saved.Withdrawn || saved.Revision != wikiRevision || !currentRevision(ctx, tx, key, source.Revision) {
+		http.Error(w, "事件结论或知识版本已更新，请重新加载", 409)
 		return
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO wiki_finding_links VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
@@ -251,6 +255,7 @@ func (a *Service) findingLinks(ctx context.Context, p identity.Principal, key st
 		target := Target{Cluster: link.Cluster, Namespace: link.Namespace}
 		if ok, err := a.canRead(withWikiOperation(ctx, "knowledge.document.version", authorization.CapabilityWikiRead), p, doc, &target, false); err == nil && ok {
 			link.Title = doc.Title
+			link.ArchiveAvailable = a.hasArchivedRevision(ctx, link.FindingSource)
 			filtered = append(filtered, link)
 		}
 	}

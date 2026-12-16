@@ -8,15 +8,6 @@ metadata:
     app.kubernetes.io/component: portal-backend
 rules:
   - apiGroups:
-      - core.k8sgpt.ai
-    resources:
-      - results
-    verbs:
-      - get
-      - list
-      - watch
-
-  - apiGroups:
       - ""
     resources:
       - namespaces

@@ -77,6 +77,11 @@ func protectedRouteFor(pattern string) (protectedRoute, bool) {
 // protectRoute keeps ServeMux registration in server.go so the OpenAPI Contract Gate continues to
 // validate the actual registered routes, while capability/scope metadata remains centralized here.
 func (s *Server) protectRoute(pattern string, next http.HandlerFunc) http.HandlerFunc {
+	if s.retireFindings && strings.HasPrefix(pattern, "GET /api/v1/findings") {
+		next = func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusGone, "FINDINGS_RETIRED", "use incidents or historical diagnoses")
+		}
+	}
 	route, ok := protectedRouteFor(pattern)
 	if !ok {
 		panic(fmt.Sprintf("protected route metadata missing for %q", pattern))

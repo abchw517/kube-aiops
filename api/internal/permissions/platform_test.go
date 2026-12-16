@@ -373,3 +373,24 @@ func TestRoleSnapshotPreventsOverwritingConcurrentChange(t *testing.T) {
 		t.Fatalf("stale write overwrote concurrent change: %+v", role)
 	}
 }
+
+func TestRetirementPreservesReadScopeWithoutGrantingExecution(t *testing.T) {
+	db, err := identitystore.Open(filepath.Join(t.TempDir(), "roles.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	old := `{"roles":{"legacy":{"id":"legacy","grants":[{"code":"diagnosis.finding.list"},{"code":"diagnosis.finding.summary"},{"code":"diagnosis.review.chat"},{"code":"diagnosis.review.save"},{"code":"diagnosis.review.run"}]},"reader":{"id":"reader","grants":[{"code":"diagnosis.finding.read","scope":{"cluster":"prod","namespace":"orders"}},{"code":"diagnosis.review.read","scope":{"cluster":"prod","namespace":"orders"}}]}},"groups":{"oncall":{"roles":["legacy","reader"]}}}`
+	state, err := readPlatform(db.QueryRow("SELECT ?", old))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Roles["legacy"].Grants) != 0 || len(state.Roles["reader"].Grants) != 2 || !slices.Equal(state.Groups["oncall"].Roles, []string{"legacy", "reader"}) {
+		t.Fatal("unexpected role migration")
+	}
+	for _, g := range state.Roles["reader"].Grants {
+		if g.Scope.Cluster != "prod" || g.Scope.Namespace != "orders" || !strings.HasSuffix(g.Code, ".read") {
+			t.Fatal("migrated scope changed")
+		}
+	}
+}

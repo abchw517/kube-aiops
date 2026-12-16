@@ -17,6 +17,7 @@ SPEC_PATH = ROOT / "api" / "openapi.yaml"
 JAVA_EVIDENCE_PATH = ROOT / "api" / "internal" / "diagnosis" / "javaruntime" / "evidence.go"
 JAVA_SESSION_VIEW_PATH = ROOT / "api" / "internal" / "portal" / "java_sessions.go"
 SERVER_PATHS = [
+    ROOT / "api" / "internal" / "portal" / "archive.go",
     ROOT / "api" / "internal" / "httpapi" / "server.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "http.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "rca_http.go",

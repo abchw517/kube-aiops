@@ -56,9 +56,7 @@ func (f Filter) where() (string, []any) {
 			args = append(args, field.value)
 		}
 	}
-	if f.Source == "k8sgpt" {
-		where = append(where, "finding_id<>''")
-	} else if f.Source == "manual" {
+	if f.Source == "manual" {
 		where = append(where, "source='manual'")
 	} else if f.Source != "" {
 		where = append(where, "EXISTS (SELECT 1 FROM diagnostic_signal s WHERE s.incident_id=diagnostic_incident.id AND s.source=?)")

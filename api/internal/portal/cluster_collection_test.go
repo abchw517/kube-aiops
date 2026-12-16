@@ -89,15 +89,15 @@ func TestPullCollectionLocksEnvironmentAndKeepsLastValidNodeSample(t *testing.T)
 	if state := sample(prior, diagnosisOnly, 0); state.FirstAt != 0 {
 		t.Fatal("a sample from the old configuration locked the corrected environment")
 	}
-	if state := sample(current, diagnosisOnly, time.Second); state.FirstAt == 0 || state.Data.NodeSampleAt != 0 {
-		t.Fatal("a diagnosis alone must lock the environment without reporting node health")
+	if state := sample(current, diagnosisOnly, time.Second); state.FirstAt != 0 || state.Data.NodeSampleAt != 0 {
+		t.Fatal("a legacy result must not lock a new environment")
 	}
-	create("PUT", "生产", 409)
 	nodes := collectionFixture{nodes: []kubernetes.NodeStatus{{Name: "worker", Ready: "False"}}}
 	state := sample(current, nodes, 5*time.Minute)
 	if state.Data.NodeSampleAt == 0 || len(state.Data.Nodes) != 1 {
 		t.Fatal("late nodes must populate node health")
 	}
+	create("PUT", "生产", 409)
 	failed := collectionFixture{err: errors.New("unavailable")}
 	sample(current, failed, 10*time.Minute)
 	state = sample(current, failed, 15*time.Minute)
@@ -105,7 +105,7 @@ func TestPullCollectionLocksEnvironmentAndKeepsLastValidNodeSample(t *testing.T)
 		t.Fatalf("last valid sample not retained: %+v", state.Data)
 	}
 	state = sample(current, nodes, 20*time.Minute)
-	if state.Data.NodeFailures != 0 || state.FirstAt != start.Add(time.Second).Unix() {
+	if state.Data.NodeFailures != 0 || state.FirstAt != start.Add(5*time.Minute).Unix() {
 		t.Fatalf("recovery altered the first collection or retained failures: %+v", state)
 	}
 

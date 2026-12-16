@@ -2,37 +2,35 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: kube-aiops-collector
-  namespace: k8sgpt-operator-system
+  namespace: kube-aiops-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+kind: ClusterRole
 metadata:
   name: kube-aiops-collector
-  namespace: k8sgpt-operator-system
 rules:
-  - apiGroups: [core.k8sgpt.ai]
-    resources: [results]
+  - apiGroups: [""]
+    resources: [nodes, namespaces]
     verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
+kind: ClusterRoleBinding
 metadata:
   name: kube-aiops-collector
-  namespace: k8sgpt-operator-system
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: Role
+  kind: ClusterRole
   name: kube-aiops-collector
 subjects:
   - kind: ServiceAccount
     name: kube-aiops-collector
-    namespace: k8sgpt-operator-system
+    namespace: kube-aiops-system
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: kube-aiops-collector
-  namespace: k8sgpt-operator-system
+  namespace: kube-aiops-system
 spec:
   schedule: "* * * * *"
   concurrencyPolicy: Forbid
@@ -62,10 +60,6 @@ spec:
                   value: dev-yunfan-01
                 - name: CLUSTER_REPORT_TOKEN_FILE
                   value: /var/run/collector/token
-                - name: K8SGPT_NAMESPACE
-                  value: k8sgpt-operator-system
-                - name: K8SGPT_NAME
-                  value: k8sgpt-engine
               volumeMounts:
                 - name: enrollment
                   mountPath: /var/run/collector

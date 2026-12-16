@@ -35,7 +35,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, p identity.Princ
 	if err := input.Scope.Validate(); err != nil {
 		return err
 	}
-	if input.FindingID != "" && !validID(input.FindingID) {
+	if input.FindingID != "" {
 		return badInput
 	}
 	if cleanText(input.Title, 240) == "" {

@@ -4,6 +4,16 @@
 
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
+<a id="current-98"></a>
+
+## 事件诊断与历史回溯（当前版本）
+
+按事件范围解析 Holmes 绑定。追问继承事件和运行版本，校验证据引用。告警调查保持独立，未采集的数据不作为健康依据。
+
+[DC-P98](01-pages.md#current-98) → [DC-F98](02-features.md#current-98) → [DC-US98](03-user-stories.md#current-98) → [DC-T98](04-development-tasks.md#current-98) → [DC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)
+
+> 下文与本节冲突的旧引擎接入、实时诊断结果和在线复核流程已退役。存量升级见[迁移清单](../install-deployment.md#存量实例切换清单)。
+
 ## 最近诊断分页
 
 列表搜索、来源、级别及状态筛选只作用于最近诊断。打开告警、Finding 或事件时按数据类型加载原始内容和授权能力。调查使用对应健康告警接口、Finding 复核与事件 RCA 任务。

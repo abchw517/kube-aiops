@@ -19,7 +19,7 @@ import (
 )
 
 func TestAIWorkspacePublishAndSkillReview(t *testing.T) {
-	scope := holmes.Scope{Source: "finding", SourceID: "local", Cluster: "local", Namespace: "ops"}
+	scope := holmes.Scope{Source: "incident", SourceID: "local", Cluster: "local", Namespace: "ops"}
 	actor := identity.Principal{Subject: "author"}
 	reviewer := identity.Principal{Subject: "reviewer"}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

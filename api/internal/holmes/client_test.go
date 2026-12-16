@@ -134,3 +134,31 @@ func TestChatNetworkErrorDistinguishesDeadlineAndCancellation(t *testing.T) {
 		t.Fatalf("dial failure classified as %v", err)
 	}
 }
+
+func TestIncidentModelAvailabilityMatchesScopeWithoutProbe(t *testing.T) {
+	scope := Scope{Source: "incident", SourceID: "prod", Cluster: "prod", Environment: "main", Business: "shop", Namespace: "orders"}
+	path := filepath.Join(t.TempDir(), "bindings.json")
+	t.Setenv("HOLMES_BINDINGS_FILE", path)
+	set := func(model string) {
+		raw, err := json.Marshal([]binding{{Scope: scope, Endpoint: "https://holmes.example.org", Model: model}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("oncall")
+	if !HasBinding(t.Context(), scope) {
+		t.Fatal("missing exact scope")
+	}
+	other := scope
+	other.Namespace = "test"
+	if HasBinding(t.Context(), other) {
+		t.Fatal("cross-namespace fallback")
+	}
+	set("")
+	if HasBinding(t.Context(), scope) {
+		t.Fatal("missing model should disable RCA")
+	}
+}

@@ -328,7 +328,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	origin := "https://" + server.Listener.Addr().String()
 	t.Setenv("AUTH_ORIGIN", origin)
 	bundle := defaultProductionBundle(testLogger())
-	wrap, err := configureIdentityHandler(ctx, &bundle, store, nil, managed)
+	wrap, err := configureIdentityHandler(ctx, &bundle, store, managed)
 	if err != nil {
 		cancel()
 		t.Fatal(err)

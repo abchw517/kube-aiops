@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +16,6 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/prometheus"
-	"github.com/abchw517/kube-aiops/api/internal/security"
 )
 
 func TestBuildHandlerInjectsEventsPipeline(t *testing.T) {
@@ -44,17 +44,7 @@ func TestBuildHandlerInjectsEventsPipeline(t *testing.T) {
 		}, nil
 	})
 
-	handler, err := buildHandler(
-		testLogger(),
-		correlationCompositionBackend{},
-		time.Second,
-		security.ModeDevelopment,
-		security.Bundle{},
-		correlator,
-	)
-	if err != nil {
-		t.Fatalf("buildHandler() error=%v", err)
-	}
+	handler := httpapi.NewHandlerWithOptions(testLogger(), correlationCompositionBackend{}, time.Second, httpapi.HandlerOptions{Correlator: correlator})
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/findings/finding-1/correlation", nil))
 	if recorder.Code != http.StatusOK || calls != 1 {
@@ -82,10 +72,7 @@ func TestFindingCorrelationReturnsPrometheusEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := buildHandler(testLogger(), correlationCompositionBackend{}, time.Second, security.ModeDevelopment, security.Bundle{}, correlator)
-	if err != nil {
-		t.Fatal(err)
-	}
+	handler := httpapi.NewHandlerWithOptions(testLogger(), correlationCompositionBackend{}, time.Second, httpapi.HandlerOptions{Correlator: correlator})
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/findings/finding-1/correlation", nil))
 	if response.Code != http.StatusOK {
@@ -145,10 +132,7 @@ func TestFindingCorrelationUsesConfiguredLogAndAlertSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := buildHandler(testLogger(), correlationCompositionBackend{}, time.Second, security.ModeDevelopment, security.Bundle{}, correlator)
-	if err != nil {
-		t.Fatal(err)
-	}
+	handler := httpapi.NewHandlerWithOptions(testLogger(), correlationCompositionBackend{}, time.Second, httpapi.HandlerOptions{Correlator: correlator})
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/findings/finding-1/correlation", nil))
 	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "fixture-private-") {
