@@ -6,6 +6,10 @@
 
 ## 角色工作区与权限目录
 
+**PC-T18（PC-US18）**　统一 `platform-admin.ts` 的角色入口和结果返回路径，按需填充编辑表单，保留现有角色授权与引用统计，更新离线演示和 PC-UT18。
+
+**PC-T17（PC-US17）**　在 `permission-catalog.ts` 复用共享分页，分离筛选集、当前页与角色勾选集。在 `platform-admin.ts` 和 `permission-workspace.css` 限制列表高度并提供清单搜索。沿用角色保存与预览契约，验证 PC-UT17。运行 `node web/scripts/permission-preview.mjs`，以实际组件和模拟数据更新离线原型。
+
 ### 工作区重构任务
 
 | 任务 | 落点 |

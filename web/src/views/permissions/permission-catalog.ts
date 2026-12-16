@@ -1,3 +1,4 @@
+import { bindPagination, renderPagination } from "../../components/pagination.ts";
 import { comparePageTrails, permissionTrail, portalPages, type PageRegistry } from "../../domain/page-registry.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import type { Scope } from "./platform-scopes.ts";
@@ -81,15 +82,18 @@ export function renderPermissionCatalog(edit = false): string {
           <select data-pc-action aria-label="操作类型"><option value="">全部动作</option>${Object.entries(actions).map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}</select>
           <select data-pc-filter aria-label="权限筛选"><option value="">全部权限</option><option value="risk">高风险</option>
           ${edit ? '<option value="selected">待添加</option><option value="configured">已加入清单</option>' : ""}</select>
+          <button type="button" class="pc-link" data-pc-reset>重置</button>
         </div>
         ${edit ? `<div class="permission-selection-toolbar">
-          <label class="permission-batch"><input type="checkbox" data-pc-all> 批量勾选当前结果</label>
-          <button type="button" class="button secondary" data-pc-read>勾选筛选内读取</button><span data-pc-selected role="status"></span>
-          <button type="button" class="button secondary" data-pc-clear>清空待添加</button>
+          <label class="permission-batch"><input type="checkbox" data-pc-all> 全选本页</label>
+          <button type="button" class="pc-link" data-pc-matched>跨页全选</button>
+          <button type="button" class="pc-link" data-pc-read>跨页勾选读取</button><button type="button" class="pc-link" data-pc-selected aria-live="polite" title="查看所有待添加权限"></button>
+          <button type="button" class="pc-link" data-pc-clear>清空待添加</button>
         </div>` : ""}
-        <div class="permission-catalog-table" aria-label="按页面排列的权限动作" data-pc-matrix></div><p data-pc-count class="permission-catalog-count" role="status"></p>
+        <div class="permission-catalog-table" role="region" tabindex="0" aria-label="按页面排列的权限动作" data-pc-matrix></div>
+        <div data-pc-pager></div>
       </div>
-      <aside class="permission-catalog-detail" aria-label="接口权限详情" tabindex="-1" hidden><h3>接口权限详情</h3><div data-pc-details></div></aside>
+      <dialog class="permission-catalog-detail" aria-label="接口权限详情"><h3>接口权限详情</h3><div data-pc-details></div></dialog>
     </div>
   </section>`;
 }
@@ -97,6 +101,9 @@ export function renderPermissionCatalog(edit = false): string {
 type State = {
   catalog: PermissionCatalog;
   module: string;
+  page: number;
+  size: number;
+  matches: Operation[];
   points: Map<string, Point>;
   selected: Set<string>;
   configured: InterfaceGrant[];
@@ -119,21 +126,52 @@ export function bindPermissionCatalog(container: HTMLElement, catalog: Permissio
   if (!root) return;
   const { configured = [], original = configured, onSelectionChange } = options;
   const state: State = {
-    catalog, module: "", selected: new Set(), configured, original, onSelectionChange, roleLink: options.roleLink,
+    catalog, module: "", page: 1, size: 10, matches: [], selected: new Set(), configured, original, onSelectionChange, roleLink: options.roleLink,
     points: permissionDescriptors(catalog),
   };
   states.set(root, state);
   const search = root.querySelector<HTMLInputElement>("[data-pc-query]");
   if (search && options.initialQuery) search.value = options.initialQuery;
   showModule(root, state);
+  bindPagination(root, () => state, (page, size) => {
+    const control = document.activeElement;
+    state.page = page;
+    state.size = size;
+    redrawPage(root, state);
+    const direction = control instanceof HTMLElement ? control.dataset.pageDirection : undefined;
+    const selector = direction ? `[data-page-direction="${direction}"]:not(:disabled)` : ".page-size";
+    (root.querySelector<HTMLElement>(selector) ?? root.querySelector<HTMLElement>("[data-pc-matrix]"))?.focus({ preventScroll: true });
+  });
+  root.querySelector("dialog")?.addEventListener("cancel", event => {
+    event.preventDefault();
+    closeDetails(root, state);
+  });
+  root.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.type === "search") event.preventDefault();
+  });
   root.addEventListener("input", event => {
-    if (event.target instanceof HTMLElement && event.target.matches("[data-pc-query]")) draw(root, state);
+    if (event.target instanceof HTMLElement && event.target.matches("[data-pc-query]")) redrawPage(root, state, 1);
   });
   root.addEventListener("change", event => {
-    if (event.target instanceof HTMLSelectElement && event.target.matches("[data-pc-toolkit],[data-pc-filter],[data-pc-action]")) draw(root, state);
+    if (event.target instanceof HTMLSelectElement && event.target.matches("[data-pc-toolkit],[data-pc-filter],[data-pc-action]")) redrawPage(root, state, 1);
     if (event.target instanceof HTMLInputElement) changeSelection(event.target, root, state);
   });
   root.addEventListener("click", event => click(event, root, state));
+}
+
+function redrawPage(root: HTMLElement, state: State, page = state.page): void {
+  state.page = page;
+  state.active = undefined;
+  draw(root, state);
+  root.querySelector("[data-pc-matrix]")?.scrollTo(0, 0);
+}
+
+function closeDetails(root: HTMLElement, state: State): void {
+  state.active = undefined;
+  root.querySelector<HTMLDialogElement>(".permission-catalog-detail")?.close();
+  const opener = root.querySelector<HTMLElement>("[data-pc-point][aria-pressed=true]");
+  opener?.setAttribute("aria-pressed", "false");
+  opener?.focus({ preventScroll: true });
 }
 
 function showModule(root: HTMLElement, state: State): void {
@@ -141,11 +179,13 @@ function showModule(root: HTMLElement, state: State): void {
   const nav = root.querySelector(".permission-catalog-tabs");
   const toolkits = root.querySelector("[data-pc-toolkit]");
   if (!nav || !toolkits) return;
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(row.module, (totals.get(row.module) ?? 0) + row.points.length);
   nav.innerHTML = [["", "全部模块"], ...Object.entries(modules)].map(([id, name]) =>
-    `<button type="button" data-pc-module="${h(id)}" aria-pressed="${id === state.module}">${h(name)}</button>`).join("");
+    `<button type="button" data-pc-module="${h(id)}" aria-pressed="${id === state.module}">${h(name)}<small>${id ? totals.get(id) ?? 0 : state.points.size}</small></button>`).join("");
   const available = [...new Set(rows.filter(row => !state.module || row.module === state.module).map(row => row.toolkit))];
   toolkits.innerHTML = `<option value="">全部分组</option>${available.map(label => `<option>${h(label)}</option>`).join("")}`;
-  draw(root, state);
+  redrawPage(root, state, 1);
 }
 
 function click(event: MouseEvent, root: HTMLElement, state: State): void {
@@ -155,28 +195,29 @@ function click(event: MouseEvent, root: HTMLElement, state: State): void {
   const nextModule = target.dataset.pcModule;
   if (nextModule !== undefined && (!nextModule || Object.hasOwn(state.catalog.modules, nextModule)) && nextModule !== state.module) {
     state.module = nextModule;
-    state.active = undefined;
     showModule(root, state);
     root.querySelector<HTMLElement>("[data-pc-module][aria-pressed=true]")?.focus();
   }
   if (target.dataset.pcPoint && state.points.has(target.dataset.pcPoint)) {
     state.active = target.dataset.pcPoint;
     draw(root, state);
-    if (matchMedia("(max-width: 900px)").matches) root.querySelector<HTMLElement>(".permission-catalog-detail")?.focus();
-    else root.querySelector<HTMLElement>("[data-pc-point][aria-pressed=true]")?.focus();
+    root.querySelector<HTMLDialogElement>(".permission-catalog-detail")?.showModal();
   }
-  if (target.hasAttribute("data-pc-read")) {
-    for (const choice of visibleChoices(root)) {
-      const code = choice.dataset.pcCheck;
-      if (code && state.points.get(code)?.action === "R") state.selected.add(code);
+  if (target.matches("[data-pc-read], [data-pc-matched]")) {
+    const readsOnly = target.hasAttribute("data-pc-read");
+    for (const point of state.matches) {
+      if (!point.restricted && (!readsOnly || point.action === "R")) state.selected.add(point.code);
     }
     draw(root, state);
   }
-  if (target.hasAttribute("data-pc-close-detail")) {
-    const previous = state.active;
-    state.active = undefined;
-    draw(root, state);
-    if (previous) root.querySelector<HTMLElement>(`[data-pc-point="${CSS.escape(previous)}"]`)?.focus();
+  if (target.hasAttribute("data-pc-close-detail")) closeDetails(root, state);
+  if (target.matches("[data-pc-reset], [data-pc-selected]")) {
+    state.module = "";
+    for (const field of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".permission-catalog-filters :is(input,select)")) field.value = "";
+    const filter = root.querySelector<HTMLSelectElement>("[data-pc-filter]");
+    if (filter && target.hasAttribute("data-pc-selected")) filter.value = "selected";
+    showModule(root, state);
+    root.querySelector<HTMLInputElement>("[data-pc-query]")?.focus();
   }
   if (target.hasAttribute("data-pc-clear")) {
     state.selected.clear();
@@ -208,11 +249,15 @@ function changeSelection(box: HTMLInputElement, root: HTMLElement, state: State)
 }
 
 function drawSelection(root: HTMLElement, state: State): void {
+  const available = state.matches.filter(point => !point.restricted);
   const read = root.querySelector<HTMLButtonElement>("[data-pc-read]");
-  if (read) {
-    const amount = visibleChoices(root).filter(({ dataset }) => dataset.pcCheck && state.points.get(dataset.pcCheck)?.action === "R").length;
+  const all = root.querySelector<HTMLButtonElement>("[data-pc-matched]");
+  if (read && all) {
+    const amount = available.filter(point => point.action === "R").length;
     read.disabled = amount === 0;
-    read.textContent = `勾选筛选内读取 · ${amount}`;
+    read.textContent = `跨页勾选读取 · ${amount}`;
+    all.disabled = !available.length;
+    all.textContent = `跨页全选 · ${available.length}`;
   }
   for (const batch of root.querySelectorAll<HTMLInputElement>("[data-pc-all], [data-pc-toolkit-toggle]")) {
     const choices = visibleChoices(root, batch.dataset.pcToolkitToggle);
@@ -221,8 +266,11 @@ function drawSelection(root: HTMLElement, state: State): void {
     batch.checked = checked > 0 && checked === choices.length;
     batch.indeterminate = checked > 0 && checked < choices.length;
     if (batch.hasAttribute("data-pc-all")) {
-      const summary = root.querySelector("[data-pc-selected]");
-      if (summary) summary.textContent = `当前结果 ${checked} / ${choices.length} 项 · 总待添加 ${state.selected.size} 项`;
+      const summary = root.querySelector<HTMLButtonElement>("[data-pc-selected]");
+      if (summary) {
+        summary.textContent = `总待添加 ${state.selected.size} 项`;
+        summary.disabled = state.selected.size === 0;
+      }
     }
   }
   const clear = root.querySelector<HTMLButtonElement>("[data-pc-clear]");
@@ -232,9 +280,9 @@ function drawSelection(root: HTMLElement, state: State): void {
 
 function draw(root: HTMLElement, state: State): void {
   const matrix = root.querySelector("[data-pc-matrix]");
-  const count = root.querySelector("[data-pc-count]");
+  const pager = root.querySelector("[data-pc-pager]");
   const details = root.querySelector<HTMLElement>("[data-pc-details]");
-  if (!matrix || !details || !count) return;
+  if (!matrix || !details || !pager) return;
   const edit = root.dataset.pcEdit === "true";
   const query = root.querySelector<HTMLInputElement>("[data-pc-query]")?.value.trim().toLowerCase() ?? "";
   const toolkit = root.querySelector<HTMLSelectElement>("[data-pc-toolkit]")?.value ?? "";
@@ -249,10 +297,17 @@ function draw(root: HTMLElement, state: State): void {
         (!action || p.action === action) && (filter !== "risk" || p.risk === "高风险" || p.risk === "敏感") && (filter !== "selected" || state.selected.has(p.code)) &&
         (filter !== "configured" || configuredCodes.has(p.code))) };
     }).filter(row => row.points.length > 0);
-  const visible = features.flatMap(row => row.points);
+  state.matches = features.flatMap(row => row.points);
+  const total = state.matches.length;
+  state.page = Math.min(state.page, Math.max(1, Math.ceil(total / state.size)));
+  const start = (state.page - 1) * state.size;
+  const visible = state.matches.slice(start, start + state.size);
+  const pageCodes = new Set(visible.map(point => point.code));
   if (!visible.some(p => p.code === state.active)) state.active = undefined;
   const groups = new Map<string, typeof features>();
-  for (const row of features) {
+  for (const feature of features) {
+    const row = { ...feature, points: feature.points.filter(point => pageCodes.has(point.code)) };
+    if (!row.points.length) continue;
     const key = `${state.catalog.modules[row.module] ?? row.module} › ${row.toolkit}`;
     const group = groups.get(key);
     if (group) group.push(row);
@@ -260,12 +315,12 @@ function draw(root: HTMLElement, state: State): void {
   }
   matrix.innerHTML = [...groups].map(([name, rows]) =>
     `<section class="permission-list-group"><header><h3>${h(name)}</h3>
-      ${edit ? `<label class="permission-batch"><input type="checkbox" data-pc-toolkit-toggle="${h(name)}">勾选本组筛选结果</label>` : ""}</header>
+      ${edit ? `<label class="permission-batch"><input type="checkbox" data-pc-toolkit-toggle="${h(name)}">本页本组全选</label>` : ""}</header>
        ${rows.map(row => `<div class="permission-list-page"><h4>${h(row.name)}</h4><ul>${row.points.map(p =>
         `<li class="permission-list-action">
           ${edit ? `<label class="permission-action-check"><input type="checkbox" data-pc-check="${h(p.code)}" data-pc-set="${h(name)}"
             aria-label="勾选 ${h(p.label)}"${state.selected.has(p.code) ? " checked" : ""}${p.restricted ? " disabled" : ""}>
-            <span>${h(p.label)}</span></label>` : `<span>${h(p.label)}</span>`}
+            <span>${h(p.label)}</span></label>` : `<span class="pc-read-name">${h(p.label)}<code>${h(p.code)}</code></span>`}
           <span class="system-badge">${h(actions[p.action] ?? p.action)}</span>
           ${p.restricted ? '<span class="system-badge">现有管理身份</span>' : ""}
           ${["高风险", "敏感"].includes(p.risk) ? `<span class="system-badge" data-risk="${h(p.risk)}">${h(p.risk)}</span>` : ""}
@@ -273,12 +328,15 @@ function draw(root: HTMLElement, state: State): void {
             aria-pressed="${p.code === state.active}"${configuredCodes.has(p.code) ? ' data-pc-configured="true"' : ""}>${configuredCodes.has(p.code) ? "已配置 · " : ""}详情</button>
         </li>`).join("")}</ul></div>`).join("")}
     </section>`).join("") || '<p class="permission-catalog-count">暂无匹配权限。</p>';
-  count.textContent = `${features.length} 项功能 · ${visible.length} 个接口权限点`;
+  pager.innerHTML = renderPagination({
+    label: "权限分页", page: state.page, size: state.size, total,
+    summary: `${features.length} 项功能 · ${total} 个接口权限点`,
+    previous: {}, next: {}, limit: { value: state.size },
+  });
   if (edit) drawSelection(root, state);
   const point = state.active ? state.points.get(state.active) : undefined;
-  const detailPanel = details.closest<HTMLElement>(".permission-catalog-detail");
-  if (detailPanel) detailPanel.hidden = !point;
   if (!point) {
+    details.closest("dialog")?.close();
     details.replaceChildren();
     return;
   }
