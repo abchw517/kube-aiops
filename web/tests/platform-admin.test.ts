@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { roleReferences, scopeDifference } from "../src/views/permissions/platform-scopes.ts";
+import { roleReferenceIndex, scopeDifference } from "../src/views/permissions/platform-scopes.ts";
 import { renderPlatform } from "../src/views/permissions/platform-admin.ts";
 
 test("super administrators can assign all direct roles while other administrators only read privileged LDAP accounts", async (t) => {
@@ -35,7 +35,35 @@ test("role preview treats omitted and empty scope parts equally and counts each 
   const a = { environment: "production", cluster: "shared", business: "cloud", namespace: "one" };
   const b = { ...a, namespace: "two" };
   assert.deepEqual(scopeDifference([dev, a], [{ ...dev, cluster: "" }, b, b]), { added: [b], removed: [a] });
-  assert.deepEqual(roleReferences("reader", [
+  const references = roleReferenceIndex([
     { roles: ["reader"], groups: ["one", "two"] }, { roles: null, groups: ["two"] }, { roles: ["other"], groups: null },
-  ], [{ id: "one", roles: ["reader"] }, { id: "two", roles: ["reader"] }]), { direct: 1, groups: 2, affected: 2 });
+  ], [{ id: "one", roles: ["reader"] }, { id: "two", roles: ["reader"] }]);
+  assert.deepEqual(references("reader"), { direct: 1, groups: 2, affected: 2 });
+  assert.deepEqual(references("other"), { direct: 1, groups: 0, affected: 1 });
+  assert.deepEqual(references("missing"), { direct: 0, groups: 0, affected: 0 });
+});
+
+test("both role entry points share a single editor even with hundreds of roles", async (t) => {
+  const roles = Array.from({ length: 500 }, (_, i) => ({
+    id: `custom-${i}`, name: `角色 <${i}>`, scopes: [{ environment: "development" }],
+    grants: [{ code: "system.audit.list", scope: {} }],
+  }));
+  const responses = new Map<string, unknown>([
+    ["access", { roles, groups: [{ id: "ops", roles: ["custom-0"] }] }],
+    ["accounts", [{ roles: ["custom-0"], groups: ["ops"] }]],
+    ["clusters", { items: [{ id: "dev", name: "dev" }] }],
+    ["business-lines", []],
+    ["permission-catalog", { rows: [], modules: {} }],
+  ]);
+  t.mock.method(globalThis, "fetch", async (path: string) => Response.json(responses.get(path.split("/").at(-1) ?? "")));
+  const html = await renderPlatform("access", undefined, true);
+  assert.equal(html, await renderPlatform("access", "roles", true));
+  assert.equal(html.match(/data-role-item=/g)?.length, 500);
+  assert.equal(html.match(/data-role-record=/g)?.length, 500);
+  assert.equal(html.match(/data-role-edit/g)?.length, 1);
+  assert.equal(html.match(/data-role-catalog-host/g)?.length, 1);
+  assert.match(html, /data-role-default="role:custom-0"/);
+  assert.match(html, /直接关联 1 人 · 关联用户组 1 个 · 涉及账号 1 人/);
+  assert.match(html, /角色 &lt;499&gt;/);
+  assert.doesNotMatch(html, /角色 <499>|data-role-grant=/);
 });

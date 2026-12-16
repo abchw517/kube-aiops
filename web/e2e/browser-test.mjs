@@ -1191,7 +1191,7 @@ try {
     await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("dialog[open] [data-system-close]").click()' });
     await cdp.send("Runtime.evaluate", { awaitPromise: true, expression: 'fetch("/test/admin-session")' });
     await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(\'.portal-sidebar a[href="#/admin/access"]\').click()' });
-    await assertText(cdp, text => ["角色", "用户组", "批量勾选当前结果", "授权清单", "预览并保存"].every(label => text.includes(label)),
+    await assertText(cdp, text => ["角色", "用户组", "全选本页", "授权清单", "预览并保存"].every(label => text.includes(label)),
       "Permission management entry did not display the role workspace");
     await cdp.send("Runtime.evaluate", { expression: `(() => {
       const form = document.querySelector("dialog[open] form");
@@ -1231,8 +1231,9 @@ try {
     await cdp.send("Runtime.evaluate", { expression: `document.querySelector('dialog[open] footer [data-system-close]').click()` });
     await assertText(cdp, text => text.includes("接口授权检查") && !text.includes("角色保存结果"), "Role list did not refresh after confirming the save");
     const configuredScope = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-      document.querySelector('[data-system-open="role:interface-audit"]').click();
-      const form = document.querySelector("dialog[open] form");
+      const form = document.querySelector("[data-role-workspace] dialog[open] form");
+      if (!document.querySelector('[data-system-open="role:interface-audit"][aria-current=true]') ||
+          form?.dataset.id !== "interface-audit" || form.querySelectorAll("[data-role-grant]").length !== 3) return false;
       form.querySelector('[data-pc-module="system"]').click();
       const filter = form.querySelector("[data-pc-filter]");
       filter.value = "configured";
@@ -1248,8 +1249,18 @@ try {
       return visible && removed;
     })()` });
     if (!configuredScope.result?.value) throw new Error("Role editor did not show or refresh configured interface scopes");
+    await assertPage(cdp, "http://127.0.0.1:4173/#/admin/access?role=missing-role",
+      text => text.includes("角色不存在或已不可见"), "Missing role did not show a recovery message");
+    await assertDOM(cdp, '!document.querySelector("[data-role-edit]")', "Missing role selected a different role");
     await assertPage(cdp, "http://127.0.0.1:4173/#/admin/access/roles",
-      (text) => text.includes("权限管理") && text.includes("权限目录") && text.includes("新建角色") && text.includes("访客只读"), "Renamed role workspace did not render");
+      (text) => text.includes("权限管理") && text.includes("权限目录") && text.includes("新建角色") &&
+        text.includes("编辑角色 · 诊断观察员"), "Legacy role entry did not open the shared workspace");
+    await cdp.send("Runtime.evaluate", { expression: `(() => {
+      const toggle = document.querySelector("[data-role-toggle]");
+      if (toggle?.offsetWidth && toggle.getAttribute("aria-expanded") === "false") toggle.click();
+    })()` });
+    await assertText(cdp, text => text.includes("访客只读") && text.includes("命名空间审计员"),
+      "Role picker did not show preset and custom roles");
     const permissionNames = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `({
       title: document.querySelector("main h1")?.textContent,
       tab: document.querySelector(".portal-sidebar [aria-current=page]")?.textContent,
@@ -1258,7 +1269,16 @@ try {
     if (permissionNames.result?.value?.title !== "权限管理" || permissionNames.result?.value?.tab !== "权限管理" ||
         permissionNames.result?.value?.catalog !== "权限目录") throw new Error("Permission workspace labels do not match their purpose");
     await cdp.send("Runtime.evaluate", { expression: `(() => {
-      document.querySelector('[data-system-open="role:"]').click();
+      document.querySelector("[data-pc-check]:not(:disabled)").click();
+      document.querySelector('[data-system-open="remove:namespace-auditor"]').click();
+    })()` });
+    await assertText(cdp, text => text.includes("确认删除") && text.includes("命名空间审计员"), "Delete role dialog did not open");
+    await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("dialog:modal footer [data-system-close]").click()' });
+    await assertDOM(cdp, 'Boolean(document.querySelector("[data-role-edit][data-id=diagnosis-reader] [data-pc-check]:checked"))',
+      "Cancelling role deletion lost the active role or selection");
+    await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-system-open="role:"]').click()` });
+    await assertDOM(cdp, 'document.querySelector("[data-role-edit]")?.dataset.id === ""', "Create role reused the active role ID");
+    await cdp.send("Runtime.evaluate", { expression: `(() => {
       const form = document.querySelector("dialog[open] form");
       form.elements.name.value = "浏览器检查";
       const realFetch = window.fetch;
@@ -2611,8 +2631,42 @@ async function assertRolePermissionSelection(cdp) {
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector("dialog[open] [data-role-edit]").elements.name.value = "接口授权检查"` });
   await assertText(cdp, text => text.includes("重试加载接口权限"), "Catalog failure removed the role editor recovery entry");
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector("[data-role-catalog-retry]").click()` });
-  await assertText(cdp, text => text.includes("批量勾选当前结果") && text.includes("选择接口权限"), "Retry did not restore permission controls");
+  await assertText(cdp, text => text.includes("全选本页") && text.includes("选择接口权限"), "Retry did not restore permission controls");
 
+  const paging = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
+    const form = document.querySelector("[data-role-edit]");
+    const find = selector => form.querySelector(selector);
+    const count = selector => form.querySelectorAll(selector).length;
+    if (count("[data-pc-check]") !== 10) return "initial page size";
+    const first = find("[data-pc-check]").dataset.pcCheck;
+    find("[data-pc-check]").click();
+    find('[data-page-direction="next"]').click();
+    if (find("[data-pc-check]").dataset.pcCheck === first) return "page unchanged";
+    find("[data-pc-all]").click();
+    const selected = count("[data-pc-check]:checked");
+    if (!selected || !find("[data-pc-selected]").textContent.includes("总待添加 " + (selected + 1) + " 项")) return "page batch";
+    find('[data-page-direction="previous"]').click();
+    if (!find("[data-pc-check]").checked || count("[data-pc-check]:checked") !== 1) return "cross-page retention";
+    find("[data-pc-clear]").click();
+    find("[data-pc-read]").click();
+    const readCount = Number(find("[data-pc-read]").textContent.split("·")[1]);
+    if (readCount <= 10 || !find("[data-pc-selected]").textContent.includes("总待添加 " + readCount + " 项")) return "cross-page read";
+    find("[data-pc-matched]").click();
+    const matched = Number(find("[data-pc-matched]").textContent.split("·")[1]);
+    if (matched <= readCount || !find("[data-pc-selected]").textContent.includes("总待添加 " + matched + " 项")) return "cross-page select";
+    find("[data-pc-clear]").click();
+    const size = find(".page-size");
+    size.value = "20";
+    size.dispatchEvent(new Event("change", { bubbles: true }));
+    if (count("[data-pc-check]") !== 20) return "page size";
+    find('[data-page-direction="next"]').click();
+    const query = find("[data-pc-query]");
+    query.value = "diagnosis.finding.";
+    query.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!find('[data-page-direction="previous"]').disabled) return "search page reset";
+    return "ok";
+  })()` });
+  if (paging.result?.value !== "ok") throw new Error(`Permission pagination failed: ${JSON.stringify(paging)}`);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 760, deviceScaleFactor: 1, mobile: false });
   const position = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
     const form = document.querySelector("dialog[open] form");
@@ -2667,6 +2721,7 @@ async function assertRolePermissionSelection(cdp) {
     form.querySelector("[data-pc-all]").click();
     filter("");
     module("system");
+    filter("system.retention.update");
     if (!form.querySelector('[data-pc-check="system.retention.update"]').disabled) return "restricted action";
     filter("system.audit.list");
     form.querySelector("[data-pc-all]").click();
@@ -2685,6 +2740,10 @@ async function assertRolePermissionSelection(cdp) {
         !form.querySelector(".system-editor-status").textContent.includes("加入授权清单")) return "pending permissions bypassed preview guard";
     form.querySelector("[data-role-add-grants]").click();
     if (form.querySelectorAll("[data-role-grant]").length !== 3 || window.roleSaveRequests !== 0) return "draft authorization was saved early";
+    const grantQuery = form.querySelector("[data-grant-query]");
+    grantQuery.value = "system.audit.list";
+    grantQuery.dispatchEvent(new Event("input", { bubbles: true }));
+    if (form.querySelectorAll("[data-role-grant]:not([hidden])").length !== 1) return "grant search";
     filter("");
     module("diagnosis");
     form.querySelector('button[value="role-preview"]').click();

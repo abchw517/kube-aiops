@@ -1,7 +1,7 @@
 import { escapeHtml as h } from "../../components/html.ts";
 
 import { auditLocation, auditRecordReference } from "./audit-data.ts";
-import { roleReferences, scopeDifference, type Scope } from "./platform-scopes.ts";
+import { roleReferenceIndex, scopeDifference, type Scope } from "./platform-scopes.ts";
 import { bindPermissionCatalog, catalogSource, describePermission, grantKey, loadPermissionCatalog, permissionDescriptors,
   renderPermissionCatalog, selectedPermissions, updateCatalogGrants, type InterfaceGrant, type PermissionCatalog } from "./permission-catalog.ts";
 type Role = { id: string; name: string; fixed?: boolean; scopes: Scope[] | null; grants?: InterfaceGrant[] };
@@ -288,30 +288,29 @@ async function renderAccess(tab: string | undefined, superAdmin: boolean): Promi
     loadPermissionCatalog().catch(() => null),
   ]);
   const groups = tab === "groups";
-  const defaultEditor = !tab;
+  const references = roleReferenceIndex(users, access.groups);
   const points = permissionDescriptors(catalog);
   const membersOf = (group: Group) => users.filter(user => user.groups?.includes(group.id));
   const canEditGroup = (group: Group) => superAdmin || !isAdministratorGroup(group);
   const groupMembers = (group: Group) => editor(`group-members:${group.id}`, "成员生效权限", `<div class="system-editor-body">
     <h3>${h(group.name)}</h3>${membersOf(group).map(user => `<div class="system-permission">
       <a href="#/admin/users/${encodeURIComponent(user.id)}">${h(user.username)}</a>${effectivePermissions(user, points)}</div>`).join("") || "<p>暂无成员。</p>"}</div>`);
-  const roleEditor = (role?: Role) => {
-    const refs = roleReferences(role?.id, users, access.groups);
-    return editor(`role:${role?.id ?? ""}`, role ? `编辑角色 · ${role.name}` : "新建角色",
-      `<form class="system-form" data-platform="access" data-id="${h(role?.id)}" data-role-edit
-          data-role-original="${h(JSON.stringify(role ?? null))}">
+  const roleEditor = editor("role:", "新建角色",
+      `<form class="system-form" data-platform="access" data-id="" data-role-edit data-role-original="null">
         <p class="system-editor-status" role="status" aria-live="polite"></p>
         <div class="system-editor-body" data-role-draft>
           <div class="role-workspace-actions">
-            <label>角色名称<input name="name" required maxlength="128" value="${h(role?.name)}"></label>
+            <label>角色名称<input name="name" required maxlength="128"></label>
+            <button type="button" class="pc-link role-jump" data-role-jump=".role-grant-panel">数据范围与清单 ↓</button>
             ${submit("预览并保存", "role-preview")}
           </div>
           <section class="role-operation-panel" aria-label="选择接口权限">
-            <h3>选择接口权限</h3>
+            <h3 class="role-section-title">选择接口权限</h3>
             <div data-role-catalog-host></div>
           </section>
           <section class="role-grant-panel" aria-label="授权清单">
-            <h3>数据范围</h3>
+            <div class="role-panel-head"><h3>数据范围</h3>
+              <button type="button" class="pc-link role-jump" data-role-jump=".role-operation-panel">返回权限 ↑</button></div>
             <label data-role-scope-kind hidden>本次添加的范围类型
               <select aria-label="本次添加的范围类型" disabled></select>
             </label>
@@ -322,19 +321,23 @@ async function renderAccess(tab: string | undefined, superAdmin: boolean): Promi
               <label>业务线<select name="hostBusiness"><option value="">请选择</option>${options(businesses)}</select></label>
               <button type="button" class="button secondary" data-host-add-grants>添加 Zabbix 主机授权</button>
             </fieldset>
-            <div class="system-actions"><button type="button" class="button" data-role-add-grants disabled>添加到授权清单</button>
+            <div class="role-scope-actions"><button type="button" class="button" data-role-add-grants disabled>添加到授权清单</button>
+            <details><summary>历史诊断范围</summary>
             <button type="button" class="button secondary" data-scope-add>添加历史诊断范围</button>
-            <button type="button" class="button secondary" data-scope-add="preview">添加历史诊断范围并预览</button></div>
+            <button type="button" class="button secondary" data-scope-add="preview">添加历史诊断范围并预览</button></details></div>
             <p data-role-grant-status role="status"></p>
-            <h3>授权清单</h3>
-            <div data-scope-list>${(role?.scopes ?? []).map(scopeRow).join("")}</div>
-            <div data-role-grants>${(role?.grants ?? []).map(grant => grantRow(grant, points.get(grant.code), true, Boolean(catalog))).join("")}</div>
+            <div class="role-panel-head"><h3>授权清单 <small data-grant-count></small></h3></div>
+            <input type="search" data-grant-query aria-label="搜索授权清单" placeholder="搜索权限、编码或范围">
+            <div class="role-grant-list" role="region" aria-label="已加入的授权" tabindex="0">
+            <div data-scope-list></div>
+            <div data-role-grants></div>
             <p class="system-scope-empty">尚未添加权限范围。</p>
+            <p data-grant-empty hidden>没有匹配的授权。</p></div>
           </section>
         </div>
         <div class="system-editor-body" data-role-preview hidden>
           <h3 tabindex="-1">核对角色变更</h3>
-          <p class="system-notice">直接关联 ${refs.direct} 人 · 关联用户组 ${refs.groups} 个 · 涉及账号 ${refs.affected} 人（去重）</p>
+          <p class="system-notice" data-role-impact>直接关联 0 人 · 关联用户组 0 个 · 涉及账号 0 人（去重）</p>
           <div data-role-diff></div>
         </div>
         <footer class="system-dialog-footer" data-role-review-actions hidden>
@@ -342,10 +345,9 @@ async function renderAccess(tab: string | undefined, superAdmin: boolean): Promi
           <button class="button" type="submit" value="role-save" hidden disabled>确认保存</button>
         </footer>
       </form>`);
-  };
   const remove = (item: Entry, kind: "group" | "role") => editor(`remove:${item.id}`, "确认删除",
     operationForm("access", item.id, `<p>确定删除「${h(item.name)}」？存在引用时会保留该条目。</p>`, "确认删除", `${kind}-delete`));
-  const headers = groups ? ["用户组", "关联角色", "成员", "操作"] : ["角色", "范围", "引用", "操作"];
+  const headers = ["用户组", "关联角色", "成员", "操作"];
   const rows = groups ? access.groups.map((group) => `<tr><td><strong>${h(group.name)}</strong><br><small>${h(group.description)}</small></td>
     <td><div class="system-actions">${group.roles?.map((id) => {
       const role = access.roles.find((item) => item.id === id);
@@ -354,21 +356,23 @@ async function renderAccess(tab: string | undefined, superAdmin: boolean): Promi
     <td><div class="system-actions">${editButton(canEditGroup(group) ? "编辑" : "查看", `group:${group.id}`, true)}
     ${editButton("查看成员权限", `group-members:${group.id}`, true)}
     ${canEditGroup(group) ? editButton("删除", `remove:${group.id}`, true) : ""}</div></td></tr>`)
-    : access.roles.map((role) => `<tr><td><strong>${h(role.name)}</strong>${role.fixed ? ' <span class="system-badge">预置</span>' : ""}</td>
-    <td>${role.id === systemAdministratorRole ? "全局管理" : `${role.scopes?.length ?? 0} 项历史诊断范围 · ${role.grants?.length ?? 0} 项接口授权`}</td>
-    <td>${users.filter((user) => user.roles?.includes(role.id)).length + access.groups.filter((group) => group.roles?.includes(role.id)).length} 处</td>
-    <td><div class="system-actions">${editButton(role.fixed ? "查看" : "编辑", `role:${role.id}`, true)}
-    ${role.fixed ? '<span class="system-badge">禁止删除</span>' : editButton("删除", `remove:${role.id}`, true)}</div></td></tr>`);
+    : [];
   const firstRole = access.roles.find(role => !role.fixed) ?? access.roles[0];
   const chooser = `<aside class="role-picker" data-access-list aria-label="角色列表">
-    <div class="role-picker-heading"><h2>角色</h2>${editButton("＋ 新建角色", "role:")}</div>
-    <label>搜索角色<input type="search" data-role-search placeholder="输入角色名称"></label>
-    <ul>${access.roles.map(role => `<li data-role-item>
+    <div class="role-picker-heading"><h2>角色 <small data-role-count>${access.roles.length}</small></h2>
+      <button type="button" class="pc-link" data-role-toggle aria-expanded="false">切换角色</button>${editButton("＋ 新建角色", "role:", true)}</div>
+    <input type="search" aria-label="搜索角色" data-role-search placeholder="搜索角色名称">
+    <div class="role-types" role="group" aria-label="角色类型">
+      <button type="button" data-role-type="" aria-pressed="true">全部</button>
+      <button type="button" data-role-type="custom" aria-pressed="false">自定义</button>
+      <button type="button" data-role-type="fixed" aria-pressed="false">预置</button>
+    </div>
+    <ul>${access.roles.map(role => `<li data-role-item="${h(role.name)}" data-role-kind="${role.fixed ? "fixed" : "custom"}">
       <button type="button" class="role-picker-item" data-system-open="role:${h(role.id)}">${h(role.name)}
-        <small>${role.fixed ? "预置角色" : `${(role.scopes?.length ?? 0) + (role.grants?.length ?? 0)} 项已保存授权`}</small></button>
-       ${role.fixed ? "" : `<button class="role-remove-link" type="button" aria-label="删除角色 ${h(role.name)}" data-system-open="remove:${h(role.id)}">删除</button>`}</li>`).join("")}</ul>
+        <small>${role.fixed ? "预置角色" : `${(role.scopes?.length ?? 0) + (role.grants?.length ?? 0)} 项授权`} · ${references(role.id).direct + references(role.id).groups} 处引用</small></button>
+       ${role.fixed ? "" : `<button class="role-remove-link" type="button" aria-label="删除角色 ${h(role.name)}" title="删除角色" data-system-open="remove:${h(role.id)}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>`}</li>`).join("")}</ul>
     <p data-role-search-empty hidden>没有匹配的角色。</p></aside>`;
-  const list = `<div class="catalog-table-wrap" data-access-list role="region" aria-label="${groups ? "用户组列表" : "角色列表"}" tabindex="0"><table class="catalog-table">
+  const list = `<div class="catalog-table-wrap" data-access-list role="region" aria-label="用户组列表" tabindex="0"><table class="catalog-table">
     <thead><tr>${headers.map((title) => `<th scope="col">${title}</th>`).join("")}</tr></thead><tbody>
     ${rows.join("") || '<tr><td colspan="4">暂无用户组。</td></tr>'}</tbody></table></div>`;
   return `<nav class="identity-nav access-workspace-tabs" aria-label="权限管理">
@@ -376,16 +380,21 @@ async function renderAccess(tab: string | undefined, superAdmin: boolean): Promi
       <a href="#/admin/access/groups"${groups ? ' aria-current="page"' : ""}>用户组</a>
       <a href="#/admin/access/catalog">权限目录</a>
     </nav>
-    ${defaultEditor ? `<section class="role-access-workspace" data-role-picker>${chooser}
-      <div data-role-workspace data-role-default="role:${h(firstRole?.id)}"></div></section>` : `<section class="system-card">
-      <div class="platform-heading"><div class="system-actions">${groups ? editButton("＋ 新建用户组", "group:") : editButton("＋ 新建角色", "role:")}</div></div>
+    ${!groups ? `<section class="role-access-workspace" data-role-picker>${chooser}
+      <div data-role-workspace data-role-default="role:${h(firstRole?.id)}"><p class="role-empty">选择角色查看权限，或新建角色。</p></div></section>` : `<section class="system-card">
+      <div class="platform-heading"><div class="system-actions">${editButton("＋ 新建用户组", "group:")}</div></div>
       ${list}<div data-role-workspace></div></section>`}
     ${groups ? editableGroup(undefined, access.roles, [], superAdmin) + access.groups.map(group =>
-      editableGroup(group, access.roles, membersOf(group), superAdmin) + groupMembers(group) + (canEditGroup(group) ? remove(group, "group") : "")).join("") : roleEditor()}
-    ${catalogSource(catalog)}
-    ${access.roles.map((role) => role.fixed ? editor(`role:${role.id}`, role.name,
-        `<div class="system-editor-body"><p class="system-notice">预置角色的权限固定，始终禁止删除。</p>${role.scopes?.map((scope) => `<p>历史诊断查看 · ${scopeText(scope)}</p>`).join("") || "<p>管理系统与全局诊断</p>"}</div>`)
-        : roleEditor(role) + (groups ? "" : remove(role, "role"))).join("")}`;
+      editableGroup(group, access.roles, membersOf(group), superAdmin) + groupMembers(group) + (canEditGroup(group) ? remove(group, "group") : "")).join("") : ""}
+    ${catalogSource(catalog)}${roleEditor}
+    ${access.roles.map(role => {
+      if (role.fixed) return editor(`role:${role.id}`, role.name,
+        `<div class="system-editor-body"><p class="system-notice">预置角色的权限固定，始终禁止删除。</p>${role.scopes?.map((scope) => `<p>历史诊断查看 · ${scopeText(scope)}</p>`).join("") || "<p>管理系统与全局诊断</p>"}</div>`);
+      const refs = references(role.id);
+      return `<template data-system-editor="role:${h(role.id)}" data-role-record="${h(JSON.stringify(role))}"
+        data-role-impact="直接关联 ${refs.direct} 人 · 关联用户组 ${refs.groups} 个 · 涉及账号 ${refs.affected} 人（去重）"></template>` +
+        (groups ? "" : remove(role, "role"));
+    }).join("")}`;
 }
 
 export function renderPlatform(resource: string, id: string | undefined, superAdmin: boolean): Promise<string> {
@@ -470,14 +479,20 @@ export async function submitPlatform(form: HTMLFormElement, action: string, relo
         ${action === "role-save" ? '<a class="button secondary" href="#/admin/users">前往用户管理</a>' : ""}
         ${auditReference ? `<a class="button" href="${h(auditLocation({ record: auditReference }))}">查看本次审计</a>` : ""}</footer>`;
       const hash = window.location.hash;
+      const savedRole = action === "role-save" && dialog.closest("[data-role-picker]") ? results[0]?.id : undefined;
       const afterClose = () => {
         // A close event queued by a previous editor can arrive after this result opens.
         if (dialog.open) return;
         dialog.removeEventListener("close", afterClose);
         if (!dialog.isConnected || window.location.hash !== hash) return;
-        if (action === "role-save" && hash === "#/admin/access") {
-          window.location.hash = "#/admin/access/roles";
-          return;
+        if (savedRole) {
+          const params = new URLSearchParams(hash.split("?")[1]);
+          params.set("role", savedRole);
+          const target = `#/admin/access?${params}`;
+          if (target !== hash) {
+            window.location.hash = target;
+            return;
+          }
         }
         if (form.dataset.id && hash.startsWith("#/admin/users")) {
           const detail = `#/admin/users/${encodeURIComponent(form.dataset.id)}`;
@@ -490,6 +505,12 @@ export async function submitPlatform(form: HTMLFormElement, action: string, relo
       };
       dialog.addEventListener("close", afterClose);
       dialog.querySelector<HTMLButtonElement>("footer [data-system-close]")?.focus();
+    } else if (action === "role-delete") {
+      dialog?.close("deleted");
+      if (new URLSearchParams(window.location.hash.split("?")[1]).get("role") === form.dataset.id) {
+        updateRoleLocation("");
+      }
+      reload();
     } else if (action === "delete" && window.location.hash !== "#/admin/users") {
       dialog?.close();
       window.location.hash = "#/admin/users";
@@ -575,20 +596,57 @@ async function previewGroup(form: HTMLFormElement, data: FormData): Promise<void
   }
 }
 
+// Keep an existing saved-role link accurate without navigating away from in-memory drafts.
+function updateRoleLocation(id: string): void {
+  const [path, query] = window.location.hash.split("?");
+  const params = new URLSearchParams(query);
+  if (!params.has("role")) return;
+  if (id) params.set("role", id);
+  else params.delete("role");
+  window.history.replaceState(window.history.state, "", params.size ? `${path}?${params}` : path);
+}
+
 export function bindDefaultRoleWorkspace(root: HTMLElement): void {
   const panel = root.querySelector<HTMLElement>(".identity-panel:has([data-role-default])");
   const key = panel?.querySelector<HTMLElement>("[data-role-default]")?.dataset.roleDefault;
   if (!panel) return;
-  openPlatformEditor(panel, key ?? "role:");
-  panel.querySelector<HTMLInputElement>("[data-role-search]")?.addEventListener("input", (event) => {
-    const query = (event.currentTarget as HTMLInputElement).value.trim().toLowerCase();
-    let visible = false;
+  const requested = new URLSearchParams(window.location.hash.split("?")[1]).get("role");
+  const selected = requested ? `role:${requested}` : key ?? "role:";
+  const picker = panel.querySelector<HTMLElement>(".role-picker");
+  const active = picker?.querySelector<HTMLElement>(`.role-picker-item[data-system-open="${CSS.escape(selected)}"]`);
+  if (requested && !active) {
+    const empty = panel.querySelector(".role-empty");
+    if (empty) empty.textContent = "角色不存在或已不可见，请重新选择。";
+  } else {
+    openPlatformEditor(panel, selected);
+    active?.scrollIntoView({ block: "nearest" });
+  }
+  const search = panel.querySelector<HTMLInputElement>("[data-role-search]");
+  const toggle = panel.querySelector<HTMLButtonElement>("[data-role-toggle]");
+  const types = panel.querySelectorAll<HTMLButtonElement>("[data-role-type]");
+  const filter = () => {
+    const query = search?.value.trim().toLowerCase();
+    const type = panel.querySelector<HTMLElement>("[data-role-type][aria-pressed=true]")?.dataset.roleType;
+    let visible = 0;
     for (const row of panel.querySelectorAll<HTMLElement>("[data-role-item]")) {
-      row.hidden = !row.querySelector(".role-picker-item")?.textContent?.toLowerCase().includes(query);
-      if (!row.hidden) visible = true;
+      row.hidden = Boolean((type && type !== row.dataset.roleKind) || (query && !row.dataset.roleItem?.toLowerCase().includes(query)));
+      if (!row.hidden) visible++;
     }
+    const total = panel.querySelector("[data-role-count]");
+    if (total) total.textContent = String(visible);
     const empty = panel.querySelector<HTMLElement>("[data-role-search-empty]");
-    if (empty) empty.hidden = visible;
+    if (empty) empty.hidden = visible > 0;
+  };
+  search?.addEventListener("input", filter);
+  for (const type of types) type.addEventListener("click", () => {
+    for (const item of types) item.setAttribute("aria-pressed", String(item === type));
+    filter();
+  });
+  toggle?.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? "收起列表" : "切换角色";
+    if (expanded) search?.focus();
   });
 }
 
@@ -598,8 +656,9 @@ const nextRoleOpen = new WeakMap<HTMLElement, { key: string; opener: HTMLButtonE
 function openPlatformEditor(panel: HTMLElement, key: string, opener?: HTMLButtonElement): void {
   const dialog = panel.querySelector<HTMLDialogElement>("[data-system-dialog]");
   if (!dialog || dialog.open) return;
-  const template = [...panel.querySelectorAll<HTMLTemplateElement>("[data-system-editor]")]
-    .find((item) => item.dataset.systemEditor === key);
+  const record = panel.querySelector<HTMLTemplateElement>(`template[data-system-editor="${CSS.escape(key)}"]`);
+  const template = record?.hasAttribute("data-role-record")
+    ? panel.querySelector<HTMLTemplateElement>('template[data-system-editor="role:"]') : record;
   if (template) {
     dialog.classList.toggle("system-role-dialog", key.startsWith("role:"));
     delete dialog.dataset.savedRole;
@@ -647,20 +706,50 @@ function openPlatformEditor(panel: HTMLElement, key: string, opener?: HTMLButton
       }
     };
     if (roleForm && !cached) {
-      if (source) mountRoleCatalog(roleForm, JSON.parse(source) as PermissionCatalog);
-      else showRoleCatalogRetry(roleForm);
+      const search = roleForm.querySelector<HTMLInputElement>("[data-grant-query]");
+      search?.addEventListener("input", () => filterGrantList(roleForm));
+      search?.addEventListener("keydown", event => {
+        if (event.key === "Enter") event.preventDefault();
+      });
+      const role = record?.dataset.roleRecord ? JSON.parse(record.dataset.roleRecord) as Role : undefined;
+      if (role) {
+        const title = dialog.querySelector("#system-dialog-title");
+        const name = roleForm.querySelector<HTMLInputElement>('[name="name"]');
+        const impact = roleForm.querySelector("[data-role-impact]");
+        const scopes = roleForm.querySelector("[data-scope-list]");
+        if (title) title.textContent = `编辑角色 · ${role.name}`;
+        if (name) name.defaultValue = role.name;
+        if (impact) impact.textContent = record?.dataset.roleImpact ?? "";
+        if (scopes) scopes.innerHTML = (role.scopes ?? []).map(scopeRow).join("");
+        roleForm.dataset.id = role.id;
+        roleForm.dataset.roleOriginal = JSON.stringify(role);
+      }
+      const grants = role?.grants ?? [];
+      if (source) mountRoleCatalog(roleForm, JSON.parse(source) as PermissionCatalog, grants);
+      else {
+        const list = roleForm.querySelector("[data-role-grants]");
+        if (list) list.innerHTML = grants.map(grant => grantRow(grant, undefined, true, false)).join("");
+        filterGrantList(roleForm);
+        showRoleCatalogRetry(roleForm);
+      }
+    }
+    if (roleForm && cached && source && roleForm.querySelector("[data-role-catalog-retry]")) {
+      mountRoleCatalog(roleForm, JSON.parse(source) as PermissionCatalog);
     }
     if (roleForm || (picker && key.startsWith("role:"))) {
       const workspace = panel.querySelector<HTMLElement>("[data-role-workspace]");
       const list = panel.querySelector<HTMLElement>("[data-access-list]");
       if (workspace && list) {
         workspace.append(dialog);
+        if (picker && opener) updateRoleLocation(key.slice("role:".length));
         list.hidden = !picker;
         for (const button of picker?.querySelectorAll<HTMLElement>(".role-picker-item") ?? []) {
           if (button.dataset.systemOpen === key) button.setAttribute("aria-current", "true");
           else button.removeAttribute("aria-current");
         }
         dialog.show();
+        const toggle = picker?.querySelector<HTMLButtonElement>("[data-role-toggle]");
+        if (toggle?.getAttribute("aria-expanded") === "true") toggle.click();
         dialog.addEventListener("close", function restoreWorkspace() {
           if (dialog.open) return;
           dialog.removeEventListener("close", restoreWorkspace);
@@ -673,9 +762,16 @@ function openPlatformEditor(panel: HTMLElement, key: string, opener?: HTMLButton
             fragment.append(...dialog.childNodes);
             drafts.set(key, fragment);
           }
+          picker?.querySelector(".role-picker-item[aria-current]")?.removeAttribute("aria-current");
           panel.append(dialog);
           list.hidden = false;
           if (next) {
+            if (next.key.startsWith("remove:")) {
+              dialog.returnValue = "";
+              dialog.addEventListener("close", () => {
+                if (panel.isConnected && !dialog.open && dialog.returnValue !== "deleted") openPlatformEditor(panel, key, opener);
+              }, { once: true });
+            }
             openPlatformEditor(panel, next.key, next.opener);
             return;
           }
@@ -692,7 +788,7 @@ function openPlatformEditor(panel: HTMLElement, key: string, opener?: HTMLButton
 }
 
 export function handlePlatformClick(event: MouseEvent): void {
-  if (!(event.target instanceof HTMLElement)) return;
+  if (!(event.target instanceof Element)) return;
   const target = event.target;
   const panel = target.closest<HTMLElement>(".identity-panel");
   const dialog = panel?.querySelector<HTMLDialogElement>("[data-system-dialog]");
@@ -730,6 +826,12 @@ export function handlePlatformClick(event: MouseEvent): void {
   const scopeButton = target.closest<HTMLElement>("[data-scope-add]");
   const form = target.closest("form");
   if (form && !dialog?.hasAttribute("aria-busy")) {
+    const jump = target.closest<HTMLElement>("[data-role-jump]")?.dataset.roleJump;
+    if (jump) {
+      const section = form.querySelector<HTMLElement>(jump);
+      section?.scrollIntoView({ block: "start" });
+      section?.querySelector<HTMLElement>("input:not(:disabled),select:not(:disabled)")?.focus({ preventScroll: true });
+    }
     if (scopeButton && addScopes(form) && scopeButton.dataset.scopeAdd === "preview") previewRole(form);
     if (target.closest("[data-role-back]")) showRolePreview(form, false);
     if (target.closest("[data-group-back]")) showGroupPreview(form, false);
@@ -739,13 +841,13 @@ export function handlePlatformClick(event: MouseEvent): void {
     const retry = target.closest<HTMLElement>("[data-scope-retry]")?.closest<HTMLElement>("[data-scope]");
     if (retry) void refreshScope(retry);
   }
-  if (form && target.closest("[data-role-grant-remove]") && !dialog?.hasAttribute("aria-busy")) {
-    target.closest("[data-role-grant]")?.remove();
-    updateCatalogGrants(form, savedGrants(form));
-    form.querySelector<HTMLButtonElement>("[data-role-grant-remove], [data-pc-module]")?.focus();
-  }
-  if (target.closest("[data-scope-remove]") && !dialog?.hasAttribute("aria-busy")) {
-    target.closest("[data-saved-scope]")?.remove();
+  const remove = target.closest("[data-role-grant-remove], [data-scope-remove]");
+  if (form && remove && !dialog?.hasAttribute("aria-busy")) {
+    const row = remove.closest("[data-role-grant], [data-saved-scope]");
+    row?.remove();
+    if (row?.hasAttribute("data-role-grant")) updateCatalogGrants(form, savedGrants(form));
+    filterGrantList(form);
+    form.querySelector<HTMLElement>("[data-grant-query]")?.focus({ preventScroll: true });
   }
 }
 
@@ -860,21 +962,41 @@ function grantRow(grant: InterfaceGrant, point?: { label: string; risk: string; 
     <button type="button" class="button secondary" data-role-grant-remove${editable ? "" : " disabled"}>移除</button></div>`;
 }
 
+/** Filtering is visual only. Save and preview always read the entire role draft. */
+function filterGrantList(form: HTMLFormElement, reset = false): void {
+  const input = form.querySelector<HTMLInputElement>("[data-grant-query]");
+  if (!input) return;
+  if (reset) input.value = "";
+  const query = input.value.trim().toLowerCase();
+  const rows = form.querySelectorAll<HTMLElement>("[data-role-grant], [data-saved-scope]");
+  let shown = 0;
+  for (const row of rows) {
+    const grant = row.dataset.roleGrant ? JSON.parse(row.dataset.roleGrant) as InterfaceGrant : undefined;
+    const scope = grant?.scope ?? JSON.parse(row.dataset.savedScope ?? "{}") as Scope;
+    row.hidden = ![row.textContent, grant?.code, ...Object.values(scope)].join(" ").toLowerCase().includes(query);
+    if (!row.hidden) shown++;
+  }
+  const count = form.querySelector("[data-grant-count]");
+  if (count) count.textContent = query ? `${shown} / ${rows.length}` : String(rows.length);
+  const empty = form.querySelector<HTMLElement>("[data-grant-empty]");
+  if (empty) empty.hidden = !rows.length || shown > 0;
+}
+
 function savedGrants(form: HTMLFormElement): InterfaceGrant[] {
   return [...form.querySelectorAll<HTMLElement>("[data-role-grant]")].map(row => JSON.parse(row.dataset.roleGrant ?? "{}") as InterfaceGrant);
 }
 
-function mountRoleCatalog(form: HTMLFormElement, catalog: PermissionCatalog): void {
+function mountRoleCatalog(form: HTMLFormElement, catalog: PermissionCatalog, grants = savedGrants(form)): void {
   const host = form.querySelector<HTMLElement>("[data-role-catalog-host]");
   const list = form.querySelector("[data-role-grants]");
   if (!host || !list) return;
-  const grants = savedGrants(form);
   host.innerHTML = renderPermissionCatalog(true);
   const original = originalRole(form)?.grants ?? [];
   const initialQuery = new URLSearchParams(window.location.hash.split("?")[1]).get("permission") ?? undefined;
   bindPermissionCatalog(host, catalog, { configured: grants, original, initialQuery, onSelectionChange: () => updateRoleScopeKinds(form) });
   const saved = new Set(original.map(grantKey));
   list.innerHTML = grants.map(grant => grantRow(grant, describePermission(form, grant.code), saved.has(grantKey(grant)))).join("");
+  filterGrantList(form);
 }
 
 function showRoleCatalogRetry(form: HTMLFormElement): void {
@@ -887,16 +1009,19 @@ function showRoleCatalogRetry(form: HTMLFormElement): void {
 async function retryRoleCatalog(form: HTMLFormElement): Promise<void> {
   const button = form.querySelector<HTMLButtonElement>("[data-role-catalog-retry]");
   const feedback = form.querySelector("[data-role-catalog-host] [role=status]");
-  if (!button || button.disabled || !feedback) return;
+  const panel = form.closest(".identity-panel");
+  if (!panel || !button || button.disabled || !feedback) return;
   button.disabled = true;
   feedback.textContent = "正在加载接口权限目录。";
   try {
     const catalog = await loadPermissionCatalog();
-    if (form.isConnected) {
-      const panel = form.closest(".identity-panel");
-      if (panel && !panel.querySelector("[data-pc-source]")) panel.insertAdjacentHTML("beforeend", catalogSource(catalog));
-      mountRoleCatalog(form, catalog);
-      form.querySelector<HTMLElement>("[data-pc-query]")?.focus();
+    if (!panel.isConnected) return;
+    if (!panel.querySelector("[data-pc-source]")) panel.insertAdjacentHTML("beforeend", catalogSource(catalog));
+    // A role switch can detach this form before the response arrives.
+    const current = panel.querySelector<HTMLFormElement>("[data-system-dialog][open] [data-role-edit]:has([data-role-catalog-retry])");
+    if (current) {
+      mountRoleCatalog(current, catalog);
+      if (current === form) form.querySelector<HTMLElement>("[data-pc-query]")?.focus();
     }
   } catch {
     feedback.textContent = "接口权限目录加载失败，请重试。";
@@ -987,6 +1112,7 @@ function addInterfaceGrants(form: HTMLFormElement, hostScope = false): void {
   }));
   list.insertAdjacentHTML("beforeend", additions.join(""));
   updateCatalogGrants(form, savedGrants(form), points.map(point => point.code));
+  filterGrantList(form, true);
   if (kind !== "平台全局" && kind !== "仅本人" && kind !== "集群实例") {
     for (const box of form.querySelectorAll<HTMLInputElement>('[data-scope] input[type="checkbox"]')) box.checked = false;
   }
@@ -1020,6 +1146,7 @@ function addScopes(form: HTMLFormElement): boolean {
   const candidates = (namespaces.length ? namespaces : [""]).map((namespace) => ({ environment, cluster, business, namespace }));
   const { added } = scopeDifference(savedScopes(form), candidates);
   list.insertAdjacentHTML("beforeend", added.map(scopeRow).join(""));
+  filterGrantList(form, true);
   for (const box of field.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) box.checked = false;
   status.textContent = added.length ? `已添加 ${added.length} 项权限。` : "所选范围已在清单中。";
   return true;
@@ -1067,19 +1194,20 @@ function previewRole(form: HTMLFormElement): void {
   }
   const original = originalRole(form);
   const { added, removed } = scopeDifference(original?.scopes ?? [], scopes);
-  const section = (title: string, entries: Scope[]) => `<h4>${title} · ${entries.length} 项</h4>${
-    entries.length ? `<ul>${entries.map((item) => `<li>历史诊断查看 · ${scopeText(item)}</li>`).join("")}</ul>` : "<p>无</p>"}`;
+  const section = (title: string, entries: Scope[]) => entries.length ? `<h4>${title} · ${entries.length} 项</h4>
+    <ul>${entries.map((item) => `<li>历史诊断查看 · ${scopeText(item)}</li>`).join("")}</ul>` : "";
   const previous = new Set((original?.grants ?? []).map(grantKey));
   const next = new Set(grants.map(grantKey));
   const grantSection = (title: string, items: InterfaceGrant[]) => items.length ? `<h4>${title} · ${items.length} 项</h4><ul>${items.map(item => {
     const point = describePermission(form, item.code);
     return `<li>${h(point?.label ?? item.code)}${point?.feature.location ? ` · ${h(point.feature.location)}` : ""} · ${scopeText(item.scope) || h(point?.feature.scope ?? "该动作适用范围")}
-      ${point && ["高风险", "敏感"].includes(point.risk) ? ` <span class="system-badge">${h(point.risk)}</span>` : ""}</li>`;
+      ${point && ["高风险", "敏感"].includes(point.risk) ? ` <span class="system-badge" data-risk="${h(point.risk)}">${h(point.risk)}</span>` : ""}</li>`;
   }).join("")}</ul>` : "";
   diff.innerHTML = `<p>角色名称 ${h(name)}${original && original.name !== name ? `（原名称 ${h(original.name)}）` : ""}</p>${
     section("新增权限", added)}${section("移除权限", removed)}
     ${grantSection("新增接口授权", grants.filter(grant => !previous.has(grantKey(grant))))}
     ${grantSection("移除接口授权", (original?.grants ?? []).filter(grant => !next.has(grantKey(grant))))}`;
+  if (!diff.querySelector("h4")) diff.insertAdjacentHTML("beforeend", "<p>授权范围无变化。</p>");
   showRolePreview(form, true);
 }
 
