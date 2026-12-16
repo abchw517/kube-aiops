@@ -1,3 +1,4 @@
+import { bindIncidentKnowledge, incidentKnowledgePanel } from "./incident-knowledge.ts";
 import { renderCursorPagination } from "../../components/pagination.ts";
 import { apiClient } from "../../api/client.ts";
 import type { IncidentEvidence, RCAConclusion, RCATask } from "../../api/generated.ts";
@@ -90,6 +91,8 @@ function taskMarkup(job: RCATask | undefined, caps: Record<string, boolean>, has
   if (!conclusion) return status;
   return `${status}${embedded ? "" : "<h3>当前结论</h3>"}${conclusionMarkup(conclusion, job, hash, embedded)}
     ${caps.save ? editConclusion(conclusion) : ""}
+    ${!embedded && caps.run && caps.chat ? `<section class="panel"><h3>追问事件结论</h3><p>基于已保存的结论与本次证据。对话仅在当前页面保留。</p><div data-answers aria-live="polite"></div><form data-ask-rca><label>问题<textarea name="question" maxlength="1200" required></textarea></label><button class="button primary">发送追问</button><p role="status"></p></form></section>` : ""}
+    ${embedded ? "" : incidentKnowledgePanel()}
     ${job.revisions.length > 1 ? `<h3>历史版本</h3>${job.revisions.slice(1).map((item) =>
       `<details class="incident-actions"><summary>版本 ${item.version} · ${escapeHtml(item.actor)} · ${formatTimestamp(item.at)}</summary>
         ${conclusionMarkup(item.conclusion, job, hash, embedded)}</details>`).join("")}` : ""}`;
@@ -155,6 +158,30 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
     }, 1500);
   };
   function bindTaskActions(value: RCATask): void {
+    const revision=value.revisions[0]?.version;
+    if(region && revision && !workspace.embedded){
+      bindIncidentKnowledge(region,id,value.id,revision);
+      const form=region.querySelector<HTMLFormElement>("[data-ask-rca]");
+      const history:string[]=[];
+      form?.addEventListener("submit", async event=>{
+        event.preventDefault();
+        const field=form.querySelector("textarea"),button=form.querySelector("button"),status=form.querySelector("[role=status]");
+        const output=region.querySelector("[data-answers]");
+        if(!field||!button||button.disabled||!status||!output||!field.value.trim())return;
+        const question=field.value.trim();
+        button.disabled=true;
+        status.textContent="正在核对证据…";
+        try{
+          const answer=await client.askRcaQuestion({id,runId:value.id,body:{version:revision,question,history:history.slice(-8)}});
+          if(!form.isConnected)return;
+          const text=[answer.judgment,answer.gaps,answer.next,answer.references.join("、")].filter(Boolean).join("\n");
+          const record=document.createElement("pre");
+          record.className="pre";record.textContent=question+"\n"+text;
+          output.append(record);history.push(question,text.slice(0,1000));field.value="";status.textContent="";
+        }catch{status.textContent="追问失败，问题已保留。请核对模型绑定、当前权限及结论版本。";}
+        finally{button.disabled=false;}
+      });
+    }
     const cancel = region?.querySelector<HTMLButtonElement>("[data-rca-cancel]");
     cancel?.addEventListener("click", async () => {
       if (cancel.disabled) return;

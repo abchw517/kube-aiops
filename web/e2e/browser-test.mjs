@@ -81,6 +81,7 @@ try {
       });
       await assertText(cdp, (text) => text.includes(expected), `Login did not show ${expected}`);
     }
+    await assertDOM(cdp, '!!document.querySelector("[data-action=logout]") && !!document.querySelector(".unified-overview")', "Authenticated overview not ready before logout");
     await cdp.send("Runtime.evaluate", {
       expression: 'document.querySelector("[data-action=logout]").click()',
     });
@@ -97,6 +98,7 @@ try {
       })()`,
     });
     await assertText(cdp, (text) => text.includes("最近诊断"), "Checked LDAP option did not log in");
+    await assertDOM(cdp, '!!document.querySelector("[data-action=logout]") && !!document.querySelector(".unified-overview")', "Authenticated overview not ready before logout");
     await cdp.send("Runtime.evaluate", {
       expression: 'document.querySelector("[data-action=logout]").click()',
     });
@@ -1562,6 +1564,7 @@ async function assertIncidentDashboard(cdp) {
   const overview = "http://127.0.0.1:4173/#/diagnostics";
   await assertPage(cdp, `${overview}?clusterId=local&severity=critical&trendDays=14`, text => text.includes("订单服务故障") &&
     !text.includes("测试集群容量建议"), "Unified instance and severity scope did not apply");
+  await assertDOM(cdp, `document.querySelector(".unified-recent a")?.href.includes("clusterId%3Dlocal") && document.querySelector(".unified-recent a")?.href.includes("trendDays%3D14")`, "Scoped overview has not finished loading");
   const summary = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => ({
     total: document.querySelector('[aria-label="诊断指标"] .metric-total strong').textContent,
     links: [...document.querySelectorAll('.unified-recent a')].map(a => a.getAttribute("href")),

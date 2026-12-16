@@ -176,6 +176,14 @@ func (a *Service) projectTargets(ctx context.Context, principal identity.Princip
 }
 
 func (a *Service) findingAllowed(ctx context.Context, principal identity.Principal, src FindingSource) (bool, error) {
+	if strings.HasPrefix(src.ID, "incident:") {
+		fields := strings.Split(src.ID, ":")
+		if a.lookupIncident == nil || len(fields) != 3 {
+			return false, nil
+		}
+		item, _, _, err := a.lookupIncident(ctx, principal, fields[1], fields[2])
+		return err == nil && item.ID == fields[1] && item.Cluster == src.Cluster && item.Namespace == src.Namespace, nil
+	}
 	if src.Namespace == "" {
 		return permissions.IsAdministrator(principal), nil
 	}

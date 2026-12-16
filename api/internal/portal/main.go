@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/correlation"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
 	"github.com/abchw517/kube-aiops/api/internal/holmes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -271,6 +273,15 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 		return nil, err
 	}
 	if incidents != nil {
+		wikis.SetIncidentSource(func(ctx context.Context, p identity.Principal, id, run string) (finding.Finding, int, string, error) {
+			i, v, err := incidents.SavedConclusion(ctx, p, id, run)
+			if err != nil {
+				return finding.Finding{}, 0, "", err
+			}
+			c := v.Conclusion
+			summary := strings.Join([]string{c.Judgment, c.Gaps, c.Next}, "\n")
+			return finding.Finding{ID: i.ID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace, Resource: i.Resource, CreatedAt: i.FirstSeen.Format(time.RFC3339), Problem: i.Title, Details: i.Description}, int(v.Version), summary, nil
+		})
 		scopeFor := func(i incident.Incident) holmes.Scope {
 			return holmes.Scope{Source: "incident", SourceID: i.Scope.ClusterID, Environment: i.Scope.EnvironmentID, Business: i.Scope.BusinessID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace}
 		}

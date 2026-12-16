@@ -75,6 +75,17 @@ func readPlatform(row *sql.Row) (platformState, error) {
 		return state, err
 	}
 	err := json.Unmarshal(raw, &state)
+	// Obsolete grants must never be mapped to new RCA privileges.
+	for id, role := range state.Roles {
+		role.Grants = slices.DeleteFunc(role.Grants, func(g interfaceGrant) bool {
+			switch g.Code {
+			case "diagnosis.finding.list", "diagnosis.finding.summary", "diagnosis.review.run", "diagnosis.review.chat", "diagnosis.review.save":
+				return true
+			}
+			return false
+		})
+		state.Roles[id] = role
+	}
 	return state, err
 }
 

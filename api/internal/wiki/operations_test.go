@@ -53,7 +53,7 @@ func sampleHandbook() Document {
 	}}
 }
 
-func TestGovernanceProductionFindingAndWithdrawal(t *testing.T) {
+func TestGovernanceIncidentAndWithdrawal(t *testing.T) {
 	a := operationsFixture(t)
 	alice := identity.Principal{Provider: permissions.AdminProvider, Subject: "local:admin"}
 	bob := identity.Principal{Provider: permissions.AdminProvider, Subject: "local:other-admin"}
@@ -98,31 +98,31 @@ func TestGovernanceProductionFindingAndWithdrawal(t *testing.T) {
 	if raw := request(a.handleWikiDocument, reader, "GET", "/test", c.KnowledgeID, nil, 200); strings.Contains(raw, "prod-a") {
 		t.Fatalf("shared detail leaked an unauthorized target: %s", raw)
 	}
-	key := "fixture-finding"
-	a.SetFindingLookup(func(_ context.Context, cluster, id string) (finding.Finding, string, error) {
-		return finding.Finding{ID: id, Cluster: cluster, Namespace: "apps", Resource: finding.ResourceRef{Kind: "PersistentVolumeClaim", Name: "reports"},
-			Severity: "warning", Source: "k8sgpt", Problem: "ProvisioningFailed storage class missing"}, key, nil
+	a.SetIncidentSource(func(_ context.Context, p identity.Principal, id, run string) (finding.Finding, int, string, error) {
+		return finding.Finding{ID: id, Cluster: "test-a", Namespace: "apps", Resource: finding.ResourceRef{Kind: "PersistentVolumeClaim", Name: "reports"}, Problem: "ProvisioningFailed storage class missing"}, 1, "已核对存储类名称", nil
 	})
-	if _, err := a.store.ExecContext(t.Context(), "INSERT INTO finding_reviews VALUES(?,1,?)", key, "已核对存储类名称"); err != nil {
+	if _, err := a.store.ExecContext(t.Context(), `CREATE TABLE IF NOT EXISTS diagnostic_rca_revision(run_id TEXT,version INTEGER);
+ INSERT INTO diagnostic_rca_revision(run_id,version) VALUES('run-1',1)`); err != nil {
 		t.Fatal(err)
 	}
-	findingPath := "/api/v1/wiki/finding?cluster=test-a&id=diag-1"
-	if got := request(a.findingKnowledge, alice, "GET", findingPath, "", nil, 200); !strings.Contains(got, "ProvisioningFailed") {
+	findingPath := "/api/v1/wiki/incident?id=diag-1&runId=run-1"
+	request(a.incidentKnowledge, alice, "POST", findingPath, "", map[string]any{"action": "draft", "reviewRevision": 2}, 409)
+	if got := request(a.incidentKnowledge, alice, "GET", findingPath, "", nil, 200); !strings.Contains(got, "ProvisioningFailed") {
 		t.Fatal(got)
 	}
 	findingDraft := map[string]any{"action": "draft", "reviewRevision": 1}
-	one := decode(request(a.findingKnowledge, alice, "POST", findingPath, "", findingDraft, 200))
-	two := decode(request(a.findingKnowledge, alice, "POST", findingPath, "", findingDraft, 200))
+	one := decode(request(a.incidentKnowledge, alice, "POST", findingPath, "", findingDraft, 200))
+	two := decode(request(a.incidentKnowledge, alice, "POST", findingPath, "", findingDraft, 200))
 	if one.ID != two.ID || one.Document.Metadata.Finding.Revision != 1 {
 		t.Fatal("Finding draft did not preserve source revision or was duplicated")
 	}
 	link := map[string]any{"action": "link", "reviewRevision": 1, "knowledgeId": c.KnowledgeID, "wikiRevision": 1}
-	request(a.findingKnowledge, alice, "POST", findingPath, "", link, 200)
-	request(a.findingKnowledge, alice, "POST", findingPath, "", link, 200)
+	request(a.incidentKnowledge, alice, "POST", findingPath, "", link, 200)
+	request(a.incidentKnowledge, alice, "POST", findingPath, "", link, 200)
 
 	request(a.governDocument, bob, "POST", "/test", c.KnowledgeID, map[string]any{"action": "withdraw", "revision": 1}, 200)
 	request(a.handleWikiDocument, reader, "GET", "/test", c.KnowledgeID, nil, 404)
-	if got := request(a.findingKnowledge, alice, "GET", findingPath, "", nil, 200); strings.Contains(got, c.KnowledgeID) {
+	if got := request(a.incidentKnowledge, alice, "GET", findingPath, "", nil, 200); strings.Contains(got, c.KnowledgeID) {
 		t.Fatal(got)
 	}
 	var audit, links int

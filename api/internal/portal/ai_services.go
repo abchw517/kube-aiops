@@ -55,6 +55,10 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 			return
 		}
 		action := r.URL.Query().Get("action")
+		if input.Source == "finding" && action != "delete-binding" {
+			http.Error(w, "原有复核绑定已下架，仅可移除", 410)
+			return
+		}
 		switch action {
 		case "discover-binding":
 			if !slices.Contains([]string{"zabbix", "alertmanager", "webhook", "incident", "wiki", holmes.JavaRuntimeSource}, input.Source) {

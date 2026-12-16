@@ -33,7 +33,7 @@ func TestInterfaceGrantsDoNotCombineActionsAndScopes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeRole := platformRole{ID: "write", Name: "测试复核", Grants: []interfaceGrant{{Code: catalog.ReviewSave,
+	writeRole := platformRole{ID: "write", Name: "测试复核", Grants: []interfaceGrant{{Code: "diagnosis.rca.save",
 		Scope: accessScope{Environment: "testing", Cluster: "testing", Namespace: "pay"}}}}
 	readRole := platformRole{ID: "read", Name: "生产查看", Grants: []interfaceGrant{{Code: catalog.ReviewRead,
 		Scope: accessScope{Environment: "production", Cluster: "production", Namespace: "pay", Business: "retail"}}}}
@@ -57,8 +57,8 @@ func TestInterfaceGrantsDoNotCombineActionsAndScopes(t *testing.T) {
 			t.Fatalf("%s on %s/%s: got %v, %v; want %v", code, cluster, ns, allowed, err, expected)
 		}
 	}
-	check(catalog.ReviewSave, "testing", "pay", true)
-	check(catalog.ReviewSave, "production", "pay", false)
+	check("diagnosis.rca.save", "testing", "pay", true)
+	check("diagnosis.rca.save", "production", "pay", false)
 	check(catalog.ReviewRead, "production", "pay", true)
 	check(catalog.ReviewRead, "production", "other", false)
 	check(catalog.ReviewRead, "production", "", false)
@@ -70,7 +70,7 @@ func TestInterfaceGrantsDoNotCombineActionsAndScopes(t *testing.T) {
 	}
 	found := false
 	for _, grant := range state.effectiveGrants(state.Accounts[p.Subject]) {
-		if grant.Code == catalog.ReviewSave {
+		if grant.Code == "diagnosis.rca.save" {
 			found = slices.Equal(grant.Sources, []string{"直接授予 → 测试复核", "用户组 值班组 → 测试复核"}) ||
 				slices.Equal(grant.Sources, []string{"用户组 值班组 → 测试复核", "直接授予 → 测试复核"})
 		}
@@ -83,13 +83,13 @@ func TestInterfaceGrantsDoNotCombineActionsAndScopes(t *testing.T) {
 		account.Roles = []string{guestRole}
 		s.Accounts[p.Subject] = account
 	})
-	check(catalog.ReviewSave, "testing", "pay", true)
+	check("diagnosis.rca.save", "testing", "pay", true)
 	change(func(s *platformState) {
 		group := s.Groups["ops"]
 		group.Roles = []string{"read"}
 		s.Groups["ops"] = group
 	})
-	check(catalog.ReviewSave, "testing", "pay", false)
+	check("diagnosis.rca.save", "testing", "pay", false)
 }
 
 func TestInterfaceGrantSaveValidationAndOptimisticConflict(t *testing.T) {
@@ -147,10 +147,10 @@ func TestInterfaceGrantSaveValidationAndOptimisticConflict(t *testing.T) {
 		}
 	}
 	testScope := authorization.NamespaceScope("testing", "pay")
-	check(catalog.ReviewSave, testScope, false)
+	check("diagnosis.rca.save", testScope, false)
 	check("system.audit.list", authorization.GlobalScope(), true)
 	update := platformChange{ID: id, Action: "role-save", Name: prior.Name, PreviousRole: &prior,
-		Grants: &[]interfaceGrant{{Code: "system.audit.record"}, {Code: catalog.ReviewSave,
+		Grants: &[]interfaceGrant{{Code: "system.audit.record"}, {Code: "diagnosis.rca.save",
 			Scope: accessScope{Environment: "testing", Cluster: "testing", Namespace: "pay"}}}}
 	body, _ := json.Marshal(update)
 	call(string(body), 200)
@@ -159,8 +159,8 @@ func TestInterfaceGrantSaveValidationAndOptimisticConflict(t *testing.T) {
 	if err != nil || len(state.Roles[id].Grants) != 2 {
 		t.Fatalf("incorrectly applied grant update: %v %v", state.Roles[id], err)
 	}
-	check(catalog.ReviewSave, testScope, true)
-	check(catalog.ReviewSave, authorization.NamespaceScope("production", "pay"), false)
+	check("diagnosis.rca.save", testScope, true)
+	check("diagnosis.rca.save", authorization.NamespaceScope("production", "pay"), false)
 	check("system.audit.record", authorization.GlobalScope(), true)
 	check("system.audit.list", authorization.GlobalScope(), false)
 }

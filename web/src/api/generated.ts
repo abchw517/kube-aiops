@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: aac2dd8a 5d129e57 0affd86b 607eb8ba 1c971296 a2a533dc 9b04ca85 983192c2
+// Contract source SHA-256 groups: b435af59 8e3ac4cf 3151ec2c 79bec3cc c9a299cc 01abbbd4 ebdb3d2a 40b12885
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -322,6 +322,12 @@ export interface ZabbixProblems {
 export interface RCAInput {
   "observation"?: string;
   "evidenceIds"?: Array<string>;
+}
+
+export interface RCAQuestion {
+  "version": number;
+  "question": string;
+  "history"?: Array<string>;
 }
 
 export interface RCAConclusion {
@@ -1319,6 +1325,12 @@ export interface CancelRcaRunParams {
   "runId": string;
 }
 
+export interface AskRcaQuestionParams {
+  "id": string;
+  "runId": string;
+  "body": RCAQuestion;
+}
+
 export interface SaveRcaConclusionParams {
   "id": string;
   "runId": string;
@@ -1882,6 +1894,13 @@ export class KubeAIOpsApiClient {
     let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/rca-runs/${encodeURIComponent(String(params["runId"]))}/cancel`;
     const headers: Record<string, string> = {};
     return this.request<void>(path, { method: "POST", headers });
+  }
+
+  async askRcaQuestion(params: AskRcaQuestionParams): Promise<RCAConclusion> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/rca-runs/${encodeURIComponent(String(params["runId"]))}/questions`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<RCAConclusion>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
   async saveRcaConclusion(params: SaveRcaConclusionParams): Promise<RCARevision> {

@@ -1101,6 +1101,66 @@ paths:
           required: true
           schema:
             type: string
+  /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/questions:
+    post:
+      tags:
+        - Incidents
+      operationId: askRcaQuestion
+      summary: 基于已保存的结论和证据追问
+      security:
+        - PortalSession: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '200':
+          description: 基于已保存的结论和证据追问
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RCAConclusion'
+        '409':
+          description: 当前状态与请求冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '412':
+          description: 版本不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 模型输出无效或调用失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RCAQuestion'
   /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/conclusion:
     patch:
       tags:
@@ -4443,6 +4503,24 @@ components:
           type: array
           items:
             type: string
+    RCAQuestion:
+      type: object
+      additionalProperties: false
+      required: [version, question]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        question:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        history:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            maxLength: 4000
     RCAConclusion:
       type: object
       required:
