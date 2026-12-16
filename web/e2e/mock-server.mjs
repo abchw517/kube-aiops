@@ -509,7 +509,7 @@ createServer(async (request, response) => {
     javaRuntimeCachedScopeRead: url.searchParams.get("javaNamespace") === "default" && !["scope-denied", "denied"].includes(javaRuntimeMode),
     diagnosticDatasources: incidentMode, diagnosticDatasourceWrite: incidentMode, diagnosticDatasourceDelete: incidentMode, diagnosticDatasourceTest: incidentMode,
     diagnosticPolicies: incidentMode, diagnosticPolicyWrite: incidentMode,
-    wikiAsk: true, findingChat: true, findingAI: true, manageEnvironments: true, manageBusinessLines: true,
+    wikiAsk: true, manageEnvironments: true, manageBusinessLines: true,
   });
   if (url.pathname === "/api/v1/admin/ai-connectors" && adminSession) {
     if (request.method === "GET") return json(response, 200, {

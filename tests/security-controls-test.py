@@ -136,6 +136,38 @@ def test_native_diagnosis_rules():
         assert signal in expressions, signal
 
 
+def test_retirement_inventory():
+    import sqlite3
+
+    with tempfile.TemporaryDirectory() as temp:
+        path = pathlib.Path(temp) / "offline.db"
+        state = {
+            "accounts": {"a": {"roles": ["reader"], "groups": ["ops"], "passwordHash": "secret"}},
+            "roles": {"reader": {"grants": [{"code": "diagnosis.finding.read", "scope": {"cluster": "dev"}}]},
+                      "old": {"grants": [{"code": "diagnosis.review.chat"}]}},
+            "groups": {"ops": {"roles": ["old"]}},
+        }
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE platform_identity(id INTEGER, document TEXT)")
+        db.execute("INSERT INTO platform_identity VALUES(1,?)", (json.dumps(state),))
+        db.execute("CREATE TABLE holmes_workspace(kind TEXT, id TEXT, document TEXT)")
+        db.execute("INSERT INTO holmes_workspace VALUES('binding','a',?)",
+                   (json.dumps({"scope": {"source": "finding"}}),))
+        db.commit()
+        db.close()
+        bindings = pathlib.Path(temp) / "bindings.json"
+        bindings.write_text('[{"source":"finding","apiKey":"secret"},{"source":"incident"}]')
+        before = path.read_bytes()
+        raw = subprocess.check_output([sys.executable, str(ROOT / "scripts/retirement_inventory.py"),
+                                       str(path), "--bindings", str(bindings)])
+        data = json.loads(raw)
+        assert b"secret" not in raw and path.read_bytes() == before
+        assert data["accounts"]["a"]["affectedRoles"] == ["old", "reader"]
+        assert data["roles"]["reader"][0]["scope"] == {"cluster": "dev"}
+        assert data["roles"]["old"][0]["effect"] == "disabled"
+        assert len(data["inactiveBindings"]) == 2
+
+
 def main() -> int:
     tests = [value for name, value in globals().items() if name.startswith("test_")]
     failures = []

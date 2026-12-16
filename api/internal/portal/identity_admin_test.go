@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
@@ -31,7 +32,7 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	}
 	defer store.Close()
 	bundle := defaultProductionBundle(testLogger())
-	managed, err := newOnboarding(store, nil)
+	managed, err := newOnboarding(store, &httpapi.ClusterBackends{Backend: testBackend{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +81,23 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	}
 	request("POST", "/api/v1/admin/users", `{"username":"alice","password":"fixture-alice-password","groups":["ops"]}`, admin, 204)
 	alice := request("POST", login, `{"provider":"local","username":"alice","password":"fixture-alice-password"}`, nil, 204).Result().Cookies()[0]
+	const archiveURL = "/api/v1/history/diagnoses?cluster=local&id=old-pod"
+	if _, err := store.Exec(`INSERT INTO diagnostic_archive VALUES('local','old-pod','old-key','{"id":"old-pod","cluster":"local","namespace":"dev"}');
+ INSERT INTO finding_reviews VALUES('old-key',2,'review text')`); err != nil {
+		t.Fatal(err)
+	}
+	request("GET", archiveURL, "", nil, 401)
+	request("GET", archiveURL, "", alice, 404)
+	archived := request("GET", archiveURL, "", admin, 200)
+	if !strings.Contains(archived.Body.String(), "review text") || archived.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("review unavailable or cacheable")
+	}
+	request("GET", "/api/v1/history/diagnoses?cluster=other&id=old-pod", "", admin, 404)
+	if _, err := store.Exec(`INSERT INTO diagnostic_archive VALUES('local','old-pod','recreated','{"id":"old-pod","cluster":"local","namespace":"dev"}')`); err != nil {
+		t.Fatal(err)
+	}
+	request("GET", archiveURL, "", admin, 404)
+
 	request("GET", "/api/v1/admin/users", "", alice, 403)
 	request("GET", "/api/v1/admin/environments", "", alice, 403)
 	request("GET", "/api/v1/admin/environments", "", admin, 200)

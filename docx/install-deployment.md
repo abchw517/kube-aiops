@@ -72,6 +72,17 @@ make platform-check
 | 切采集 | 先中心后采集器。各环境依次验收。旧数组仅兼容存量上报，不能建立新实例首次采集记录。成功接收 v2 后拒绝 v1 覆盖。检查采集时间、节点、命名空间、环境锁定及凭据轮换。 |
 | 独立退役 | 至少观察完整采集、巡检和策略周期。确认所有调用方已切换、关键告警可见、可恢复后再停旧任务。按归属撤销旧授权，单独变更专用 Engine、Operator 和 Secret。共享命名空间与 CRD 不由本升级删除。 |
 
+### 离线盘点授权与绑定
+
+在升级前的 SQLite 一致性副本上执行。没有文件绑定时省略 `--bindings` 参数。报告包含账号、组和授权范围，应限制文件读取权限。
+
+```bash
+umask 077
+python3 scripts/retirement_inventory.py /backup/portal.db --bindings /backup/holmes-bindings.json > /backup/retirement-inventory.json
+```
+
+按 `roles` 核对将停用和转为只读的授权，结合 `accounts` 的直接角色和继承组检查影响。报告只分析平台持久化的自定义授权，固定管理员、访客和外部授权策略需另行核对。逐项复查 `inactiveBindings` 的环境、业务及命名空间，按需建立独立的事件绑定。脚本不会修改数据库或将旧权限换成新操作权限。
+
 ### 归档导入与核对
 
 命令以本地实例和一台 Push 实例为例。替换为原项目的实例 ID 和备份路径。导入器不访问集群。export 模式只接受无分页续标、最大 64 MiB 的完整 ResultList。禁止跨实例混用导出文件。snapshot 只读取该实例保留的最后一份旧数组。

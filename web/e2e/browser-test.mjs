@@ -278,14 +278,21 @@ try {
       input.value = "VictoriaLogs";
       input.dispatchEvent(new Event("input"));
     })()`});
-    await assertDOM(cdp, 'document.querySelectorAll(".da-layer .pick").length===1 && document.querySelector(".da-layer .pick").textContent.includes("日志检索")',
+    await assertDOM(cdp, 'document.querySelector(".da-layer") && !document.querySelector(".da-layer .pick")',
+      "Account without incident access could select log evidence");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      const input = document.querySelector('.ai-assistant-drawer input[type="search"]');
+      input.value = "JVM 堆溢出";
+      input.dispatchEvent(new Event("input"));
+    })()`});
+    await assertDOM(cdp, 'document.querySelectorAll(".da-layer .pick").length===1 && document.querySelector(".da-layer .pick").textContent.includes("内存排障手册")',
       "Assistant catalogue did not filter the authorized skills");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       const drawer = document.querySelector(".ai-assistant-drawer");
-      drawer.querySelector('[data-da="choose:logs"]').click();
+      drawer.querySelector('[data-da="choose:oom"]').click();
       drawer.querySelector('[data-da="expand"]').click();
     })()`});
-    await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer.expanded textarea").value.includes("VictoriaLogs")',
+    await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer.expanded textarea").value.includes("JVM 堆溢出")',
       "Choosing a skill did not prepare the composer");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       const drawer = document.querySelector(".ai-assistant-drawer");

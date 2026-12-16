@@ -1,7 +1,8 @@
 import { createOverviewClient } from "../../api/client.ts";
-import { ApiError, type Incident, type KubeAIOpsApiClient } from "../../api/generated.ts";
+import { ApiError, type Incident, type IncidentEvidence, type KubeAIOpsApiClient } from "../../api/generated.ts";
 import {
   availableSkills,
+  matchesIncidentSkill,
   recentTarget,
   sameScope,
   skills,
@@ -116,12 +117,11 @@ async function records(
     a?.items.filter((x) => sameScope(scope, x.scope.clusterId, x.namespace)),
     w?.items.filter((x) => sameScope(scope, x.scope.clusterId, x.scope.namespace)),
   );
+  const kinds = new Map(i?.items.map((item) => [item.id, item.resource?.kind ?? ""]));
   const match = (r: RecentRecord) => {
     if (summary) return r.time !== undefined && r.time >= now - 3600000 && r.time <= now;
     if (skill === "ready") return r.status === "recovered" || r.status === "closed";
-    if (skill === "image") return /imagepull|pull.*image|镜像/i.test(r.title);
-    if (skill === "gw") return /5\d\d|5xx|网关|gateway|envoy|upstream/i.test(r.title);
-    return true;
+    return matchesIncidentSkill(skill, kinds.get(r.id) ?? "", r.title);
   };
   const choices = result.records.filter(match).map((row) => {
     const target = recentTarget(row);
@@ -201,12 +201,19 @@ export async function queryAgent(
   if (group === 4) return ask(thread, question, access, signal, true);
   if (group === 2) return javaAnswer(client, thread, skill);
   if (group >= 3 || skill === "strategy") return platformAnswer(client, thread.scope, skill, access, signal);
-  if(t?.kind==="incident" && ["pod","metrics","logs","gw","image"].includes(skill)){
-   const {incident}=await client.getIncident({id:t.id});
-   if(incident.id!==t.id||!sameScope(t,incident.scope.clusterId,incident.scope.namespace))throw new ApiError(409,null);
-   const page=await client.listIncidentEvidence({id:t.id});
-   const items=page.items.filter(item=>skill==="metrics"?item.source==="prometheus":skill==="logs"?item.source==="victorialogs":true);
-   return {text:items.map(item=>[item.source,item.kind,item.state,item.summary].filter(Boolean).join(" · ")).join("\n")||"当前事件没有对应证据，请先在故障事件中采集。",follow:["rca","topo"]};
+  if (t?.kind === "incident" && ["pod", "metrics", "logs", "gw", "image"].includes(skill)) {
+    const { incident } = await client.getIncident({ id: t.id });
+    if (incident.id !== t.id || !sameScope(t, incident.scope.clusterId, incident.scope.namespace)) throw new ApiError(409, null);
+    const page = await readPages<IncidentEvidence>((cursor) =>
+      client.listIncidentEvidence({ id: t.id, limit: 50, continue: cursor }),
+    );
+    if (page.coverage === "restricted") throw new ApiError(403, null);
+    if (page.coverage === "unavailable") throw new ApiError(503, null);
+    const source = skill === "metrics" ? "prometheus" : skill === "logs" ? "victorialogs" : undefined;
+    const items = page.items.filter((item) => !source || item.source === source);
+    const lines = items.slice(0, 50).map((item) => [item.source, item.kind, item.state, item.summary].filter(Boolean).join(" · "));
+    if (page.coverage !== "complete" || items.length > lines.length) lines.push("证据未完整展示，请在故障事件中核对。");
+    return { text: lines.join("\n") || "当前事件未采集对应证据，请先在故障事件中采集。", follow: ["rca", "topo"] };
   }
   if (t?.kind === "incident" && (skill === "rca" || skill === "topo")) return incidentAnswer(client, t, skill);
   if (

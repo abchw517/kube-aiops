@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   availableSkills,
+  matchesIncidentSkill,
   recentTarget,
   routeQuestion,
   sameScope,
@@ -62,6 +63,12 @@ test("administrative and JVM shortcuts reflect independent role grants", () => {
     "data",
     "strategy",
     "owner",
+    "pod",
+    "image",
+    "metrics",
+    "logs",
+    "gw",
+    "alerts",
     "topo",
     "rca",
   ] as const)
@@ -101,4 +108,12 @@ test("cross-cluster and unspecified namespace results are excluded from namespac
   assert.equal(routeQuestion("帮我重启这个服务", conversation, "alarm"), "unsupported");
   assert.equal(routeQuestion("镜像拉取怎么排查？", conversation), "ask");
   assert.equal(routeQuestion("排查 Pod 重启", conversation), "pod");
+});
+
+test("incident skills match affected objects without mixing unrelated failures", () => {
+  assert.ok(matchesIncidentSkill("pod", "Pod", "调度失败"));
+  assert.ok(!matchesIncidentSkill("pod", "Node", "节点未就绪"));
+  assert.ok(matchesIncidentSkill("gw", "HTTPRoute", "后端不可用"));
+  assert.ok(matchesIncidentSkill("image", "Deployment", "ErrImagePull"));
+  assert.ok(!matchesIncidentSkill("image", "Deployment", "副本不足"));
 });
