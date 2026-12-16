@@ -9,8 +9,8 @@ import { clusterManagementTitle } from "../../domain/resource-routes.ts";
 const fields = [
   ["id", "实例 ID", true], ["name", "实例名称", true],
   ["environment", "环境", true], ["business", "业务线", true], ["group", "集群名称", true],
-  ["apiURL", "Kubernetes API 地址", false], ["engineNamespace", "Engine 命名空间", false],
-  ["engineName", "Engine 实例名", false], ["prometheusURL", "Prometheus 地址", false],
+  ["apiURL", "Kubernetes API 地址", false],
+   ["prometheusURL", "Prometheus 地址", false],
   ["victoriaLogsURL", "VictoriaLogs 地址", false], ["alertmanagerURL", "Alertmanager 地址", false],
 ] as const;
 
@@ -44,7 +44,7 @@ export async function renderOnboarding(id?: string, modal = false, editable = tr
   const configurationInput = (key: typeof fields[number][0]) => {
     const label = fields.find(([name]) => name === key)?.[1];
     return `<label>${label}<input name="${key}" value="${escapeHtml(item?.[key])}"
-      ${key === "apiURL" && startsWithKubeconfig ? "disabled" : ["apiURL", "engineNamespace", "engineName"].includes(key) ? "required" : ""}></label>`;
+      ${key === "apiURL" && startsWithKubeconfig ? "disabled" : ["apiURL"].includes(key) ? "required" : ""}></label>`;
   };
   const body = `<form novalidate class="login-form identity-form cluster-editor" data-onboarding-mode="${mode}" data-editing="${editing}" data-rotating="${rotating}">
       <div class="cluster-form-shell">
@@ -85,13 +85,9 @@ export async function renderOnboarding(id?: string, modal = false, editable = tr
         <p>直连凭据加密保存在 SQLite 中。轮换凭据通过节点读取校验后才会生效。</p>
       </section>` : ""}
       ${local ? "" : `<section ${section("observe")}>
-        ${mode === "pull" ? `<fieldset><legend>诊断 Engine</legend><div class="cluster-form-grid">
-          ${configurationInput("engineNamespace")}${configurationInput("engineName")}
-        </div></fieldset>` : ""}
         <details class="cluster-observability"><summary>观测证据源</summary><div class="cluster-form-grid">
           ${configurationInput("prometheusURL")}${configurationInput("victoriaLogsURL")}${configurationInput("alertmanagerURL")}
         </div></details>
-        ${mode === "pull" ? `<label class="cluster-switch"><input type="checkbox" name="aiEnabled"${item?.aiEnabled === true ? " checked" : ""}><span>启用 AI 复核（读取目标 Engine Secret）</span></label>` : ""}
       </section>`}
       <textarea rows="3" readonly hidden aria-label="上报凭据" data-report-token></textarea>
       </div></div>
@@ -186,7 +182,7 @@ export async function submitOnboarding(form: HTMLFormElement, testing: boolean, 
     const response = await fetch(endpoint + (testing ? "?test=true" : ""), {
       method: form.dataset.editing === "true" ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...values, credential, clusterType: data.get("clusterType"), mode: form.dataset.onboardingMode, enabled: data.has("enabled"), aiEnabled: data.has("aiEnabled") }),
+      body: JSON.stringify({ ...values, credential, clusterType: data.get("clusterType"), mode: form.dataset.onboardingMode, enabled: data.has("enabled") }),
     });
     if (!response.ok) {
       status.textContent = response.headers.get("Content-Type")?.includes("text/plain") ?

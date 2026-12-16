@@ -13,9 +13,7 @@ import (
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/config"
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
-	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
 
 func clusterReport() error {
@@ -32,25 +30,23 @@ func clusterReport() error {
 		return err
 	}
 	client := kubernetes.NewClient(kubernetes.Config{ClusterID: id, APIURL: cfg.KubernetesAPIURL,
-		TokenFile: cfg.KubernetesTokenFile, CAFile: cfg.KubernetesCAFile, K8sGPTNS: cfg.K8sGPTNamespace, K8sGPTName: cfg.K8sGPTName})
+		TokenFile: cfg.KubernetesTokenFile, CAFile: cfg.KubernetesCAFile})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	captured := time.Now().UTC()
-	items, err := client.SnapshotFindings(ctx)
+	nodes, err := client.ListNodeStatuses(ctx)
 	if err != nil {
 		return err
 	}
-	for i, item := range items {
-		safe, err := sanitizer.Default().Finding(item)
-		if err != nil {
-			return errors.New("snapshot contains an invalid Finding")
-		}
-		items[i] = safe
+	namespaces, err := client.ListNamespaces(ctx)
+	if err != nil {
+		return err
 	}
-	if items == nil {
-		items = []finding.Finding{}
+	snapshot := resourceSnapshot{Version: 2, Nodes: nodes, Namespaces: namespaces}
+	if !snapshot.valid() {
+		return errors.New("incomplete resource snapshot")
 	}
-	body, err := json.Marshal(items)
+	body, err := json.Marshal(snapshot)
 	if err != nil {
 		return err
 	}
@@ -63,6 +59,7 @@ func clusterReport() error {
 		return err
 	}
 	request.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	request.Header.Set("X-Snapshot-Version", "2")
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Snapshot-Captured-At", captured.Format(time.RFC3339Nano))
 	httpClient := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

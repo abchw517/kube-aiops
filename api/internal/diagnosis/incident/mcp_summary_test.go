@@ -27,7 +27,7 @@ func TestMCPReadIsScopedAndSummarized(t *testing.T) {
 	visible := create("visible", "ops", "可见故障")
 	hidden := create("hidden", "payments", "不可见故障")
 	f.server.IngressScopeAllowed = func(_ context.Context, _ Scope) (bool, error) { return true, nil }
-	result, err := f.server.MCPRead(t.Context(), "list_findings", "production", "ops", "")
+	result, err := f.server.MCPRead(t.Context(), "list_incidents", "production", "ops", "")
 	data, _ := json.Marshal(result)
 	if err != nil || !strings.Contains(string(data), visible.ID) || strings.Contains(string(data), hidden.ID) || strings.Contains(string(data), "detail-must-stay-private") {
 		t.Fatalf("unexpected findings summary: %s %v", data, err)

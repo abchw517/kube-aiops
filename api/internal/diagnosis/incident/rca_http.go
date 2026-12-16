@@ -20,6 +20,7 @@ func (s *Server) registerRCA(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/rca-runs", s.protect(s.listRCA))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}", s.protect(s.getRCA))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/cancel", s.protect(s.stopRCA))
+	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/questions", s.protect(s.askRCA))
 	mux.HandleFunc("PATCH /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/conclusion", s.protect(s.saveRCA))
 }
 
@@ -73,7 +74,7 @@ func (s *Server) RCAAccess(ctx context.Context, p identity.Principal, i Incident
 	if err != nil || !ev {
 		return caps
 	}
-	for key, code := range map[string]string{"read": RCARead, "run": RCARun, "cancel": RCACancel, "save": RCASave} {
+	for key, code := range map[string]string{"read": RCARead, "run": RCARun, "cancel": RCACancel, "save": RCASave, "chat": RCAChat} {
 		ok, err := s.Authorize(ctx, p, code, i.Scope, false)
 		caps[key] = err == nil && ok
 	}

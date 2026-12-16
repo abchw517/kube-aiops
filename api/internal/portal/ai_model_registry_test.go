@@ -17,7 +17,7 @@ import (
 
 func TestModelRegistryExportVerifyAndReferences(t *testing.T) {
 	const alias = "portal-model-test"
-	scope := holmes.Scope{Source: "finding", SourceID: "local", Cluster: "local", Namespace: "ops"}
+	scope := holmes.Scope{Source: "incident", SourceID: "local", Cluster: "local", Namespace: "ops"}
 	var loaded atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		aliases := []string{"original"}

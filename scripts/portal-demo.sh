@@ -78,7 +78,6 @@ if [[ ! -s "$work_dir/upstream-url" ]]; then
 fi
 upstream="$(<"$work_dir/upstream-url")"
 SECURITY_MODE=development HTTP_ADDR="127.0.0.1:$API_PORT" READY_TIMEOUT=3s \
-  K8SGPT_NAMESPACE=k8sgpt-operator-system K8SGPT_NAME=k8sgpt-engine \
   KUBERNETES_API_URL="$upstream" KUBERNETES_CA_FILE="$work_dir/ca.pem" \
   KUBERNETES_BEARER_TOKEN_FILE="$work_dir/token" \
   PROMETHEUS_URL="$upstream" PROMETHEUS_CA_FILE="$work_dir/ca.pem" \
@@ -97,7 +96,7 @@ for ((attempt=0; attempt<60; attempt++)); do
       exit
     fi
     printf '\nPortal demo listening on %s (port %s)\n' "$WEB_HOST" "$WEB_PORT"
-    printf 'Portal demo ready at %s/#/findings\nPress Ctrl+C to stop.\n' "$base_url"
+    printf 'Portal demo ready at %s/#/diagnostics\nPress Ctrl+C to stop.\n' "$base_url"
     while kill -0 "$backend_pid" "$fixture_pid" 2>/dev/null; do sleep 1; done
     cat "$work_dir/fixture.log" "$work_dir/backend.log" >&2
     printf 'A demo process stopped.\n' >&2

@@ -12,9 +12,6 @@ export const modules = [
 ] as const;
 export interface AssistantAccess {
   wiki: boolean;
-  chat: boolean;
-  localReview: boolean;
-  review: boolean;
   incidents: boolean;
   java: boolean;
   javaAudit: boolean;
@@ -31,7 +28,6 @@ export type Target = {
   cluster: string;
   namespace?: string;
   title: string;
-  chat?: boolean;
   sourceId?: string;
   podUid?: string;
   container?: string;
@@ -57,7 +53,7 @@ export interface AgentAnswer {
   choices?: AgentChoice[];
   evidence?: string;
   follow?: Skill[];
-  channel?: "wiki" | "finding";
+  channel?: "wiki";
   scopeLabel?: string;
 }
 export interface Turn {
@@ -116,7 +112,8 @@ export function availableSkills(a: AssistantAccess, mode: Conversation["mode"]):
     if (mode === "Chat") return false;
     if (group === 6 || k === "identity") return a.admin;
     if (group === 2) return a.java && (k !== "rules" || a.admin) && (k !== "jlog" || a.javaAudit);
-    if (["rca", "ready", "topo"].includes(k)) return a.incidents;
+    if (["rca", "ready", "topo", "pod", "image", "gw", "metrics", "logs"].includes(k)) return a.incidents;
+    if (k === "alerts") return a.incidents || a.datasources;
     if (k === "owner") return a.clusters;
     if (k === "audit") return a.audit;
     if (k === "access") return a.catalog;
@@ -125,7 +122,14 @@ export function availableSkills(a: AssistantAccess, mode: Conversation["mode"]):
     return true;
   });
 }
-export function recentTarget(row: RecentRecord, review: boolean): Target {
+export function matchesIncidentSkill(skill: Skill, kind: string, title: string) {
+  if (skill === "pod") return kind.toLowerCase() === "pod" || /\bpod\b|容器|频繁重启|crashloop/i.test(title);
+  if (skill === "image") return /imagepull|pull.*image|镜像/i.test(title);
+  if (skill === "gw") return /gateway|ingress|httproute/i.test(kind) || /5\d\d|5xx|网关|gateway|envoy|upstream/i.test(title);
+  return true;
+}
+
+export function recentTarget(row: RecentRecord): Target {
   return {
     kind: row.source,
     id: row.id,
@@ -133,13 +137,10 @@ export function recentTarget(row: RecentRecord, review: boolean): Target {
     title: shortTitle(row.title),
     namespace: row.namespace ?? row.alert?.namespace ?? row.webhook?.scope.namespace,
     sourceId: row.problem?.sourceId ?? row.alert?.sourceId ?? row.webhook?.sourceId,
-    chat: review,
   };
 }
 export function targetSkill(target: Target): Skill {
   switch (target.kind) {
-    case "finding":
-      return "pod";
     case "incident":
       return "rca";
     case "java":
@@ -183,7 +184,6 @@ export function routeQuestion(q: string, thread: Conversation, selected?: Skill)
   ];
   const match = patterns.find(([re]) => re.test(q));
   if (match) return match[1];
-  if (thread.target?.kind === "finding") return "ask";
   if (/5xx|网关错误/i.test(q)) return "gw";
   if (/镜像拉取|ImagePullBackOff/i.test(q)) return "image";
   if (/Pod|频繁重启/i.test(q)) return "pod";

@@ -44,8 +44,8 @@ func (s *Server) MCPRead(ctx context.Context, tool, environment, business, id st
 			return nil, ErrNotFound
 		}
 		return summary(item), nil
-	case "list_findings":
-		items, err := s.Store.batch(ctx, Filter{Environment: environment, Business: business, Source: "k8sgpt"}, cursor{}, 20)
+	case "list_incidents":
+		items, err := s.Store.batch(ctx, Filter{Environment: environment, Business: business}, cursor{}, 20)
 		if err != nil {
 			return nil, err
 		}
@@ -53,7 +53,7 @@ func (s *Server) MCPRead(ctx context.Context, tool, environment, business, id st
 		for _, item := range items {
 			if allowed(item.Scope) {
 				view := summary(item)
-				view["findingId"] = item.FindingID
+
 				out = append(out, view)
 			}
 		}

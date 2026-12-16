@@ -32,169 +32,13 @@ try {
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
 
-    await assertPage(
-      cdp,
-      "http://127.0.0.1:4173/#/findings",
-      (text) =>
-        text.includes("诊断控制台") &&
-        text.includes("清除筛选") &&
-        text.includes("共 3 条诊断结果") &&
-        text.includes("CrashLoopBackOff detected") &&
-        text.includes("Replica availability degraded") &&
-        text.includes("测试集群容量建议"),
-      "Default ALL scope did not show findings from both environments",
-    );
-
-    const localeEvaluation = await cdp.send("Runtime.evaluate", {
-      expression: `({
-        language: document.documentElement.lang,
-        severity: document.querySelector('select[name="severity"] option[value="critical"]')?.textContent,
-        environment: document.querySelector('select[name="environment"]').selectedOptions[0].textContent,
-        cluster: document.querySelector('select[name="cluster"]').value
-      })`,
-      returnByValue: true,
-    });
-    const locale = localeEvaluation.result?.value;
-    if (locale?.language !== "zh-CN" || locale?.severity !== "严重" ||
-        locale?.environment !== "全部环境（ALL）" || locale?.cluster !== "") {
-      throw new Error(`Chinese locale or severity label missing: ${JSON.stringify(locale)}`);
-    }
-    await assertFindingWorkspaceLayout(cdp, 1440, 2);
-    await assertFindingWorkspaceLayout(cdp, 390, 1);
-    await assertSeverityDescriptions(cdp);
-    await cdp.send("Emulation.clearDeviceMetricsOverride");
-    await assertFindingEnvironment(cdp);
-    await assertDiagnosticCenter(cdp);
-
-    await assertPage(
-      cdp,
-      "http://127.0.0.1:4173/#/findings?cluster=local&severity=critical",
-      (text) =>
-        text.includes("共 1 条诊断结果") &&
-        text.includes("CrashLoopBackOff detected") &&
-        !text.includes("Replica availability degraded"),
-      "Severity filter did not reduce the Finding set to critical only",
-    );
-
-    await assertPage(
-      cdp,
-      "http://127.0.0.1:4173/#/findings/finding-critical",
-      (text) =>
-        text.includes("诊断编号") &&
-        text.includes("Container restart backoff is increasing.") &&
-        text.includes("sanitizer-xss-probe"),
-      "Finding Detail did not render the selected Finding as safe text",
-    );
-
-    const xssEvaluation = await cdp.send("Runtime.evaluate", {
-      expression: `({
-        text: document.body?.innerText ?? "",
-        probeNode: Boolean(document.querySelector("#sanitizer-xss-probe")),
-        executed: globalThis.__kubeAiopsXss === 1
-      })`,
-      returnByValue: true,
-    });
-    const xssState = xssEvaluation.result?.value ?? {};
-    if (
-      xssState.probeNode ||
-      xssState.executed ||
-      !String(xssState.text ?? "").includes("<img id=\"sanitizer-xss-probe\"")
-    ) {
-      throw new Error(
-        `Finding diagnostic text crossed the browser safety boundary: ${JSON.stringify(xssState)}`,
-      );
-    }
-    await assertText(cdp, (text) =>
-      text.includes("关联证据") && text.includes("2 条证据") &&
-      text.includes("部分可用") && text.includes("不可用") && text.includes("已禁用"),
-    "Finding Detail did not show collapsed evidence sources and source states");
-
-    const evidenceEvaluation = await cdp.send("Runtime.evaluate", {
-      expression: `(() => {
-        const panel = document.querySelector(".correlation-panel");
-        const tools = [...panel.querySelectorAll(".correlation-grid > details.evidence-source")];
-        const visibleOnOpen = [
-          "ContainerBackOff",
-          "此来源暂不可用",
-          "out_of_memory",
-          "此来源未启用",
-        ];
-        const startClosed = tools.length === 4 && tools.every(tool => !tool.open) &&
-          visibleOnOpen.every(message => !panel.innerText.includes(message));
-        const expandedIndependently = tools.map((tool, index) => {
-          const summary = tool.querySelector("summary");
-          const count = summary.querySelector(".evidence-source-count").textContent;
-          const expectedCount = [2, 0, 1, 0][index] + " 条证据";
-          summary.click();
-          const expanded = tool.open && tools.every(other => other === tool || !other.open) &&
-            tool.innerText.includes(visibleOnOpen[index]);
-          summary.click();
-          return count === expectedCount && expanded && !tool.open;
-        });
-        const events = panel.querySelector('details[aria-label="Kubernetes 事件"]');
-        events.querySelector("summary").click();
-        const text = panel.innerText;
-        events.querySelector("summary").click();
-        return {
-          startClosed, expandedIndependently,
-          probe: Boolean(document.querySelector("#evidence-markup-probe")),
-          text,
-          events: Array.from(events.querySelectorAll(".evidence-signal-heading strong"), node => node.textContent),
-        };
-      })()`,
-      returnByValue: true,
-    });
-    const evidence = evidenceEvaluation.result?.value ?? {};
-    if (!evidence.startClosed || evidence.expandedIndependently?.join(",") !== "true,true,true,true" ||
-      evidence.probe || !evidence.text?.includes('<em id="evidence-markup-probe">') ||
-      evidence.events?.join(",") !== "ContainerBackOff,Started") {
-      throw new Error(`Unexpected evidence folding, markup or ranking: ${JSON.stringify(evidence)}`);
-    }
-
-    await assertDetailLayout(cdp, 1440, 2);
-    await assertDetailLayout(cdp, 920, 1);
-    await assertDetailLayout(cdp, 390, 1);
-    const mobileLayout = await cdp.send("Runtime.evaluate", {
-      expression: `({
-        columns: getComputedStyle(document.querySelector(".correlation-grid")).gridTemplateColumns.trim().split(/\\s+/).length,
-        overflow: document.documentElement.scrollWidth > innerWidth
-      })`,
-      returnByValue: true,
-    });
-    if (mobileLayout.result?.value?.columns !== 1 || mobileLayout.result?.value?.overflow) {
-      throw new Error(`Evidence panel overflows on mobile: ${JSON.stringify(mobileLayout.result?.value)}`);
-    }
-    await cdp.send("Emulation.clearDeviceMetricsOverride");
-
-    await assertPage(
-      cdp, "http://127.0.0.1:4173/#/findings/finding-warning",
-      (text) => text.includes("加载关联证据失败") && text.includes("Available replicas are below desired replicas.") &&
-        text.includes("重新加载证据") && !text.includes("private-provider-detail"),
-      "Failed evidence request did not preserve the finding or show a safe retry",
-    );
-    await cdp.send("Runtime.evaluate", {
-      expression: "document.querySelector('[data-action=retry-correlation]').click()",
-    });
-    await assertText(cdp, (text) =>
-      text.includes("0 条证据") && text.includes("Available replicas are below desired replicas.") &&
-      !text.includes("此时间窗口内暂无证据。") && !text.includes("重新加载证据"),
-    "Evidence retry did not render the collapsed empty result");
-    await cdp.send("Runtime.evaluate", {
-      expression: `document.querySelector('details[aria-label="Kubernetes 事件"] summary').click()`,
-    });
-    await assertText(cdp, (text) => text.includes("此时间窗口内暂无证据。"),
-      "Opening the empty available evidence source did not show the empty message");
-
-    for (const [id, message] of [
-      ["finding-auth", "查看证据需要身份认证"],
-      ["finding-forbidden", "无权查看关联证据"],
-    ]) {
-      await assertPage(
-        cdp, `http://127.0.0.1:4173/#/findings/${id}`,
-        (text) => text.includes(message) && text.includes("Container restart backoff is increasing."),
-        `Evidence access state missing for ${id}`,
-      );
-    }
+    await assertPage(cdp, "http://127.0.0.1:4173/#/findings", text=>text.includes("最近诊断"), "Legacy list did not redirect");
+    await assertDOM(cdp, 'location.hash === "#/diagnostics" && document.documentElement.lang === "zh-CN"', "Expected Chinese incident overview");
+    await assertPage(cdp, "http://127.0.0.1:4173/#/findings/finding-critical?cluster=local",
+      text=>text.includes("历史诊断 · 只读") && text.includes("CrashLoopBackOff detected"), "Archived record missing");
+    await assertDOM(cdp, '!document.querySelector("main script, main [data-finding-review]") && !performance.getEntriesByType("resource").some(r=>r.name.includes("/api/v1/findings"))', "Retired API call or unsafe historical content");
+    await assertPage(cdp, "http://127.0.0.1:4173/#/findings/finding-critical?cluster=other",text=>text.includes("没有可核验的归档"),"Archive scope did not isolate duplicate IDs");
+    await assertPage(cdp, "about:blank",text=>text==="","Could not reset archive");
     await fetch("http://127.0.0.1:4173/test/require-auth");
     await assertPage(
       cdp, "http://127.0.0.1:4173/#/diagnostics",
@@ -225,7 +69,7 @@ try {
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     for (const [password, expected] of [
       ["incorrect", "登录失败，请核对登录方式和账号密码。"],
-      ["fixture-password", "共 3 条诊断结果"],
+      ["fixture-password", "最近诊断"],
     ]) {
       await cdp.send("Runtime.evaluate", {
         expression: `(() => {
@@ -237,6 +81,7 @@ try {
       });
       await assertText(cdp, (text) => text.includes(expected), `Login did not show ${expected}`);
     }
+    await assertDOM(cdp, '!!document.querySelector("[data-action=logout]") && !!document.querySelector(".unified-overview")', "Authenticated overview not ready before logout");
     await cdp.send("Runtime.evaluate", {
       expression: 'document.querySelector("[data-action=logout]").click()',
     });
@@ -252,7 +97,8 @@ try {
         form.requestSubmit();
       })()`,
     });
-    await assertText(cdp, (text) => text.includes("共 3 条诊断结果"), "Checked LDAP option did not log in");
+    await assertText(cdp, (text) => text.includes("最近诊断"), "Checked LDAP option did not log in");
+    await assertDOM(cdp, '!!document.querySelector("[data-action=logout]") && !!document.querySelector(".unified-overview")', "Authenticated overview not ready before logout");
     await cdp.send("Runtime.evaluate", {
       expression: 'document.querySelector("[data-action=logout]").click()',
     });
@@ -273,10 +119,10 @@ try {
       })()`, returnByValue: true,
     });
     const modules = controls.result?.value ?? [];
-    if (modules.length !== 12 || modules.some(({ checked }) => checked) ||
+    if (modules.length !== 10 || modules.some(({ checked }) => checked) ||
         !["environments:manage", "business-lines:manage"].every((capability) =>
           modules.some(({ value }) => value === capability))) {
-      throw new Error("New role did not offer all twelve permission modules unchecked");
+      throw new Error("New role did not offer all ten permission modules unchecked");
     }
     await cdp.send("Runtime.evaluate", {
       expression: `(() => {
@@ -285,7 +131,7 @@ try {
         form.elements.namespaces.value = "default， payments";
         form.elements.localGroups.value = "operators";
         form.elements.ldapGroups.value = "CN=Readers,DC=example,DC=com";
-        form.querySelector('[value="findings:list"]').click();
+        form.querySelector('[value="findings:read"]').click();
         form.querySelector('[value="correlations:read"]').click();
         form.requestSubmit();
       })()`,
@@ -300,119 +146,10 @@ try {
       expression: '[...document.querySelectorAll("[name=modules]:checked")].map((input) => input.value)',
       returnByValue: true,
     });
-    if (JSON.stringify(checked.result?.value) !== '["findings:list","correlations:read"]') {
+    if (JSON.stringify(checked.result?.value) !== '["findings:read","correlations:read"]') {
       throw new Error("Role editor did not restore selected checkboxes");
     }
-    await assertPage(cdp, "http://127.0.0.1:4173/#/findings/finding-critical",
-      (text) => text.includes("K8sGPT 原始说明") && text.includes("AI 复核") && !text.includes("正在复核关联证据"), "AI review was missing or started automatically");
-    await cdp.send("Runtime.evaluate", {expression: `(() => {
-      document.querySelector("[data-findings-assistant]").click();
-      const form = document.querySelector(".ai-assistant-drawer [data-wiki-ask]");
-      document.querySelector("[data-assistant-finding-prompts] button").click();
-      if (form.elements.question.value !== "当前证据说明了什么？") throw new Error("Assistant prompt did not populate the composer");
-      form.elements.question.value = "当前诊断下一步是什么？";
-      form.requestSubmit();
-    })()`});
-    await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer [role=log]")?.textContent.includes("最近一次镜像拉取事件")',
-      "Diagnostic assistant did not use the current Finding");
-    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-assistant-clear]").click()'});
-    await assertDOM(cdp, '!document.querySelector("[data-assistant-context]") && !document.querySelector(".ai-assistant-drawer [role=log]")?.textContent',
-      "Diagnostic assistant retained data after clearing context");
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 760, deviceScaleFactor: 1, mobile: false });
-    await assertDOM(cdp, `(() => {
-      const drawer = document.querySelector(".ai-assistant-drawer");
-      const submit = drawer.querySelector('[type="submit"]').getBoundingClientRect();
-      return drawer.open && drawer.getBoundingClientRect().right <= innerWidth &&
-        submit.bottom <= innerHeight && !drawer.querySelector("[data-assistant-knowledge]").hidden;
-    })()`, "The diagnostic assistant overflowed at 390px or hid its composer");
-    await cdp.send("Emulation.clearDeviceMetricsOverride");
-    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector(".ai-assistant-drawer [data-close-wiki-ask]").click()'});
-    const observationReady = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-      const originalFetch = window.fetch.bind(window);
-      window.fetch = (input, init) => {
-        if (String(input).startsWith("/api/v1/admin/finding-analysis?") && (init?.method ?? "GET") === "GET") {
-          window.fetch = originalFetch;
-          return new Promise((resolve, reject) => {
-            window.releaseInitialReviewHistory = () => originalFetch(input, init).then(resolve, reject);
-          });
-        }
-        return originalFetch(input, init);
-      };
-      document.querySelector('[data-review-action="toggle"]').click();
-      const section = document.querySelector("[data-review-input]");
-      section.open = true;
-      const field = document.querySelector("[data-review-observation]");
-      field.focus();
-      return !section.hidden && !field.readOnly && document.activeElement === field;
-    })()` });
-    if (!observationReady.result?.value) throw new Error("Observation entry was locked while review history was pending");
-    await cdp.send("Input.insertText", { text: "仓库返回 403" });
-    const drafted = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-      const ready = document.querySelector("[data-review-observation]").value === "仓库返回 403" &&
-        !document.querySelector('[data-review-action="assess"]').disabled;
-      window.releaseInitialReviewHistory();
-      return ready;
-    })()` });
-    if (!drafted.result?.value) throw new Error("Could not enter an observation while the first review was pending");
-    await assertText(cdp, (text) => text.includes("正在复核关联证据") && text.includes("K8sGPT 原始说明") && text.includes("关联证据"),
-      "Inline AI review did not show its pending state alongside the diagnosis");
-    await assertText(cdp, (text) => text.includes("证据不足") && text.includes("当前镜像仓库响应") && text.includes("核对最近一次拉取事件") &&
-      text.includes("补充内容已保留，可点击「重新复核」提交。"),
-      "Review did not display the structured judgment, gaps and next action");
-    const clickedEvidence = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-      document.querySelector("[data-review-jump]").click();
-      const target = document.activeElement;
-      return target.closest("details.evidence-source")?.open && target.dataset.evidenceSignal;
-    })()` });
-    if (clickedEvidence.result?.value !== "event-critical") throw new Error("Review citation did not focus the original event");
-    const fallbackEvidence = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-      [...document.querySelectorAll("[data-review-jump]")].find(button => button.textContent.includes("Prometheus")).click();
-      const events = document.querySelector('details[aria-label="Kubernetes 事件"]');
-      const metrics = document.querySelector('details[aria-label="Prometheus"]');
-      return events.open && metrics.open && document.activeElement === metrics.querySelector("summary");
-    })()` });
-    if (!fallbackEvidence.result?.value) throw new Error("Stale citation did not open and focus its own source without closing existing evidence");
-    const awaitingObservation = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-      const button = document.querySelector('[data-review-action="assess"]');
-      button.click();
-      return button.disabled && button.textContent === "复核中…" &&
-        !document.querySelector("[data-review-observation]").readOnly;
-    })()` });
-    if (!awaitingObservation.result?.value) throw new Error("Submitting an observation did not immediately show pending status");
-    await assertText(cdp, (text) => text.includes("模型响应超时。观察内容已保留，可以重新复核。") && text.includes("K8sGPT 原始说明"), "Model timeout was not recoverable inline");
-    const observation = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: 'document.querySelector("[data-review-observation]").value' });
-    if (observation.result?.value !== "仓库返回 403") throw new Error("Review discarded the observation after failure");
-    await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-review-action="assess"]').click()` });
-    await assertText(cdp, (text) => text.includes("模型服务返回超时（HTTP 504）") && text.includes("观察内容已保留"),
-      "Upstream timeout was not distinguished from the provider client timeout");
-    await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-review-action="assess"]').click()` });
-    await assertText(cdp, (text) => text.includes("本次复核达到总等待时限") && text.includes("观察内容已保留"),
-      "The overall review deadline did not show a distinct recoverable message");
-    await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-review-action="assess"]').click()` });
-    await assertText(cdp, (text) => text.includes("网关等待超时") && text.includes("观察内容已保留") &&
-      text.includes("已有历史事件支持排查镜像仓库") && text.includes("K8sGPT 原始说明"),
-      "Outer gateway timeout did not preserve the existing review or provide its own message");
-    const retainedObservation = await cdp.send("Runtime.evaluate", { returnByValue: true,
-      expression: `document.querySelector("[data-review-observation]").value` });
-    if (retainedObservation.result?.value !== "仓库返回 403") throw new Error("A repeated timeout discarded the observation");
-    await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-review-action="assess"]').click()` });
-    await assertText(cdp, (text) => text.includes("镜像仓库返回 403，仍需核对"), "Retry did not use the operator observation");
-    await cdp.send("Runtime.evaluate", { expression: `(() => {
-      document.querySelector("[data-review-conclusion]").value = "人工确认：镜像仓库拒绝访问";
-      document.querySelector('[data-review-action="save"]').click();
-    })()` });
-    await assertText(cdp, (text) => text.includes("已保存复核结论") && text.includes("人工确认：镜像仓库拒绝访问") && !text.includes("已发布到知识库"),
-      "Saving a review did not keep publication independent");
-    await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-knowledge-action="draft"]').click()` });
-    await assertText(cdp, (text) => text.includes("编辑知识草稿") && text.includes("已保存") === false && text.includes("提交审核"),
-      "Finding did not create a separate editable knowledge candidate");
-    await cdp.send("Runtime.evaluate", { expression: `(() => {
-      const form = document.querySelector("[data-wiki-candidate]");
-      form.elements.namedItem("section-recovery").value = "已确认 Pod Ready";
-      form.querySelector('button[value="submit"]').click();
-    })()` });
-    await assertText(cdp, (text) => text.includes("知识治理") && text.includes("待审核") && text.includes("镜像拉取案例草稿"),
-      "Draft did not enter the review queue");
+
     await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
       text => text.includes("AI 服务配置") && text.includes("accurate-model"), "AI service configuration did not show the configured mapping");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
@@ -541,14 +278,21 @@ try {
       input.value = "VictoriaLogs";
       input.dispatchEvent(new Event("input"));
     })()`});
-    await assertDOM(cdp, 'document.querySelectorAll(".da-layer .pick").length===1 && document.querySelector(".da-layer .pick").textContent.includes("日志检索")',
+    await assertDOM(cdp, 'document.querySelector(".da-layer") && !document.querySelector(".da-layer .pick")',
+      "Account without incident access could select log evidence");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      const input = document.querySelector('.ai-assistant-drawer input[type="search"]');
+      input.value = "JVM 堆溢出";
+      input.dispatchEvent(new Event("input"));
+    })()`});
+    await assertDOM(cdp, 'document.querySelectorAll(".da-layer .pick").length===1 && document.querySelector(".da-layer .pick").textContent.includes("内存排障手册")',
       "Assistant catalogue did not filter the authorized skills");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       const drawer = document.querySelector(".ai-assistant-drawer");
-      drawer.querySelector('[data-da="choose:logs"]').click();
+      drawer.querySelector('[data-da="choose:oom"]').click();
       drawer.querySelector('[data-da="expand"]').click();
     })()`});
-    await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer.expanded textarea").value.includes("VictoriaLogs")',
+    await assertDOM(cdp, 'document.querySelector(".ai-assistant-drawer.expanded textarea").value.includes("JVM 堆溢出")',
       "Choosing a skill did not prepare the composer");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       const drawer = document.querySelector(".ai-assistant-drawer");
@@ -667,7 +411,7 @@ try {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 720, deviceScaleFactor: 1, mobile: width === 390 });
       for (const { step, name, checked } of [
         { step: "basic", name: "enabled", checked: true },
-        { step: "observe", name: "aiEnabled", checked: false },
+
       ]) {
         await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-editor-step="${step}"]').click()` });
         await assertDOM(cdp, `(() => {
@@ -683,7 +427,7 @@ try {
           labelText.click();
           const toggled = input.checked !== ${checked};
           labelText.click();
-          return toggled && input.checked === ${checked};
+          return toggled && input.checked === ${checked} && !document.querySelector("dialog[open] input[name=aiEnabled]");
         })()`, `Cluster checkbox ${name} was misaligned or its label could not toggle it at ${width} px`);
       }
     }
@@ -1645,126 +1389,6 @@ async function createCdpClient(webSocketUrl) {
 }
 
 // 验证说明可通过悬停、聚焦和点按阅读，关闭不改变筛选。
-async function assertSeverityDescriptions(cdp) {
-  const initial = await cdp.send("Runtime.evaluate", {
-    expression: `(() => {
-      const { x, y } = document.querySelector(".metric-critical button").getBoundingClientRect();
-      return { x: x + 3, y: y + 3 };
-    })()`,
-    returnByValue: true,
-  });
-  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...initial.result.value });
-  await assertText(cdp, (text) => text.includes("关键工作负载无可用副本"), "Critical definition did not open on hover");
-  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-  const response = await cdp.send("Runtime.evaluate", {
-    expression: `(() => {
-      const hash = location.hash;
-      const warning = document.querySelector(".metric-warning button");
-      warning.focus();
-      const warningHelp = document.getElementById(warning.getAttribute("aria-controls"));
-      const focused = !warningHelp.hidden && warningHelp.textContent.includes("工作负载反复重启");
-      warning.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      const dismissed = warningHelp.hidden && document.activeElement === warning;
-      const info = document.querySelector(".metric-info button");
-      info.click();
-      const infoHelp = document.getElementById(info.getAttribute("aria-controls"));
-      const bounds = infoHelp.getBoundingClientRect();
-      const opened = !infoHelp.hidden && infoHelp.textContent.includes("暂未观察到直接服务影响") &&
-        bounds.left >= 0 && bounds.right <= innerWidth;
-      info.click();
-      return focused && dismissed && opened && infoHelp.hidden && location.hash === hash;
-    })()`,
-    returnByValue: true,
-  });
-  if (response.result?.value !== true) throw new Error("Severity help focus, dismissal, or mobile positioning failed");
-}
-
-// 验证环境缩小查询范围，以及同名诊断的实例路由和返回链接。
-async function assertFindingEnvironment(cdp) {
-  await cdp.send("Runtime.evaluate", {
-    expression: `(() => {
-      const environment = document.querySelector('select[name="environment"]');
-      environment.value = "测试";
-      environment.dispatchEvent(new Event("change", { bubbles: true }));
-    })()`,
-  });
-  await assertText(cdp, (text) => text.includes("共 1 条诊断结果") &&
-    text.includes("测试集群容量建议") && !text.includes("Replica availability degraded"),
-  "Environment selection did not limit the aggregate list and summary");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".finding-problem a").click()' });
-  await assertText(cdp, (text) => text.includes("测试环境容器资源建议"), "Duplicate finding ID opened the wrong cluster");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".back-link").click()' });
-  await assertText(cdp, (text) => text.includes("共 1 条诊断结果") &&
-    text.includes("测试集群容量建议"), "Returning from finding detail lost the environment filter");
-}
-
-// 验证分组筛选、响应式统计栏和窄屏表格焦点。
-async function assertFindingWorkspaceLayout(cdp, width, columns) {
-  await cdp.send("Emulation.setDeviceMetricsOverride", {
-    width, height: 900, deviceScaleFactor: 1, mobile: width < 560,
-  });
-  const response = await cdp.send("Runtime.evaluate", {
-    expression: `(() => {
-      const workspace = document.querySelector(".finding-workspace");
-      const table = workspace.querySelector(".table-wrap");
-      const heading = document.getElementById(table.getAttribute("aria-labelledby"));
-      const primaryLink = table.querySelector(".finding-problem a");
-      table.focus({ preventScroll: true });
-      return {
-        columns: getComputedStyle(workspace).gridTemplateColumns.split(" ").length,
-        legends: [...document.querySelectorAll(".filters legend")].map((node) => node.textContent),
-        tableOverflows: table.scrollWidth > table.clientWidth,
-        pageOverflows: document.documentElement.scrollWidth > innerWidth,
-        namedRegion: table.getAttribute("role") === "region" && heading?.textContent.includes("条诊断结果"),
-        canFocusTable: table.tabIndex === 0 && document.activeElement === table,
-        findingLinkVisible: primaryLink.getBoundingClientRect().right <= table.getBoundingClientRect().right,
-      };
-    })()`,
-    returnByValue: true,
-  });
-  const layout = response.result?.value;
-  if (!layout || layout.columns !== columns || layout.legends.join("/") !== "集群范围/结果筛选" ||
-    layout.tableOverflows !== (width < 560) || layout.pageOverflows || !layout.namedRegion || !layout.canFocusTable ||
-    !layout.findingLinkVisible) {
-    throw new Error(`Finding workspace layout at ${width}px: ${JSON.stringify(response.exceptionDetails ?? layout)}`);
-  }
-}
-
-async function assertDetailLayout(cdp, width, columns) {
-  await cdp.send("Emulation.setDeviceMetricsOverride", {
-    width, height: 900, deviceScaleFactor: 1, mobile: width < 560,
-  });
-  const response = await cdp.send("Runtime.evaluate", {
-    expression: `(() => {
-      const detail = document.querySelector(".detail-grid");
-      const texts = [...detail.querySelectorAll(".detail-text")];
-      return {
-        columns: getComputedStyle(detail).gridTemplateColumns.split(" ").length,
-        overflow: document.documentElement.scrollWidth > innerWidth,
-        texts: texts.map((text) => {
-          const style = getComputedStyle(text);
-          const range = document.createRange();
-          range.selectNodeContents(text);
-          const bounds = text.getBoundingClientRect();
-          const lines = [...range.getClientRects()];
-          return {
-            fontSize: Number.parseFloat(style.fontSize),
-            lineHeight: Number.parseFloat(style.lineHeight),
-            keepsNewline: text.innerText.includes("\\n"),
-            safeWrap: lines.length > 3 && lines.every((line) =>
-              line.left >= bounds.left - 1 && line.right <= bounds.right + 1),
-          };
-        }),
-      };
-    })()`,
-    returnByValue: true,
-  });
-  const layout = response.result?.value;
-  if (!layout || layout.columns !== columns || layout.overflow || layout.texts.length !== 2 ||
-    layout.texts.some((text) => text.fontSize !== 16 || text.lineHeight < 24 || !text.keepsNewline || !text.safeWrap)) {
-    throw new Error(`Finding text layout at ${width}px: ${JSON.stringify(response.exceptionDetails ?? layout)}`);
-  }
-}
 
 async function assertAccountDetailLayout(cdp, width) {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 560 });
@@ -1849,7 +1473,7 @@ async function assertIncidentLifecycle(cdp) {
     Date.now = () => Date.parse("2026-11-28T12:00:00Z");
   ` });
   await assertPage(cdp, "http://127.0.0.1:4173/#/diagnostics", (text) =>
-    ["严重度分布", "近 7 天无新增", "最近诊断", "订单服务故障", "测试集群容量建议"].every((label) => text.includes(label)),
+    ["严重度分布", "近 7 天无新增", "最近诊断", "订单服务故障"].every((label) => text.includes(label)),
   "Unified overview did not show historical records and a compact empty trend");
   const trendLayout = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
     const analytics = document.querySelector(".overview-analytics");
@@ -1870,7 +1494,7 @@ async function assertIncidentLifecycle(cdp) {
   })()` });
   const layout = trendLayout.result?.value;
   if (!layout?.emptyPlot || !layout.ringRendered || layout.focus !== "overview-recent-title" || !layout.beforeRecords ||
-      Math.abs(layout.criticalShare - 1 / 3) > .01 || Math.abs(layout.warningShare - 1 / 3) > .01) {
+      Math.abs(layout.criticalShare - 1) > .01 || Math.abs(layout.warningShare - 0) > .01) {
     throw new Error(`Overview layout or severity widths: ${JSON.stringify(layout ?? trendLayout.exceptionDetails)}`);
   }
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".overview-trend-empty a").click()' });
@@ -1922,17 +1546,17 @@ async function assertIncidentLifecycle(cdp) {
   })()` });
   if (!filteredDistribution.result?.value) throw new Error("Filtered severity proportions are incorrect");
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".overview-distribution .overview-critical a").click()' });
-  await assertText(cdp, text => text.includes("测试集群容量建议") && !text.includes("查看全部级别"), "Selected severity did not clear the filter");
+  await assertText(cdp, text => text.includes("订单服务故障") && !text.includes("查看全部级别"), "Selected severity did not clear the filter");
   await assertDOM(cdp, `(() => {
     const selector = document.querySelector("[data-distribution]");
     selector.value = "source";
     selector.dispatchEvent(new Event("change"));
-    const button = document.querySelector('[data-source-records="finding"]');
+    const button = document.querySelector('[data-source-records="incident"]');
     const count = Number(button.querySelector("strong").textContent);
     button.click();
     const records = [...document.querySelectorAll(".unified-recent .record")];
-    const matched = count > 0 && records.length === count && records.every(row => row.querySelector(".origin").textContent === "K8sGPT")
-      && location.hash.includes("recentSource=finding") && !location.hash.includes("source=finding");
+    const matched = count > 0 && records.length === count
+      && location.hash.includes("recentSource=incident") && !location.hash.includes("source=incident");
     document.querySelector("[data-recent-clear]").click();
     selector.value = "level";
     selector.dispatchEvent(new Event("change"));
@@ -1947,6 +1571,7 @@ async function assertIncidentDashboard(cdp) {
   const overview = "http://127.0.0.1:4173/#/diagnostics";
   await assertPage(cdp, `${overview}?clusterId=local&severity=critical&trendDays=14`, text => text.includes("订单服务故障") &&
     !text.includes("测试集群容量建议"), "Unified instance and severity scope did not apply");
+  await assertDOM(cdp, `document.querySelector(".unified-recent a")?.href.includes("clusterId%3Dlocal") && document.querySelector(".unified-recent a")?.href.includes("trendDays%3D14")`, "Scoped overview has not finished loading");
   const summary = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => ({
     total: document.querySelector('[aria-label="诊断指标"] .metric-total strong').textContent,
     links: [...document.querySelectorAll('.unified-recent a')].map(a => a.getAttribute("href")),
@@ -1960,34 +1585,20 @@ async function assertIncidentDashboard(cdp) {
   await assertText(cdp, text => text.includes("返回诊断总览"), "Full incident detail did not preserve its overview origin");
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('main a[href="#/diagnostics?clusterId=local&severity=critical&trendDays=14"]').click()` });
   await assertText(cdp, text => text.includes("最近诊断") && text.includes("订单服务故障"), "Overview did not restore scope");
-  await assertPage(cdp, `${overview}?clusterId=test-k8s&severity=info&trendDays=30`, text => text.includes("测试集群容量建议"),
-    "Unified overview did not display the remote Finding");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".unified-recent a").click()' });
-  await assertText(cdp, text => text.includes("K8sGPT 原始诊断") && text.includes("测试环境容器资源建议"), "Finding workbench did not load the original detail");
-  await cdp.send("Runtime.evaluate", {expression:'document.querySelector("#workbench a[href*=findings]").click()'});
-  await assertText(cdp, text => text.includes("返回诊断总览") && text.includes("测试环境容器资源建议"),
-    "Finding detail did not preserve its cluster instance and overview origin");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".back-link").click()' });
-  await assertText(cdp, text => text.includes("测试集群容量建议") && text.includes("最近诊断"), "Finding back link lost the filters");
-  const findingReturn = await cdp.send("Runtime.evaluate", { expression: "location.hash", returnByValue: true });
-  if (!findingReturn.result?.value?.includes("trendDays=30")) throw new Error("Finding back link lost its trend window");
+
   await assertPage(cdp, `${overview}?clusterId=local&severity=info`,
     text => text.includes("当前范围暂无诊断记录"), "Empty unified overview did not report zero results");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     window.originalOverviewFetch = window.fetch;
     window.fetch = (input, options) => {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
-      if (url.pathname === "/api/v1/diagnostics/incidents" ||
-        (window.failBothOverviewSources && url.pathname === "/api/v1/findings")) {
+      if (url.pathname === "/api/v1/diagnostics/incidents") {
         return Promise.resolve(new Response("{}", { status: 503 }));
       }
       return window.originalOverviewFetch(input, options);
     };
   })()` });
-  await assertPage(cdp, `${overview}?clusterId=test-k8s`, text => text.includes("仅统计已获取记录") &&
-    text.includes("数据覆盖不完整") && text.includes("测试集群容量建议"),
-  "Partial coverage was presented as an empty trend");
-  await cdp.send("Runtime.evaluate", { expression: "window.failBothOverviewSources = true" });
+
   await assertPage(cdp, `${overview}?clusterId=test-k8s&trendDays=14`,
     text => text.includes("最近诊断暂不可用") && text.includes("诊断趋势暂不可用"), "Both unavailable sources were presented as zero");
   const unavailableTotal = await cdp.send("Runtime.evaluate", { expression: `
@@ -1995,7 +1606,7 @@ async function assertIncidentDashboard(cdp) {
   if (unavailableTotal.result?.value !== "—") throw new Error("Failure had a definitive count");
   await cdp.send("Runtime.evaluate", { expression: "window.fetch = window.originalOverviewFetch; delete window.failBothOverviewSources; delete window.originalOverviewFetch" });
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".overview-notice button").click()' });
-  await assertText(cdp, text => text.includes("测试集群容量建议") && !text.includes("诊断趋势暂不可用"), "Retry did not restore the requested range");
+  await assertText(cdp, text => text.includes("当前范围暂无诊断记录") && !text.includes("诊断趋势暂不可用"), "Retry did not restore the requested range");
   await assertPage(cdp, `${overview}?trendDays=30`, text => text.includes("全部可见实例") && text.includes("订单服务故障") &&
     text.includes("窗口内 1 条"), "Unified overview failed to reload");
   for (const [width, height] of [[1920, 900], [1440, 900], [1280, 800], [390, 844], [320, 780]]) {
@@ -2049,15 +1660,15 @@ async function assertIncidentDashboard(cdp) {
     window.originalPagedFetch = window.fetch;
     window.fetch = (input, options) => {
       const url = new URL(typeof input === "string" ? input : input.url, location.origin);
-      if (url.pathname !== "/api/v1/findings") return window.originalPagedFetch(input, options);
+      if (url.pathname !== "/api/v1/diagnostics/incidents") return window.originalPagedFetch(input, options);
       const items = Array.from({length: 23}, (_, index) => ({
-        id: "paged-" + index, cluster: "local", problem: "分页诊断 " + (index + 1),
-        severity: "info", createdAt: new Date(Date.UTC(2026, 10, 25 - index)).toISOString()
+        id: "paged-" + index, scope: {clusterId:"local",namespace:"default"}, title: "分页诊断 " + (index + 1),
+        severity: "P3", source:"manual",status:"open",firstSeen: new Date(Date.UTC(2026, 10, 25 - index)).toISOString()
       }));
-      return Promise.resolve(Response.json({items, pagination: {}}));
+      return Promise.resolve(Response.json({items, pagination: {},coverage:"complete"}));
     };
   })()` });
-  await assertPage(cdp, `${overview}?source=finding`, text => text.includes("显示第 1–5 条") && text.includes("共 23 条"), "Recent diagnostics were not paginated");
+  await assertPage(cdp, `${overview}?source=incident`, text => text.includes("显示第 1–5 条") && text.includes("共 23 条"), "Recent diagnostics were not paginated");
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-overview-page="2"]').click()` });
   await assertDOM(cdp, `document.querySelector(".unified-recent .record")?.textContent.includes("分页诊断 6") &&
     location.hash.includes("recentPage=2") && document.querySelector(".unified-recent a")?.href.includes("recentPage%3D2")`, "Second diagnostics page or return link was incorrect");
@@ -2540,66 +2151,6 @@ async function assertRemainingDiagnosticPages(cdp) {
     "Confirmed Zabbix deletion did not remove its row");
 }
 
-async function assertDiagnosticCenter(cdp) {
-  const origin = "http://127.0.0.1:4173";
-  await assertPage(cdp, `${origin}/#/findings`, (text) => text.includes("共 3 条诊断结果"), "Legacy list is missing");
-  await cdp.send("Runtime.evaluate", { expression: `document.querySelector('.portal-sidebar a[href="#/diagnostics"]').click()` });
-  await assertText(cdp, (text) => text.includes("最近诊断") && text.includes("查看故障事件") &&
-    text.includes("CrashLoopBackOff detected") && text.includes("测试集群容量建议"),
-  "Diagnostic overview did not show the authorized recent Findings");
-  await cdp.send("Runtime.evaluate", { expression: `(() => {
-    const form = document.querySelector("[data-unified-filters]");
-    form.elements.clusterId.value = "test-k8s";
-    form.requestSubmit();
-  })()` });
-  await assertText(cdp, (text) => text.includes("查看故障事件") && text.includes("测试集群容量建议") &&
-    !text.includes("CrashLoopBackOff detected"), "Overview did not preserve the selected scope");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".overview-actions a").click()' });
-  await assertText(cdp, (text) => text.includes("共 1 条故障信号") && text.includes("测试集群容量建议"),
-    "Overview-to-events link lost the environment filter");
-
-  await cdp.send("Runtime.evaluate", { expression: `
-    (() => {
-      const input = document.querySelector("#diagnostic-problem");
-      input.value = "找不到的故障信号";
-      input.form.requestSubmit();
-    })()
-  ` });
-  await assertText(cdp, (text) => text.includes("暂无诊断结果"), "Unmatched search should show the empty state");
-  await cdp.send("Runtime.evaluate", { expression: `
-    (() => {
-      const input = document.querySelector("#diagnostic-problem");
-      input.value = "容量";
-      input.form.requestSubmit();
-    })()
-  ` });
-  await assertText(cdp, (text) => text.includes("共 1 条故障信号") && text.includes("测试集群容量建议"),
-    "Searching the event list did not retain the matching Finding");
-  const submitted = await cdp.send("Runtime.evaluate", { expression: "decodeURIComponent(location.hash)", returnByValue: true });
-  if (!submitted.result?.value?.includes("problem=容量")) throw new Error("Problem filter is missing from the event route");
-
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".finding-problem a").click()' });
-  await assertText(cdp, (text) => text.includes("故障详情") && text.includes("测试环境容器资源建议") &&
-    text.includes("返回故障事件"), "Event details did not resolve the remote instance for the duplicated Finding ID");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".back-link").click()' });
-  await assertText(cdp, (text) => text.includes("共 1 条故障信号") && text.includes("测试集群容量建议"),
-    "Event detail did not return to the filtered list");
-  const returned = await cdp.send("Runtime.evaluate", {
-    expression: `document.querySelector("#diagnostic-problem").value === "容量" && document.querySelector('select[name="environment"]').value === "测试"`,
-    returnByValue: true,
-  });
-  if (!returned.result?.value) throw new Error("Returning from detail discarded the event filters");
-
-  await assertPage(cdp, `${origin}/#/diagnostics/events?continue=2`, (text) => text.includes("共 3 条故障信号，本页 1 条") &&
-    text.includes("测试集群容量建议"), "Event page did not use its cursor");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".finding-problem a").click()' });
-  await assertText(cdp, (text) => text.includes("测试环境容器资源建议"), "Paginated Finding opened the wrong detail");
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector(".back-link").click()' });
-  await assertText(cdp, (text) => text.includes("本页 1 条") && text.includes("返回首页"), "Event detail discarded the cursor");
-
-  await assertPage(cdp, `${origin}/#/diagnostics/events?cluster=restricted`, (text) => text.includes("无访问权限") &&
-    !text.includes("CrashLoopBackOff detected"), "Forbidden event scope did not fail closed");
-}
 
 async function assertRolePermissionSelection(cdp) {
   const readOnly = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
@@ -2661,7 +2212,7 @@ async function assertRolePermissionSelection(cdp) {
     if (count("[data-pc-check]") !== 20) return "page size";
     find('[data-page-direction="next"]').click();
     const query = find("[data-pc-query]");
-    query.value = "diagnosis.finding.";
+    query.value = "diagnosis.discovery.";
     query.dispatchEvent(new Event("input", { bubbles: true }));
     if (!find('[data-page-direction="previous"]').disabled) return "search page reset";
     return "ok";
@@ -2670,8 +2221,8 @@ async function assertRolePermissionSelection(cdp) {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 760, deviceScaleFactor: 1, mobile: false });
   const position = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
     const form = document.querySelector("dialog[open] form");
-    const check = form.querySelector('[data-pc-check="diagnosis.finding.list"]');
-    const action = form.querySelector('[data-pc-point="diagnosis.finding.list"]');
+    const check = form.querySelector('[data-pc-check="diagnosis.discovery.clusters"]');
+    const action = form.querySelector('[data-pc-point="diagnosis.discovery.clusters"]');
     const matrix = check.closest(".permission-catalog-table");
     if (form.elements.name.value !== "接口授权检查" || matrix.scrollWidth > matrix.clientWidth ||
         !form.closest("[data-role-workspace]") || form.closest("dialog").matches(":modal") ||
@@ -2691,14 +2242,14 @@ async function assertRolePermissionSelection(cdp) {
     await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
     await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
     const selection = await cdp.send("Runtime.evaluate", { returnByValue: true,
-      expression: `document.querySelector('[data-pc-check="diagnosis.finding.list"]').checked` });
+      expression: `document.querySelector('[data-pc-check="diagnosis.discovery.clusters"]').checked` });
     if (selection.result?.value !== expected) throw new Error("Focused permission checkbox did not toggle with Space");
   }
   await cdp.send("Emulation.clearDeviceMetricsOverride");
   const operation = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
     const form = document.querySelector("dialog[open] form");
-    const find = '[data-pc-check="diagnosis.finding.list"]';
-    const summary = '[data-pc-check="diagnosis.finding.summary"]';
+    const find = '[data-pc-check="diagnosis.discovery.clusters"]';
+    const summary = '[data-pc-check="diagnosis.discovery.namespaces"]';
     const toolkit = '[data-pc-toolkit-toggle="诊断控制台 › 诊断工作区"]';
     const filter = value => {
       const query = form.querySelector("[data-pc-query]");
@@ -2708,16 +2259,16 @@ async function assertRolePermissionSelection(cdp) {
     const module = id => form.querySelector('[data-pc-module="'+id+'"]').click();
 
     if (document.activeElement !== form.querySelector(find) || !form.querySelector(find).checked) return "native checkbox focus";
-    form.querySelector('[data-pc-point="diagnosis.finding.list"]').click();
+    form.querySelector('[data-pc-point="diagnosis.discovery.clusters"]').click();
     if (!form.querySelector(find).checked || !form.querySelector("[data-pc-all]").indeterminate) return "independent detail and checkbox";
-    filter("diagnosis.finding.summary");
+    filter("diagnosis.discovery.namespaces");
     form.querySelector(toolkit).click();
     if (!form.querySelector(summary).checked || !form.querySelector("[data-pc-all]").checked || form.querySelector(find)) return "filtered toolkit selection";
     form.querySelector("[data-pc-all]").click();
     if (form.querySelector(summary).checked || !form.querySelector("[data-pc-selected]").textContent.includes("总待添加 1 项")) return "filtered bulk deselection";
     filter("no-such-permission");
     if (!form.querySelector("[data-pc-all]").disabled) return "empty bulk selection";
-    filter("diagnosis.finding.summary");
+    filter("diagnosis.discovery.namespaces");
     form.querySelector("[data-pc-all]").click();
     filter("");
     module("system");
@@ -2766,7 +2317,7 @@ async function assertRolePermissionSelection(cdp) {
     return true;
   })()` });
   if (!canceled.result?.value) throw new Error("Escape did not close review and retain the role draft");
-  await assertText(cdp, text => ["新增接口授权", "查询审计列表", "查询诊断列表", "读取诊断汇总"].every(label => text.includes(label)),
+  await assertText(cdp, text => ["新增接口授权", "查询审计列表", "查询可见实例", "查询可见命名空间"].every(label => text.includes(label)),
     "Scoped interface grants missing from role preview");
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('dialog[open] button[value="role-save"]').click()` });
   await assertText(cdp, text => text.includes("角色保存结果") && text.includes("查看本次审计") && text.includes("前往用户管理"),
@@ -2883,7 +2434,7 @@ async function assertPermissionPrototype(cdp) {
   await assertText(cdp, text => text.includes("批量勾选当前结果") && text.includes("添加到授权清单"),
     "Catalog prototype link did not open the actionable role prototype");
   const result = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-    document.querySelector('[data-point="diagnosis.finding.summary"]').click();
+    document.querySelector('[data-point="diagnosis.discovery.namespaces"]').click();
     document.querySelector('[data-module="system"]').click();
     document.querySelector('[data-point="system.audit.list"]').click();
     const kind = document.getElementById("grantKind");
@@ -2891,7 +2442,7 @@ async function assertPermissionPrototype(cdp) {
     kind.dispatchEvent(new Event("change", { bubbles: true }));
     document.getElementById("addGrants").click();
     if (!document.querySelector('[data-point="system.audit.list"]').checked ||
-        !document.getElementById("grants").textContent.includes("读取诊断汇总")) return false;
+        !document.getElementById("grants").textContent.includes("查询可见命名空间")) return false;
     document.getElementById("addGrants").click();
     document.getElementById("saveRole").click();
     if (!document.getElementById("confirmDialog").open) return false;

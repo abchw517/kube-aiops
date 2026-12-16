@@ -70,6 +70,16 @@
           "risk": "中",
           "rule": "读取告警并按真实数据源范围授权",
           "status": "新增路由"
+        },
+        {
+          "action": "C",
+          "code": "diagnosis.rca.chat",
+          "label": "追问事件结论",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/questions",
+          "risk": "中",
+          "rule": "还需事件、证据、RCA 读取及运行权限",
+          "status": "现有路由"
         }
       ]
     },
@@ -247,38 +257,18 @@
       "key": "finding",
       "module": "diagnosis",
       "toolkit": "历史诊断",
-      "name": "诊断结果",
+      "name": "读取历史诊断",
       "scope": "资源范围",
-      "desc": "查询 Finding、状态汇总与单条详情",
+      "desc": "读取历史诊断，仅可查看授权范围内的归档",
       "points": [
         {
           "action": "R",
-          "code": "diagnosis.finding.list",
-          "label": "查询诊断列表",
-          "method": "GET",
-          "path": "/api/v1/findings",
-          "risk": "常规",
-          "rule": "",
-          "status": "现有路由"
-        },
-        {
-          "action": "R",
-          "code": "diagnosis.finding.summary",
-          "label": "读取诊断汇总",
-          "method": "GET",
-          "path": "/api/v1/findings/summary",
-          "risk": "常规",
-          "rule": "",
-          "status": "现有路由"
-        },
-        {
-          "action": "R",
           "code": "diagnosis.finding.read",
-          "label": "读取单条诊断",
+          "label": "读取历史诊断",
           "method": "GET",
-          "path": "/api/v1/findings/{id}",
+          "path": "/api/v1/history/diagnoses",
           "risk": "常规",
-          "rule": "",
+          "rule": "按实例和命名空间校验",
           "status": "现有路由"
         }
       ]
@@ -336,9 +326,9 @@
           "code": "diagnosis.evidence.read",
           "label": "读取关联证据",
           "method": "GET",
-          "path": "/api/v1/findings/{id}/correlation",
+          "path": "/api/v1/diagnostics/incidents/{id}/evidence",
           "risk": "常规",
-          "rule": "",
+          "rule": "按故障事件范围读取",
           "status": "现有路由"
         }
       ]
@@ -346,49 +336,19 @@
     {
       "key": "review",
       "module": "diagnosis",
-      "toolkit": "AI 诊断复核",
-      "name": "AI 复核结论",
+      "toolkit": "历史诊断",
+      "name": "读取历史复核版本",
       "scope": "资源范围",
-      "desc": "发起模型复核、追问和保存结论",
+      "desc": "读取历史复核版本，仅可查看授权范围内的归档",
       "points": [
-        {
-          "action": "C",
-          "code": "diagnosis.review.run",
-          "label": "生成 AI 复核",
-          "method": "POST",
-          "path": "/api/v1/admin/finding-analysis",
-          "risk": "敏感",
-          "rule": "action=assess、enhance 或空值",
-          "status": "现有路由"
-        },
-        {
-          "action": "C",
-          "code": "diagnosis.review.chat",
-          "label": "追问与生成总结",
-          "method": "POST",
-          "path": "/api/v1/admin/finding-analysis",
-          "risk": "敏感",
-          "rule": "action=chat / finalize / summarize",
-          "status": "现有路由"
-        },
-        {
-          "action": "U",
-          "code": "diagnosis.review.save",
-          "label": "保存复核结论",
-          "method": "POST",
-          "path": "/api/v1/admin/finding-analysis",
-          "risk": "敏感",
-          "rule": "action=save，验证当前复核版本",
-          "status": "现有路由"
-        },
         {
           "action": "R",
           "code": "diagnosis.review.read",
-          "label": "读取复核历史",
+          "label": "读取历史复核版本",
           "method": "GET",
-          "path": "/api/v1/admin/finding-analysis",
+          "path": "/api/v1/history/diagnoses",
           "risk": "常规",
-          "rule": "",
+          "rule": "按实例和命名空间校验",
           "status": "现有路由"
         }
       ]
@@ -396,17 +356,17 @@
     {
       "key": "related",
       "module": "diagnosis",
-      "toolkit": "AI 诊断复核",
-      "name": "诊断关联知识",
+      "toolkit": "诊断中心",
+      "name": "事件关联知识",
       "scope": "资源范围",
-      "desc": "查询知识、创建案例或关联排障手册",
+      "desc": "从事件 RCA 推荐、关联知识或创建草稿",
       "points": [
         {
           "action": "C",
           "code": "diagnosis.related.draft",
-          "label": "从复核创建案例草稿",
+          "label": "从事件结论创建案例草稿",
           "method": "POST",
-          "path": "/api/v1/wiki/finding",
+          "path": "/api/v1/wiki/incident",
           "risk": "敏感",
           "rule": "action=draft，另校验知识草稿创建权限",
           "status": "现有路由"
@@ -416,7 +376,7 @@
           "code": "diagnosis.related.link",
           "label": "关联手册版本",
           "method": "POST",
-          "path": "/api/v1/wiki/finding",
+          "path": "/api/v1/wiki/incident",
           "risk": "敏感",
           "rule": "action=link，另校验目标知识版本",
           "status": "现有路由"
@@ -426,7 +386,7 @@
           "code": "diagnosis.related.read",
           "label": "查看相关知识",
           "method": "GET",
-          "path": "/api/v1/wiki/finding",
+          "path": "/api/v1/wiki/incident",
           "risk": "常规",
           "rule": "按知识权限过滤候选及关联结果",
           "status": "现有路由"

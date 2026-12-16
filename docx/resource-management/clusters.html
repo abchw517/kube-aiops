@@ -309,7 +309,7 @@ tr:nth-last-child(-n+2) .menu-popup{bottom:calc(100% + 3px);top:auto}
       <div class="rail" role="tablist" aria-label="配置分区">
         <button type="button" class="nav-item" id="tab-basic" role="tab" aria-controls="basic" aria-selected="true"><strong>基本信息</strong><span>名称、归属和启用状态</span></button>
         <button type="button" class="nav-item" id="tab-connect" role="tab" aria-controls="connect" aria-selected="false" tabindex="-1"><strong>连接与凭据</strong><span>API 地址和认证方式</span></button>
-        <button type="button" class="nav-item" id="tab-observe" role="tab" aria-controls="observe" aria-selected="false" tabindex="-1"><strong>观测与诊断</strong><span>Engine、证据源和 AI 复核</span></button>
+        <button type="button" class="nav-item" id="tab-observe" role="tab" aria-controls="observe" aria-selected="false" tabindex="-1"><strong>观测与诊断</strong><span>指标、日志和告警证据源</span></button>
       </div>
       <div class="scroll" id="content">
         <section class="panel" id="basic" role="tabpanel" aria-labelledby="tab-basic">
@@ -341,14 +341,7 @@ tr:nth-last-child(-n+2) .menu-popup{bottom:calc(100% + 3px);top:auto}
         </section>
 
         <section class="panel" id="observe" role="tabpanel" aria-labelledby="tab-observe" hidden>
-          <h3>观测与诊断</h3><p class="hint">设置诊断 Engine，并按需配置指标、日志和告警证据源。</p>
-          <div class="card">
-            <h4>诊断 Engine</h4>
-            <div class="grid">
-              <div class="field"><label for="engineNamespace">Engine 命名空间 <span class="req" aria-hidden="true">*</span></label><input id="engineNamespace" name="engineNamespace" required></div>
-              <div class="field"><label for="engineName">Engine 实例名 <span class="req" aria-hidden="true">*</span></label><input id="engineName" name="engineName" required></div>
-            </div>
-          </div>
+          <h3>观测与诊断</h3><p class="hint">按需配置指标、日志和告警证据源。</p>
           <details class="card" id="sources"><summary>观测证据源 <span class="count" id="source-count"></span></summary>
             <div class="details-body"><p class="hint">地址均为可选。清空已填写地址后保存，即移除该证据源配置。</p><div class="grid">
               <div class="field"><label for="prometheusURL">Prometheus 地址</label><input id="prometheusURL" name="prometheusURL" type="url" placeholder="https://prometheus.example.com"></div>
@@ -356,7 +349,6 @@ tr:nth-last-child(-n+2) .menu-popup{bottom:calc(100% + 3px);top:auto}
               <div class="field"><label for="alertmanagerURL">Alertmanager 地址</label><input id="alertmanagerURL" name="alertmanagerURL" type="url" placeholder="https://alertmanager.example.com"></div>
             </div></div>
           </details>
-          <div class="card switch-row"><div><label for="aiEnabled">启用 AI 复核</label><p class="hint" id="ai-help">启用时，平台会读取目标 Engine Secret。</p></div><input type="checkbox" class="switch" role="switch" id="aiEnabled" name="aiEnabled" aria-describedby="ai-help"></div>
         </section>
       </div>
     </div>
@@ -390,14 +382,14 @@ const baseRows = [
   { id:"prod-main", group:"生产核心集群", name:"prod-main-k8s", environment:"生产", business:"运维", mode:"pull",
     credentialKind:"kubeconfig", enabled:true, collected:true, collection:"stale", nodeFailures:2, checked:"11-25 16:14", sampled:"11-25 15:48",
     error:"节点读取权限不足。可核对目标集群凭据对应身份的节点读取权限。",
-    nodes:[["prod-main-01","Ready"],["prod-main-02","Ready"],["prod-main-03","Ready"]], namespaces:["default","apps","monitoring"], findings:6,
+    nodes:[["prod-main-01","Ready"],["prod-main-02","Ready"],["prod-main-03","Ready"]], namespaces:["default","apps","monitoring"],
     ownership:{"运维":["monitoring"],"有数":["apps"]} },
   { id:"local", group:"平台管理集群", name:"local-k8s", environment:"生产", business:"运维", mode:"local",
     clusterType:"dedicated", enabled:true, collected:true, collection:"normal", checked:"11-25 16:16", sampled:"11-25 16:16",
     nodes:[["platform-01","Ready"],["platform-02","Ready"],["platform-03","Ready"]],
-    namespaces:["default","monitoring","kube-aiops"], findings:2, ownership:{"运维":["kube-aiops","monitoring"]} },
+    namespaces:["default","monitoring","kube-aiops"],  ownership:{"运维":["kube-aiops","monitoring"]} },
   { id:"edge-south", group:"生产边缘集群", name:"edge-south-k8s", environment:"生产", business:"云帆", mode:"push",
-    clusterType:"dedicated", enabled:true, collected:true, collection:"offline", reported:"11-25 16:02", findings:4 },
+    clusterType:"dedicated", enabled:true, collected:true, collection:"offline", reported:"11-25 16:02",  },
   { id:"pre-platform", group:"预发应用集群", name:"pre-k8s", environment:"预发", business:"有数", mode:"push",
     enabled:true, collected:false, collection:"wait-report" },
   { id:"test-workload", group:"测试业务集群", name:"test-k8s", environment:"测试", business:"有数", mode:"pull",
@@ -405,17 +397,17 @@ const baseRows = [
   { id:"dev", group:"研发-K8S集群", name:"dev-k8s", environment:"研发", business:"全局", mode:"pull",
     credentialKind:"token", enabled:true, collected:true, collection:"normal", checked:"11-25 16:13", sampled:"11-25 16:13",
     nodes:[["dev-worker-01","Ready"],["dev-worker-02","NotReady"]], namespaces:["default","dev-base","monitoring"],
-    findings:3, ownership:{"运维":["monitoring"],"有数":["dev-base"]}, apiURL:"https://kube-api.dev.example.com:6443" },
+     ownership:{"运维":["monitoring"],"有数":["dev-base"]}, apiURL:"https://kube-api.dev.example.com:6443" },
   { id:"pre-tools", group:"预发工具集群", name:"pre-tools-k8s", environment:"预发", business:"运维", mode:"pull",
     credentialKind:"certificate", enabled:false, collected:true, collection:"normal", checked:"11-25 11:05", sampled:"11-25 11:05",
-    nodes:[["pre-tools-01","Ready"]], namespaces:["tools"], findings:0, namespaceError:true }
+    nodes:[["pre-tools-01","Ready"]], namespaces:["tools"],  namespaceError:true }
 ];
 const collectionInfo = {
   normal:["已采集","good","normal"], online:["上报在线","good","normal"],
   stale:["节点数据已过期","issue","issue"], failed:["采集校验失败","issue","issue"],
   partial:["部分采集异常","issue","issue"], offline:["采集离线","issue","issue"],
   timeout:["首次采集超时","issue","issue"], missing:["待补录凭据","issue","issue"],
-  "wait-report":["等待首次上报","waiting","waiting"], "wait-findings":["已上报，等待诊断","waiting","waiting"],
+  "wait-report":["等待首次上报","waiting","waiting"],
   "wait-collection":["等待首次采集","waiting","waiting"]
 };
 let clusters = structuredClone(baseRows);
@@ -446,7 +438,7 @@ const nodeCounts = row => ({total:row.nodes?.length || 0,ready:row.nodes?.filter
 function collectState(row) {
   if(row.removed)return ["已解除连接","muted","removed"];
   if(!row.enabled)return ["已停用","muted","paused"];
-  if(row.collection==="normal" && (row.namespaceError||row.findingError))return collectionInfo.partial;
+  if(row.collection==="normal" && (row.namespaceError))return collectionInfo.partial;
   return collectionInfo[row.collection] || collectionInfo["wait-collection"];
 }
 function nodeState(row) {
@@ -623,9 +615,7 @@ function paintDetail() {
   const sections='<section class="detail-card"><h3>'+(history?"历史节点快照":"节点状态")+'</h3>'+
       (history?'<p class="hint">采样于 '+h(row.sampled)+' · UTC+8</p>':chip(nodes,nodeTone))+nodesList+'</section>'+
     '<section class="detail-card"><h3>命名空间</h3><p class="hint">'+(row.namespaceError?"命名空间采集失败。":row.namespaces?.length?"已采集 "+row.namespaces.length+" 个命名空间。":"暂无命名空间数据。")+'</p>'+
-      (!row.namespaceError&&row.namespaces?.length?secondary("查看命名空间","data-open-namespaces"):"")+'</section>'+
-    '<section class="detail-card"><h3>K8sGPT 诊断</h3><p class="hint">'+(row.findingError?"诊断采集异常，请核对 Engine 和 Result 读取权限。":
-       row.findings>0?"最近收到 "+row.findings+" 条诊断结果。":"尚未收到诊断结果。")+'</p></section>';
+      (!row.namespaceError&&row.namespaces?.length?secondary("查看命名空间","data-open-namespaces"):"")+'</section>';
   const actions='<p class="hint" role="status">'+(inFlight.has(row.id)?"正在校验节点读取…":"时间 · UTC+8")+'</p><div class="actions">'+
     (canWrite()&&canAssign(row)&&!row.namespaceError&&row.namespaces?.length?secondary("命名空间归属",'data-task="ownership" data-id="'+safeKey(row)+'"'):"")+
     (canWrite()&&canCheck(row)?'<button type="button" class="btn primary" data-recheck '+(inFlight.has(row.id)?"disabled":"")+'>重新校验</button>':"")+'</div>';
@@ -802,7 +792,7 @@ function saveTask(event) {
   }
   if(mode==="remove"){
     if(row.mode==="local"){
-      Object.assign(row,{removed:true,enabled:false,checked:"",sampled:"",reported:"",nodes:[],namespaces:[],ownership:{},findings:0,collected:false,error:""});
+      Object.assign(row,{removed:true,enabled:false,checked:"",sampled:"",reported:"",nodes:[],namespaces:[],ownership:{},collected:false,error:""});
     }else clusters=clusters.filter(entry=>entry!==row);
     notice(row.group+" · 已删除连接。");
   }else{
@@ -952,8 +942,8 @@ const credentialIds = ["kubeconfig", "token", "ca", "certificate", "privateKey"]
 const kindNames = { kubeconfig: "kubeconfig", token: "ServiceAccount Token", certificate: "客户端证书" };
 const editorDefaults = {
   group:"", name:"", environment:"", business:"全局", clusterType:"shared", enabled:true, apiURL:"",
-  engineNamespace:"k8sgpt-operator-system", engineName:"k8sgpt", prometheusURL:"", victoriaLogsURL:"",
-  alertmanagerURL:"", aiEnabled:false
+  prometheusURL:"", victoriaLogsURL:"",
+  alertmanagerURL:""
 };
 let stored = {...editorDefaults};
 let storedKind;
@@ -1096,7 +1086,7 @@ function isWebURL(value) {
 }
 function validationError() {
   const ids = editorRotate ? ["apiURL", ...credentialIds] :
-    ["edit-id","group","name","environment","apiURL",...credentialIds,"engineNamespace","engineName",...sourceIds];
+    ["edit-id","group","name","environment","apiURL",...credentialIds,...sourceIds];
   for (const id of ids) {
     const field = byId(id);
     if (field.disabled) continue;

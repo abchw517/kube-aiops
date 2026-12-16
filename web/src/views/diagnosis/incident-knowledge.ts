@@ -4,17 +4,17 @@ import { knowledgeLink, type WikiDocument, wikiJSON } from "../wiki/governance.t
 interface Link { knowledgeId: string; title: string; wikiRevision: number }
 interface Knowledge { items: WikiDocument[]; links: Link[]; status: string; canDraft: boolean; canLink?: boolean }
 
-export function findingKnowledgePanel(): string {
-  return '<section class="panel correlation-panel" data-finding-knowledge aria-label="相关知识"><h2>相关知识</h2><div data-knowledge-content aria-live="polite">正在查找相关知识…</div></section>';
+export function incidentKnowledgePanel(): string {
+  return '<section class="panel correlation-panel" data-incident-knowledge aria-label="相关知识"><h2>相关知识</h2><div data-knowledge-content aria-live="polite">正在查找相关知识…</div></section>';
 }
 
-export function bindFindingKnowledge(root: HTMLElement, id: string, cluster: string, savedRevision = 0): void {
-  const panel = root.querySelector<HTMLElement>("[data-finding-knowledge]");
+export function bindIncidentKnowledge(root: HTMLElement, id: string, runId: string, savedRevision = 0): void {
+  const panel = root.querySelector<HTMLElement>("[data-incident-knowledge]");
   const area = panel?.querySelector<HTMLElement>("[data-knowledge-content]");
   if (!area) return;
   const content = area;
-  const endpoint = `/api/v1/wiki/finding?${new URLSearchParams({ id, cluster })}`;
-  let revision = savedRevision;
+  const endpoint = `/api/v1/wiki/incident?${new URLSearchParams({ id, runId })}`;
+  const revision = savedRevision;
   let current: Knowledge | undefined;
   let pending = false;
   let query = "";
@@ -31,7 +31,7 @@ export function bindFindingKnowledge(root: HTMLElement, id: string, cluster: str
       `<a href="${knowledgeLink(link.knowledgeId, link.wikiRevision)}">${h(link.title)} v${link.wikiRevision}</a>`).join("、")}</p>`);
     const canLink = current.canLink ?? current.canDraft;
     if (!current.canDraft && !canLink) return;
-    content.insertAdjacentHTML("beforeend", revision < 1 ? "<p>保存复核结论后可沉淀知识。</p>" :
+    content.insertAdjacentHTML("beforeend", revision < 1 ? "<p>保存事件结论后可沉淀知识。</p>" :
       `<details><summary>沉淀知识</summary><div class="system-actions">
        ${current.canDraft ? '<button type="button" class="button" data-knowledge-action="draft">创建故障案例草稿</button>' : ""}
        ${canLink ? handbooks.map((doc) => `<button type="button" class="button secondary" data-knowledge-action="link" data-id="${h(doc.knowledgeId)}">关联 ${h(doc.title)}</button>`).join("") : ""}</div>
@@ -49,11 +49,6 @@ export function bindFindingKnowledge(root: HTMLElement, id: string, cluster: str
       if (content.isConnected) content.innerHTML = '<p>暂时无法获取相关知识。 <button class="button secondary" type="button" data-knowledge-action="retry">重试</button></p>';
     }
   };
-  panel?.addEventListener("finding-review-saved", (event) => {
-    if (!content.isConnected || !(event instanceof CustomEvent)) return;
-    revision = Number(event.detail);
-    render();
-  });
   content.addEventListener("submit", async (event) => {
     if (!(event.target instanceof HTMLFormElement) || !event.target.hasAttribute("data-link-search")) return;
     event.preventDefault();

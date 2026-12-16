@@ -4,6 +4,16 @@
 
 覆盖环境管理、业务线管理、Kubernetes 集群与命名空间，以及监控诊断和资产数据源。环境与业务线采用当前平台目录交互，集群与数据源采用当前工作区及专项编辑流程。
 
+<a id="current-98"></a>
+
+## 原生资源采集与 Push 切换（当前版本）
+
+资源管理员接入没有故障的集群，能在清单中找到业务命名空间。采集失败时不得由旧诊断推断新的归属。
+
+[RM-P98](01-pages.md#current-98) → [RM-F98](02-features.md#current-98) → [RM-US98](03-user-stories.md#current-98) → [RM-T98](04-development-tasks.md#current-98) → [RM-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)
+
+> 下文与本节冲突的旧引擎接入、实时诊断结果和在线复核流程已退役。存量升级见[迁移清单](../install-deployment.md#存量实例切换清单)。
+
 ## 环境与业务线目录
 
 | 故事 | 角色、目标和结果 |

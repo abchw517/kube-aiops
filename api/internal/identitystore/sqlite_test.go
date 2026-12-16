@@ -124,3 +124,43 @@ func TestAuditReferenceMigrationPreservesLegacyEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestRetirementUpgradePreservesEnvironmentLockAndDisablesLegacyTrigger(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "upgrade.db")
+	original, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = original.Exec(`
+ INSERT INTO managed_clusters(id, document, token_hash, reported_at, snapshot)
+ VALUES('locked','{"mode":"push"}','old-hash',120,'[{"source":"k8sgpt"}]'),
+ ('pending','{"mode":"push"}','other-hash',130,'[{"source":"k8sgpt"}]');
+ INSERT INTO cluster_collection(id,first_at) VALUES('locked',100);
+ CREATE TRIGGER cluster_snapshot_collected AFTER UPDATE OF snapshot ON managed_clusters
+ BEGIN INSERT OR IGNORE INTO cluster_collection(id,first_at) VALUES(NEW.id,NEW.reported_at); END;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = original.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		db, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec("UPDATE managed_clusters SET snapshot=snapshot WHERE id='pending'"); err != nil {
+			t.Fatal(err)
+		}
+		var first, count int
+		if err = db.QueryRow("SELECT first_at FROM cluster_collection WHERE id='locked'").Scan(&first); err != nil || first != 100 {
+			t.Fatalf("lost first collection %v %v", first, err)
+		}
+		if err = db.QueryRow("SELECT count(*) FROM cluster_collection WHERE id='pending'").Scan(&count); err != nil || count != 0 {
+			t.Fatalf("legacy snapshot unexpectedly locked environment %v %v", count, err)
+		}
+		if err = db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
@@ -31,11 +32,11 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	}
 	defer store.Close()
 	bundle := defaultProductionBundle(testLogger())
-	managed, err := newOnboarding(store, nil)
+	managed, err := newOnboarding(store, &httpapi.ClusterBackends{Backend: testBackend{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil, managed)
+	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, managed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +81,23 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	}
 	request("POST", "/api/v1/admin/users", `{"username":"alice","password":"fixture-alice-password","groups":["ops"]}`, admin, 204)
 	alice := request("POST", login, `{"provider":"local","username":"alice","password":"fixture-alice-password"}`, nil, 204).Result().Cookies()[0]
+	const archiveURL = "/api/v1/history/diagnoses?cluster=local&id=old-pod"
+	if _, err := store.Exec(`INSERT INTO diagnostic_archive VALUES('local','old-pod','old-key','{"id":"old-pod","cluster":"local","namespace":"dev"}');
+ INSERT INTO finding_reviews VALUES('old-key',2,'review text')`); err != nil {
+		t.Fatal(err)
+	}
+	request("GET", archiveURL, "", nil, 401)
+	request("GET", archiveURL, "", alice, 404)
+	archived := request("GET", archiveURL, "", admin, 200)
+	if !strings.Contains(archived.Body.String(), "review text") || archived.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("review unavailable or cacheable")
+	}
+	request("GET", "/api/v1/history/diagnoses?cluster=other&id=old-pod", "", admin, 404)
+	if _, err := store.Exec(`INSERT INTO diagnostic_archive VALUES('local','old-pod','recreated','{"id":"old-pod","cluster":"local","namespace":"dev"}')`); err != nil {
+		t.Fatal(err)
+	}
+	request("GET", archiveURL, "", admin, 404)
+
 	request("GET", "/api/v1/admin/users", "", alice, 403)
 	request("GET", "/api/v1/admin/environments", "", alice, 403)
 	request("GET", "/api/v1/admin/environments", "", admin, 200)
@@ -98,10 +116,10 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	request("POST", rolesPath, strings.Replace(role, "findings:list", "secrets:read", 1), admin, 400)
 	request("POST", rolesPath, role, admin, 204)
 	request("POST", rolesPath, role, admin, 409)
-	request("GET", "/api/v1/findings", "", alice, 200)
-	request("GET", "/api/v1/findings?namespace=dev", "", alice, 200)
+	request("GET", "/api/v1/findings", "", alice, 410)
+	request("GET", "/api/v1/findings?namespace=dev", "", alice, 410)
 	request("GET", "/api/v1/findings?namespace=prod", "", alice, 403)
-	request("GET", "/api/v1/findings/summary?namespace=dev", "", alice, 200)
+	request("GET", "/api/v1/findings/summary?namespace=dev", "", alice, 410)
 	request("GET", "/api/v1/findings/summary?namespace=prod", "", alice, 403)
 	var config struct {
 		Roles       []authorization.Role `json:"roles"`
@@ -116,7 +134,7 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	request("PUT", rolesPath+"?"+query.Encode(), role, admin, 409)
 	request("DELETE", rolesPath+"?"+query.Encode(), "", admin, 409)
 	request("GET", "/api/v1/findings?namespace=dev", "", alice, 403)
-	request("GET", "/api/v1/findings?namespace=prod", "", alice, 200)
+	request("GET", "/api/v1/findings?namespace=prod", "", alice, 410)
 	restored, err := permissions.New(t.Context(), store)
 	if err != nil {
 		t.Fatalf("edited role not persisted: %v", err)

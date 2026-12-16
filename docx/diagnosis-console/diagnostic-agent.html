@@ -196,7 +196,7 @@ const modules=['诊断分析','监控告警','Arthas 工作台','资源管理','
 const groups=[0,1,2,3,4,6,7];
 const menu=['诊断控制台','资源管理','运维知识库','AI 服务','系统管理'];
 const scopes=[['prod-ack','payment','order-api','pay-gateway','trade-worker'],['prod-ack','platform','auth-api','edge-gateway','sync-worker'],['dev-k8s','dev-base','arch-audit-api','dev-gateway','dev-worker'],['test-tke','test-app','cart-api','test-gateway','cart-worker']];
-const level=['严重','警告','信息'],tones=['#2377f4','#e94958','#e98a16','#3576dd'],tints=['#eaf3ff','#ffedf0','#fff4df','#e9f3ff'],sources=['K8sGPT','Alertmanager','故障事件','Zabbix'],series=['#4788fa','#39c5ce','#9380f5','#ffb45c'];
+const level=['严重','警告','信息'],tones=['#2377f4','#e94958','#e98a16','#3576dd'],tints=['#eaf3ff','#ffedf0','#fff4df','#e9f3ff'],sources=['Webhook','Alertmanager','故障事件','Zabbix'],series=['#4788fa','#39c5ce','#9380f5','#ffb45c'];
 const cases=[
 ['@ 频繁重启','OOMKilled',0,0,'pod'],
 ['# 5xx 错误率过高','HTTP 503',0,1,'gw'],
@@ -281,7 +281,7 @@ function catalog(j=scope){
  C[key]={key,g,title,q:fmt(q,j),finding:fmt(finding,j),advice:fmt(advice,j),ev:ev.map(e=>e.map(x=>fmt(x,j))),next}
  }
  add('pod',0,'Pod 异常诊断','分析 @ 频繁重启的原因','@ 最近 30 分钟重启 4 次，最近一次终止原因为 OOMKilled。','先对比 JVM 堆、非堆和容器内存曲线。现有证据能确认内存超限，尚不能判定存在内存泄漏。',[['Kubernetes Events · 13:56','@-7db68f · Last State: OOMKilled · Exit Code 137'],['Prometheus · 13:55','重启前容器工作集 1.98 GiB，内存限制 2 GiB。'],['VictoriaLogs · 13:54','@ · Full GC 频率升高，GC 后占用仍超过 90%。']],['jvm','oom'])
- add('alerts',0,'诊断汇总','汇总近 1 小时的严重问题',`截至 13:56 共发现 ${count} 条严重记录，分别涉及 @ 和 #。`,'优先确认应用重启是否导致网关后端可用实例减少。两条记录的时间接近，仍需核对上游地址。',[['K8sGPT · 13:56','@ 频繁重启，容器上次退出码 137。'],['Alertmanager · 13:49','# 的 HTTP 5xx 比例达到 6.8%。']],['pod','gw'])
+ add('alerts',0,'诊断汇总','汇总近 1 小时的严重问题',`截至 13:56 共发现 ${count} 条严重记录，分别涉及 @ 和 #。`,'优先确认应用重启是否导致网关后端可用实例减少。两条记录的时间接近，仍需核对上游地址。',[['容器事件 · 13:56','@ 频繁重启，容器上次退出码 137。'],['Alertmanager · 13:49','# 的 HTTP 5xx 比例达到 6.8%。']],['pod','gw'])
  add('gw',0,'网关异常分析','排查 # 的 5xx 错误','网关 5xx 比例升至 6.8%，主要为 HTTP 503。错误集中在转发到 @ 的请求。','先核对 EndpointSlice 中的就绪后端，再对照 Pod 重启与请求失败时间。',[['VictoriaLogs · Envoy','response_code=503 · response_flags=UH · no healthy upstream'],['Kubernetes · EndpointSlice','@ 服务就绪后端从 3 个降至 1 个。'],['Prometheus · 13:49','5xx 请求 68 / 总请求 1000（5 分钟）。']],['topo','pod','kb'])
  add('rca',0,'故障根因分析','调查 ~ 副本数不足的原因','~ 期望 3 个副本，当前仅 2 个就绪。新副本引用的配置项不存在。','核对最近一次发布中 ConfigMap 的键名，在发布流程中修正配置后复查就绪数。',[['故障事件 · 13:22','~ · AvailableReplicas 2 / 3'],['Kubernetes Events','CreateContainerConfigError · 缺少 ConfigMap 键 APP_PROFILE']],['topo','audit'])
  add('image',0,'镜像拉取诊断','为什么 ~ 镜像拉取失败？','~ 新副本处于 ImagePullBackOff，仓库返回 manifest unknown。','对照构建记录和工作负载中的镜像标签，确认新版本已推送。',[['Kubernetes Events','Failed to pull image ~:v2.4.1 · manifest unknown'],['故障事件','~ 新版本在拉取镜像阶段失败。']],['audit','strategy'])

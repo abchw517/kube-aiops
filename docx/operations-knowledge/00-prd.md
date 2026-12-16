@@ -4,6 +4,16 @@
 
 覆盖知识检索、预览、全文、诊断关联、草稿、审核发布、版本、问答、反馈、导入与同步。当前检索交互以本文件开头的「知识检索与快速预览」为准。
 
+<a id="current-98"></a>
+
+## 从事件结论沉淀知识（当前版本）
+
+知识维护者可根据事件检索手册、创建候选稿并关联已有文档。来源无权时不展示标识，已授权正文仍可阅读。
+
+[OK-P98](01-pages.md#current-98) → [OK-F98](02-features.md#current-98) → [OK-US98](03-user-stories.md#current-98) → [OK-T98](04-development-tasks.md#current-98) → [OK-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)
+
+> 下文与本节冲突的旧引擎接入、实时诊断结果和在线复核流程已退役。存量升级见[迁移清单](../install-deployment.md#存量实例切换清单)。
+
 ## 知识检索与快速预览
 
 | 编号 | 优先级 | 需求 | 验收 |

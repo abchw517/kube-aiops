@@ -37,7 +37,7 @@ function shell() {
 function card(turn: Turn, index: number, allowed: Skill[]) {
   const { answer, skill, question, target } = turn;
   const title =
-    answer.channel === "wiki" ? "运维知识问答" : answer.channel === "finding" ? "诊断追问" : skills[skill][1];
+    answer.channel === "wiki" ? "运维知识问答" : skills[skill][1];
   const items =
     answer.choices
       ?.map((item, j) => {
@@ -166,22 +166,17 @@ export function mountAgent(root: HTMLElement, access: AssistantAccess, initial?:
       ? skills[selected][2]
       : thread.mode === "Chat"
         ? "向运维知识库提问…"
-        : target?.kind === "finding" && target.chat
-          ? "围绕当前诊断继续追问…"
           : "描述问题，或输入 / 选择技能…";
     updateSend();
   }
   function suggestions() {
     const keys = allowed().filter((k) => skills[k][0] === group);
-    const hasFinding = thread.target?.kind === "finding" && thread.target.chat && access.chat && group === 0;
-    const prompts = hasFinding
-      ? ["当前证据说明了什么？", "接下来要核对哪些证据？", "如何验证可能的原因？"]
-      : keys.map((k) => skills[k][2]);
+    const prompts = keys.map((k) => skills[k][2]);
     const order = prompts.map((_, i) => (i + offset) % prompts.length).slice(0, 3);
     return `<div class="da-suggest">
       <div class="between minor">${group === 0 ? "你可以这样问" : `${modules[group]} · 推荐问题`}
       ${prompts.length > 1 ? button("swap", `${ic("refresh", 14)}换一换`) : ""}</div>
-      <div ${hasFinding ? "data-assistant-finding-prompts" : "data-assistant-general-prompts"}>${order.map((i) => button(hasFinding ? "prompt" : `run:${keys[i]}`, ic("chat", 16) + h(prompts[i]) + ic("arrow", 15), "prompt", "data-assistant-prompt")).join("")}</div></div>`;
+      <div data-assistant-general-prompts>${order.map((i) => button(`run:${keys[i]}`, ic("chat", 16) + h(prompts[i]) + ic("arrow", 15), "prompt", "data-assistant-prompt")).join("")}</div></div>`;
   }
   function welcome() {
     const groups = [...new Set(allowed().map((k) => skills[k][0]))];
@@ -443,13 +438,6 @@ export function mountAgent(root: HTMLElement, access: AssistantAccess, initial?:
     } else void run(`查看「${target.title}」的诊断证据`, targetSkill(target));
   }
   trigger.onclick = () => (dialog.open ? close() : open(trigger));
-  const detail = root.querySelector<HTMLElement>("[data-findings-assistant]");
-  if (detail && initial)
-    detail.onclick = () => {
-      if (thread.target !== initial)
-        reset({ cluster: initial.cluster, namespace: initial.namespace }, "Agent", initial);
-      open(detail);
-    };
   root.addEventListener(
     "assistant-record",
     (e) => {

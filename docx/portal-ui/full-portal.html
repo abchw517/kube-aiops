@@ -96,7 +96,7 @@ const choice = (label,name,choices,value="")=>`<label>${label}<select name="${na
 const textArea = (label,name,value="")=>`<label class="full">${label}<textarea name="${name}" rows="4" required>${safe(value)}</textarea></label>`;
 const empty = () => '<div class="empty">当前筛选下没有记录。<br>'+btn("reset","清除筛选","small")+'</div>';
 const registry = [
-  ["诊断控制台","diagnostics",[["诊断工作区",[["diagnostics","诊断总览"],["diagnostics/webhook-alerts","Webhook 告警统计"],["diagnostics/events","故障事件"],["findings","原有诊断结果"]]],["诊断配置",[["diagnostics/policies","诊断策略"]]]]],
+  ["诊断控制台","diagnostics",[["诊断工作区",[["diagnostics","诊断总览"],["diagnostics/webhook-alerts","Webhook 告警统计"],["diagnostics/events","故障事件"]]],["诊断配置",[["diagnostics/policies","诊断策略"]]]]],
   ["资源管理","resources/clusters",[["集群资源",[["resources/clusters","Kubernetes 集群管理"]]],["平台目录",[["resources/environments","环境管理"],["resources/business-lines","业务线管理"],["resources/datasources","数据源管理"]]]]],
   ["运维知识库","wiki",[["知识工作区",[["wiki","知识检索"],["wiki/governance","知识治理"]]]]],
   ["AI 服务","ai",[["服务配置",[["ai","AI 服务配置"],["ai/mcp/client","MCP 客户端"],["ai/mcp/server","MCP 服务端"]]],["能力管理",[["ai/skills","AI 技能"]]]]],
@@ -112,8 +112,8 @@ const db = {
     {id:"INC-106",name:"批处理队列延迟已恢复",env:"预发布",status:"已恢复",risk:"提示",meta:"stage-01 / platform",at:"11/27 09:10"},
   ],
   findings:[
-    {id:"F-114",name:"Pod 容器异常退出（Error）",env:"研发",status:"警告",meta:"local / k8sgpt-demo",at:"11/27 04:33"},
-    {id:"F-113",name:"Deployment 有 1 个副本，当前可用副本为 0",env:"研发",status:"警告",meta:"local / k8sgpt-demo",at:"11/27 00:06"},
+    {id:"F-114",name:"Pod 容器异常退出（Error）",env:"研发",status:"警告",meta:"local / orders-demo",at:"11/27 04:33"},
+    {id:"F-113",name:"Deployment 有 1 个副本，当前可用副本为 0",env:"研发",status:"警告",meta:"local / orders-demo",at:"11/27 00:06"},
     {id:"F-112",name:"建议为工作负载补充内存 requests",env:"测试",status:"提示",meta:"test-01 / platform",at:"11/26 19:44"},
   ],
   policies:[{id:"policy-1",name:"生产网关根因分析",env:"生产",status:"已启用",meta:"证据驱动 RCA · gateway-system"},{id:"policy-2",name:"预发布应用复核",env:"预发布",status:"已停用",meta:"按范围收集事件与指标"}],
@@ -210,7 +210,7 @@ function login(){
 }
 const entry = {
   "diagnostics/events":["incidents","故障事件","按影响范围跟进处置进度和调查记录。","创建事件"],
-  "findings":["findings","原有诊断结果","查看 K8sGPT 原始诊断及关联证据。",""],
+  "findings":["findings","历史归档","按旧书签查看历史诊断。",""],
   "diagnostics/policies":["policies","诊断策略","按环境与资源范围管理诊断策略和运行记录。","新增策略"],
   "resources/environments":["environments","环境管理","维护集群、数据源和诊断共用的环境目录。","新增环境"],
   "resources/business-lines":["business","业务线管理","统一业务线和资源归属的命名。","新增业务线"],
@@ -255,7 +255,7 @@ function diagOverview(){
   return display("诊断总览","按当前范围查看诊断统计、趋势和最近诊断。",btn("jump-recent","跳到最近诊断","primary"))+
     `<section class="hero row between"><div><h2>当前诊断范围</h2><p>当前环境 ${safe(s.diagEnv||"全部环境")} · ${safe(s.diagSource||"全部来源")} · UTC+8</p></div>
       <form id="diag-filter" class="actions"><select name="env" aria-label="总览环境"><option value="">全部环境</option>${envs.map(i=>option(i,i,s.diagEnv)).join("")}</select>
-      <select name="source" aria-label="总览来源"><option value="">全部来源</option>${["Zabbix","Alertmanager","Webhook","K8sGPT","故障事件"].map(i=>option(i,i,s.diagSource)).join("")}</select><button class="btn" type="submit">应用筛选</button></form></section>
+      <select name="source" aria-label="总览来源"><option value="">全部来源</option>${["Zabbix","Alertmanager","Webhook","故障事件"].map(i=>option(i,i,s.diagSource)).join("")}</select><button class="btn" type="submit">应用筛选</button></form></section>
     <div class="stats" aria-label="诊断指标">${[["","诊断记录"],["严重","严重"],["警告","警告"],["提示","提示"]].map(([key,name])=>`<button type="button" class="stat" data-do="diag-level" data-id="${key}" aria-pressed="${edited===key}"><strong>${count(key)}</strong><small>${name}</small></button>`).join("")}</div>
     <div class="grouped"><section class="panel"><div class="row between panel-head"><h2>诊断趋势</h2><div class="tabs" style="margin:0" aria-label="趋势时间窗">${[7,14,30].map(i=>`<button type="button" data-do="trend-window" data-id="${i}" aria-pressed="${i===windowSize}">${i} 天</button>`).join("")}</div></div>
       <div class="chart" style="--bars:${windowSize}" aria-label="首次发现日趋势">${vals.map((n,i)=>{

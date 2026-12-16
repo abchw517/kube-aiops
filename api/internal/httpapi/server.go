@@ -33,6 +33,7 @@ type Backend interface {
 }
 
 type Server struct {
+	retireFindings       bool
 	logger               *slog.Logger
 	backend              Backend
 	readyTimeout         time.Duration
@@ -71,6 +72,7 @@ func NewHandlerWithOptions(logger *slog.Logger, backend Backend, readyTimeout ti
 		correlator = correlation.Disabled()
 	}
 	server := &Server{
+		retireFindings:       options.RetireFindings,
 		logger:               logger,
 		backend:              backend,
 		readyTimeout:         readyTimeout,

@@ -1,6 +1,6 @@
 # kube-aiops
 
-面向 Kubernetes 与主机监控的只读诊断平台。简体中文 Web Portal 汇总 K8sGPT Finding、故障事件、Zabbix 和 Alertmanager 告警，并支持在授权范围内通过 HolmesGPT 调查告警、复核诊断和使用已发布的运维知识。
+面向 Kubernetes 和主机的 AIOps 平台。值班人员可从故障事件、Zabbix、Alertmanager 和 Webhook 告警开始调查，按权限查看证据、使用 Holmes 进行根因分析并沉淀知识。
 
 [功能架构](#功能架构) · [生产部署拓扑](#生产部署拓扑) · [诊断数据流](#集群接入与诊断数据流) · [HolmesGPT 调用与回退](#ai-请求与权限边界)
 
@@ -9,7 +9,7 @@
 | 模块 | 当前功能 | 文档与原型 |
 | --- | --- | --- |
 | 前端 UI | 简体中文 Portal、响应式导航、本地账号和 LDAP 登录 | [设计](docx/portal-ui/design.md) · [原型](docx/portal-ui/prototype.html) |
-| 诊断控制台 | 诊断总览汇总 Finding、故障事件、Zabbix、Alertmanager 和 Webhook 告警。最近诊断分页默认 5 条，支持 10、15 条或自定义。保留原有诊断结果、趋势和统计，支持证据查看、AI 复核和告警深度调查。 | [设计](docx/diagnosis-console/design.md) · [原型](docx/diagnosis-console/prototype.html) |
+| 诊断控制台 | 诊断总览汇总故障事件、Zabbix、Alertmanager 和 Webhook 告警。最近诊断分页默认 5 条，支持 10、15 条或自定义。支持调查、事件取证、RCA 追问与历史只读追溯。 | [设计](docx/diagnosis-console/design.md) · [原型](docx/diagnosis-console/prototype.html) |
 | 运维知识库 | 文档检索与预览、全文与版本治理、AI 问答、导入和同步 | [设计](docx/operations-knowledge/design.md) · [原型](docx/operations-knowledge/prototype.html) |
 | 资源管理 | 环境与业务线、Kubernetes 集群、命名空间归属、监控诊断及资产数据源。数据源管理包含监控与诊断、资产数据源、告警接入与 Holmes 数据源。 | [设计](docx/resource-management/design.md) · [原型](docx/resource-management/prototype.html) |
 | AI 服务 | 按范围管理 Holmes 绑定、第三方模型和可回滚档位。提供 MCP 客户端、MCP 服务端及独立审核的 AI 技能。 | [AI 服务设计](docx/system-management/design.md#ai-服务管理) · [部署与配置](docx/install-deployment.md#部署-holmesgpt) |
@@ -25,12 +25,12 @@ python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
 
 | 阶段 | 进展 | 能力 |
 | --- | --- | --- |
-| Phase 1.1 | 已完成 | K8sGPT Operator 和 Engine、受限 RBAC、安装与回滚 |
+| 原生采集 | 已实现 | 直连与上报提供节点、命名空间快照，历史诊断可离线归档 |
 | Phase 1.2–1.3 | 已完成 | Go 只读 API、OpenAPI 契约、简体中文 Web Portal 和本地 Demo |
 | Phase 1.4 | 已完成 | 身份认证与授权、结构化审计、响应脱敏和生产启动门禁 |
 | Phase 2 | 已完成 | Kubernetes Events、Prometheus、VictoriaLogs、Alertmanager 四类证据关联 |
 | Platform Portal | 已实现 | 多集群资源管理、运维知识库、LDAP 与接口权限配置、管理员组继承及操作审计 |
-| Phase 3 | Holmes 首轮已实现，待客户环境联调 | 告警调查、Finding 复核、事件 RCA 和知识问答，持续完善证据轨迹与 Runbook |
+| Phase 3 | Holmes 首轮已实现，待客户环境联调 | 告警调查、事件 RCA 和知识问答，持续完善证据轨迹与 Runbook |
 | Phase 4–5 | 已规划 | 人工审批修复与受控自动修复 |
 
 详细状态、交付记录和历史验收见[项目阶段与验收索引](docx/phase-status.md)。集群验证基线为 [Kubernetes v1.36.4](docx/kubernetes-v1.36-baseline.md)。
@@ -43,11 +43,11 @@ python3 scripts/package-prototypes.py /tmp/kube-aiops-prototypes
 make portal-demo
 ```
 
-打开 <http://127.0.0.1:4173/#/findings>，查看两条中文样例诊断和四类关联证据。Demo 运行真实 Go API，通过本地 HTTPS 样例服务模拟集群和可观测性数据源，可独立于 Kubernetes 运行。远程访问可设置 `PORTAL_DEMO_HOST` 和 `PORTAL_DEMO_PORT`。运行 `make portal-demo-check` 可自动验收。依赖和演示步骤见 [Portal Demo](docx/portal-demo.md)。
+打开 <http://127.0.0.1:4173/#/diagnostics> 查看两条只读示例事件。Demo 的事件由本地服务模拟，Go API 提供就绪检查和资源发现。
 
 ## 安装与部署
 
-`make install` 部署 K8sGPT Operator 和 Engine。Go API 与 Web Portal 按需独立部署。详见 [安装部署指南](docx/install-deployment.md)，其中包括在现有 Kubernetes 集群部署、内网镜像同步、可观测性配置和生产部署。Holmes 使用独立内部服务，通过 Portal API 的 Secret 绑定启用，完整步骤见 [部署 HolmesGPT](docx/install-deployment.md#部署-holmesgpt)。
+新装直接部署 API 和 Web。可按需配置采集器、观测数据源和 Holmes。升级前先参阅[安装部署指南](docx/install-deployment.md)中的归档、告警覆盖与回滚步骤。
 
 管理多个集群时，从 **资源管理 → Kubernetes 集群管理 → 接入集群** 添加实例。[控制台接入步骤](docx/install-deployment.md#在控制台接入-kubernetes-集群)
 
@@ -56,7 +56,7 @@ make portal-demo
 1. 部署 Portal API 和 Web，并配置至少一个可用的告警数据源。
 2. 按[部署 HolmesGPT](docx/install-deployment.md#部署-holmesgpt)创建模型 Secret、安装独立服务并检查模型响应。指南以 Chart `0.24.3` 为示例，命令直接使用示例名称。
 3. 先绑定一条 Zabbix 告警的真实数据源 ID、环境和业务范围。为试点账号配置读取权限与 `diagnosis.health.investigate`，再从 **诊断控制台 → 诊断总览 → 告警详情 → AI 深度调查** 验收。
-4. 按需追加 Alertmanager、Finding、故障事件或 Wiki 绑定。Finding 和故障事件 RCA 的既有诊断模型还需启用。Wiki 使用独立 Holmes 实例处理已授权的发布章节。
+4. 按需追加 Alertmanager、Webhook、事件 RCA 和知识问答绑定。绑定按来源与实际数据范围匹配。
 
 ## 当前支持基线
 
@@ -65,8 +65,6 @@ Kubernetes:       v1.36.4
 kubectl:          v1.36.4
 Go language:      1.26.0
 Go toolchain:     1.26.5
-K8sGPT Operator:  v0.2.29
-K8sGPT Engine:    v0.4.41
 ```
 
 统一版本源：
@@ -75,24 +73,13 @@ K8sGPT Engine:    v0.4.41
 config/platform-versions.env
 ```
 
-K8sGPT Engine、Operator 等默认上游运行时镜像使用 `tag@sha256`
-不可变引用；GitHub Actions 使用完整 commit SHA 固定。平台基线一致性由
-`tests/platform-baseline-test.py` 强制校验。
+GitHub Actions 使用完整提交 SHA 固定。平台基线由 `tests/platform-baseline-test.py` 校验。
 
 ## 安全边界
 
-默认 K8sGPT Engine 的集群权限采用以下边界。Portal API 按身份和范围授权，部分可选功能使用独立凭据和单对象读取授权。
+Portal API 根据当前身份、数据范围和操作权限返回脱敏结果。默认 API 角色不授予读取 Secret 的权限。Push 采集器只列出节点和命名空间。Java 执行权限独立授予。
 
-- 使用固定 `k8sgpt` ServiceAccount 承载 Engine 权限；
-- 业务资源只允许 `get/list/watch`；
-- Secret 读取禁止；
-- `pods/log` 读取禁止；
-- `create/update/patch/delete/deletecollection` 禁止；
-- Mutation / Auto Remediation 禁用；
-- Namespace egress 仅允许 DNS、HTTPS 和 Kubernetes API 端口；
-- AI 分析默认启用匿名化；
-- Result CR 作为 K8sGPT 与 Portal Backend 的结构化边界；
-- Raw Result CR / Raw Kubernetes Object 不通过 Portal API 暴露。
+历史诊断只读，旧入口不参与总览统计。复核记录读取另行授权，用户没有当前范围权限或同名对象无法唯一确定时不返回原文。
 
 Holmes 使用独立的工具配置与凭据。Portal API 先校验当前记录权限，再按绑定范围调用内部服务。Wiki 知识问答只传入已授权的发布章节。
 
@@ -104,7 +91,7 @@ Portal 首页导航由页面注册表维护，按账号权限展示五个业务�
 
 | 业务入口 | 页面和职责 |
 | --- | --- |
-| 诊断控制台 | 诊断总览统一展示 Finding、故障事件、Zabbix 和 Alertmanager，并提供筛选、趋势和分页。故障详情包含 AI 根因分析、关联证据和拓扑。原有诊断结果仍有独立入口，健康告警详情提供 AI 深度调查。 |
+| 诊断控制台 | 诊断总览统一展示故障事件、Zabbix 和 Alertmanager，并提供筛选、趋势和分页。故障详情包含 AI 根因分析、关联证据和拓扑。健康告警详情提供 AI 深度调查。 |
 | 资源管理 | Kubernetes 集群管理、命名空间归属、环境与业务线目录、数据源管理。远端集群从控制台选择外部直连或采集上报。 |
 | 运维知识库 | 知识检索、详情、AI 问答与知识治理，覆盖文档版本、发布及远端同步。 |
 | AI 服务 | 范围绑定、第三方模型、快速和深度档位、MCP 双端及 AI 技能管理。 |
@@ -134,28 +121,25 @@ SQLite 保存平台身份与审计、受管集群配置和上报数据、诊断�
 
 ```mermaid
 flowchart TD
-    Operator["目标集群 K8sGPT Operator"] -->|管理分析实例| Engine["K8sGPT Engine"]
-    Engine -->|写入| Result["K8sGPT Result"]
-    Result -->|本地读取或远端直连| API["Go Portal API"]
-    Result -->|采集上报模式| Collector["目标集群采集 CronJob"]
+    Native["节点和命名空间"] -->|本地或远端直连| API["Go Portal API"]
+    Native -->|隔离网络| Collector["采集 CronJob"]
     Collector -->|HTTPS 上报快照| API
     Sources["监控与日志来源"] -->|来源快照或按需读取| API
     API -->|过滤授权范围并汇总| Overview["诊断总览和详情"]
 ```
 
-- K8sGPT Operator 管理目标集群的 Engine，Engine 调用其配置的模型并把分析结果写入集群。Go API 把 Result 转换成 Finding。[K8sGPT 部署](docx/install-deployment.md#2-安装-k8sgpt)
-- 平台所在集群自动发现，远端实例在控制台接入。外部直连使用目标集群凭据读取 Kubernetes API，采集上报实例通过 `POST /api/v1/collector/snapshot` 送入快照。[集群接入](docx/install-deployment.md#在控制台接入-kubernetes-集群) · [采集 CronJob](deploy/collector/cronjob.yaml)
+- 外部直连通过 Kubernetes API 读取资源。Push 实例通过 HTTPS 上报节点状态和命名空间。两者均不需要诊断 CRD。
 - Zabbix 和 Alertmanager 提供总览中的告警，Kubernetes Events、Prometheus、VictoriaLogs 和 Alertmanager 可提供关联证据，Grafana 提供关联仪表盘入口。[数据源配置](docx/install-deployment.md#配置可观测性来源)
 
 ### AI 请求与权限边界
 
-可选的 HolmesGPT 独立部署为内部服务，只由 Go API 按来源和范围绑定调用。K8sGPT 继续负责集群诊断采集。浏览器经同源 API 发起调查或问答。[部署 HolmesGPT](docx/install-deployment.md#部署-holmesgpt) · [Holmes 客户端](api/internal/holmes/client.go)
+Holmes 独立部署。API 在精确匹配范围后发起请求，调用失败不会转发给其他模型。
 
 | 入口 | 发给模型的数据 | Holmes 不可用时 |
 | --- | --- | --- |
 | Zabbix、Alertmanager 告警深度调查 | 校验数据源权限后读取对应告警快照，通过精确绑定发起同步调查 | 告警和统计可继续查看，调查显示未配置或调用失败 |
-| Finding 复核与故障事件 RCA | 当前授权范围中的诊断和关联证据 | 有既有模型配置时走原有模型路径。诊断助手的 Finding 追问使用既有复核对话接口。 |
-| Wiki 问答 | 调用者有权查看的已发布章节，返回前校验引用 | 走既有问答模型路径 |
+| 事件 RCA 与追问 | 当前范围的事件、已保存的结论和可核验证据 | 保留证据与历史版本，提示检查绑定或重试 |
+| Wiki 问答 | 调用者有权查看的已发布章节，返回前校验引用 | 保留检索与阅读，问答明确提示失败 |
 
 ## 目录结构
 
@@ -168,7 +152,7 @@ flowchart TD
 │   ├── internal/
 │   │   ├── portal/       # 依赖装配与 HTTP 路由
 │   │   ├── permissions/  # 身份、角色、权限和 LDAP 凭据
-│   │   ├── diagnosis/    # 诊断复核与诊断知识发布
+│   │   ├── diagnosis/    # 事件取证、根因分析、历史诊断归档
 │   │   ├── holmes/       # Holmes API 和精确范围绑定
 │   │   ├── wiki/         # 文档、问答、附件、同步与计划
 │   │   └── …            # API 领域、数据源和共享组件
@@ -180,7 +164,6 @@ flowchart TD
 │   ├── api/
 │   ├── web/
 │   ├── collector/
-│   ├── k8sgpt/
 │   └── examples/         # 可选部署清单
 ├── docx/                 # 架构、部署、产品设计与验收
 │   ├── portal-ui/

@@ -92,7 +92,7 @@ func TestJavaRuntimeDiscoveryRouteRequiresAuthenticationAndUsesSession(t *testin
 			<-managed.javaRuntimeDone
 		}
 	}()
-	wrap, err := configureIdentityHandler(ctx, &bundle, store, nil, managed)
+	wrap, err := configureIdentityHandler(ctx, &bundle, store, managed)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,7 @@ import { incidentStatusLabels } from "./incident-filters.ts";
 
 export type RecentRecord = ReturnType<typeof aggregateDiagnostics>["records"][number];
 export const recentFilters = ["recentText", "recentSource", "recentLevel", "recentStatus"] as const;
-export const recentSources = { zabbix: "Zabbix", alertmanager: "Alertmanager", webhook: "Webhook", finding: "K8sGPT", incident: "故障事件" } as const;
+export const recentSources = { zabbix: "Zabbix", alertmanager: "Alertmanager", webhook: "Webhook", incident: "故障事件" } as const;
 export const recentLevels = { critical: "严重", warning: "警告", info: "信息" } as const;
 const alertStates = { active: "活动", suppressed: "静默或抑制", unprocessed: "待处理", departed: "已离开当前列表" };
 

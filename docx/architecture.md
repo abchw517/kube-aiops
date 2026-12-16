@@ -4,62 +4,12 @@
 
 The [project phase index](phase-status.md) tracks delivery status and acceptance evidence. The [Phase 2 correlation design](phase-2-correlation-design.md) describes the verified observability baseline.
 
-## End-to-End Architecture
+## 数据来源与诊断流程
 
-```text
-User / SRE
-    |
-    v
-Web Portal
-    |
-    | generated TypeScript Client only
-    v
-Portal Backend API
-    |
-    +----------------------+--------------------------+
-    |                      |                          |
-    v                      v                          v
-Safe Kubernetes        Finding Model          Phase 2 Correlation
-Projection                 ^                         Engine
-                           |                          |
-                    Result Adapter        +----------+----------------+
-                           ^               |          |                |
-                           |               v          v                v
-                    K8sGPT Result CR   Events     Prometheus      VictoriaLogs
-                           ^                                        |
-                           |                                        v
-                    K8sGPT Engine                             Alertmanager
-                           ^
-                           |
-                    K8sGPT Operator
-```
-
-Phase 2 source adapters remain server-side. The browser never talks directly to Kubernetes, Prometheus, VictoriaLogs or Alertmanager.
-
-## HolmesGPT Integration
-
-```mermaid
-flowchart TD
-    Portal["Web Portal"] --> API["Portal API"]
-    API --> Access["Resolve record and check access"]
-    Access --> Match["Match source and scope binding"]
-    Match --> Holmes["Internal Holmes service"]
-    Holmes --> Model["Model endpoint"]
-    Holmes --> Tools["Scoped read-only sources"]
-    Match --> Legacy["Existing model fallback"]
-    Holmes --> View["Validated analysis"]
-    Legacy --> View
-```
-
-The Portal owns record identity, access checks and response rendering. Zabbix, Alertmanager and Webhook alerts use authorized source records. Finding assessment and incident RCA use structured output and existing evidence validation. Wiki passes only published excerpts visible to the requester and rechecks citations before returning. The fallback applies to existing Finding, RCA and Wiki flows. For health alerts, an engine failure is returned to the caller.
-
-The current health-alert flow uses a synchronous response. Holmes runs as a separate internal service with credentials matched to its deployment scope. See the [Holmes deployment guide](install-deployment.md#部署-holmesgpt).
-
-The Portal configuration workspace manages exact source-to-model bindings, skill approval and model tiers. A third-party provider connection is tested and exported with a Secret reference. Operators deploy it to Holmes, and the Portal validates the loaded aliases before publishing or rolling back the tiers. Webhook production deliveries write normalized alert occurrences to SQLite after source authentication and scope checks. Test deliveries validate a specific configuration revision without entering production totals. The diagnostics read path combines those scoped alerts with existing findings and monitoring sources.
-
-The MCP client can reference a ready Holmes data source or discover approved read-only tools from a registered or allowed third-party endpoint using Streamable HTTP or Legacy SSE. Operators apply instance-level configuration to the target Holmes runtime. The MCP server accepts external clients at `/api/v1/mcp` and exposes only published tools allowed by the scoped token. Evidence drafts are tracked separately from operational connectors. Wiki uses an independent Holmes instance that receives only published excerpts visible to the caller.
-
-See the [development and integration checks](development-standard.md#portal-ai-与告警接入开发联调) and [resource integration design](resource-management/design.md#告警接入和-holmes-数据源).
+- 集群目录使用 Kubernetes 原生节点和命名空间。直连按目标访问，Push 采集器通过 HTTPS 提交版本化快照。上报认证、时间顺序、首次采集锁和两类资源在同一写事务中核对。
+- 总览合并有权读取的事件与 Zabbix、Alertmanager、Webhook 告警。近期记录按首次观察时间排序，来源不可用时显示覆盖状态。事件采集可关联 Kubernetes Events、指标、日志和告警。
+- 事件 RCA 通过精确范围的 Holmes 绑定执行。分析版本与证据快照关联。追问校验权限和版本后才返回，知识创建或关联再次检查修订号。Wiki 问答只发送授权章节，不回退旧引擎。Java 工作台沿用独立执行和授权边界。
+- 历史诊断与实时数据隔离。只允许离线导入，按集群、对象和原复核键匹配。仅在当前授权和唯一匹配时返回脱敏内容。部署和回滚见[迁移说明](install-deployment.md#2-新装与旧版本迁移)。
 
 ## Security Composition
 
@@ -102,84 +52,3 @@ Portal views
 ```
 
 Portal code must not define a second copy of Finding, Summary, CorrelationBundle, Cluster, Namespace or error DTOs and must not issue direct handwritten API requests.
-
-## Finding Domain Flow
-
-```text
-Route / Filter change
-        ↓
-Generated KubeAIOpsApiClient
-        ├── listClusters
-        ├── listNamespaces
-        ├── listFindings
-        ├── summarizeFindings
-        ├── getFinding
-        └── Phase 2: getFindingCorrelation
-        ↓
-Loading / Empty / Partial / Error / Retry state machine
-        ↓
-Finding List / Summary / Detail / Correlation rendering
-```
-
-A render generation counter prevents an older asynchronous response from replacing a newer filter or route result.
-
-## Phase 2 Correlation Boundary
-
-Phase 2 enriches an already-authorized Finding with bounded observability evidence:
-
-```text
-Finding
-   ↓ resolve real scope
-correlations:read authorization
-   ↓
-Correlation Engine
-   ├── Kubernetes EventSource
-   ├── Prometheus MetricSource
-   ├── VictoriaLogs LogSignalSource
-   └── Alertmanager AlertSource
-   ↓
-Normalize / Budget / Correlate
-   ↓
-Typed CorrelationBundle
-   ↓
-Sanitizer / Audit / OpenAPI
-```
-
-Phase 2 does not expose arbitrary PromQL, LogsQL, Alertmanager API calls or Kubernetes API passthrough. VictoriaLogs initially produces normalized log fingerprints/counts/time ranges rather than raw log lines.
-
-## Deployment Model
-
-The Portal is built into static assets and served by a non-root Nginx container on port 8080. The production routing model should keep the Portal and Backend behind the same origin, with `/api/` routed to Portal Backend and all other Portal paths routed to the static service.
-
-The static container does not contain Kubernetes credentials and does not communicate with Kubernetes or observability backends directly.
-
-## Phase Boundaries
-
-Currently supported capabilities:
-
-- read-only Kubernetes safe projections
-- normalized Finding List / Detail / Summary
-- cluster / namespace / severity / kind filtering
-- K8sGPT advisory diagnostics
-- Phase 1.4 AuthN/AuthZ/Audit/Sanitizer/Production Gates
-- Phase 2.1 bounded correlation contract/core
-- Phase 2.2 Kubernetes Events correlation
-- Phase 2.3 Prometheus metric correlation
-- Phase 2.4 VictoriaLogs log classification and Alertmanager evidence
-- Phase 2.5 evidence ranking and read-only Finding Detail view
-
-Phase 2 adds only read-only observability correlation.
-
-Not part of Phase 2:
-
-- raw Pod Logs
-- Secrets
-- raw Kubernetes objects
-- raw Result CR
-- arbitrary PromQL/LogsQL query editors
-- mutation
-- RCA Agent
-- Runbook execution
-- HITL remediation
-- Auto Remediation
-- arbitrary GVR passthrough

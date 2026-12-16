@@ -75,6 +75,17 @@ func readPlatform(row *sql.Row) (platformState, error) {
 		return state, err
 	}
 	err := json.Unmarshal(raw, &state)
+	// Obsolete grants must never be mapped to new RCA privileges.
+	for id, role := range state.Roles {
+		role.Grants = slices.DeleteFunc(role.Grants, func(g interfaceGrant) bool {
+			switch g.Code {
+			case "diagnosis.finding.list", "diagnosis.finding.summary", "diagnosis.review.run", "diagnosis.review.chat", "diagnosis.review.save":
+				return true
+			}
+			return false
+		})
+		state.Roles[id] = role
+	}
 	return state, err
 }
 
@@ -332,7 +343,8 @@ func (a *Admin) RecordOperation(ctx context.Context, actor, action, risk, target
 // RecordDiagnosticOperation stores an incident mutation atomically with its timeline.
 func RecordDiagnosticOperation(ctx context.Context, tx *sql.Tx, actor, action, target string) error {
 	label := map[string]string{
-		"created": "创建故障", "updated": "更新故障", "correlated": "采集故障证据",
+		"archive_imported": "导入历史诊断",
+		"created":          "创建故障", "updated": "更新故障", "correlated": "采集故障证据",
 		"merged": "归并故障", "merged_into": "接收归并故障", "split": "拆分故障", "split_created": "创建拆分故障",
 		"topology_changed": "维护故障拓扑", "rca_queued": "启动根因分析", "rca_completed": "完成根因分析",
 		"rca_canceled": "取消根因分析", "rca_saved": "保存根因分析结论", "signal_received": "接收连接器信号",

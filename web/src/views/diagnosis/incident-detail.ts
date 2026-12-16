@@ -45,7 +45,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
     : incidentQuery(incidentFilters(`#?${returnParams}`));
   const back = `${fromOverview ? "#/diagnostics" : incidentEvents}?${returns}`;
   const finding = incident.findingId ?
-    `<a href="#/findings/${encodeURIComponent(incident.findingId)}?cluster=${encodeURIComponent(incident.scope.clusterId)}">查看来源 Finding</a>` : "";
+    `<a href="#/findings/${encodeURIComponent(incident.findingId)}?cluster=${encodeURIComponent(incident.scope.clusterId)}">查看历史诊断</a>` : "";
   const evidenceItems = evidence && typeof evidence === "object" && "items" in evidence ? evidence as Awaited<ReturnType<typeof apiClient.listIncidentEvidence>> : null;
   const timelineItems = timeline && typeof timeline === "object" && "items" in timeline ? timeline as Awaited<ReturnType<typeof apiClient.listIncidentTimeline>> : null;
   const evidenceList = evidenceItems?.items ?? [];

@@ -10,8 +10,8 @@ const root = document.getElementById("demo");
 const originalPage = { ...portalPages["resource.datasources"] };
 const roles = [
   { id: "platform", name: "平台管理", scopes: [{ environment: "development" }], grants: [
-    { code: "diagnosis.finding.list", scope: { environment: "testing" } },
-    { code: "diagnosis.finding.summary", scope: { environment: "testing" } },
+    { code: "diagnosis.discovery.clusters", scope: { environment: "testing" } },
+    { code: "diagnosis.discovery.namespaces", scope: { environment: "testing" } },
   ] },
   { id: "system-admin", fixed: true, name: "系统管理员", scopes: [] },
   { id: "guest-readonly", fixed: true, name: "访客只读", scopes: [{ environment: "development" }] },

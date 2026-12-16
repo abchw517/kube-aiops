@@ -163,18 +163,10 @@ func Open(path string) (*Store, error) {
 			checked_at INTEGER NOT NULL DEFAULT 0,
 			document TEXT NOT NULL DEFAULT '{}'
 		);
-		INSERT OR IGNORE INTO cluster_collection(id, first_at)
-		SELECT id, reported_at FROM managed_clusters
-		WHERE reported_at > 0 AND EXISTS (
-			SELECT 1 FROM json_each(snapshot) WHERE json_extract(value, '$.source') = 'k8sgpt'
-		);
-		CREATE TRIGGER IF NOT EXISTS cluster_snapshot_collected AFTER UPDATE OF snapshot ON managed_clusters
-		WHEN EXISTS (SELECT 1 FROM json_each(NEW.snapshot) WHERE json_extract(value, '$.source') = 'k8sgpt')
-		BEGIN
-			INSERT INTO cluster_collection(id, first_at) VALUES (NEW.id, NEW.reported_at)
-			ON CONFLICT(id) DO UPDATE SET first_at = excluded.first_at WHERE cluster_collection.first_at = 0;
-		END;
-
+  DROP TRIGGER IF EXISTS cluster_snapshot_collected;
+  CREATE TABLE IF NOT EXISTS diagnostic_archive (
+    cluster TEXT NOT NULL, id TEXT NOT NULL, review_key TEXT NOT NULL UNIQUE, document TEXT NOT NULL,
+    PRIMARY KEY(cluster,id,review_key));
 		CREATE TABLE IF NOT EXISTS finding_reviews (
 			finding_key TEXT NOT NULL,
 			revision INTEGER NOT NULL,
