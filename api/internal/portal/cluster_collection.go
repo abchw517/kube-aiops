@@ -6,11 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
 	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 )
 
@@ -24,6 +22,7 @@ type collectionState struct {
 }
 
 type collectionData struct {
+	Version         int                     `json:"version,omitempty"`
 	Nodes           []kubernetes.NodeStatus `json:"nodes,omitempty"`
 	Namespaces      []kubernetes.Namespace  `json:"namespaces,omitempty"`
 	CheckedAtNanos  int64                   `json:"checkedAtNanos,omitempty"`
@@ -39,7 +38,6 @@ type collectionData struct {
 type collectionSource interface {
 	ListNodeStatuses(context.Context) ([]kubernetes.NodeStatus, error)
 	ListNamespaces(context.Context) ([]kubernetes.Namespace, error)
-	ListFindings(context.Context, finding.Query) (finding.Page, error)
 }
 
 func nodeCollectionError(err error) string {
@@ -86,8 +84,7 @@ func (o *onboarding) collect(ctx context.Context, id, configuration string, sour
 
 	var nodes []kubernetes.NodeStatus
 	var namespaces []kubernetes.Namespace
-	var summary finding.Page
-	var nodesErr, namespacesErr, findingsErr error
+	var nodesErr, namespacesErr error
 	var readings sync.WaitGroup
 	readings.Go(func() {
 		request, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -98,11 +95,6 @@ func (o *onboarding) collect(ctx context.Context, id, configuration string, sour
 		request, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
 		namespaces, namespacesErr = source.ListNamespaces(request)
-	})
-	readings.Go(func() {
-		request, cancel := context.WithTimeout(ctx, 8*time.Second)
-		defer cancel()
-		summary, findingsErr = source.ListFindings(request, finding.Query{Limit: 100})
 	})
 	readings.Wait()
 	if err := ctx.Err(); err != nil {
@@ -132,20 +124,10 @@ func (o *onboarding) collect(ctx context.Context, id, configuration string, sour
 		data.Namespaces = namespaces
 	}
 	data.NamespaceError = namespacesErr != nil
-	data.FindingError = findingsErr != nil
-	var found bool
-	if findingsErr == nil {
-		data.FindingCount = len(summary.Items)
-		data.WorkloadFinding = false
-		for _, item := range summary.Items {
-			found = found || item.Source == finding.SourceK8sGPT
-			data.WorkloadFinding = data.WorkloadFinding || strings.EqualFold(item.Resource.Kind, "Pod") || strings.EqualFold(item.Resource.Kind, "PersistentVolumeClaim")
-		}
-	}
-	if state.ValidatedAt == 0 && (nodesErr == nil || found) {
+	if state.ValidatedAt == 0 && (nodesErr == nil) {
 		state.ValidatedAt = now.Unix()
 	}
-	if state.FirstAt == 0 && ((nodesErr == nil && len(nodes) > 0) || found) {
+	if state.FirstAt == 0 && (nodesErr == nil && len(nodes) > 0) {
 		state.FirstAt = now.Unix()
 	}
 	raw, err := json.Marshal(data)

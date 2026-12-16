@@ -10,10 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -131,15 +129,14 @@ func (o *onboarding) build(spec managedCluster, draft *clusterCredential) (httpa
 	}
 	cluster := kubernetes.Cluster{ID: spec.ID, Name: spec.Name, Environment: spec.Environment, Business: spec.Business, Group: spec.Group, Status: "ready"}
 	var backend httpapi.Backend
-	var engineAI func(context.Context) (kubernetes.EngineAIConfig, error)
 	var reports *reportBackend
 	var remote *kubernetes.Client
 	if spec.Mode == "pull" {
-		if !remoteHTTPS(spec.APIURL) || !clusterIDPattern.MatchString(spec.EngineNamespace) || !clusterIDPattern.MatchString(spec.EngineName) {
-			return httpapi.ClusterTarget{}, errors.New("需要 HTTPS Kubernetes 地址、Engine 命名空间和实例名")
+		if !remoteHTTPS(spec.APIURL) {
+			return httpapi.ClusterTarget{}, errors.New("需要 HTTPS Kubernetes 地址")
 		}
 		cfg := kubernetes.Config{ClusterID: spec.ID, ClusterName: spec.Name, Environment: spec.Environment,
-			APIURL: spec.APIURL, K8sGPTNS: spec.EngineNamespace, K8sGPTName: spec.EngineName}
+			APIURL: spec.APIURL}
 		if draft != nil {
 			if err := draft.apply(&cfg); err != nil {
 				return httpapi.ClusterTarget{}, err
@@ -149,15 +146,6 @@ func (o *onboarding) build(spec managedCluster, draft *clusterCredential) (httpa
 		}
 		remote = kubernetes.NewClient(cfg)
 		backend = remote
-		if spec.AIEnabled {
-			approvedEndpoint := strings.TrimSpace(os.Getenv("FINDING_AI_ALLOWED_ENDPOINT_" + strings.ToUpper(strings.ReplaceAll(spec.ID, "-", "_"))))
-			if approvedEndpoint == "" {
-				approvedEndpoint = strings.TrimSpace(os.Getenv("FINDING_AI_ALLOWED_ENDPOINT"))
-			}
-			engineAI = func(ctx context.Context) (kubernetes.EngineAIConfig, error) {
-				return remote.EngineAI(ctx, approvedEndpoint)
-			}
-		}
 	} else {
 		reports = &reportBackend{store: o.store, id: spec.ID}
 		backend = reports
@@ -178,16 +166,6 @@ func (o *onboarding) build(spec managedCluster, draft *clusterCredential) (httpa
 	if err != nil {
 		return httpapi.ClusterTarget{}, err
 	}
-	if spec.AIEnabled && spec.Mode != "pull" {
-		return httpapi.ClusterTarget{}, errors.New("读取 Engine Secret 需要手动接入的 Kubernetes API 连接")
-	}
-	review, err := diagnosis.New(backend, o.store, engineAI)
-	if err != nil {
-		return httpapi.ClusterTarget{}, err
-	}
-	review.SetCorrelator(evidence)
-	backend = review
-	cluster.ReviewEnabled = engineAI != nil
 
 	return httpapi.ClusterTarget{Backend: directoryBackend{Backend: backend, cluster: cluster, reports: reports, remote: remote, spec: spec}, Correlator: evidence}, nil
 }
@@ -277,6 +255,7 @@ func (o *onboarding) admin(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			entry.CredentialCipher = ""
+			entry.EngineNamespace, entry.EngineName, entry.AIEnabled = "", "", false
 			entries = append(entries, entry)
 		}
 		if rows.Err() != nil {
@@ -346,6 +325,7 @@ func (o *onboarding) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec := input.managedCluster
+	spec.EngineNamespace, spec.EngineName, spec.AIEnabled = "", "", false
 	if spec.Mode == "local" {
 		o.editLocal(w, r, spec)
 		return
@@ -481,8 +461,7 @@ func (o *onboarding) admin(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "首次采集已成功，集群环境已锁定", 409)
 			return
 		}
-		if spec.Mode == "pull" && (spec.APIURL != previous.APIURL || spec.EngineNamespace != previous.EngineNamespace ||
-			spec.EngineName != previous.EngineName || spec.CredentialCipher != previous.CredentialCipher || spec.Enabled && !previous.Enabled) {
+		if spec.Mode == "pull" && (spec.APIURL != previous.APIURL || spec.CredentialCipher != previous.CredentialCipher || spec.Enabled && !previous.Enabled) {
 			if _, err := tx.ExecContext(ctx, "UPDATE cluster_collection SET checked_at=0,validated_at=0,document='{}' WHERE id=?", spec.ID); err != nil {
 				http.Error(w, "保存失败", 503)
 				return
@@ -504,18 +483,20 @@ func (o *onboarding) admin(w http.ResponseWriter, r *http.Request) {
 	adminhttp.WriteJSON(w, map[string]string{"token": token})
 }
 
-func (o *onboarding) review(id string) *diagnosis.Review {
-	target, _ := o.registry.Lookup(id)
-	directory, _ := target.Backend.(directoryBackend)
-	review, _ := directory.Backend.(*diagnosis.Review)
-	return review
-}
-
 func reportTokenHash(token string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(token))) }
 
 func (o *onboarding) reporting(next http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/collector/snapshot", o.report)
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := o.store.PingContext(ctx); err != nil {
+			http.Error(w, "storage unavailable", 503)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 	mux.Handle("/", next)
 	return mux
 }
@@ -547,6 +528,15 @@ func (o *onboarding) report(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "快照时间无效", 400)
 		return
 	}
+	if version := r.Header.Get("X-Snapshot-Version"); version != "" && version != "1" {
+		var doc resourceSnapshot
+		if version != "2" || !adminhttp.Decode(w, r, &doc) || !doc.valid() {
+			http.Error(w, "invalid native snapshot", 400)
+			return
+		}
+		o.acceptNative(w, r, id, hash, string(raw), doc, captured, now)
+		return
+	}
 	var items []finding.Finding
 	if !adminhttp.Decode(w, r, &items) || items == nil || len(items) > 5000 {
 		http.Error(w, "无效快照", 400)
@@ -566,7 +556,7 @@ func (o *onboarding) report(w http.ResponseWriter, r *http.Request) {
 		items[i] = safe
 	}
 	payload, _ := json.Marshal(items)
-	result, err := o.store.ExecContext(ctx, "UPDATE managed_clusters SET snapshot=?, reported_at=?, captured_at=? WHERE id=? AND document=? AND token_hash=? AND captured_at < ?",
+	result, err := o.store.ExecContext(ctx, "UPDATE managed_clusters SET snapshot=?, reported_at=?, captured_at=? WHERE id=? AND document=? AND token_hash=? AND captured_at < ? AND NOT EXISTS (SELECT 1 FROM cluster_collection c WHERE c.id=managed_clusters.id AND json_extract(c.document,'$.version')=2)",
 		string(payload), now.Unix(), captured.UnixNano(), id, string(raw), hash, captured.UnixNano())
 	if err != nil {
 		w.WriteHeader(503)
@@ -575,7 +565,7 @@ func (o *onboarding) report(w http.ResponseWriter, r *http.Request) {
 	n, err := result.RowsAffected()
 	if err != nil || n != 1 {
 		var last int64
-		if readErr := o.store.QueryRowContext(ctx, "SELECT captured_at FROM managed_clusters WHERE id=? AND document=? AND token_hash=?", id, string(raw), hash).Scan(&last); readErr != nil || last != captured.UnixNano() {
+		if readErr := o.store.QueryRowContext(ctx, "SELECT captured_at FROM managed_clusters WHERE id=? AND document=? AND token_hash=? AND snapshot=? AND NOT EXISTS (SELECT 1 FROM cluster_collection c WHERE c.id=managed_clusters.id AND json_extract(c.document,'$.version')=2)", id, string(raw), hash, string(payload)).Scan(&last); readErr != nil || last != captured.UnixNano() {
 			w.WriteHeader(409)
 			return
 		}
@@ -601,6 +591,16 @@ func (b *reportBackend) snapshot(ctx context.Context) ([]finding.Finding, error)
 	return items, err
 }
 func (b *reportBackend) ListNamespaces(ctx context.Context) ([]kubernetes.Namespace, error) {
+	var raw []byte
+	err := b.store.QueryRowContext(ctx, "SELECT document FROM cluster_collection WHERE id=? AND json_extract(document,'$.version')=2", b.id).Scan(&raw)
+	if err == nil {
+		var doc collectionData
+		err = json.Unmarshal(raw, &doc)
+		return doc.Namespaces, err
+	}
+	if err != sql.ErrNoRows {
+		return nil, err
+	}
 	items, err := b.snapshot(ctx)
 	if err != nil {
 		return nil, err

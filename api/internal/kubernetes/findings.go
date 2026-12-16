@@ -2,33 +2,21 @@ package kubernetes
 
 import (
 	"context"
-	"fmt"
-	"net/http"
-	"net/url"
 	"sort"
-	"strconv"
-	"strings"
-	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
-	"github.com/abchw517/kube-aiops/api/internal/k8sgpt"
 )
 
-const (
-	resultPageSize    = 200
-	maxResultScan     = 5000
-	maxResultPages    = 100
-	resultScanTimeout = 8 * time.Second
-)
-
-func (c *Client) ListFindings(ctx context.Context, query finding.Query) (finding.Page, error) {
-	items, err := c.filteredFindings(ctx, query.Filter)
-	if err != nil {
-		return finding.Page{}, err
-	}
-	return PageFindings(items, query)
+// Compatibility methods for the shared backend interface. No live Result access.
+func (*Client) ListFindings(context.Context, finding.Query) (finding.Page, error) {
+	return finding.Page{}, &APIError{StatusCode: 410}
 }
-
+func (*Client) GetFinding(context.Context, string) (finding.Finding, error) {
+	return finding.Finding{}, &APIError{StatusCode: 410}
+}
+func (*Client) SummarizeFindings(context.Context, finding.Filter) (finding.Summary, error) {
+	return finding.Summary{}, &APIError{StatusCode: 410}
+}
 func PageFindings(items []finding.Finding, query finding.Query) (finding.Page, error) {
 	limit, err := finding.NormalizeLimit(query.Limit)
 	if err != nil {
@@ -65,35 +53,6 @@ func PageFindings(items []finding.Finding, query finding.Query) (finding.Page, e
 	}, nil
 }
 
-func (c *Client) GetFinding(ctx context.Context, id string) (finding.Finding, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return finding.Finding{}, &APIError{StatusCode: http.StatusNotFound}
-	}
-
-	var result k8sgpt.Result
-	endpoint := "/apis/core.k8sgpt.ai/v1alpha1/namespaces/" +
-		url.PathEscape(c.config.K8sGPTNS) + "/results/" + url.PathEscape(id)
-	if err := c.getJSON(ctx, endpoint, &result); err != nil {
-		return finding.Finding{}, err
-	}
-	if !c.belongsToCurrentK8sGPT(result.Metadata.Labels) {
-		return finding.Finding{}, &APIError{StatusCode: http.StatusNotFound}
-	}
-	item := finding.FromResult(result)
-	item.Cluster = c.config.ClusterID
-	return item, nil
-}
-
-func (c *Client) SummarizeFindings(ctx context.Context, filter finding.Filter) (finding.Summary, error) {
-	items, err := c.filteredFindings(ctx, filter)
-	if err != nil {
-		return finding.Summary{}, err
-	}
-
-	return SummarizeFindings(items), nil
-}
-
 func SummarizeFindings(items []finding.Finding) finding.Summary {
 	summary := finding.Summary{
 		Total: len(items),
@@ -115,21 +74,6 @@ func SummarizeFindings(items []finding.Finding) finding.Summary {
 		}
 	}
 	return summary
-}
-
-func (c *Client) filteredFindings(ctx context.Context, filter finding.Filter) ([]finding.Finding, error) {
-	results, err := c.listCurrentResults(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]finding.Finding, 0, len(results))
-	for _, result := range results {
-		item := finding.FromResult(result)
-		item.Cluster = c.config.ClusterID
-		items = append(items, item)
-	}
-	return FilterFindings(items, filter)
 }
 
 func FilterFindings(source []finding.Finding, filter finding.Filter) ([]finding.Finding, error) {
@@ -168,54 +112,6 @@ func SortFindings(items []finding.Finding) {
 	})
 }
 
-func (c *Client) listCurrentResults(ctx context.Context) ([]k8sgpt.Result, error) {
-	ctx, cancel := context.WithTimeout(ctx, resultScanTimeout)
-	defer cancel()
-	items := make([]k8sgpt.Result, 0)
-	continueToken := ""
-	seen := make(map[string]struct{})
-
-	for range maxResultPages {
-		query := url.Values{}
-		query.Set("limit", strconv.Itoa(resultPageSize))
-		query.Set("labelSelector", fmt.Sprintf(
-			"k8sgpts.k8sgpt.ai/name=%s,k8sgpts.k8sgpt.ai/namespace=%s",
-			c.config.K8sGPTName,
-			c.config.K8sGPTNS,
-		))
-		if continueToken != "" {
-			query.Set("continue", continueToken)
-		}
-
-		var page k8sgpt.ResultList
-		endpoint := "/apis/core.k8sgpt.ai/v1alpha1/namespaces/" +
-			url.PathEscape(c.config.K8sGPTNS) + "/results?" + query.Encode()
-		if err := c.getJSON(ctx, endpoint, &page); err != nil {
-			return nil, err
-		}
-
-		items = append(items, page.Items...)
-		if len(items) > maxResultScan {
-			return nil, finding.ErrTooMany
-		}
-		continueToken = page.Metadata.Continue
-		if continueToken == "" {
-			return items, nil
-		}
-		if _, duplicate := seen[continueToken]; duplicate {
-			return nil, fmt.Errorf("Kubernetes results pagination returned a repeated cursor")
-		}
-		seen[continueToken] = struct{}{}
-	}
-
-	return nil, fmt.Errorf("Kubernetes results pagination exceeded %d pages", maxResultPages)
-}
-
-func (c *Client) belongsToCurrentK8sGPT(labels map[string]string) bool {
-	return labels["k8sgpts.k8sgpt.ai/name"] == c.config.K8sGPTName &&
-		labels["k8sgpts.k8sgpt.ai/namespace"] == c.config.K8sGPTNS
-}
-
 func cursorStart(items []finding.Finding, cursor *finding.Cursor) int {
 	if cursor == nil {
 		return 0
@@ -228,8 +124,4 @@ func cursorStart(items []finding.Finding, cursor *finding.Cursor) int {
 		}
 	}
 	return len(items)
-}
-
-func (c *Client) SnapshotFindings(ctx context.Context) ([]finding.Finding, error) {
-	return c.filteredFindings(ctx, finding.Filter{})
 }

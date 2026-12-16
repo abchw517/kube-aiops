@@ -98,10 +98,10 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	request("POST", rolesPath, strings.Replace(role, "findings:list", "secrets:read", 1), admin, 400)
 	request("POST", rolesPath, role, admin, 204)
 	request("POST", rolesPath, role, admin, 409)
-	request("GET", "/api/v1/findings", "", alice, 200)
-	request("GET", "/api/v1/findings?namespace=dev", "", alice, 200)
+	request("GET", "/api/v1/findings", "", alice, 410)
+	request("GET", "/api/v1/findings?namespace=dev", "", alice, 410)
 	request("GET", "/api/v1/findings?namespace=prod", "", alice, 403)
-	request("GET", "/api/v1/findings/summary?namespace=dev", "", alice, 200)
+	request("GET", "/api/v1/findings/summary?namespace=dev", "", alice, 410)
 	request("GET", "/api/v1/findings/summary?namespace=prod", "", alice, 403)
 	var config struct {
 		Roles       []authorization.Role `json:"roles"`
@@ -116,7 +116,7 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	request("PUT", rolesPath+"?"+query.Encode(), role, admin, 409)
 	request("DELETE", rolesPath+"?"+query.Encode(), "", admin, 409)
 	request("GET", "/api/v1/findings?namespace=dev", "", alice, 403)
-	request("GET", "/api/v1/findings?namespace=prod", "", alice, 200)
+	request("GET", "/api/v1/findings?namespace=prod", "", alice, 410)
 	restored, err := permissions.New(t.Context(), store)
 	if err != nil {
 		t.Fatalf("edited role not persisted: %v", err)

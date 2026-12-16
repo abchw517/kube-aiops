@@ -1,7 +1,6 @@
 package portal
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
-	"github.com/abchw517/kube-aiops/api/internal/kubernetes"
 	"github.com/abchw517/kube-aiops/api/internal/security"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -53,29 +50,6 @@ func TestPortalWikiAskUsesScopedEvidenceAndModel(t *testing.T) {
 		}
 	}
 
-	modelRequests := make(chan string, 1)
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request struct {
-			Model    string                     `json:"model"`
-			Messages []struct{ Content string } `json:"messages"`
-		}
-		if r.Method != http.MethodPost || r.URL.Path != "/chat/completions" ||
-			r.Header.Get("Authorization") != "Bearer fixture-model-key" ||
-			json.NewDecoder(r.Body).Decode(&request) != nil || request.Model != "fixture" || len(request.Messages) != 2 {
-			http.Error(w, "unexpected model request", http.StatusBadRequest)
-			return
-		}
-		select {
-		case modelRequests <- request.Messages[1].Content:
-		default:
-			http.Error(w, "unexpected duplicate model request", http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"{\"answer\":\"请检查镜像仓库。\",\"citations\":[\"K1\",\"invented\"]}"}}]}`))
-	}))
-	defer model.Close()
-
 	var pilotStatus atomic.Int32
 	pilotStatus.Store(http.StatusOK)
 	pilot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -111,14 +85,8 @@ func TestPortalWikiAskUsesScopedEvidenceAndModel(t *testing.T) {
 	t.Setenv("HOLMES_PILOT_API_KEY", "fixture-pilot-key")
 	t.Setenv("HOLMES_BINDINGS_FILE", bindings)
 
-	review, err := diagnosis.New(testBackend{}, store, func(context.Context) (kubernetes.EngineAIConfig, error) {
-		return kubernetes.EngineAIConfig{Endpoint: model.URL + "/chat/completions", Model: "fixture", Key: "fixture-model-key"}, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	bundle := defaultProductionBundle(testLogger())
-	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, review, nil)
+	wrap, err := configureIdentityHandler(t.Context(), &bundle, store, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,19 +138,6 @@ func TestPortalWikiAskUsesScopedEvidenceAndModel(t *testing.T) {
 		}
 	}
 	assertAnswer()
-	select {
-	case <-modelRequests:
-		t.Fatal("successful pilot request fell back to the existing model")
-	default:
-	}
 	pilotStatus.Store(http.StatusNotFound)
-	assertAnswer()
-	select {
-	case prompt := <-modelRequests:
-		if !strings.Contains(prompt, "检查允许的镜像仓库") || strings.Contains(prompt, "仅生产可读") {
-			t.Fatalf("unexpected scoped evidence in model request: %s", prompt)
-		}
-	default:
-		t.Fatal("Wiki question never reached the model")
-	}
+	request(http.MethodPost, ask, origin, question, cookie, http.StatusBadGateway)
 }

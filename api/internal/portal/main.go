@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/correlation"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
 	"github.com/abchw517/kube-aiops/api/internal/holmes"
@@ -15,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -72,11 +70,9 @@ func Run() {
 	}
 
 	backend := kubernetes.NewClient(kubernetes.Config{
-		APIURL:     cfg.KubernetesAPIURL,
-		TokenFile:  cfg.KubernetesTokenFile,
-		CAFile:     cfg.KubernetesCAFile,
-		K8sGPTNS:   cfg.K8sGPTNamespace,
-		K8sGPTName: cfg.K8sGPTName,
+		APIURL:    cfg.KubernetesAPIURL,
+		TokenFile: cfg.KubernetesTokenFile,
+		CAFile:    cfg.KubernetesCAFile,
 	})
 	correlator, err := buildCorrelator(cfg, backend)
 	if err != nil {
@@ -107,36 +103,13 @@ func Run() {
 			}
 			defer store.Close()
 		}
-		var engineAI func(context.Context) (kubernetes.EngineAIConfig, error)
-		if os.Getenv("FINDING_AI_ENGINE_ENABLED") == "true" {
-			approvedEndpoint := strings.TrimSpace(os.Getenv("FINDING_AI_ALLOWED_ENDPOINT"))
-			engineAI = func(ctx context.Context) (kubernetes.EngineAIConfig, error) {
-				return backend.EngineAI(ctx, approvedEndpoint)
-			}
-		}
-		review, reviewErr := diagnosis.New(backend, store, engineAI)
-		if reviewErr != nil {
-			logger.Error("invalid finding AI configuration", "error", reviewErr)
-			os.Exit(1)
-		}
-		if review != nil {
-			review.SetCorrelator(correlator)
-			if registry, ok := queryBackend.(*httpapi.ClusterBackends); ok {
-				registry.Backend = review
-			} else {
-				queryBackend = review
-			}
-			if review.Enabled() {
-				writeTimeout = diagnosis.Timeout + 5*time.Second
-			}
-		}
 		if store != nil {
 			registry, ok := queryBackend.(*httpapi.ClusterBackends)
 			if !ok {
 				registry = &httpapi.ClusterBackends{Backend: queryBackend}
 				queryBackend = registry
 			}
-			writeTimeout = diagnosis.Timeout + 5*time.Second
+			writeTimeout = 125 * time.Second
 			managed, err = newOnboarding(store, registry)
 			if err != nil {
 				logger.Error("load managed cluster directory failed", "error", err)
@@ -146,7 +119,7 @@ func Run() {
 				APIURL: cfg.KubernetesAPIURL, CAFile: cfg.KubernetesCAFile, TokenFile: cfg.KubernetesTokenFile,
 			}
 		}
-		wrap, err = configureIdentityHandler(ctx, &bundle, store, review, managed, correlator)
+		wrap, err = configureIdentityHandler(ctx, &bundle, store, nil, managed, correlator)
 		if err != nil {
 			logger.Error("identity configuration invalid", "reason", "identity_config_invalid", "error", err)
 			os.Exit(1)
@@ -247,7 +220,7 @@ func Run() {
 	logger.Info("kube-aiops-api stopped")
 }
 
-func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, store *identitystore.Store, review *diagnosis.Review, managed *onboarding, correlators ...correlation.Correlator) (func(http.Handler) http.Handler, error) {
+func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, store *identitystore.Store, _ any, managed *onboarding, correlators ...correlation.Correlator) (func(http.Handler) http.Handler, error) {
 	if store == nil {
 		sessions, err := permissions.Configure(bundle)
 		if sessions == nil {
@@ -296,19 +269,14 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 		return nil, err
 	}
 	if incidents != nil {
-		provider := func(i incident.Incident) *diagnosis.Review {
-			if i.Scope.ClusterID == "local" {
-				return review
-			}
-			return managed.review(i.Scope.ClusterID)
+		scopeFor := func(i incident.Incident) holmes.Scope {
+			return holmes.Scope{Source: "incident", SourceID: i.Scope.ClusterID, Environment: i.Scope.EnvironmentID, Business: i.Scope.BusinessID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace}
 		}
-		incidents.ModelAvailable = func(i incident.Incident) bool { return provider(i).Enabled() }
+		incidents.ModelAvailable = func(i incident.Incident) bool {
+			return holmes.HasBinding(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i))
+		}
 		incidents.Model = func(ctx context.Context, i incident.Incident, prompt string, data []byte) (string, error) {
-			scope := holmes.Scope{Source: "incident", SourceID: i.Scope.ClusterID, Environment: i.Scope.EnvironmentID, Business: i.Scope.BusinessID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace}
-			if answer, err := holmes.Chat(holmes.WithWorkspace(ctx, workspace, nil), scope, prompt, json.RawMessage(data), holmes.AssessmentFormat()); err == nil {
-				return answer, nil
-			}
-			return provider(i).AnalyzeIncident(ctx, prompt, data)
+			return holmes.Chat(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i), prompt, json.RawMessage(data), holmes.AssessmentFormat())
 		}
 		managed.runDiagnostics = incidents.RunBackground
 		if managed.registry != nil {
@@ -330,7 +298,7 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 	}
 	go wikis.RunSchedule(ctx)
 	return func(next http.Handler) http.Handler {
-		handler := wrapAdmin(admin, wikis, sessions, next, review, managed, incidents)
+		handler := wrapAdmin(admin, wikis, sessions, next, nil, managed, incidents)
 		return sessions.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := holmes.WithWorkspace(r.Context(), workspace, func(ctx context.Context, id string, revision int, scope holmes.Scope) bool {
 				actor, err := sessions.Authenticate(ctx, r)

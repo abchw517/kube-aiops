@@ -51,7 +51,7 @@ func loadClusters(path string, local httpapi.Backend, cfg config.Config) (httpap
 	for _, entry := range configs {
 		endpoint, err := url.Parse(entry.APIURL)
 		if !clusterIDPattern.MatchString(entry.ID) || entry.ID == "local" || err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Path != "" && endpoint.Path != "/") ||
-			!filepath.IsAbs(entry.TokenFile) || !filepath.IsAbs(entry.CAFile) || entry.K8sGPTNamespace == "" || entry.K8sGPTName == "" {
+			!filepath.IsAbs(entry.TokenFile) || !filepath.IsAbs(entry.CAFile) {
 			return nil, fmt.Errorf("invalid remote cluster configuration for %q", entry.ID)
 		}
 		if _, ok := registry.Targets[entry.ID]; ok {
@@ -63,7 +63,7 @@ func loadClusters(path string, local httpapi.Backend, cfg config.Config) (httpap
 			}
 		}
 		backend := kubernetes.NewClient(kubernetes.Config{ClusterID: entry.ID, ClusterName: entry.Name, Environment: entry.Environment,
-			APIURL: entry.APIURL, TokenFile: entry.TokenFile, CAFile: entry.CAFile, K8sGPTNS: entry.K8sGPTNamespace, K8sGPTName: entry.K8sGPTName})
+			APIURL: entry.APIURL, TokenFile: entry.TokenFile, CAFile: entry.CAFile})
 		correlator, err := buildCorrelator(config.Config{Prometheus: entry.Prometheus, VictoriaLogs: entry.VictoriaLogs, Alertmanager: entry.Alertmanager}, backend)
 		if err != nil {
 			return nil, fmt.Errorf("cluster %q: %w", entry.ID, err)

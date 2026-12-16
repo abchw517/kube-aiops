@@ -13,6 +13,7 @@ import (
 )
 
 type HandlerOptions struct {
+	RetireFindings bool
 	// Authenticator activates authentication enforcement for /api/v1/* when non-nil.
 	// Phase 1.4 intentionally does not provide an insecure built-in credential mechanism.
 	Authenticator identity.Authenticator

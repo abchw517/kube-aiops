@@ -14,8 +14,6 @@ import (
 const (
 	defaultHTTPAddr       = ":8080"
 	defaultReadyTimeout   = 3 * time.Second
-	defaultK8sGPTNS       = "k8sgpt-operator-system"
-	defaultK8sGPTName     = "k8sgpt-engine"
 	defaultSATokenFile    = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 	defaultServiceCAFile  = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 	defaultKubernetesPort = "443"
@@ -24,8 +22,6 @@ const (
 type Config struct {
 	HTTPAddr            string
 	ReadyTimeout        time.Duration
-	K8sGPTNamespace     string
-	K8sGPTName          string
 	KubernetesAPIURL    string
 	KubernetesTokenFile string
 	KubernetesCAFile    string
@@ -43,8 +39,6 @@ func Load() (Config, error) {
 
 	cfg := Config{
 		HTTPAddr:            getenv("HTTP_ADDR", defaultHTTPAddr),
-		K8sGPTNamespace:     getenv("K8SGPT_NAMESPACE", defaultK8sGPTNS),
-		K8sGPTName:          getenv("K8SGPT_NAME", defaultK8sGPTName),
 		KubernetesAPIURL:    strings.TrimRight(os.Getenv("KUBERNETES_API_URL"), "/"),
 		KubernetesTokenFile: getenv("KUBERNETES_BEARER_TOKEN_FILE", defaultSATokenFile),
 		KubernetesCAFile:    getenv("KUBERNETES_CA_FILE", defaultServiceCAFile),
@@ -72,12 +66,6 @@ func Load() (Config, error) {
 
 	if strings.TrimSpace(cfg.HTTPAddr) == "" {
 		return Config{}, fmt.Errorf("HTTP_ADDR must not be empty")
-	}
-	if strings.TrimSpace(cfg.K8sGPTNamespace) == "" {
-		return Config{}, fmt.Errorf("K8SGPT_NAMESPACE must not be empty")
-	}
-	if strings.TrimSpace(cfg.K8sGPTName) == "" {
-		return Config{}, fmt.Errorf("K8SGPT_NAME must not be empty")
 	}
 
 	return cfg, nil

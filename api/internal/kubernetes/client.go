@@ -30,8 +30,6 @@ type Config struct {
 	CAData            []byte
 	ClientCertificate *tls.Certificate
 	CAFile            string
-	K8sGPTNS          string
-	K8sGPTName        string
 }
 
 type Client struct {
@@ -96,10 +94,10 @@ func (c *Client) Clusters() []Cluster {
 }
 
 func (c *Client) Ready(ctx context.Context) error {
-	var payload map[string]any
-	path := "/apis/core.k8sgpt.ai/v1alpha1/namespaces/" +
-		url.PathEscape(c.config.K8sGPTNS) + "/results?limit=1"
-	return c.getJSON(ctx, path, &payload)
+	if strings.TrimSpace(c.config.APIURL) == "" {
+		return fmt.Errorf("Kubernetes API address missing")
+	}
+	return ctx.Err()
 }
 
 type NodeStatus struct {

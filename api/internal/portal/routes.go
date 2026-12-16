@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis"
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis/finding"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
 	"github.com/abchw517/kube-aiops/api/internal/holmes"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
@@ -23,7 +21,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/wiki"
 )
 
-func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, next http.Handler, review *diagnosis.Review, managed *onboarding, incidentServers ...*incident.Server) http.Handler {
+func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, next http.Handler, _ any, managed *onboarding, incidentServers ...*incident.Server) http.Handler {
 	mux := http.NewServeMux()
 	registerJavaRuntimeRoutes(mux, a, s, managed)
 	registerJavaRuleRoutes(mux, a, s, managed)
@@ -63,7 +61,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		if resource == "status" && r.Method == http.MethodGet {
 			w.Header().Set("Cache-Control", "no-store")
 			read := func(resource string) bool { return canEnterAdmin(a, r, p, resource) }
-			status := map[string]any{"admin": admin, "findingAI": review.Enabled() && read("finding-analysis"), "permissionCatalog": read("permission-catalog"), "auditRead": read("operations"), "mustChangePassword": permissions.MustChangePassword(p), "canChangePassword": permissions.CanChangePassword(p), "superAdministrator": p.Subject == "local:admin" && p.Provider == permissions.AdminProvider}
+			status := map[string]any{"admin": admin, "permissionCatalog": read("permission-catalog"), "auditRead": read("operations"), "mustChangePassword": permissions.MustChangePassword(p), "canChangePassword": permissions.CanChangePassword(p), "superAdministrator": p.Subject == "local:admin" && p.Provider == permissions.AdminProvider}
 			for field, code := range map[string]string{
 				"wikiDraft": "knowledge.candidate.create", "wikiCandidates": "knowledge.candidate.list",
 				"wikiGovernance": "knowledge.governance.list",
@@ -81,9 +79,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 					status[field], _ = incidents.Authorize(r.Context(), p, code, incident.Scope{}, true)
 				}
 			}
-			status["reviewAccess"] = read("finding-analysis")
 			status["interfaceRoleAccount"] = permissions.UsesInterfaceRoles(p)
-			status["findingChat"], _ = a.AuthorizeOperation(r.Context(), p, catalog.ReviewChat, "", authorization.GlobalScope(), true)
 			status["wikiAsk"] = a.HasScopedOperation(r.Context(), p, catalog.WikiAsk)
 			status["javaRuntimeRead"] = a.HasScopedOperation(r.Context(), p, catalog.JavaRuntimeRead)
 			status["javaRuntimeAudit"] = permissions.IsAdministrator(p) || permissions.UsesInterfaceRoles(p) && a.HasScopedOperation(r.Context(), p, catalog.JavaOperationRead)
@@ -193,38 +189,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			}
 		}
 		if resource == "finding-analysis" {
-			instance := r.URL.Query().Get("cluster")
-			selected := review
-			if managed != nil && (instance == "" || instance == "local") && managed.local != nil {
-				if _, ok := managed.registry.Local(); !ok {
-					selected = nil
-				}
-			}
-			if instance != "" && instance != "local" {
-				selected = nil
-				if managed != nil {
-					selected = managed.review(instance)
-				}
-			}
-			if selected.Enabled() {
-				ctx := wikis.WithFindingLookup(identity.WithPrincipal(r.Context(), p), p)
-				ctx = diagnosis.WithReviewAuthorization(ctx, func(ctx context.Context, code string, item finding.Finding) bool {
-					scope := authorization.NamespaceScope(item.Cluster, item.Namespace)
-					if !admin && item.Namespace == "" {
-						return false
-					}
-					findingAllowed, findingErr := a.AuthorizeOperation(ctx, p, catalog.FindingRead, authorization.CapabilityFindingsRead, scope, false)
-					allowed, err := a.AuthorizeOperation(ctx, p, code, "", scope, false)
-					return findingErr == nil && findingAllowed && err == nil && allowed
-				})
-				ctx = wiki.WithSessionRecheck(ctx, func(ctx context.Context) bool {
-					current, err := s.Authenticate(ctx, r)
-					return err == nil && current.Subject == p.Subject && current.Provider == p.Provider
-				})
-				selected.ServeHTTP(w, r.WithContext(wikis.WithFindingPublish(ctx, p)))
-				return
-			}
-			http.Error(w, "该集群实例尚未启用 AI 复核", 404)
+			http.Error(w, "已下架，请使用故障事件 RCA", 410)
 			return
 		}
 		r = r.WithContext(identity.WithPrincipal(r.Context(), p))
@@ -233,21 +198,6 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			return
 		}
 		a.Handle(w, r, resource, s)
-	})
-	wikis.SetFindingLookup(func(ctx context.Context, cluster, id string) (finding.Finding, string, error) {
-		var backend httpapi.Backend
-		if managed != nil {
-			if target, ok := managed.scopedCluster(cluster); ok {
-				backend = target.Backend
-			}
-		} else if cluster == "local" && review != nil {
-			backend = review.Backend
-		}
-		if backend == nil {
-			return finding.Finding{}, "", errors.New("finding source unavailable")
-		}
-		item, err := backend.GetFinding(ctx, id)
-		return item, diagnosis.ReviewKey(item), err
 	})
 	wikis.Register(mux, s, func(ctx context.Context, prompt string, data []byte) (string, error) {
 		// Only the excerpts already selected by the Wiki ACL enter the model request.
@@ -262,14 +212,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 				"model_path", "holmes", "result", "returned", "elapsed_ms", time.Since(started).Milliseconds())
 			return answer, nil
 		}
-		answer, err = review.AskWiki(ctx, prompt, data)
-		result := "returned"
-		if err != nil {
-			result = "failed"
-		}
-		slog.InfoContext(ctx, "Wiki model completed", "request_id", requestID, "holmes_mode", mode,
-			"model_path", "fallback", "result", result, "elapsed_ms", time.Since(started).Milliseconds())
-		return answer, err
+		return "", errors.New("Wiki model unavailable")
 	})
 	mux.Handle("/", next)
 	return mux
