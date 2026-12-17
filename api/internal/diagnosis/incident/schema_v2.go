@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS diagnostic_rca_run (
 CREATE UNIQUE INDEX IF NOT EXISTS diagnostic_rca_active ON diagnostic_rca_run(incident_id) WHERE state IN ('queued','running');
 CREATE INDEX IF NOT EXISTS diagnostic_rca_queue ON diagnostic_rca_run(state,created_at,id);
 CREATE INDEX IF NOT EXISTS diagnostic_rca_incident ON diagnostic_rca_run(incident_id,created_at DESC,id DESC);
+CREATE TABLE IF NOT EXISTS diagnostic_rca_comparison (
+ run_id TEXT PRIMARY KEY, incident_version INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS diagnostic_rca_revision (
 	run_id TEXT NOT NULL, version INTEGER NOT NULL, actor TEXT NOT NULL, at INTEGER NOT NULL, conclusion TEXT NOT NULL,
 	PRIMARY KEY(run_id,version)

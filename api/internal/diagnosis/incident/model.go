@@ -124,12 +124,13 @@ type Actions struct {
 }
 
 type Detail struct {
-	Incident   Incident       `json:"incident"`
-	Actions    Actions        `json:"actions"`
-	Version    int64          `json:"version"`
-	Counts     map[string]int `json:"counts,omitempty"`
-	Coverage   string         `json:"coverage"`
-	Candidates []Incident     `json:"candidates,omitempty"`
+	Extensions []EvidenceExtension `json:"extensions,omitempty"`
+	Incident   Incident            `json:"incident"`
+	Actions    Actions             `json:"actions"`
+	Version    int64               `json:"version"`
+	Counts     map[string]int      `json:"counts,omitempty"`
+	Coverage   string              `json:"coverage"`
+	Candidates []Incident          `json:"candidates,omitempty"`
 }
 
 type MergeRequest struct {

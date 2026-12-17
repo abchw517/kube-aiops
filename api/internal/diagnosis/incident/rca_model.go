@@ -17,16 +17,18 @@ const (
 )
 
 type RCAInput struct {
+	Compare     bool     `json:"compare,omitempty"`
 	Observation string   `json:"observation,omitempty"`
 	EvidenceIDs []string `json:"evidenceIds,omitempty"`
 }
 
 type RCAConclusion struct {
-	State      string   `json:"state"`
-	Judgment   string   `json:"judgment"`
-	References []string `json:"references"`
-	Gaps       string   `json:"gaps"`
-	Next       string   `json:"next"`
+	Comparison *RCAComparison `json:"comparison,omitempty"`
+	State      string         `json:"state"`
+	Judgment   string         `json:"judgment"`
+	References []string       `json:"references"`
+	Gaps       string         `json:"gaps"`
+	Next       string         `json:"next"`
 }
 
 type RCARevision struct {

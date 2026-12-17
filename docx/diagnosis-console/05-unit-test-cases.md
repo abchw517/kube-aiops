@@ -4,6 +4,16 @@
 
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
+<a id="rca-99"></a>
+
+## 事件 RCA 多候选评审与验证 · DC-UT99
+
+用隔离 SQLite 和假 Holmes 运行 `go test ./api/internal/diagnosis/incident -run Comparison -count=3`。伪造分、外部 ID、同源转发、错类型和过期引用不能增分。两个评审并发只产生一条新版本。旧接口、退回、待验证、失败、已回退均不能直接生成已验证知识。执行 `make web-check`、`make web-e2e`，核对原生表单、低流量、阈值相等、只读、回填及嵌入证据跳转。实际集群与模型需另行验证结构化输出和作用域。
+
+2026-12-16 本地验收使用 SQLite、模拟模型和 Chromium。全量 Go 测试、比较流程三轮竞态检测、OpenAPI 契约、前端 64 项测试及 Portal E2E 通过。离线预览在 1440 与 390 像素验证评审、证据跳转、退回、待接入模块与回填失败。未访问生产服务。
+
+[DC-P99](01-pages.md#rca-99) → [DC-F99](02-features.md#rca-99) → [DC-US99](03-user-stories.md#rca-99) → [DC-T99](04-development-tasks.md#rca-99) → [DC-UT99](05-unit-test-cases.md#rca-99)
+
 <a id="current-98"></a>
 
 ## 事件诊断与历史回溯（当前版本）

@@ -154,6 +154,15 @@ func (s *Store) queueRun(ctx context.Context, i Incident, who taskActor, key, di
 	if !errors.Is(err, sql.ErrNoRows) {
 		return RCATask{}, err
 	}
+	if input.Compare {
+		current, readErr := get(ctx, tx, i.ID)
+		if readErr != nil {
+			return RCATask{}, readErr
+		}
+		if current.Status == Closed || current.MergedInto != "" || current.Version != i.Version {
+			return RCATask{}, ErrConflict
+		}
+	}
 	var busy bool
 	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM diagnostic_rca_run WHERE incident_id=? AND state IN ('queued','running'))", i.ID).Scan(&busy); err != nil {
 		return RCATask{}, err
@@ -192,6 +201,11 @@ func (s *Store) queueRun(ctx context.Context, i Incident, who taskActor, key, di
 		VALUES(?,?,?,?,?,?,?,?,'queued',?,?,?)`, id, i.ID, whoKey, key, digest, actor, input.Observation, raw, now.UnixMilli(), policyID, policyVersion)
 	if err != nil {
 		return RCATask{}, err
+	}
+	if input.Compare {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO diagnostic_rca_comparison(run_id,incident_version) SELECT ?,version FROM diagnostic_incident WHERE id=?", id, i.ID); err != nil {
+			return RCATask{}, err
+		}
 	}
 	if policy != nil {
 		_, err = tx.ExecContext(ctx, "INSERT INTO diagnostic_policy_execution VALUES(?,?,?,?,?,?,?,?)", policyID, policyVersion,
@@ -247,7 +261,17 @@ func (s *Store) finishRun(ctx context.Context, j rcaJob, state, code string, res
 		return err
 	}
 	if result != nil {
-		if err = evidenceCurrent(ctx, tx, j); err != nil {
+		err = evidenceCurrent(ctx, tx, j)
+		if err == nil && result.Comparison != nil {
+			current, readErr := get(ctx, tx, j.IncidentID)
+			if readErr != nil {
+				return readErr
+			}
+			if current.Version != result.Comparison.IncidentVersion || current.MergedInto != "" || current.Status == Closed {
+				err = ErrNotFound
+			}
+		}
+		if err != nil {
 			if !errors.Is(err, ErrNotFound) {
 				return err
 			}
@@ -288,7 +312,7 @@ func (s *Store) cancelRun(ctx context.Context, j rcaJob, actor string) error {
 	return tx.Commit()
 }
 
-func (s *Store) amendRun(ctx context.Context, j rcaJob, actor string, version int64, result RCAConclusion) error {
+func (s *Store) amendRun(ctx context.Context, j rcaJob, actor string, version int64, result RCAConclusion, kind string, at time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -309,10 +333,26 @@ func (s *Store) amendRun(ctx context.Context, j rcaJob, actor string, version in
 	if err = evidenceCurrent(ctx, tx, j); err != nil {
 		return err
 	}
-	if err = insertConclusion(ctx, tx, j.ID, actor, version+1, result, nowUTC()); err != nil {
+	var compareVersion int64
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE((SELECT incident_version FROM diagnostic_rca_comparison WHERE run_id=?),0)", j.ID).Scan(&compareVersion); err != nil {
 		return err
 	}
-	if err = s.recordRun(ctx, tx, j.IncidentID, actor, "rca_saved", j.ID); err != nil {
+	if compareVersion != 0 {
+		if result.Comparison == nil || result.Comparison.IncidentVersion != compareVersion {
+			return ErrConflict
+		}
+		current, err := get(ctx, tx, j.IncidentID)
+		if err != nil {
+			return err
+		}
+		if current.Version != compareVersion || current.Status == Closed || current.MergedInto != "" {
+			return httpError{409, "RCA_STALE_INCIDENT", "事件或证据已变化，请基于最新现场重新分析。"}
+		}
+	}
+	if err = insertConclusion(ctx, tx, j.ID, actor, version+1, result, at); err != nil {
+		return err
+	}
+	if err = s.recordRun(ctx, tx, j.IncidentID, actor, kind, j.ID); err != nil {
 		return err
 	}
 	return tx.Commit()

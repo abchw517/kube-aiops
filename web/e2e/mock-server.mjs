@@ -929,8 +929,9 @@ async function incidents(request, response, url) {
   if (path === pathToIncident && method === "GET") {
     return json(response, 200, {
       incident: incidentFixture, version: incidentFixture.version,
+      extensions: [{id:"queue",name:"消息队列",provider:"Kafka",purpose:"堆积",state:"reserved"}],
       actions: { update: true, evidence: true, correlate: true, split: true,
-        topology: true, topologyWrite: true, rca: { read: true, run: true, cancel: true, save: true } },
+        topology: true, topologyWrite: true, rca: { read: true, run: true, cancel: true, save: true, compare: true, review: true, record: true } },
       counts: { evidence: incidentFixture.version >= 3 ? 1 : 0 },
       coverage: incidentFixture.version >= 3 ? "partial" : "unavailable",
     });
@@ -973,7 +974,28 @@ async function incidents(request, response, url) {
       revisions: [{ version: 3, actor: "模型", at: incidentFixture.firstSeen,
         conclusion: { state: "supported", judgment: "探针失败需要核查容器状态", references: [evidence.id], gaps: "确认重启次数", next: "查看容器状态" } }],
     };
+    if (body.compare) {
+      rcaFixture.revisions[0].conclusion.comparison = {
+        rule:"snapshot-v1", incidentVersion:incidentFixture.version, rejected:0,
+        candidates:[{id:"H1",title:"探针路径不匹配",support:[evidence.id],against:[],steps:"核查实际路径",risk:"误判健康",
+          verify:"核对就绪端点",rollback:"还原探针",score:{mechanism:20,independent:0,timing:10,resource:20,penalty:0,total:50}}],
+      };
+    }
     return json(response, 202, rcaFixture);
+  }
+  if (path === pathToIncident+"/rca-runs/fixture-rca/workflow" && method === "PATCH") {
+    const input = await readIncidentBody(request);
+    if (request.headers["if-match"] !== JSON.stringify(String(rcaFixture.version))) return json(response, 412, {});
+    const conclusion = structuredClone(rcaFixture.revisions[0].conclusion);
+    const actor = "local:admin", at = new Date().toISOString();
+    if (input.decision === "record" && conclusion.comparison.review) conclusion.comparison.receipt = input.receipt;
+    else if (input.decision === "confirm" && input.candidateId === "H1" && input.reason) {
+      conclusion.comparison.review = {...input,actor,at};
+      conclusion.judgment = input.judgment || conclusion.comparison.candidates[0].title;
+    } else return json(response, 400, {});
+    const revision = {version:++rcaFixture.version,actor,at,conclusion};
+    rcaFixture.revisions.unshift(revision);
+    return json(response, 200, revision);
   }
   if (path === `${pathToIncident}/rca-runs/fixture-rca`) return json(response, 200, rcaFixture);
   if (path === `${pathToIncident}/topology`) {

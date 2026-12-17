@@ -1,0 +1,102 @@
+import { releasePanel } from "./release-check.ts";
+import type { EvidenceExtension, RCAComparison, RCAReceipt, RCATask, RCAWorkflowInput } from "../../api/generated.ts";
+import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
+
+export function integrationSlots(slots: EvidenceExtension[] = []): string {
+  const extensions = slots.filter(slot => slot.state === "reserved");
+  if (!extensions.length) return "";
+  return `<details class="incident-actions" data-rca-extensions><summary>扩展证据 · ${extensions.length} 类待接入</summary>
+    <p>以下为事件取证预留接口，尚不参与调查与评分。已配置的数据源和独立工作台不受影响。</p>
+    ${extensions.map(({name, provider, purpose}) => `<div class="incident-evidence-row">
+      <strong>${h(name)}</strong> · ${h(provider)}<p>${h(purpose)} · 待接入</p></div>`).join("")}</details>`;
+}
+
+const outcomes = { verified: "人工验证通过", unknown: "待验证", failed: "验证失败", rolled_back: "已回退" };
+const decisions = { confirm: "已确认", return: "已退回补证", inconclusive: "未确认根因" };
+
+function reviewForm(x: RCAComparison): string {
+  const options = x.candidates.map((c) => `<option value="${h(c.id)}">${h(c.id)} · ${h(c.title)}</option>`).join("");
+  return `<form data-rca-review>
+    <div class="incident-form-grid">
+      <label>评审决定<select name="decision">
+        ${options ? '<option value="confirm">确认候选</option>' : ""}
+        <option value="return">退回补证</option><option value="inconclusive">无结论</option></select></label>
+      ${options ? `<label data-confirm-only>采纳方案<select name="candidateId">${options}</select></label>` : ""}
+    </div>
+    ${options ? '<label data-confirm-only>修订判断（选填）<textarea name="judgment" rows="2" maxlength="530" placeholder="留空使用候选标题"></textarea></label>' : ""}
+    <label>评审依据<textarea required name="reason" rows="3" maxlength="530" placeholder="说明采纳理由、反证或待补充的证据"></textarea></label>
+    <p data-form-status role="status">确认只保存判断，不会执行变更。</p>
+    <button class="button primary" type="submit">提交评审</button></form>`;
+}
+
+function receiptForm(previous?: RCAReceipt): string {
+  const field = (name: "ticket"|"before"|"after"|"actual"|"rollback", label: string) =>
+    `<label>${label}<input required maxlength="${name === "ticket" ? 50 : 530}" name="${name}" value="${h(previous?.[name])}"></label>`;
+  return `<form data-rca-receipt>
+    <div class="incident-form-grid">${field("ticket","变更单号")}
+      <label>开始时间（本地）<input required name="startedAt" type="datetime-local"></label>
+      <label>结束时间（本地）<input required name="endedAt" type="datetime-local"></label>
+    </div>
+    ${field("actual","实际步骤与偏差")}
+    ${releasePanel()}
+    <div class="incident-form-grid">${field("before","处置前指标")}${field("after","处置后指标")}</div>
+    ${field("rollback","回退情况")}
+    <label>验证结果<select name="outcome">${(["unknown","verified","failed","rolled_back"] as const).map((k) =>
+      `<option value="${k}">${outcomes[k]}</option>`).join("")}</select></label>
+    <p data-form-status role="status">请按验证标准如实回填。事件恢复和关闭仍需在故障详情中操作。</p>
+    <button class="button primary" type="submit">保存处置记录</button>
+  </form>`;
+}
+
+export function comparisonMarkup(x: RCAComparison, job: RCATask, caps: Record<string,boolean>, link: (id: string)=>string, embedded: boolean, stale: boolean): string {
+  const { review, receipt } = x;
+  const refs = (ids: string[]) => ids.map(id => {
+    const e = job.evidence.find(item => item.id === id);
+    return e ? `<a ${embedded ? 'class="ref" data-embedded-rca-link' : ""} href="${h(link(id))}">${h(e.source)} · ${h(e.summary || e.kind)}</a>` : "引用不可用";
+  }).join("、") || "暂无";
+  const cards = x.candidates.map((c, i) => {
+    const s = c.score;
+    return `<details class="incident-actions" ${(review ? review.candidateId === c.id : !i) ? "open" : ""}>
+      <summary>${h(c.id)} · ${h(c.title)}　支持度 ${s.total} / 100${review?.candidateId === c.id ? " · 已采纳" : ""}</summary>
+      <p>机制 ${s.mechanism} ＋ 独立佐证 ${s.independent} ＋ 时序 ${s.timing} ＋ 资源 ${s.resource} − 反证 ${s.penalty}</p>
+      <dl class="rca-conclusion"><dt>支持证据</dt><dd>${refs(c.support)}</dd><dt>反证</dt><dd>${refs(c.against)}</dd>
+      <dt>建议步骤</dt><dd>${h(c.steps)}</dd><dt>验证标准</dt><dd>${h(c.verify)}</dd>
+      <dt>风险与停止条件</dt><dd>${h(c.risk)}</dd><dt>回退办法</dt><dd>${h(c.rollback)}</dd></dl>
+    </details>`;
+  }).join("");
+  const needReceipt = review?.decision === "confirm" && (!receipt || receipt.outcome === "unknown");
+  return `<section class="rca-review" data-comparison>
+    <h3>候选根因 · ${x.candidates.length} 项</h3>
+    <p>${h(x.rule)} · 按本次证据快照排序。支持度不代表发生概率。当前仅采用间接机制依据，最高 80 分。${x.rejected ? `已排除 ${x.rejected} 项不合格候选。` : ""}</p>
+    ${cards || "<p>当前证据不足。请补采同一资源的现场证据，再发起分析。</p>"}
+    <h3>人工评审与处置</h3>
+    ${review ? `<p>${decisions[review.decision]} · ${h(review.actor)} · ${formatTimestamp(review.at)}</p><p>${h(review.reason)}</p>` : ""}
+    ${receipt ? `<p>${outcomes[receipt.outcome]} · ${h(receipt.ticket)} · ${h(job.revisions[0]?.actor)}</p>
+      <p>${formatTimestamp(receipt.startedAt)} 至 ${formatTimestamp(receipt.endedAt)}</p>
+      <p>${h(receipt.actual)}</p><p>指标变化　${h(receipt.before)} → ${h(receipt.after)}</p><p>回退情况　${h(receipt.rollback)}</p>` : ""}
+    ${stale ? "<p>历史版本、已变更或已关闭事件的记录只读。</p>" :
+      !review ? (caps.review ? reviewForm(x) : "<p>当前账号仅可查看候选。</p>") :
+      needReceipt ? (caps.record ? receiptForm(receipt) : "<p>回填需要评审和故障更新权限。</p>") :
+      receipt?.outcome === "verified" ? "<p>可在完整 RCA 页面通过相关知识创建复盘草稿。</p>" :
+      "<p>请补充证据后重新发起调查。该版本不能生成已验证处置草稿。</p>"}
+  </section>`;
+}
+
+export function workflowInput(data: FormData, record: boolean): RCAWorkflowInput {
+  const value = (k: string) => String(data.get(k) ?? "").trim();
+  if (!record) {
+    const decision = value("decision");
+    if (!value("reason")) throw new Error("请填写评审依据。");
+    if (decision === "confirm" && value("candidateId")) {
+      return {decision, reason:value("reason"), candidateId:value("candidateId"), judgment:value("judgment")};
+    }
+    if (decision === "return" || decision === "inconclusive") return {decision, reason:value("reason")};
+    throw new Error("请选择候选方案。");
+  }
+  const start = Date.parse(value("startedAt")), end = Date.parse(value("endedAt"));
+  if (!(start < end && end <= Date.now())) throw new Error("请核对起止时间，结束时间不能晚于当前时间。");
+  const outcome = value("outcome");
+  if (outcome !== "verified" && outcome !== "unknown" && outcome !== "failed" && outcome !== "rolled_back") throw new Error("请选择验证结果。");
+  return {decision:"record", receipt:{ticket:value("ticket"), actual:value("actual"), before:value("before"), after:value("after"),
+    rollback:value("rollback"), startedAt:new Date(start).toISOString(), endedAt:new Date(end).toISOString(), outcome}};
+}

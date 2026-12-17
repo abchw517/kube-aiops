@@ -4,6 +4,14 @@
 
 覆盖用户、用户组、角色与权限目录、LDAP/AD、登录会话、改密及操作审计。权限工作区按页面注册表派生名称、位置、顺序及旧名称搜索，接口权限编码与范围契约沿用服务端定义。
 
+<a id="rca-99"></a>
+
+## 候选评审权限与操作审计 · SM-T99
+
+同步 `catalog.json`、权限目录及用户组原型。更新 `RCAAccess`、`workflowRCA`、时间线和操作审计标签。与 [DC-T99](../diagnosis-console/04-development-tasks.md#rca-99) 使用同一契约。
+
+[SM-P99](01-pages.md#rca-99) → [SM-F99](02-features.md#rca-99) → [SM-US99](03-user-stories.md#rca-99) → [SM-T99](04-development-tasks.md#rca-99) → [SM-UT99](05-unit-test-cases.md#rca-99)
+
 <a id="current-98"></a>
 
 ## 模型绑定、工具和历史权限（当前版本）

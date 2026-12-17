@@ -4,6 +4,14 @@
 
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
+<a id="rca-99"></a>
+
+## 事件 RCA 多候选评审与验证 · DC-T99
+
+在 `api/internal/diagnosis/incident` 的 queueRun、worker、rankOptions、workflowRCA 和 amendRun 串联快照、模型、评分、审计与事务。复用 `diagnostic_rca_revision`，增量表 `diagnostic_rca_comparison` 保存 run_id 和事件版本。上线前备份 SQLite，先升级全部 API/worker 再开放 Web 入口，避免旧 worker 消费比较任务。撤回入口前排空比较队列，保留新数据和服务端写保护。前端入口 `incident-rca.ts`、`incident-review.ts`、`release-check.ts` 共用生成的客户端。依赖 [SM-T99](../system-management/04-development-tasks.md#rca-99) 与 [OK-T99](../operations-knowledge/04-development-tasks.md#rca-99)。
+
+[DC-P99](01-pages.md#rca-99) → [DC-F99](02-features.md#rca-99) → [DC-US99](03-user-stories.md#rca-99) → [DC-T99](04-development-tasks.md#rca-99) → [DC-UT99](05-unit-test-cases.md#rca-99)
+
 <a id="current-98"></a>
 
 ## 事件诊断与历史回溯（当前版本）

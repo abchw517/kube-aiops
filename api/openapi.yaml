@@ -1259,6 +1259,71 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RCAConclusion'
+  /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/workflow:
+    patch:
+      tags:
+        - Incidents
+      operationId: updateRcaWorkflow
+      summary: 按版本评审候选根因或回填人工处置结果
+      security:
+        - PortalSession: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '200':
+          description: 按版本评审候选根因或回填人工处置结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RCARevision'
+        '409':
+          description: 当前状态与请求冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '412':
+          description: 版本不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '428':
+          description: 需要 If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RCAWorkflowInput'
   /api/v1/diagnostics/incidents/{id}/topology:
     get:
       tags:
@@ -4530,6 +4595,9 @@ components:
       type: object
       required: []
       properties:
+        compare:
+          type: boolean
+          description: 请求多候选结构，默认沿用单结论分析
         observation:
           type: string
         evidenceIds:
@@ -4575,6 +4643,96 @@ components:
           type: string
         next:
           type: string
+        comparison:
+          $ref: '#/components/schemas/RCAComparison'
+    RCAComparison:
+      type: object
+      readOnly: true
+      description: 仅服务端生成，评审和回填通过 workflow 接口提交
+      required: [rule, incidentVersion, candidates, rejected]
+      properties:
+        rule:
+          type: string
+        incidentVersion:
+          type: integer
+        rejected:
+          type: integer
+        candidates:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/RCACandidate'
+        review:
+          $ref: '#/components/schemas/RCAReview'
+        receipt:
+          $ref: '#/components/schemas/RCAReceipt'
+    RCACandidate:
+      type: object
+      required: [id, title, support, against, steps, verify, risk, rollback, score]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        support:
+          type: array
+          items: {type: string}
+        against:
+          type: array
+          items: {type: string}
+        steps:
+          type: string
+        verify:
+          type: string
+        risk:
+          type: string
+        rollback:
+          type: string
+        score:
+          $ref: '#/components/schemas/RCAScore'
+    RCAScore:
+      type: object
+      required: [mechanism, independent, timing, resource, penalty, total]
+      properties:
+        mechanism: {type: integer}
+        independent: {type: integer}
+        timing: {type: integer}
+        resource: {type: integer}
+        penalty: {type: integer}
+        total: {type: integer}
+    RCAReview:
+      type: object
+      required: [decision, reason, actor, at]
+      properties:
+        decision: {type: string, enum: [confirm, return, inconclusive]}
+        candidateId: {type: string}
+        reason: {type: string}
+        actor: {type: string}
+        at: {type: string, format: date-time}
+    RCAReceipt:
+      type: object
+      additionalProperties: false
+      required: [ticket, actual, startedAt, endedAt, before, after, rollback, outcome]
+      properties:
+        ticket: {type: string, maxLength: 160}
+        actual: {type: string, maxLength: 1600}
+        startedAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time}
+        before: {type: string, maxLength: 1600}
+        after: {type: string, maxLength: 1600}
+        rollback: {type: string, maxLength: 1600}
+        outcome: {type: string, enum: [verified, failed, rolled_back, unknown]}
+    RCAWorkflowInput:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [confirm, return, inconclusive, record]}
+        candidateId: {type: string}
+        judgment: {type: string}
+        reason: {type: string}
+        receipt:
+          $ref: '#/components/schemas/RCAReceipt'
     RCARevision:
       type: object
       required:
@@ -5215,6 +5373,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Incident'
+        extensions:
+          type: array
+          description: 事件取证预留项，不代表已接入数据源或工具授权
+          items:
+            $ref: '#/components/schemas/EvidenceExtension'
+    EvidenceExtension:
+      type: object
+      required: [id, name, provider, purpose, state]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        provider: {type: string}
+        purpose: {type: string}
+        state: {type: string, enum: [reserved]}
     IncidentTimelineEntry:
       type: object
       required:

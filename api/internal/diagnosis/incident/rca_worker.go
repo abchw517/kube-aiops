@@ -103,7 +103,21 @@ func (s *Server) evaluateRCA(ctx context.Context, j rcaJob) (string, string, *RC
 	if err != nil || len(data) > 128<<10 {
 		return "failed", "input_limit", nil
 	}
-	text, err := s.Model(ctx, i, rcaPrompt, data)
+	var compareVersion int64
+	if err = s.Store.db.QueryRowContext(ctx, "SELECT COALESCE((SELECT incident_version FROM diagnostic_rca_comparison WHERE run_id=?),0)", j.ID).Scan(&compareVersion); err != nil {
+		return "failed", "incident_unavailable", nil
+	}
+	model, prompt := s.Model, rcaPrompt
+	if compareVersion != 0 {
+		if i.Version != compareVersion {
+			return "failed", "evidence_changed", nil
+		}
+		if s.CompareModel == nil {
+			return "failed", "model_unavailable", nil
+		}
+		model, prompt = s.CompareModel, rcaPrompt+comparePrompt
+	}
+	text, err := model(ctx, i, prompt, data)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return "timed_out", "model_timeout", nil
@@ -113,13 +127,31 @@ func (s *Server) evaluateRCA(ctx context.Context, j rcaJob) (string, string, *RC
 	if err = s.workerAccess(ctx, j, i); err != nil {
 		return "failed", "access_changed", nil
 	}
-	var payload RCAConclusion
+	var payload struct {
+		RCAConclusion
+		Candidates []RCAOption `json:"candidates"`
+	}
 	if len(text) > 24<<10 || json.Unmarshal([]byte(text), &payload) != nil {
 		return "failed", "invalid_model_response", nil
 	}
-	result, ok := validateConclusion(payload, j.Snapshots, nowUTC())
+	now := nowUTC()
+	result, ok := validateConclusion(payload.RCAConclusion, j.Snapshots, now)
 	if !ok {
 		return "failed", "invalid_model_response", nil
+	}
+	if compareVersion != 0 {
+		if payload.Candidates == nil {
+			return "failed", "comparison_unsupported", nil
+		}
+		options := payload.Candidates
+		if result.State == "insufficient" {
+			options = nil
+		}
+		result.Comparison = rankOptions(i, compareVersion, j.Snapshots, options, now)
+		if len(result.Comparison.Candidates) == 0 {
+			result.State = "insufficient"
+			result.Judgment = "缺少可核验的候选依据，请补充当前资源的现场证据。"
+		}
 	}
 	return "succeeded", "", &result
 }
