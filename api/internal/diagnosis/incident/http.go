@@ -25,6 +25,7 @@ type Server struct {
 	ResolveScope        func(context.Context, Scope) (Scope, error)
 	AutomationEnabled   func(Scope) bool
 
+	CompareModel   IncidentModel
 	Model          IncidentModel
 	ModelAvailable func(Incident) bool
 	ValidateActor  func(context.Context, identity.Principal) error

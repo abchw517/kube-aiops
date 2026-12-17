@@ -1747,10 +1747,30 @@ async function assertRemainingDiagnosticPages(cdp) {
     text.includes("运行记录"), "RCA page did not load");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const form = document.querySelector("[data-rca-start]");
+    form.elements.compare.checked = true;
     form.elements.observation.value = "已核对发布记录";
     form.requestSubmit();
   })()` });
   await assertText(cdp, (text) => text.includes("探针失败需要核查容器状态") && text.includes("已核对发布记录"), "RCA result missing");
+  await assertDOM(cdp, `document.querySelector("[data-rca-extensions]")?.textContent.includes("Kafka") &&
+    document.querySelector("[data-comparison]")?.textContent.includes("支持度 50")`, "RCA comparison or extension slots missing");
+  await cdp.send("Runtime.evaluate", {expression: `(() => {
+    const form = document.querySelector("[data-rca-review]");
+    form.elements.reason.value = "已对照探针路径";
+    form.requestSubmit();
+  })()`});
+  await assertDOM(cdp, '!!document.querySelector("[data-rca-receipt]")', "Review did not unlock receipt");
+  await cdp.send("Runtime.evaluate", {expression: `(() => {
+    const form = document.querySelector("[data-rca-receipt]");
+    for (const [k,v] of Object.entries({baseline:"1000",baselineErrors:"12",current:"1000",currentErrors:"1",ready:"3",expected:"3"})) form.elements[k].value=v;
+    form.elements.complete.click();
+    form.querySelector("[data-release-copy]").click();
+    if (!form.elements.after.value.includes("未触发") || form.elements.outcome.value !== "unknown") return;
+    for (const [k,v] of Object.entries({ticket:"CHG-12",actual:"已复核路径",rollback:"无",
+       startedAt:"2025-10-10T09:00",endedAt:"2025-10-10T09:30",outcome:"verified"})) form.elements[k].value = v;
+    form.requestSubmit();
+  })()`});
+  await assertText(cdp, text => text.includes("人工验证通过") && text.includes("CHG-12") && text.includes("未触发"), "Receipt was not rendered");
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-rca-task] a[href*="evidence="]').click()` });
   await assertText(cdp, (text) => text.includes("故障时间线") && text.includes("Unhealthy"), "RCA reference did not open the matching evidence");
 
@@ -1759,7 +1779,7 @@ async function assertRemainingDiagnosticPages(cdp) {
   await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-recent-ai]").click()'});
   await assertDOM(cdp, 'document.querySelector("#workbench [data-workbench=run-rca]")?.textContent === "运行事件 RCA"',
     "The incident RCA action was not available in the workbench");
-  await assertText(cdp, text => text.includes("探针失败需要核查容器状态") && text.includes("证据引用"),
+  await assertText(cdp, text => text.includes("探针路径不匹配") && text.includes("证据引用"),
     "The workbench did not render the saved RCA result");
   await cdp.send("Runtime.evaluate", {expression:'document.querySelector("#workbench [data-embedded-rca-link][href*=evidence]").click()'});
   await assertDOM(cdp, `document.activeElement.matches("[data-incident-ref]") &&

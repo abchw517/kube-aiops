@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 47246496 5eabd9b8 be7fa705 3c0a7a02 6338fb2a 62bf6fd5 da8a6389 f5534ec0
+// Contract source SHA-256 groups: 38dc5111 037de97f 71740d8b e6761b15 0f8f5066 228e25ad 07737f63 2a89118e
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -320,6 +320,7 @@ export interface ZabbixProblems {
 }
 
 export interface RCAInput {
+  "compare"?: boolean;
   "observation"?: string;
   "evidenceIds"?: Array<string>;
 }
@@ -336,6 +337,64 @@ export interface RCAConclusion {
   "references": Array<string>;
   "gaps": string;
   "next": string;
+  "comparison"?: RCAComparison;
+}
+
+export interface RCAComparison {
+  "rule": string;
+  "incidentVersion": number;
+  "rejected": number;
+  "candidates": Array<RCACandidate>;
+  "review"?: RCAReview;
+  "receipt"?: RCAReceipt;
+}
+
+export interface RCACandidate {
+  "id": string;
+  "title": string;
+  "support": Array<string>;
+  "against": Array<string>;
+  "steps": string;
+  "verify": string;
+  "risk": string;
+  "rollback": string;
+  "score": RCAScore;
+}
+
+export interface RCAScore {
+  "mechanism": number;
+  "independent": number;
+  "timing": number;
+  "resource": number;
+  "penalty": number;
+  "total": number;
+}
+
+export interface RCAReview {
+  "decision": "confirm" | "return" | "inconclusive";
+  "candidateId"?: string;
+  "reason": string;
+  "actor": string;
+  "at": string;
+}
+
+export interface RCAReceipt {
+  "ticket": string;
+  "actual": string;
+  "startedAt": string;
+  "endedAt": string;
+  "before": string;
+  "after": string;
+  "rollback": string;
+  "outcome": "verified" | "failed" | "rolled_back" | "unknown";
+}
+
+export interface RCAWorkflowInput {
+  "decision": "confirm" | "return" | "inconclusive" | "record";
+  "candidateId"?: string;
+  "judgment"?: string;
+  "reason"?: string;
+  "receipt"?: RCAReceipt;
 }
 
 export interface RCARevision {
@@ -585,6 +644,15 @@ export interface IncidentDetail {
   "counts"?: Record<string, number>;
   "coverage": string;
   "candidates"?: Array<Incident>;
+  "extensions"?: Array<EvidenceExtension>;
+}
+
+export interface EvidenceExtension {
+  "id": string;
+  "name": string;
+  "provider": string;
+  "purpose": string;
+  "state": "reserved";
 }
 
 export interface IncidentTimelineEntry {
@@ -1353,6 +1421,13 @@ export interface SaveRcaConclusionParams {
   "body": RCAConclusion;
 }
 
+export interface UpdateRcaWorkflowParams {
+  "id": string;
+  "runId": string;
+  "If-Match": string;
+  "body": RCAWorkflowInput;
+}
+
 export interface GetIncidentTopologyParams {
   "id": string;
   "depth"?: number;
@@ -1930,6 +2005,14 @@ export class KubeAIOpsApiClient {
 
   async saveRcaConclusion(params: SaveRcaConclusionParams): Promise<RCARevision> {
     let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/rca-runs/${encodeURIComponent(String(params["runId"]))}/conclusion`;
+    const headers: Record<string, string> = {};
+    headers["If-Match"] = String(params["If-Match"]);
+    headers["Content-Type"] = "application/json";
+    return this.request<RCARevision>(path, { method: "PATCH", headers, body: JSON.stringify(params.body) });
+  }
+
+  async updateRcaWorkflow(params: UpdateRcaWorkflowParams): Promise<RCARevision> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/rca-runs/${encodeURIComponent(String(params["runId"]))}/workflow`;
     const headers: Record<string, string> = {};
     headers["If-Match"] = String(params["If-Match"]);
     headers["Content-Type"] = "application/json";

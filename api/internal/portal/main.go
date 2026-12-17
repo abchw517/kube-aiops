@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -279,7 +278,7 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 				return finding.Finding{}, 0, "", err
 			}
 			c := v.Conclusion
-			summary := strings.Join([]string{c.Judgment, c.Gaps, c.Next}, "\n")
+			summary := c.KnowledgeSummary()
 			return finding.Finding{ID: i.ID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace, Resource: i.Resource, CreatedAt: i.FirstSeen.Format(time.RFC3339), Problem: i.Title, Details: i.Description}, int(v.Version), summary, nil
 		})
 		scopeFor := func(i incident.Incident) holmes.Scope {
@@ -290,6 +289,9 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 		}
 		incidents.Model = func(ctx context.Context, i incident.Incident, prompt string, data []byte) (string, error) {
 			return holmes.Chat(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i), prompt, json.RawMessage(data), holmes.AssessmentFormat())
+		}
+		incidents.CompareModel = func(ctx context.Context, i incident.Incident, prompt string, data []byte) (string, error) {
+			return holmes.Chat(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i), prompt, json.RawMessage(data), holmes.IncidentAssessmentFormat())
 		}
 		managed.runDiagnostics = incidents.RunBackground
 		if managed.registry != nil {

@@ -98,8 +98,9 @@ func TestGovernanceIncidentAndWithdrawal(t *testing.T) {
 	if raw := request(a.handleWikiDocument, reader, "GET", "/test", c.KnowledgeID, nil, 200); strings.Contains(raw, "prod-a") {
 		t.Fatalf("shared detail leaked an unauthorized target: %s", raw)
 	}
+	incidentSummary := "已核对存储类名称"
 	a.SetIncidentSource(func(_ context.Context, p identity.Principal, id, run string) (finding.Finding, int, string, error) {
-		return finding.Finding{ID: id, Cluster: "test-a", Namespace: "apps", Resource: finding.ResourceRef{Kind: "PersistentVolumeClaim", Name: "reports"}, Problem: "ProvisioningFailed storage class missing"}, 1, "已核对存储类名称", nil
+		return finding.Finding{ID: id, Cluster: "test-a", Namespace: "apps", Resource: finding.ResourceRef{Kind: "PersistentVolumeClaim", Name: "reports"}, Problem: "ProvisioningFailed storage class missing"}, 1, incidentSummary, nil
 	})
 	if _, err := a.store.ExecContext(t.Context(), `CREATE TABLE IF NOT EXISTS diagnostic_rca_revision(run_id TEXT,version INTEGER);
  INSERT INTO diagnostic_rca_revision(run_id,version) VALUES('run-1',1)`); err != nil {
@@ -111,6 +112,12 @@ func TestGovernanceIncidentAndWithdrawal(t *testing.T) {
 		t.Fatal(got)
 	}
 	findingDraft := map[string]any{"action": "draft", "reviewRevision": 1}
+	incidentSummary = ""
+	if got := request(a.incidentKnowledge, alice, "GET", findingPath, "", nil, 200); !strings.Contains(got, `"canDraft":false`) || !strings.Contains(got, `"canLink":true`) {
+		t.Fatal(got)
+	}
+	request(a.incidentKnowledge, alice, "POST", findingPath, "", findingDraft, 409)
+	incidentSummary = "已核对存储类名称"
 	one := decode(request(a.incidentKnowledge, alice, "POST", findingPath, "", findingDraft, 200))
 	two := decode(request(a.incidentKnowledge, alice, "POST", findingPath, "", findingDraft, 200))
 	if one.ID != two.ID || one.Document.Metadata.Finding.Revision != 1 {

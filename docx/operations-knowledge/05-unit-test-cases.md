@@ -4,6 +4,14 @@
 
 覆盖知识检索、预览、全文、诊断关联、草稿、审核发布、版本、问答、反馈、导入与同步。当前检索交互以本文件开头的「知识检索与快速预览」为准。
 
+<a id="rca-99"></a>
+
+## 已验证事件复盘 · OK-UT99
+
+执行 `go test ./api/internal/wiki -run GovernanceIncident`，空摘要返回 canDraft=false 且 canLink=true，直接提交草稿返回 409。还原摘要后重复提交指向同一草稿，原发布与撤回用例继续通过。
+
+[OK-P99](01-pages.md#rca-99) → [OK-F99](02-features.md#rca-99) → [OK-US99](03-user-stories.md#rca-99) → [OK-T99](04-development-tasks.md#rca-99) → [OK-UT99](05-unit-test-cases.md#rca-99)
+
 <a id="current-98"></a>
 
 ## 从事件结论沉淀知识（当前版本）

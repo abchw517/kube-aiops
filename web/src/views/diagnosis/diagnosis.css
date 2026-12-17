@@ -542,3 +542,10 @@
 }
 
 .java-task-pagination, .java-operation-pagination, .java-instance-pagination { padding: 0 18px 12px; }
+
+.rca-review { overflow-wrap: anywhere; }
+.rca-review form > label:not([hidden]) { display: grid; gap: 4px; margin-block: 10px; }
+.rca-review form [hidden] { display: none; }
+.rca-review form > label :is(textarea, input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
+.rca-review .incident-form-grid select { max-width: 100%; }
+.rca-review dd a { overflow-wrap: anywhere; }

@@ -4,6 +4,14 @@
 
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
+<a id="rca-99"></a>
+
+## 事件 RCA 多候选评审与验证 · DC-US99
+
+作为当班 SRE，我要从假设直接查阅原证据，拒绝没有依据的建议。确认后我能按真实执行情况登记处置，验证失败时能看到补查提示。作为交接人，我能查看原始假设、判断修订和每次回填，不能用旧版本覆盖同事的决定。
+
+[DC-P99](01-pages.md#rca-99) → [DC-F99](02-features.md#rca-99) → [DC-US99](03-user-stories.md#rca-99) → [DC-T99](04-development-tasks.md#rca-99) → [DC-UT99](05-unit-test-cases.md#rca-99)
+
 <a id="current-98"></a>
 
 ## 事件诊断与历史回溯（当前版本）

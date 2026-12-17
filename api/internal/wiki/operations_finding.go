@@ -98,7 +98,7 @@ func (a *Service) incidentKnowledge(w http.ResponseWriter, r *http.Request, p id
 			http.Error(w, "无法加载知识关联", 503)
 			return
 		}
-		adminhttp.WriteJSON(w, map[string]any{"items": list, "links": links, "status": status, "canDraft": a.canChangeFinding(ctx, p, source, "draft"), "canLink": a.canChangeFinding(ctx, p, source, "link")})
+		adminhttp.WriteJSON(w, map[string]any{"items": list, "links": links, "status": status, "canDraft": conclusion != "" && a.canChangeFinding(ctx, p, source, "draft"), "canLink": a.canChangeFinding(ctx, p, source, "link")})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -112,7 +112,7 @@ func (a *Service) incidentKnowledge(w http.ResponseWriter, r *http.Request, p id
 		WikiRevision int    `json:"wikiRevision"`
 	}
 	if !adminhttp.Decode(w, r, &input) || input.Revision < 1 {
-		http.Error(w, "请先保存事件结论结论", 400)
+		http.Error(w, "请先保存事件结论", 400)
 		return
 	}
 	if input.Action != "draft" && input.Action != "link" {
@@ -121,6 +121,10 @@ func (a *Service) incidentKnowledge(w http.ResponseWriter, r *http.Request, p id
 	}
 	if !a.canChangeFinding(ctx, p, source, input.Action) {
 		http.Error(w, "无权维护此范围", 403)
+		return
+	}
+	if input.Action == "draft" && conclusion == "" {
+		http.Error(w, "需要已验证的处置记录", 409)
 		return
 	}
 	if source.Revision != input.Revision {

@@ -162,3 +162,15 @@ func TestIncidentModelAvailabilityMatchesScopeWithoutProbe(t *testing.T) {
 		t.Fatal("missing model should disable RCA")
 	}
 }
+
+func TestIncidentAssessmentFormatIsOptIn(t *testing.T) {
+	for _, pair := range []struct {
+		schema  map[string]any
+		compare bool
+	}{{AssessmentFormat(), false}, {IncidentAssessmentFormat(), true}, {AssessmentFormat(), false}} {
+		raw, err := json.Marshal(pair.schema)
+		if err != nil || strings.Contains(string(raw), `"candidates"`) != pair.compare || strings.Contains(string(raw), `"score"`) || strings.Contains(string(raw), `"review"`) {
+			t.Fatalf("unexpected schema %s", raw)
+		}
+	}
+}

@@ -4,6 +4,14 @@
 
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
+<a id="rca-99"></a>
+
+## 事件 RCA 多候选评审与验证 · 需求
+
+值班人员可选多候选分析，对照依据和反例，在同一事件记录人工决定与实际结果。人工评审只确认调查结论，不新增 Arthas 执行审批。降级时关闭比较选项沿用普通分析。此次不执行变更，不启用外部机器人、发布回调和巡检调度。
+
+[DC-P99](01-pages.md#rca-99) → [DC-F99](02-features.md#rca-99) → [DC-US99](03-user-stories.md#rca-99) → [DC-T99](04-development-tasks.md#rca-99) → [DC-UT99](05-unit-test-cases.md#rca-99)
+
 <a id="current-98"></a>
 
 ## 事件诊断与历史回溯（当前版本）

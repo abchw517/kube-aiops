@@ -53,6 +53,16 @@
         },
         {
           "action": "U",
+          "code": "diagnosis.rca.review",
+          "label": "评审候选并记录处置结果",
+          "method": "PATCH",
+          "path": "/api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/workflow",
+          "risk": "中",
+          "rule": "需读取事件、证据和任务；回填另需更新故障权限",
+          "status": "新增路由"
+        },
+        {
+          "action": "U",
           "code": "diagnosis.rca.save",
           "label": "保存分析结论",
           "method": "PATCH",

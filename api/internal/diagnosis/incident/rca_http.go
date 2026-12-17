@@ -21,6 +21,7 @@ func (s *Server) registerRCA(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}", s.protect(s.getRCA))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/cancel", s.protect(s.stopRCA))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/questions", s.protect(s.askRCA))
+	mux.HandleFunc("PATCH /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/workflow", s.protect(s.workflowRCA))
 	mux.HandleFunc("PATCH /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/conclusion", s.protect(s.saveRCA))
 }
 
@@ -46,6 +47,12 @@ func (s *Server) startRCA(w http.ResponseWriter, r *http.Request, p identity.Pri
 	if len(keys) != 1 || !validID(keys[0]) || len(keys[0]) > 128 ||
 		!adminhttp.Decode(w, r, &input) || len(input.Observation) > 4000 || len(input.EvidenceIDs) > maxRCAEvidence {
 		return badInput
+	}
+	if input.Compare && len(input.EvidenceIDs) == 0 {
+		return badInput
+	}
+	if input.Compare && s.CompareModel == nil {
+		return httpError{503, "RCA_COMPARE_UNAVAILABLE", "当前服务暂不支持多候选分析。"}
 	}
 	for _, id := range input.EvidenceIDs {
 		if !validID(id) {
@@ -74,13 +81,16 @@ func (s *Server) RCAAccess(ctx context.Context, p identity.Principal, i Incident
 	if err != nil || !ev {
 		return caps
 	}
-	for key, code := range map[string]string{"read": RCARead, "run": RCARun, "cancel": RCACancel, "save": RCASave, "chat": RCAChat} {
+	for key, code := range map[string]string{"review": RCAReviewPermission, "record": UpdatePermission, "read": RCARead, "run": RCARun, "cancel": RCACancel, "save": RCASave, "chat": RCAChat} {
 		ok, err := s.Authorize(ctx, p, code, i.Scope, false)
 		caps[key] = err == nil && ok
 	}
 	if s.Model == nil || s.ModelAvailable != nil && !s.ModelAvailable(i) {
 		caps["run"] = false
 	}
+	caps["compare"] = caps["run"] && s.CompareModel != nil && i.Status != Closed && i.MergedInto == ""
+	caps["review"] = caps["read"] && caps["review"]
+	caps["record"] = caps["review"] && caps["record"]
 	return caps
 }
 
@@ -208,14 +218,14 @@ func (s *Server) saveRCA(w http.ResponseWriter, r *http.Request, p identity.Prin
 		return ErrConflict
 	}
 	var input RCAConclusion
-	if !adminhttp.Decode(w, r, &input) || len(input.References) > maxRCAEvidence {
+	if !adminhttp.Decode(w, r, &input) || input.Comparison != nil || len(input.References) > maxRCAEvidence {
 		return badInput
 	}
 	result, ok := validateConclusion(input, j.Snapshots, nowUTC())
 	if !ok {
 		return badInput
 	}
-	if err = s.Store.amendRun(r.Context(), j, p.Subject, version, result); err != nil {
+	if err = s.Store.amendRun(r.Context(), j, p.Subject, version, result, "rca_saved", nowUTC()); err != nil {
 		return err
 	}
 	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(version+1, 10)))
@@ -224,6 +234,7 @@ func (s *Server) saveRCA(w http.ResponseWriter, r *http.Request, p identity.Prin
 }
 
 func validateConclusion(input RCAConclusion, snapshots []rcaEvidence, now time.Time) (RCAConclusion, bool) {
+	input.Comparison = nil // Never accept a model- or client-authored workflow record.
 	if input.State != "supported" && input.State != "insufficient" && input.State != "conflicting" {
 		return RCAConclusion{}, false
 	}

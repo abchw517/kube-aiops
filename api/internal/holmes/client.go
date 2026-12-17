@@ -292,3 +292,25 @@ func HasBinding(ctx context.Context, scope Scope) bool {
 	_, err = endpointFor(selected, "/api/chat")
 	return err == nil
 }
+
+// IncidentAssessmentFormat is opt-in. Keep the original single assessment
+// schema for follow-up chat, Java sessions and existing model bindings.
+func IncidentAssessmentFormat() map[string]any {
+	format := AssessmentFormat()
+	definition := format["json_schema"].(map[string]any)
+	definition["name"] = "incident_comparison"
+	schema := definition["schema"].(map[string]any)
+	fields := map[string]any{}
+	names := []string{"title", "steps", "verify", "risk", "rollback", "support", "against"}
+	for _, name := range names {
+		fields[name] = map[string]string{"type": "string"}
+	}
+	for _, name := range []string{"support", "against"} {
+		fields[name] = map[string]any{"type": "array", "items": map[string]string{"type": "string"}}
+	}
+	schema["properties"].(map[string]any)["candidates"] = map[string]any{
+		"type": "array", "items": map[string]any{"type": "object", "additionalProperties": false, "properties": fields, "required": names},
+	}
+	schema["required"] = append(schema["required"].([]string), "candidates")
+	return format
+}

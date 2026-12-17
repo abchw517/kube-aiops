@@ -74,6 +74,9 @@ func (s *Server) askRCA(w http.ResponseWriter, r *http.Request, p identity.Princ
 	if err != nil {
 		return err
 	}
+	// Send only the assessment. Review notes, ticket details and candidate
+	// records must not travel to Holmes on a follow-up question.
+	v.Conclusion.Comparison = nil
 	data, err := json.Marshal(map[string]any{"incident": i.Title, "conclusion": v.Conclusion, "evidence": j.Snapshots, "conversation": input})
 	if err != nil || len(data) > 128<<10 {
 		return badInput

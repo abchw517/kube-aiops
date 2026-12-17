@@ -4,6 +4,14 @@
 
 覆盖用户、用户组、角色与权限目录、LDAP/AD、登录会话、改密及操作审计。权限工作区按页面注册表派生名称、位置、顺序及旧名称搜索，接口权限编码与范围契约沿用服务端定义。
 
+<a id="rca-99"></a>
+
+## 候选评审权限与操作审计 · SM-UT99
+
+执行 `go test ./api/internal/permissions/...` 和诊断 TestComparisonWorkflow。核对目录与 HTML 权限一致、只读账号提交被拒、缺少更新权无法回填、重复提交不覆盖审计。
+
+[SM-P99](01-pages.md#rca-99) → [SM-F99](02-features.md#rca-99) → [SM-US99](03-user-stories.md#rca-99) → [SM-T99](04-development-tasks.md#rca-99) → [SM-UT99](05-unit-test-cases.md#rca-99)
+
 <a id="current-98"></a>
 
 ## 模型绑定、工具和历史权限（当前版本）
