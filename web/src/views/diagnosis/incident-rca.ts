@@ -119,6 +119,7 @@ function taskMarkup(job: RCATask | undefined, caps: Record<string, boolean>, has
   const conclusion = job.revisions[0]?.conclusion;
   const status = `<h2>任务状态 · ${states[job.state]}</h2>
     <p>${formatTimestamp(job.createdAt)} · ${escapeHtml(job.actor)}${job.policyVersion ? ` · 策略版本 ${job.policyVersion}` : ""}</p>
+    ${job.contextFacts?.length ? `<details open><summary>扩展线索 · 不计入支持度</summary>${job.contextFacts.map(f=>`<p>${escapeHtml(({slowSpans:"慢调用数", impactedDependencies:"受影响依赖数", waitingConnections:"等待连接数",consumerLag:"消费积压",blockedClients:"阻塞客户端数",recentReleases:"近期发布次数"} as Record<string,string>)[f.metric] ?? f.metric)} · ${f.state==="observed" && f.observedAt ? `${Number(f.value)} · ${formatTimestamp(f.observedAt)}` : "本次未获取有效数据"}</p>`).join("")}</details>` : ""}
     ${job.errorCode ? `<p role="alert">${failures[job.errorCode] ?? "分析未完成，请核对模型和权限配置。"}</p>` : ""}
     ${job.observation ? `<p class="incident-description">人工观察 · ${escapeHtml(job.observation)}</p>` : ""}
     ${caps.cancel && active(job) ? '<button type="button" data-rca-cancel class="button secondary">取消任务</button><p role="status" data-rca-cancel-status></p>' : ""}`;

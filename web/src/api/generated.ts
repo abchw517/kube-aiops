@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: e110ff3e 8e1433ad 42671fe3 9f1fc613 87aca3bb c38b2329 c1aa02a3 f0f3d3a3
+// Contract source SHA-256 groups: f2a06194 570020bb 1cbc7d73 65912d5c dc63caa0 89d6ae81 528180e7 fc87cc7c
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -404,7 +404,16 @@ export interface RCARevision {
   "conclusion": RCAConclusion;
 }
 
+export interface ContextFact {
+  "kind": string;
+  "metric": string;
+  "state": "unavailable" | "observed";
+  "value"?: number;
+  "observedAt"?: string;
+}
+
 export interface RCATask {
+  "contextFacts"?: Array<ContextFact>;
   "id": string;
   "incidentId": string;
   "state": "queued" | "running" | "succeeded" | "failed" | "timed_out" | "canceled";
@@ -667,7 +676,7 @@ export interface EvidenceExtension {
   "name": string;
   "provider": string;
   "purpose": string;
-  "state": "reserved";
+  "state": "reserved" | "configured";
 }
 
 export interface IncidentTimelineEntry {

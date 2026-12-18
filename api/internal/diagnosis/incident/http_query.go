@@ -210,7 +210,7 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, p identity.Princ
 	}
 	if actions.Evidence {
 		if actions.RCA["read"] || actions.RCA["run"] {
-			out.Extensions = reservedExtensions()
+			out.Extensions = s.extensions(i.Scope)
 		}
 		out.Counts, err = s.Store.evidenceCounts(ctx, i.ID)
 		if err != nil {

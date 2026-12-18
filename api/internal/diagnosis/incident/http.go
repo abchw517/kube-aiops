@@ -18,6 +18,8 @@ import (
 const base = "/api/v1/diagnostics"
 
 type Server struct {
+	bridges             []contextBridge
+	bridgeTransport     http.RoundTripper
 	Zabbix              *ZabbixIntegration
 	Observability       *ObservabilityIntegration
 	IngressScopeAllowed func(context.Context, Scope) (bool, error)

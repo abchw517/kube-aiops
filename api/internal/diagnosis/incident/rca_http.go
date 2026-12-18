@@ -180,6 +180,9 @@ func (s *Server) getRCA(w http.ResponseWriter, r *http.Request, p identity.Princ
 	case err != nil:
 		return err
 	default:
+		if err = loadContext(ctx, tx, &j); err != nil {
+			return err
+		}
 		j.Revisions, err = runRevisions(ctx, tx, j.ID)
 		if err != nil {
 			return err

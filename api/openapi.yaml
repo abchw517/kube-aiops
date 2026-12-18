@@ -4822,6 +4822,15 @@ components:
           format: date-time
         conclusion:
           $ref: '#/components/schemas/RCAConclusion'
+    ContextFact:
+      type: object
+      required: [kind, metric, state]
+      properties:
+        kind: {type: string}
+        metric: {type: string}
+        state: {type: string, enum: [unavailable, observed]}
+        value: {type: integer}
+        observedAt: {type: string, format: date-time}
     RCATask:
       type: object
       required:
@@ -4834,6 +4843,9 @@ components:
         - createdAt
         - revisions
       properties:
+        contextFacts:
+          type: array
+          items: {$ref: '#/components/schemas/ContextFact'}
         id:
           type: string
         incidentId:
@@ -5486,7 +5498,7 @@ components:
         name: {type: string}
         provider: {type: string}
         purpose: {type: string}
-        state: {type: string, enum: [reserved]}
+        state: {type: string, enum: [reserved, configured]}
     IncidentTimelineEntry:
       type: object
       required:

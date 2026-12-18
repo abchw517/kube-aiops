@@ -3,12 +3,12 @@ import type { EvidenceExtension, RCAComparison, RCAReceipt, RCATask, RCAWorkflow
 import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
 
 export function integrationSlots(slots: EvidenceExtension[] = []): string {
-  const extensions = slots.filter(slot => slot.state === "reserved");
+  const extensions = slots;
   if (!extensions.length) return "";
-  return `<details class="incident-actions" data-rca-extensions><summary>扩展证据 · ${extensions.length} 类待接入</summary>
-    <p>以下为事件取证预留接口，尚不参与调查与评分。已配置的数据源和独立工作台不受影响。</p>
-    ${extensions.map(({name, provider, purpose}) => `<div class="incident-evidence-row">
-      <strong>${h(name)}</strong> · ${h(provider)}<p>${h(purpose)} · 待接入</p></div>`).join("")}</details>`;
+  return `<details class="incident-actions" data-rca-extensions><summary>扩展证据 · ${slots.filter(slot => slot.state === "configured").length} 类已配置 · ${slots.filter(slot => slot.state === "reserved").length} 类待接入</summary>
+    <p>仅对有采集权限的手动调查读取扩展线索。实际采集结果见任务记录，不计入支持度。</p>
+    ${extensions.map(({name, provider, purpose, state}) => `<div class="incident-evidence-row">
+      <strong>${h(name)}</strong> · ${h(provider)}<p>${h(purpose)} · ${state === "configured" ? "已配置" : "待接入"}</p></div>`).join("")}</details>`;
 }
 
 const outcomes = { verified: "人工验证通过", unknown: "待验证", failed: "验证失败", rolled_back: "已回退" };

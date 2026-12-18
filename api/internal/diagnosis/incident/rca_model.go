@@ -39,6 +39,7 @@ type RCARevision struct {
 }
 
 type RCATask struct {
+	ContextFacts  []ContextFact `json:"contextFacts,omitempty"`
 	ID            string        `json:"id"`
 	IncidentID    string        `json:"incidentId"`
 	State         string        `json:"state"`

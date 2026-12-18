@@ -101,6 +101,9 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 			Scope: correlation.CorrelationScope{Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace, Resource: i.Resource},
 		})
 	}
+	if err = server.LoadBridges(os.Getenv("DIAGNOSTIC_BRIDGES_FILE")); err != nil {
+		return nil, err
+	}
 	return server, nil
 }
 
