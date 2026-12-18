@@ -8,6 +8,8 @@
 
 ## 导航与旧书签兼容（当前版本）
 
+有故障列表权限时校验空列表入口及两种地址的当前项。无权限时校验侧栏与搜索均不包含该目录。
+
 用管理员与低权限账号打开旧列表、已归档条目、无权条目和真实事件。验证地址、返回路径、只读状态及无旧实时请求。
 
 [PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)

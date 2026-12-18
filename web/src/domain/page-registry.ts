@@ -1,4 +1,4 @@
-import { javaRuntimePaths } from "./diagnostic-routes.ts";
+import { incidentRcaPath, javaRuntimePaths } from "./diagnostic-routes.ts";
 
 /** Portal presentation metadata. Capability and route enforcement do not consume this registry. */
 export type PortalPage = {
@@ -43,7 +43,7 @@ export const portalPages: PageRegistry = {
   "knowledge.search": {"id": "knowledge.search", "label": "知识检索", "order": 1, "parentId": "group.knowledge.workspace", "route": "#/wiki"},
   "knowledge.detail": {"id":"knowledge.detail","label":"知识详情","order":1,"parentId":"knowledge.search","route":null},
   "knowledge.manage": {"id": "knowledge.manage", "label": "知识治理", "order": 2, "parentId": "group.knowledge.workspace", "route": "#/wiki/governance"},
-  "diagnosis.incidents.rca": {"id": "diagnosis.incidents.rca", "label": "AI 根因分析", "order": 1, "parentId": "diagnosis.incidents", "route": null},
+  "diagnosis.incidents.rca": {"id": "diagnosis.incidents.rca", "label": "事件 RCA", "order": 3, "parentId": "group.diagnosis.workspace", "route": incidentRcaPath},
   "diagnosis.incidents.topology": {"id": "diagnosis.incidents.topology", "label": "关联拓扑", "order": 2, "parentId": "diagnosis.incidents", "route": null},
   "diagnosis.incidents.evidence": {"id": "diagnosis.incidents.evidence", "label": "关联证据", "order": 3, "parentId": "diagnosis.incidents", "route": null},
   "diagnosis.overview": {"id": "diagnosis.overview", "label": "诊断总览", "order": 1, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics"},

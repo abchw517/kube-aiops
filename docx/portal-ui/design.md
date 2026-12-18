@@ -9,6 +9,8 @@
 
 ## 导航与旧书签兼容（当前版本）
 
+在诊断工作区复用 `diagnosis.incidents.rca` 注册[事件 RCA](../diagnosis-console/01-pages.md#rca-99)。以故障列表可用性控制导航，事件数量不参与判断。
+
 入口按可用页面权限选择。总览和事件详情采用独立路由，历史详情通过受限归档接口打开。演示与线上使用相同导航口径。
 
 [PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)

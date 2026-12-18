@@ -8,6 +8,8 @@
 
 ## 导航与旧书签兼容（当前版本）
 
+通过 Portal 外框传入 `incidentsAvailable`，注册目录路径，将单事件分析深链接的活动菜单指向同一项。
+
 对照 web/src/app.ts、views/diagnosis/archive.ts 以及 web/e2e/browser-test.mjs。检查导航、浏览器前进后退、权限切换和旧接口请求数。
 
 [PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)

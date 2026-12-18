@@ -8,6 +8,8 @@
 
 ## 导航与旧书签兼容（当前版本）
 
+诊断工作区依次展示诊断总览、故障事件、事件 RCA。目录 `#/diagnostics/rca` 和 `#/diagnostics/incidents/{id}/rca` 均选中事件 RCA。
+
 旧列表转总览。#/findings/{id} 与 #/diagnostics/events/{id} 保留集群参数进入只读详情。#/diagnostics/incidents/{id} 进入事件详情。
 
 [PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)

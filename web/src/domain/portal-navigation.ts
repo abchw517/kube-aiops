@@ -14,6 +14,7 @@ export interface PortalNavigationState {
   canChangePassword: boolean;
   signedOut: boolean;
   diagnosticPolicies?: boolean;
+  incidentsAvailable?: boolean;
   javaRuntimeRead?: boolean;
   javaRuntimeAudit?: boolean;
 }
@@ -46,6 +47,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     if (/^#\/wiki\/(?:governance|draft|manage)(?:\/|$)/.test(path)) return ["knowledge.manage", "knowledge.manage"];
     return [path === "#/wiki" ? "knowledge.search" : "knowledge.detail", "knowledge.search"];
   }
+  if (path === portalPages["diagnosis.incidents.rca"]?.route) return ["diagnosis.incidents.rca", "diagnosis.incidents.rca"];
   if (path === portalPages["diagnosis.policy"]?.route) return ["diagnosis.policy", "diagnosis.policy"];
   switch (javaRuntimeView(state.hash)) {
     case "overview": return ["diagnosis.java-runtime", "diagnosis.java-runtime"];
@@ -59,7 +61,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
   if (/^#\/diagnostics\/(?:events|incidents)\/[^/]+/.test(path)) {
     const page = path.endsWith("/topology") ? "diagnosis.incidents.topology" : path.endsWith("/rca") ?
       "diagnosis.incidents.rca" : "diagnosis.incident-detail";
-    return [page, "diagnosis.incidents"];
+    return [page, page === "diagnosis.incidents.rca" ? page : "diagnosis.incidents"];
   }
   if (path.startsWith("#/findings/")) return ["diagnosis.finding-detail", "diagnosis.overview"];
   if (path === "#/diagnostics/webhook-alerts") return ["diagnosis.overview", "diagnosis.overview"];
@@ -78,6 +80,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], allGroups: [], modules: [] };
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents",
+    ...(state.incidentsAvailable ? ["diagnosis.incidents.rca"] : []),
     ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : []), ...(state.javaRuntimeAudit ? ["diagnosis.java-operations"] : [])] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),

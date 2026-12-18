@@ -8,6 +8,8 @@
 
 ## 导航与旧书签兼容（当前版本）
 
+值班人员无需记住事件 ID 或旧书签，就能从侧栏打开事件 RCA 并选择故障。
+
 用户从知识正文打开旧诊断链接，能阅读授权历史或返回总览。无权限时不泄露对象是否存在。
 
 [PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)

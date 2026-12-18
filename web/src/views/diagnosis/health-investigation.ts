@@ -159,10 +159,6 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
     try {
       const rca = await loadRcaPage(row.id, hash, {client, embedded:true});
       if (signal.aborted) return;
-      if (!rca.caps.read && !rca.caps.run) {
-        investigation.innerHTML = '<p class="notice bad" role="status">当前账号缺少该范围的 AI 调查权限。</p>';
-        return;
-      }
       investigation.innerHTML = rca.html;
       bindRcaPage(investigation,row.id,hash,rca,{client,embedded:true});
       if (activeTab === "ai") refreshActions();

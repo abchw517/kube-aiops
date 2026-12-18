@@ -1,4 +1,5 @@
 import { renderCursorPagination } from "../../components/pagination.ts";
+import { incidentRcaPath } from "../../domain/diagnostic-routes.ts";
 import { overviewSearch } from "../../domain/unified-diagnostics.ts";
 import { apiClient } from "../../api/client.ts";
 import type { Incident, IncidentDetail, IncidentEvidence, IncidentSeverity, IncidentStatus, IncidentTimelineEntry } from "../../api/generated.ts";
@@ -43,7 +44,8 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
   const returns = fromOverview
     ? overviewSearch(returnParams).toString()
     : incidentQuery(incidentFilters(`#?${returnParams}`));
-  const back = `${fromOverview ? "#/diagnostics" : incidentEvents}?${returns}`;
+  const fromRca = params.get("from") === "rca";
+  const back = `${fromOverview ? "#/diagnostics" : fromRca ? incidentRcaPath : incidentEvents}?${returns}`;
   const finding = incident.findingId ?
     `<a href="#/findings/${encodeURIComponent(incident.findingId)}?cluster=${encodeURIComponent(incident.scope.clusterId)}">查看历史诊断</a>` : "";
   const evidenceItems = evidence && typeof evidence === "object" && "items" in evidence ? evidence as Awaited<ReturnType<typeof apiClient.listIncidentEvidence>> : null;
@@ -56,7 +58,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
     detail,
     html: `
     <section class="panel incident-header" data-testid="incident-detail">
-      <a href="${escapeHtml(back)}">← 返回${fromOverview ? "诊断总览" : "故障事件"}</a>
+      <a href="${escapeHtml(back)}">← 返回${fromOverview ? "诊断总览" : fromRca ? "事件 RCA" : "故障事件"}</a>
       <h2>${escapeHtml(incident.title)}</h2>
       <p>${escapeHtml(incident.displayKey)} · ${escapeHtml(incident.severity)} · ${escapeHtml(incidentStatusLabels[incident.status])} · 版本 ${incident.version}</p>
       <dl class="incident-info">
@@ -70,7 +72,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
       ${incident.mergedInto ? `<p><a href="${escapeHtml(incidentHref(incident.mergedInto, returns, fromOverview))}">查看归并后的故障</a></p>` : ""}
       ${finding}
       <div class="diagnostic-toolbar">
-        ${actions.rca?.read || actions.rca?.run ? `<a class="button secondary" href="${escapeHtml(incidentSubview(id, "rca", hash))}">AI 深度调查</a>` : ""}
+        <a class="button secondary" data-incident-rca href="${escapeHtml(incidentSubview(id, "rca", hash))}">事件 RCA</a>
         ${actions.topology ? `<a class="button secondary" href="${escapeHtml(incidentSubview(id, "topology", hash))}">关联拓扑</a>` : ""}
       </div>
       ${actions.update ? updateForm(incident) : ""}

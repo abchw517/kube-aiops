@@ -8,6 +8,8 @@
 
 ## 导航与旧书签兼容（当前版本）
 
+侧栏、全局搜索和面包屑共用页面注册项。故障列表的事件 RCA 按钮将当前筛选带入目录。
+
 按页面加载版本丢弃过期响应。归档缺失和无权使用统一提示，服务错误可重试，不再轮询已退役接口。
 
 [PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)

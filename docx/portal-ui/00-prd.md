@@ -8,6 +8,8 @@
 
 ## 导航与旧书签兼容（当前版本）
 
+有故障列表权限的用户在空列表仍能从侧栏和全局搜索找到事件 RCA。无列表权限时隐藏目录并拦截目录直达。
+
 旧收藏夹可返回诊断总览。历史详情不能误跳到同名事件。低权限用户获得明确提示，登录及其他模块保持可用。
 
 [PC-P98](01-pages.md#current-98) → [PC-F98](02-features.md#current-98) → [PC-US98](03-user-stories.md#current-98) → [PC-T98](04-development-tasks.md#current-98) → [PC-UT98](05-unit-test-cases.md#current-98) · [交互原型](prototype.html)

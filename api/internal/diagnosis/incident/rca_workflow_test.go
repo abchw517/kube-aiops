@@ -227,3 +227,39 @@ func TestComparisonScoreSources(t *testing.T) {
 		t.Fatal("forged kind accepted")
 	}
 }
+
+func TestRCAAvailabilitySeparatesAccessAndBinding(t *testing.T) {
+	f := newFixture(t)
+	item, _ := createFixture(t, f, "prod", "access-test")
+	path := "/incidents/" + item.ID
+	f.server.Model = func(context.Context, Incident, string, []byte) (string, error) {
+		t.Fatal("unexpected model call")
+		return "", nil
+	}
+	f.server.CompareModel = f.server.Model
+	checks := 0
+	f.server.ModelAvailable = func(Incident) bool { checks++; return false }
+	detail := func(account string) Detail {
+		return decoded[Detail](t, f.request("GET", path, account, "", "", ""), 200)
+	}
+	if d := detail("viewer"); len(d.Actions.RCA) != 0 || len(d.Extensions) != 0 || checks != 0 {
+		t.Fatal("evidence access required")
+	}
+	if caps := detail("admin").Actions.RCA; !caps["runAuthorized"] || caps["run"] || caps["compare"] || !caps["read"] {
+		t.Fatal(caps)
+	}
+	if w := f.request("POST", path+"/rca-runs", "admin", `{"observation":"test"}`, "unbound", ""); w.Code != 503 {
+		t.Fatal(w.Code)
+	}
+	original := f.server.Authorize
+	f.server.Authorize = func(ctx context.Context, p identity.Principal, code string, scope Scope, global bool) (bool, error) {
+		if code == RCARun {
+			return false, nil
+		}
+		return original(ctx, p, code, scope, global)
+	}
+	before := checks
+	if caps := detail("admin").Actions.RCA; caps["runAuthorized"] || caps["run"] || !caps["read"] || checks != before {
+		t.Fatalf("read-only account probed binding: %v", caps)
+	}
+}

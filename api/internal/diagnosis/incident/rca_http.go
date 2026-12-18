@@ -85,8 +85,11 @@ func (s *Server) RCAAccess(ctx context.Context, p identity.Principal, i Incident
 		ok, err := s.Authorize(ctx, p, code, i.Scope, false)
 		caps[key] = err == nil && ok
 	}
-	if s.Model == nil || s.ModelAvailable != nil && !s.ModelAvailable(i) {
-		caps["run"] = false
+	// Preserve the distinction between denied execution and a missing scope binding.
+	// Never check or disclose binding availability for a caller without run access.
+	caps["runAuthorized"] = caps["run"]
+	if caps["run"] {
+		caps["run"] = s.Model != nil && (s.ModelAvailable == nil || s.ModelAvailable(i))
 	}
 	caps["compare"] = caps["run"] && s.CompareModel != nil && i.Status != Closed && i.MergedInto == ""
 	caps["review"] = caps["read"] && caps["review"]

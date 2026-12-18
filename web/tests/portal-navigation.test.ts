@@ -74,3 +74,13 @@ test("search and embedded navigation share the allowed pages across modules", ()
   assert.deepEqual(resolvePortalNavigation({ ...state, signedOut: true }).allGroups, []);
   assert.deepEqual(resolvePortalNavigation({ ...state, mustChangePassword: true }).allGroups, []);
 });
+
+test("RCA selection and event investigation share a visible active navigation item", () => {
+  for (const hash of ["#/diagnostics/rca?severity=P1", "#/diagnostics/incidents/abc/rca?run=123"]) {
+    const menu = resolvePortalNavigation({...state,hash,incidentsAvailable:true});
+    assert.deepEqual(menu.groups.flatMap(g=>g.links).filter(l=>l.active),
+      [{href:"#/diagnostics/rca",label:"事件 RCA",active:true}]);
+    const hidden = resolvePortalNavigation({...state,hash,incidentsAvailable:false});
+    assert.ok(!hidden.groups.flatMap(g=>g.links).some(l=>l.href==="#/diagnostics/rca"));
+  }
+});

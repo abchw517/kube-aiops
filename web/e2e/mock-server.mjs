@@ -932,8 +932,8 @@ async function incidents(request, response, url) {
       extensions: [{id:"queue",name:"消息队列",provider:"Kafka",purpose:"堆积",state:"reserved"}],
       actions: { update: true, evidence: true, correlate: true, split: true,
         topology: true, topologyWrite: true, rca: { read: true, run: true, cancel: true, save: true, compare: true, review: true, record: true } },
-      counts: { evidence: incidentFixture.version >= 3 ? 1 : 0 },
-      coverage: incidentFixture.version >= 3 ? "partial" : "unavailable",
+      counts: { evidence: incidentFixture.sources?.length ? 1 : 0 },
+      coverage: incidentFixture.sources?.length ? "partial" : "unavailable",
     });
   }
   if (path === pathToIncident && method === "PATCH") {
@@ -946,8 +946,8 @@ async function incidents(request, response, url) {
     return json(response, 200, incidentFixture);
   }
   if (path.endsWith("/collect") && method === "POST") {
-    if (request.headers["if-match"] !== '"2"') return json(response, 412, { error: { message: "stale version" } });
-    incidentFixture.version = 3;
+    if (request.headers["if-match"] !== JSON.stringify(String(incidentFixture.version))) return json(response, 412, { error: { message: "stale version" } });
+    incidentFixture.version++;
     incidentFixture.sources = [
       { source: "kubernetes-events", state: "available" },
       { source: "prometheus", state: "available" },
@@ -983,7 +983,7 @@ async function incidents(request, response, url) {
     }
     return json(response, 202, rcaFixture);
   }
-  if (path === pathToIncident+"/rca-runs/fixture-rca/workflow" && method === "PATCH") {
+  if (path === `${pathToIncident}/rca-runs/fixture-rca/workflow` && method === "PATCH") {
     const input = await readIncidentBody(request);
     if (request.headers["if-match"] !== JSON.stringify(String(rcaFixture.version))) return json(response, 412, {});
     const conclusion = structuredClone(rcaFixture.revisions[0].conclusion);
@@ -1127,7 +1127,7 @@ async function incidents(request, response, url) {
       version: 1, state: "succeeded", queuedAt: incidentFixture.firstSeen }] });
   }
   if (path.endsWith("/evidence")) {
-    return json(response, 200, { items: incidentFixture.version >= 3 ? [evidence] : [], pagination: {} });
+    return json(response, 200, { items: incidentFixture.sources?.length ? [evidence] : [], pagination: {} });
   }
   if (path.endsWith("/evidence/fixture-event")) {
     return json(response, 200, { ...evidence, signal: { id: "fixture-event", name: "Unhealthy" } });

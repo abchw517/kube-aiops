@@ -23,7 +23,7 @@ import {
 import { invalidateLDAPDraft, renderIdentityAdmin } from "./views/permissions/identity-admin.ts";
 import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-data.ts";
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
-import { diagnosticListPaths, diagnosticListView, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
+import { diagnosticListPaths, diagnosticListView, incidentRcaPath, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
 import { bindJavaRuntimePage, clearJavaRuntimeQuery, javaRuntimeCachedScopeQuery, javaRuntimeError, loadJavaRuntimePage, previewJavaRuntimeQuery, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { bindPortalShell, openPortalSearch, renderPortalShell } from "./components/portal-shell.ts";
 import {
@@ -398,6 +398,11 @@ export class PortalApp {
       await this.renderDiagnosticSettings(currentHash, generation, false);
       return;
     }
+    if (diagnosticPath === incidentRcaPath) {
+      if (!this.incidentsAvailable) { this.renderShell(authorizationDeniedState()); return; }
+      await this.renderIncidentPage(currentHash, generation);
+      return;
+    }
     if (diagnosticPath.startsWith(incidentPrefix)) {
       await this.renderIncidentPage(currentHash, generation, diagnosticPath.slice(incidentPrefix.length));
       return;
@@ -576,6 +581,7 @@ export class PortalApp {
       showLogout: this.showLogout,
       signedOut,
       contentOwnsHeading,
+      incidentsAvailable: this.incidentsAvailable,
       diagnosticPolicies: this.diagnosticSettings.policies,
       javaRuntimeRead: this.javaRuntimeRead,
       javaRuntimeAudit: this.javaRuntimeAudit,
