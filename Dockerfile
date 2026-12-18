@@ -26,7 +26,8 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
       -o /out/kube-aiops-api \
       ./api/cmd/api && \
     go build -trimpath -ldflags='-s -w' -o /out/kube-aiops-relay ./api/cmd/kube-aiops-relay && \
-    go build -trimpath -ldflags='-s -w' -o /out/kube-aiops-db ./api/cmd/kube-aiops-db
+    go build -trimpath -ldflags='-s -w' -o /out/kube-aiops-db ./api/cmd/kube-aiops-db && \
+    go build -trimpath -ldflags='-s -w' -o /out/kube-aiops-db-mcp ./api/cmd/kube-aiops-db-mcp
 
 FROM scratch
 
@@ -35,6 +36,7 @@ USER 65532:65532
 COPY --from=builder /out/kube-aiops-api /kube-aiops-api
 COPY --from=builder /out/kube-aiops-relay /kube-aiops-relay
 COPY --from=builder /out/kube-aiops-db /kube-aiops-db
+COPY --from=builder /out/kube-aiops-db-mcp /kube-aiops-db-mcp
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 EXPOSE 8080

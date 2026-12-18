@@ -1207,6 +1207,30 @@ go build -o .build/kube-aiops-db ./api/cmd/kube-aiops-db
 - `arguments` 左侧是远端参数，右侧仅允许 environmentId、businessId、clusterId、namespace、resourceId、kind、name、anchor、anchorMillis。`result` 的七个字段全部必填，只接受对象内的点分路径。时间可选 rfc3339、unix、unixMillis。无映射时使用 V3 标准响应。
 - 连接器启用、当前业务范围、工具授权和只读声明必须同时成立。服务调用 `tools/call`，接收结构化结果或单段 JSON 文本。映射前上限 64 KiB，转换后上限 8 KiB。结果所含范围和资源必须独立匹配，缺字段、非整数或过期时跳过。只接收 V3 列出的六类指标。此处不支持直接传 SQL、任意命令或数组表达式。若厂商缺少身份字段，需要可信适配服务核验补齐。
 
+### 独立数据库 MCP 取证服务
+
+镜像中的 `/kube-aiops-db-mcp` 仅提供一个只读工具 `database_lock_waiters`。每个实例固定一个受信业务范围和一个事件资源 ID。在诊断的目标数据库上使用独立监控账号，严禁与下方通知队列共用账号。服务不会执行迁移。启动时会实际运行一次监控查询，连接、权限或观测能力不满足时启动失败。
+
+将以下 JSON 通过 `DIAGNOSTIC_DB_MCP_FILE` 传给独立进程。resourceId 必须使用目标事件接口实际返回的标识。token 使用独立随机数生成，至少 32 个字符。
+
+```json
+{"driver":"postgres","host":"orders-db.example.invalid","port":5432,"database":"orders","user":"monitor","password":"FROM_SECRET","scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"resourceId":"REPLACE_WITH_INCIDENT_RESOURCE_ID","token":"REPLACE_WITH_UNIQUE_RANDOM_BEARER_TOKEN"}
+```
+
+1. PostgreSQL 使用 `pg_stat_activity` 统计当前数据库中等待 Lock 的客户端连接，需要 `pg_read_all_stats` 的可见性。MySQL 8.4 改为 `mysql` 与对应端口，启用 Performance Schema 并允许查询 `performance_schema.data_locks` 和 `data_lock_waits`，统计目标库正在等待数据锁的不同线程。两种指标的锁类型存在差异，仅作为排查线索。
+2. 服务只监听 HTTPS 8443，挂载服务端证书和私钥，分别设置 `DB_MCP_TLS_CERT`、`DB_MCP_TLS_KEY`。用 NetworkPolicy 限制调用方和目标数据库，禁用自动挂载 ServiceAccount 令牌。数据库连接也校验 TLS。
+3. 在原有 `HOLMES_MCP_TARGETS` 增加以下目标，使用部署中的真实运行时名。通过 Secret 将相同的 token 注入 API 的 `HOLMES_MCP_TOKEN_ORDERS_DB`。从已登记目标建立并测试客户端连接，只允许该工具。
+
+```json
+{"id":"orders-db-probe","url":"https://orders-db-probe.example.invalid:8443/mcp","runtime":"holmes-ops-readonly","environmentId":"prod","businessId":"orders","tokenEnv":"HOLMES_MCP_TOKEN_ORDERS_DB","allowedTools":["database_lock_waiters"]}
+```
+
+4. 在 `DIAGNOSTIC_BRIDGES_FILE` 使用下列条目替换同范围的 database 示例。无需 profile。连接器 ID 是平台保存连接后返回的 ID。工具只能返回当前值，不回放历史锁状态。故障期间应核对 observedAt，不能只凭一次等待计数认定根因。
+
+```json
+[{"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"kind":"database","connectorId":"REPLACE_WITH_CONNECTOR_ID","tool":"database_lock_waiters"}]
+```
+
 ### 通过 CLI、MCP 或企微发起调查
 
 1. 在「AI 服务 → MCP 服务端」发布 `search_alerts_v2`、`investigate_alert` 和 `get_investigation`，签发限定业务、环境与有效期的令牌。勾选发起调查时绑定非管理员账号 ID，该账号需要 V3 告警调查所列权限。原只读令牌不会自动获得写权限。令牌仅展示一次。
