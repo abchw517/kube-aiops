@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+## 告警到事件 RCA · DC-F100 · V3 规划
+
+以原生 ID、发生周期与来源范围去重。调查开始前复权并冻结快照，模型只提假设，平台校验与算分。退回、无定论、超时、回退均保留版本。现有 Arthas 会话独立授权，工具桥接仍属规划。
+
+[交互演练](../portal-ui/aiops-workspace.html#alerts) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [DC-P100](01-pages.md#six-layers-v3) → [DC-F100](02-features.md#six-layers-v3) → [DC-US100](03-user-stories.md#six-layers-v3) → [DC-T100](04-development-tasks.md#six-layers-v3) → [DC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
 <a id="rca-99"></a>

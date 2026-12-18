@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+## 五模块统一工作区 · PC-F100 · V3 规划
+
+总览切换范围、时间窗和待办。点击告警进入同一事件，弹层支持退出。操作入口基于会话权限投影，展示快照状态与缺口。
+
+[交互演练](../portal-ui/aiops-workspace.html#overview) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [PC-P100](01-pages.md#six-layers-v3) → [PC-F100](02-features.md#six-layers-v3) → [PC-US100](03-user-stories.md#six-layers-v3) → [PC-T100](04-development-tasks.md#six-layers-v3) → [PC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 全站外框、导航、视觉和登录是本模块的维护范围。业务页面流程分别维护在对应模块中。当前以[浅蓝工作区](layout.html)为视觉基准。
 
 <a id="current-98"></a>

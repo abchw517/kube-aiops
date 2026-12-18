@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+## 统一 Agent、消息与访问治理 · SM-T100 · V3 规划
+
+P0 补能力对账与通知 outbox。P1 基于 mcp_server、ai_connectors、权限目录和 agent-platform 扩展受限操作，接入企微、CLI 和记录查询。P2 增加供应商切换。
+
+[交互演练](../portal-ui/aiops-workspace.html#agent) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [SM-P100](01-pages.md#six-layers-v3) → [SM-F100](02-features.md#six-layers-v3) → [SM-US100](03-user-stories.md#six-layers-v3) → [SM-T100](04-development-tasks.md#six-layers-v3) → [SM-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖用户、用户组、角色与权限目录、LDAP/AD、登录会话、改密及操作审计。权限工作区按页面注册表派生名称、位置、顺序及旧名称搜索，接口权限编码与范围契约沿用服务端定义。
 
 <a id="rca-99"></a>

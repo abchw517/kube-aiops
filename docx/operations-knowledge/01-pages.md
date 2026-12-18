@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+## 已验证案例与 Wiki 同步 · OK-P100 · V3 规划
+
+知识工作区包含检索、治理、文档导入和同步。可预览正文、保存修订、退回、审核发布，从事件草稿跳回来源。
+
+[交互演练](../portal-ui/aiops-workspace.html#wiki) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [OK-P100](01-pages.md#six-layers-v3) → [OK-F100](02-features.md#six-layers-v3) → [OK-US100](03-user-stories.md#six-layers-v3) → [OK-T100](04-development-tasks.md#six-layers-v3) → [OK-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖知识检索、预览、全文、诊断关联、草稿、审核发布、版本、问答、反馈、导入与同步。当前检索交互以本文件开头的「知识检索与快速预览」为准。
 
 <a id="rca-99"></a>
