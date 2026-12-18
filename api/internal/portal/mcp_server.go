@@ -25,6 +25,7 @@ const mcpPath = "/api/v1/mcp"
 const mcpProtocol = "2025-06-18"
 
 type mcpGrant struct {
+	Actor       string    `json:"actor,omitempty"`
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
 	Environment string    `json:"environmentId"`
@@ -46,6 +47,7 @@ type exposedTool struct {
 }
 
 var mcpCatalogue = []exposedTool{
+	{"investigate_alert", "创建或复用告警调查，消耗取证与模型资源，需要绑定运维账号。"},
 	{"list_incidents", "查询授权范围内的最近故障事件摘要，最多 20 条。"},
 	{"search_alerts_v2", "按授权业务读取活动 Webhook 和 Alertmanager 告警摘要，最多 20 条。"},
 	{"list_alerts", "查询近 90 天的已接收 Webhook 告警摘要，最多 20 条。"},
@@ -56,10 +58,12 @@ var mcpCatalogue = []exposedTool{
 var mcpCalls = make(chan struct{}, 8)
 
 type mcpPortal struct {
-	store  *identitystore.Store
-	read   func(context.Context, string, string, string, string) (any, error)
-	origin string
-	audit  func(context.Context, string, string, string, string)
+	canDelegate func(context.Context, string) bool
+	start       func(context.Context, mcpGrant, incident.ExternalAlert) (any, error)
+	store       *identitystore.Store
+	read        func(context.Context, string, string, string, string) (any, error)
+	origin      string
+	audit       func(context.Context, string, string, string, string)
 }
 
 func (m mcpPortal) scopeActive(ctx context.Context, environment, business string) bool {
@@ -102,6 +106,7 @@ func (m mcpPortal) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
+		Actor       string   `json:"actor"`
 		Action      string   `json:"action"`
 		Version     int      `json:"version"`
 		Enabled     bool     `json:"enabled"`
@@ -131,6 +136,15 @@ func (m mcpPortal) admin(w http.ResponseWriter, r *http.Request) {
 		}
 		entry.Data.Tools = input.Tools
 	case "issue":
+		input.Actor = strings.TrimSpace(input.Actor)
+		if slices.Contains(input.Tools, "investigate_alert") {
+			if m.canDelegate == nil || !m.canDelegate(ctx, input.Actor) {
+				http.Error(w, "请绑定有效的非管理员运维账号 ID", 400)
+				return
+			}
+		} else {
+			input.Actor = ""
+		}
 		name := strings.TrimSpace(input.Name)
 		if name == "" || len(name) > 100 || input.Days < 1 || input.Days > 90 || !m.scopeActive(ctx, input.Environment, input.Business) ||
 			len(input.Tools) == 0 || !validMCPTools(input.Tools, append([]string{}, entry.Data.Tools...)) {
@@ -144,7 +158,7 @@ func (m mcpPortal) admin(w http.ResponseWriter, r *http.Request) {
 		}
 		token = "mcp_" + rand.Text() + rand.Text()
 		entry.Data.Grants = append(entry.Data.Grants, mcpGrant{
-			ID: rand.Text(), Name: name, Environment: input.Environment, Business: input.Business, Tools: input.Tools,
+			Actor: input.Actor, ID: rand.Text(), Name: name, Environment: input.Environment, Business: input.Business, Tools: input.Tools,
 			Expires: time.Now().UTC().Add(time.Duration(input.Days) * 24 * time.Hour), Digest: mcpDigest(token),
 		})
 	case "revoke":
@@ -266,6 +280,9 @@ func (m mcpPortal) serve(w http.ResponseWriter, r *http.Request) {
 		adminhttp.WriteJSON(w, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
 	}
 	allowed := func(name string) bool {
+		if name == "investigate_alert" && (grant.Actor == "" || m.start == nil || m.canDelegate == nil || !m.canDelegate(ctx, grant.Actor)) {
+			return false
+		}
 		return slices.Contains(entry.Data.Tools, name) && slices.Contains(grant.Tools, name)
 	}
 	switch req.Method {
@@ -297,7 +314,14 @@ func (m mcpPortal) serve(w http.ResponseWriter, r *http.Request) {
 				fields["id"] = map[string]string{"type": "string"}
 				schema["required"] = []string{"id"}
 			}
-			tools = append(tools, map[string]any{"name": tool.Name, "description": tool.Description, "inputSchema": schema, "annotations": map[string]bool{"readOnlyHint": true}})
+			if tool.Name == "investigate_alert" {
+				names := []string{"source", "sourceId", "id", "occurrence", "requestId"}
+				for _, k := range names {
+					fields[k] = map[string]string{"type": "string"}
+				}
+				schema["required"] = names
+			}
+			tools = append(tools, map[string]any{"name": tool.Name, "description": tool.Description, "inputSchema": schema, "annotations": map[string]bool{"readOnlyHint": tool.Name != "investigate_alert"}})
 		}
 		reply(map[string]any{"tools": tools})
 	case "tools/call":
@@ -310,7 +334,14 @@ func (m mcpPortal) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var record string
-		if params.Name == "get_incident_summary" || params.Name == "get_investigation" {
+		var ref incident.ExternalAlert
+		if params.Name == "investigate_alert" {
+			raw, _ := json.Marshal(params.Arguments)
+			if len(params.Arguments) != 5 || json.Unmarshal(raw, &ref) != nil || ref.RequestID == "" || ref.ID == "" || ref.SourceID == "" || ref.Occurrence == "" || (ref.Source != "webhook" && ref.Source != "alertmanager") {
+				mcpFailure(w, req.ID, -32602, "Invalid alert reference")
+				return
+			}
+		} else if params.Name == "get_incident_summary" || params.Name == "get_investigation" {
 			if len(params.Arguments) != 1 || json.Unmarshal(params.Arguments["id"], &record) != nil || !mcpName.MatchString(record) {
 				mcpFailure(w, req.ID, -32602, "Invalid incident ID")
 				return
@@ -328,9 +359,16 @@ func (m mcpPortal) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		limited, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		result, err := m.read(limited, params.Name, grant.Environment, grant.Business, record)
+		var result any
+		action := "调用 MCP 只读工具"
+		if params.Name == "investigate_alert" {
+			action = "发起 MCP 告警调查"
+			result, err = m.start(limited, grant, ref)
+		} else {
+			result, err = m.read(limited, params.Name, grant.Environment, grant.Business, record)
+		}
 		if m.audit != nil {
-			m.audit(context.WithoutCancel(ctx), "mcp:"+grant.ID, "调用 MCP 只读工具", "中", params.Name)
+			m.audit(context.WithoutCancel(ctx), "mcp:"+grant.ID, action, "中", params.Name)
 		}
 		if err != nil {
 			message := "无法读取数据"

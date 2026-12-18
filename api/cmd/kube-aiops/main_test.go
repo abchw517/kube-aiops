@@ -40,7 +40,11 @@ func TestCLI(t *testing.T) {
 			w.WriteHeader(202)
 			return
 		case "tools/call":
-			if req.Params.Name != "get_investigation" || req.Params.Arguments["id"] != "job" {
+			if req.Params.Name == "investigate_alert" {
+				if req.Params.Arguments["requestId"] != "key" || req.Params.Arguments["sourceId"] != "hook" {
+					t.Error("invalid CLI request")
+				}
+			} else if req.Params.Name != "get_investigation" || req.Params.Arguments["id"] != "job" {
 				t.Error(req)
 			}
 			result = map[string]any{"content": []map[string]string{{"type": "text", "text": `{"state":"queued"}`}}}
@@ -54,6 +58,9 @@ func TestCLI(t *testing.T) {
 	var out bytes.Buffer
 	if err := run(t.Context(), args, server.URL, file, server.Client().Transport, &out); err != nil || out.String() != "{\"state\":\"queued\"}\n" {
 		t.Fatal(err, out.String())
+	}
+	if err := run(t.Context(), []string{"investigate", "webhook", "hook", "alert", "2026-12-17T00:00:00Z", "key"}, server.URL, file, server.Client().Transport, &out); err != nil {
+		t.Fatal(err)
 	}
 	if run(t.Context(), args, "http://example.org", file, nil, &out) == nil {
 		t.Fatal("plaintext")

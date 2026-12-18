@@ -48,6 +48,14 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 	var mcp mcpPortal
 	if managed != nil && incidents != nil {
 		mcp = mcpPortal{store: managed.store, read: incidents.MCPRead, origin: a.Origin(), audit: a.RecordOperation}
+		mcp.canDelegate = func(ctx context.Context, id string) bool { _, err := a.DelegatedOperator(ctx, id); return err == nil }
+		mcp.start = func(ctx context.Context, g mcpGrant, r incident.ExternalAlert) (any, error) {
+			actor, err := a.DelegatedOperator(ctx, g.Actor)
+			if err != nil {
+				return nil, incident.ErrForbidden
+			}
+			return incidents.StartExternal(ctx, actor, g.Environment, g.Business, r)
+		}
 		mux.HandleFunc(mcpPath, mcp.serve)
 	}
 	mux.HandleFunc("/api/v1/admin/{resource}", func(w http.ResponseWriter, r *http.Request) {

@@ -66,7 +66,7 @@ func Open(ctx context.Context, db *sql.DB, audit AuditWriter) (*Store, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, schema+schemaV2+zabbixSchema+observabilitySchema+webhookSchema+investigationSchema+bridgeSchema+deliverySchema); err != nil {
+	if _, err := tx.ExecContext(ctx, schema+schemaV2+zabbixSchema+observabilitySchema+webhookSchema+investigationSchema+bridgeSchema+deliverySchema+botSchema); err != nil {
 		return nil, err
 	}
 	if err := migrateZabbixSourceName(ctx, tx); err != nil {
