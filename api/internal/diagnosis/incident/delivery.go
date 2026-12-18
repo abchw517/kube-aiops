@@ -27,6 +27,7 @@ const deliverySchema = `CREATE TABLE IF NOT EXISTS diagnostic_delivery(
 var phases = map[string]string{"created": "故障已登记", "rca_completed": "RCA 任务结束", "rca_reviewed": "RCA 已复核", "rca_receipt": "处置回执已更新"}
 
 type Delivery struct {
+	Channel  string     `json:"channel"`
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
 	State    string     `json:"state"`
@@ -67,6 +68,15 @@ func (s *Store) notify(ctx context.Context, tx *sql.Tx, i Incident, kind string)
 	if phases[kind] == "" {
 		return nil
 	}
+	for key, ch := range s.channels[i.Scope] {
+		// Paid destinations only receive an initial P1 incident, never review progress.
+		if ch.paid() && (i.Severity != "P1" || kind != "created") {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO diagnostic_delivery(id,incident_id,kind,created,route,state) VALUES(?,?,?,?,?,'pending')`, rand.Text(), i.ID, kind, nowUTC().UnixMilli(), key); err != nil {
+			return err
+		}
+	}
 	route, state := "", "local"
 	if r, ok := s.wecom[i.Scope]; ok {
 		route, state = r.key(), "pending"
@@ -75,7 +85,7 @@ func (s *Store) notify(ctx context.Context, tx *sql.Tx, i Incident, kind string)
 	return err
 }
 func (s *Store) deliveries(ctx context.Context, id string) ([]Delivery, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,kind,state,attempts,created,ack_by,ack_at FROM diagnostic_delivery WHERE incident_id=? ORDER BY created DESC,rowid DESC LIMIT 20`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,kind,state,attempts,created,ack_by,ack_at,route FROM diagnostic_delivery WHERE incident_id=? ORDER BY created DESC,rowid DESC LIMIT 20`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -84,9 +94,11 @@ func (s *Store) deliveries(ctx context.Context, id string) ([]Delivery, error) {
 	for rows.Next() {
 		var d Delivery
 		var created, ack int64
-		if err = rows.Scan(&d.ID, &d.Kind, &d.State, &d.Attempts, &created, &d.AckBy, &ack); err != nil {
+		var route string
+		if err = rows.Scan(&d.ID, &d.Kind, &d.State, &d.Attempts, &created, &d.AckBy, &ack, &route); err != nil {
 			return nil, err
 		}
+		d.Channel = routeChannel(route)
 		d.Created = time.UnixMilli(created).UTC()
 		if ack != 0 {
 			at := time.UnixMilli(ack).UTC()
@@ -155,13 +167,23 @@ func (s *Server) sendNext(ctx context.Context) {
 	defer cancel()
 	item, err := s.Store.Get(limit, incidentID)
 	route, ok := s.Store.wecom[item.Scope]
-	if err == nil && ok && route.key() == key && s.IngressScopeAllowed != nil && phases[kind] != "" {
+	ch, extra := s.Store.channels[item.Scope][key]
+	send := route.send
+	maxAttempts := 3
+	if extra {
+		send = ch.send
+		if ch.paid() {
+			maxAttempts = 1
+			extra = item.Severity == "P1" && kind == "created" && item.Status != Closed && item.Status != "recovered"
+		}
+	}
+	if err == nil && (extra || ok && route.key() == key) && s.IngressScopeAllowed != nil && phases[kind] != "" {
 		if allowed, e := s.IngressScopeAllowed(limit, item.Scope); e == nil && allowed {
 			state = "failed"
-			if attempts <= 3 {
-				if route.send(limit, s.bridgeTransport, "[kube-aiops] "+item.DisplayKey+" · "+phases[kind]+"。请登录控制台核对。") {
+			if attempts <= maxAttempts {
+				if send(limit, s.bridgeTransport, "[kube-aiops] "+item.DisplayKey+" · "+phases[kind]+"。请登录控制台核对。") {
 					state = "accepted"
-				} else if attempts < 3 {
+				} else if attempts < maxAttempts {
 					state = "pending"
 				}
 			}

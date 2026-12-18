@@ -114,6 +114,9 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 	if err = server.LoadWeComBot(os.Getenv("DIAGNOSTIC_WECOM_BOT_FILE"), admin.DelegatedOperator); err != nil {
 		return nil, err
 	}
+	if err = server.LoadChannels(os.Getenv("DIAGNOSTIC_CHANNELS_FILE")); err != nil {
+		return nil, err
+	}
 	return server, nil
 }
 

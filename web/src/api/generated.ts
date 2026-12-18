@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 53e2b326 d21418f6 2565dcca f62b51a4 ecd08179 eb2f150c 846c9b4a fd874aba
+// Contract source SHA-256 groups: cfb100a7 c8f2b5ae 8d1f1a3d d61c902e 84adbfe6 60da4ef1 46fdf525 a334f1a6
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -666,6 +666,7 @@ export interface DeliveryAck {
 }
 
 export interface Delivery {
+  "channel"?: "local" | "wecom" | "dingtalk" | "email" | "sms" | "voice";
   "id": string;
   "kind": string;
   "state": "local" | "pending" | "sending" | "accepted" | "failed" | "blocked";

@@ -55,9 +55,10 @@ CREATE INDEX IF NOT EXISTS diagnostic_evidence_signal ON diagnostic_evidence(sig
 type AuditWriter func(context.Context, *sql.Tx, string, string, string) error
 
 type Store struct {
-	wecom map[Scope]wecomRoute
-	db    *sql.DB
-	audit AuditWriter
+	channels map[Scope]map[string]channelRoute
+	wecom    map[Scope]wecomRoute
+	db       *sql.DB
+	audit    AuditWriter
 }
 
 func Open(ctx context.Context, db *sql.DB, audit AuditWriter) (*Store, error) {

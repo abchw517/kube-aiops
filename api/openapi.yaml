@@ -5499,6 +5499,7 @@ components:
       type: object
       required: [id, kind, state, created, attempts]
       properties:
+        channel: {type: string, enum: [local, wecom, dingtalk, email, sms, voice]}
         id: {type: string}
         kind: {type: string}
         state: {type: string, enum: [local, pending, sending, accepted, failed, blocked]}
