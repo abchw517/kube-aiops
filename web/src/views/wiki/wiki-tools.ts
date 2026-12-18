@@ -70,7 +70,7 @@ export function renderWikiTools(admin: boolean): string {
     <label>类型<select name="documentType"><option>排障手册</option><option>故障复盘</option><option>操作规程</option><option>常见问题</option></select></label>
     <label>文档<input name="files" type="file" accept=".md,.markdown,.txt,.docx" multiple required></label>
     <p role="status"></p><button class="button" type="submit">生成逐文件预览</button></form><div data-wiki-batch-list></div></details>
-  <details class="panel wiki-tool"><summary>远端 Wiki 同步</summary><form data-wiki-sync class="wiki-import-form">
+  <details class="panel wiki-tool"><summary>远端 Wiki 同步</summary><p>目录支持 pages JSON 和 storage-v1 富文本导出。每批最多 100 页、2 MiB，转换为纯文本后进入候选审核。</p><form data-wiki-sync class="wiki-import-form">
     <label>来源编号<input name="id" pattern="[a-z0-9][a-z0-9\\-]{0,62}" required></label>
     ${admin ? '<label>目录 URL<input type="url" name="url"></label><label>集群实例<input name="cluster" value="local"></label><label>命名空间<input name="namespace"></label><button type="submit" value="source" class="button secondary">注册来源</button>' : ""}
     <label for="wiki-sync-username">Wiki 账号</label><input id="wiki-sync-username" name="username" autocomplete="off">

@@ -211,11 +211,11 @@ func (a *Service) readWikiDirectory(ctx context.Context, target *url.URL, creden
 	if response.StatusCode != http.StatusOK {
 		return batch, errors.New("remote Wiki directory unavailable")
 	}
-	reader := json.NewDecoder(io.LimitReader(response.Body, 2<<20))
-	if err := reader.Decode(&batch); err != nil || batch.Pages == nil || len(batch.Pages) > 100 {
-		return batch, errors.New("invalid remote Wiki directory response")
+	raw, err := io.ReadAll(io.LimitReader(response.Body, (2<<20)+1))
+	if err != nil {
+		return batch, err
 	}
-	return batch, nil
+	return parseDirectory(raw)
 }
 
 func (a *Service) handleWikiCheck(w http.ResponseWriter, r *http.Request, p identity.Principal, id string) {
