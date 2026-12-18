@@ -18,6 +18,7 @@ import (
 const base = "/api/v1/diagnostics"
 
 type Server struct {
+	relay                *relay
 	bot                  *wecomBot
 	RuntimeEvidence      func(context.Context, identity.Principal, Incident, time.Time) []ContextFact
 	MCPContext           func(context.Context, Incident, string, string) ([]byte, error)

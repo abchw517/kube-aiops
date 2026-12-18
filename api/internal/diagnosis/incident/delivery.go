@@ -141,6 +141,10 @@ func (s *Server) acknowledge(w http.ResponseWriter, r *http.Request, p identity.
 	return nil
 }
 func (s *Server) dispatch(ctx context.Context) {
+	if s.relay != nil {
+		s.dispatchShared(ctx)
+		return
+	}
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {

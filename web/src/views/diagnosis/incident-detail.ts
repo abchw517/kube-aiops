@@ -91,7 +91,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
       <p>最近 20 条 · 签收仅表示已知悉，不会确认根因或修改故障状态。</p>
       <ol class="incident-timeline-list">${detail.deliveries.map(n=>`<li>
         <strong>${escapeHtml(timelineLabels[n.kind] ?? n.kind)}</strong> · ${formatTimestamp(n.created)}
-        <p>${({local:"站内",wecom:"企微",dingtalk:"钉钉",email:"邮件",sms:"短信",voice:"电话"})[n.channel??(n.state==="local"?"local":"wecom")]}${({local:"通知",pending:"待投递",sending:"投递中",accepted:"已受理",failed:"投递失败或结果未知",blocked:"通道或范围已失效"})[n.state]}${n.attempts ? ` · 尝试 ${Number(n.attempts)} 次` : ""}
+        <p>${({local:"站内",wecom:"企微",dingtalk:"钉钉",email:"邮件",sms:"短信",voice:"电话"})[n.channel??(n.state==="local"?"local":"wecom")]}${({local:"通知",pending:"待投递",delegated:"等待共享队列回执",sending:"投递中",accepted:"已受理",failed:"投递失败或结果未知",blocked:"通道或范围已失效"})[n.state]}${n.attempts ? ` · 尝试 ${Number(n.attempts)} 次` : ""}
         ${n.ackAt ? ` · ${escapeHtml(n.ackBy ?? "")} 已签收 · ${formatTimestamp(n.ackAt)}` : actions.update ? `<button class="button secondary" data-notice-ack="${escapeHtml(n.id)}">签收</button>` : " · 待签收"}</p></li>`).join("")}</ol>
         <p data-ack-result role="status"></p></section>` : ""}
     <section class="panel incident-timeline"><h2>故障时间线</h2>

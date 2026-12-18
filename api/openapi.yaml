@@ -5502,7 +5502,7 @@ components:
         channel: {type: string, enum: [local, wecom, dingtalk, email, sms, voice]}
         id: {type: string}
         kind: {type: string}
-        state: {type: string, enum: [local, pending, sending, accepted, failed, blocked]}
+        state: {type: string, enum: [local, pending, delegated, sending, accepted, failed, blocked]}
         attempts: {type: integer}
         created: {type: string, format: date-time}
         ackBy: {type: string}

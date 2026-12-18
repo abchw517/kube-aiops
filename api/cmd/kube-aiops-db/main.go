@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const usage = "kube-aiops-db status DB | backup DB NEW_FILE | verify SNAPSHOT SHA256 | restore SNAPSHOT SHA256 NEW_FILE"
+const usage = "kube-aiops-db status DB | backup DB NEW_FILE | verify SNAPSHOT SHA256 | restore SNAPSHOT SHA256 NEW_FILE | archive DB | fetch SHA256 NEW_FILE"
 
 func main() {
 	args := os.Args[1:]
@@ -85,7 +85,7 @@ func inspect(ctx context.Context, file string, validate bool) (report, error) {
 		"rcaInFlight":          "SELECT count(*) FROM diagnostic_rca_run WHERE state IN ('queued','running')",
 		"investigations":       "SELECT count(*) FROM diagnostic_investigation",
 		"collecting":           "SELECT count(*) FROM diagnostic_investigation WHERE state IN ('pending','collecting')",
-		"deliveriesPending":    "SELECT count(*) FROM diagnostic_delivery WHERE state IN ('pending','sending')",
+		"deliveriesPending":    "SELECT count(*) FROM diagnostic_delivery WHERE state IN ('pending','delegated','sending')",
 		"deliveriesFailed":     "SELECT count(*) FROM diagnostic_delivery WHERE state IN ('failed','blocked')",
 		"orphanInvestigations": `SELECT count(*) FROM diagnostic_investigation v LEFT JOIN diagnostic_incident i ON i.id=v.incident_id LEFT JOIN diagnostic_rca_run j ON j.id=v.run_id AND j.incident_id=i.id WHERE i.id IS NULL OR (v.run_id<>'' AND j.id IS NULL)`,
 	} {
@@ -112,6 +112,9 @@ func execute(ctx context.Context, args []string) (report, error) {
 	var r report
 	if len(args) < 2 {
 		return r, errors.New(usage)
+	}
+	if args[0] == "archive" || args[0] == "fetch" {
+		return objectOperation(ctx, args, os.Getenv("KUBE_AIOPS_S3_FILE"), nil)
 	}
 	src := args[1]
 	if args[0] == "status" && len(args) == 2 {
