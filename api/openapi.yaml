@@ -783,6 +783,35 @@ paths:
           required: true
           schema:
             type: string
+  /api/v1/diagnostics/incidents/{id}/deliveries/{deliveryId}/ack:
+    post:
+      tags: [Incidents]
+      operationId: acknowledgeDelivery
+      summary: Acknowledge one incident notice without changing the incident or RCA decision
+      security:
+        - PortalSession: []
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: deliveryId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Operator acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryAck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Already acknowledged or unavailable
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/incidents/{id}/collect:
     post:
       tags:
@@ -5461,6 +5490,22 @@ components:
           type: boolean
         topologyWrite:
           type: boolean
+    DeliveryAck:
+      type: object
+      required: [acknowledged]
+      properties:
+        acknowledged: {type: boolean}
+    Delivery:
+      type: object
+      required: [id, kind, state, created, attempts]
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        state: {type: string, enum: [local, pending, sending, accepted, failed, blocked]}
+        attempts: {type: integer}
+        created: {type: string, format: date-time}
+        ackBy: {type: string}
+        ackAt: {type: string, format: date-time}
     IncidentDetail:
       type: object
       required:
@@ -5485,9 +5530,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Incident'
+        deliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/Delivery'
         extensions:
           type: array
-          description: 事件取证预留项，不代表已接入数据源或工具授权
+          description: 当前范围的扩展工具配置状态，实际读取结果见调查任务
           items:
             $ref: '#/components/schemas/EvidenceExtension'
     EvidenceExtension:

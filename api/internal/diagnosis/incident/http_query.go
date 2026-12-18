@@ -202,6 +202,10 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, p identity.Princ
 	actions.Update = actions.Update && i.Status != Closed
 	actions.Split = actions.Split && actions.Correlate
 	out := Detail{Actions: actions, Version: i.Version, Coverage: "unavailable"}
+	out.Deliveries, err = s.Store.deliveries(ctx, i.ID)
+	if err != nil {
+		return err
+	}
 	if actions.Correlate {
 		out.Candidates, err = s.Store.candidates(ctx, i)
 		if err != nil {

@@ -82,6 +82,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/timeline", s.protect(s.timeline))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/evidence", s.protect(s.evidence))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/evidence/{evidenceId}", s.protect(s.evidenceDetail))
+	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/deliveries/{deliveryId}/ack", s.protect(s.acknowledge))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/collect", s.protect(s.collect))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/merge", s.protect(s.merge))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/split", s.protect(s.split))

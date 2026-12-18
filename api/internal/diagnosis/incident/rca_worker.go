@@ -21,6 +21,7 @@ func (s *Server) RunBackground(ctx context.Context) {
 	if s.Observability != nil {
 		go s.runObservability(ctx)
 	}
+	go s.dispatch(ctx)
 	go s.runInvestigations(ctx)
 	if s.Model == nil {
 		return

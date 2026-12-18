@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: f2a06194 570020bb 1cbc7d73 65912d5c dc63caa0 89d6ae81 528180e7 fc87cc7c
+// Contract source SHA-256 groups: d2c2f084 0eef203f c9d747a8 c118d51c ab8af5da 2bb5b2b5 17c2c562 17bd4c58
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -661,6 +661,20 @@ export interface IncidentActions {
   "topologyWrite"?: boolean;
 }
 
+export interface DeliveryAck {
+  "acknowledged": boolean;
+}
+
+export interface Delivery {
+  "id": string;
+  "kind": string;
+  "state": "local" | "pending" | "sending" | "accepted" | "failed" | "blocked";
+  "attempts": number;
+  "created": string;
+  "ackBy"?: string;
+  "ackAt"?: string;
+}
+
 export interface IncidentDetail {
   "incident": Incident;
   "actions": IncidentActions;
@@ -668,6 +682,7 @@ export interface IncidentDetail {
   "counts"?: Record<string, number>;
   "coverage": string;
   "candidates"?: Array<Incident>;
+  "deliveries"?: Array<Delivery>;
   "extensions"?: Array<EvidenceExtension>;
 }
 
@@ -1393,6 +1408,11 @@ export interface GetIncidentEvidenceParams {
   "evidenceId": string;
 }
 
+export interface AcknowledgeDeliveryParams {
+  "id": string;
+  "deliveryId": string;
+}
+
 export interface CollectIncidentEvidenceParams {
   "id": string;
   "If-Match": string;
@@ -1975,6 +1995,12 @@ export class KubeAIOpsApiClient {
   async getIncidentEvidence(params: GetIncidentEvidenceParams): Promise<IncidentEvidenceDetail> {
     let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/evidence/${encodeURIComponent(String(params["evidenceId"]))}`;
     return this.request<IncidentEvidenceDetail>(path);
+  }
+
+  async acknowledgeDelivery(params: AcknowledgeDeliveryParams): Promise<DeliveryAck> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/deliveries/${encodeURIComponent(String(params["deliveryId"]))}/ack`;
+    const headers: Record<string, string> = {};
+    return this.request<DeliveryAck>(path, { method: "POST", headers });
   }
 
   async collectIncidentEvidence(params: CollectIncidentEvidenceParams): Promise<Incident> {

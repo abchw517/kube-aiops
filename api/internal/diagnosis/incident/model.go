@@ -124,6 +124,7 @@ type Actions struct {
 }
 
 type Detail struct {
+	Deliveries []Delivery          `json:"deliveries,omitempty"`
 	Extensions []EvidenceExtension `json:"extensions,omitempty"`
 	Incident   Incident            `json:"incident"`
 	Actions    Actions             `json:"actions"`

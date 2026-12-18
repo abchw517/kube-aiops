@@ -55,6 +55,7 @@ CREATE INDEX IF NOT EXISTS diagnostic_evidence_signal ON diagnostic_evidence(sig
 type AuditWriter func(context.Context, *sql.Tx, string, string, string) error
 
 type Store struct {
+	wecom map[Scope]wecomRoute
 	db    *sql.DB
 	audit AuditWriter
 }
@@ -65,7 +66,7 @@ func Open(ctx context.Context, db *sql.DB, audit AuditWriter) (*Store, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, schema+schemaV2+zabbixSchema+observabilitySchema+webhookSchema+investigationSchema+bridgeSchema); err != nil {
+	if _, err := tx.ExecContext(ctx, schema+schemaV2+zabbixSchema+observabilitySchema+webhookSchema+investigationSchema+bridgeSchema+deliverySchema); err != nil {
 		return nil, err
 	}
 	if err := migrateZabbixSourceName(ctx, tx); err != nil {

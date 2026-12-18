@@ -104,6 +104,9 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 	if err = server.LoadBridges(os.Getenv("DIAGNOSTIC_BRIDGES_FILE")); err != nil {
 		return nil, err
 	}
+	if err = server.LoadWeCom(os.Getenv("DIAGNOSTIC_WECOM_FILE")); err != nil {
+		return nil, err
+	}
 	return server, nil
 }
 
