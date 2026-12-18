@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 知识数据的归档边界**　知识审核页面保持原流程。归档和校验恢复由 kube-aiops-db 命令完成。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 运维知识治理**　运维知识库 → 远端 Wiki 同步 → 测试连接 → 立即同步 → 候选治理。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 已验证案例与 Wiki 同步 · OK-P100 · V3 规划

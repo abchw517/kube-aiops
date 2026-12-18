@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 调查证据与处置**　拒绝过期会话、替换容器、错误业务和旧证据。模拟缺失时仍应显示原有 RCA。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 告警调查与复核**　TestInvestigationConcurrent 验证百次并发去重。TestInvestigationNoEvidence 验证证据为空停止。TestDelivery 验证签收与受理独立。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 告警到事件 RCA · DC-UT100 · V3 规划

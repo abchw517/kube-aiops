@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · MCP 证据接入**　按部署说明复核配置与回退。验证嵌套结果、毫秒时间、字段缺失、跨范围和失效连接器，禁止使用任意脚本作为映射。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 数据源与工具**　DIAGNOSTIC_BRIDGES_FILE 由部署侧只读挂载。尚未接通直接操作云账号及 Arthas 会话的桥。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 来源与工具适配 · RM-T100 · V3 规划

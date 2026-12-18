@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 调查证据与处置**　值班人员可在事件详情核对各渠道状态并单独签收。本人在 Pod 事件 RCA 中读取有时效的 Arthas 快照。MCP 数值只作为辅助线索。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 告警调查与复核**　Alertmanager 与 Webhook 一键登记或复用事件，证据不足时停止并保留故障。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 告警到事件 RCA · 需求 · V3 规划

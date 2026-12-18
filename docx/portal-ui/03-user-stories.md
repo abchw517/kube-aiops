@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 调查与通知入口**　值班人员可在终端、企微和控制台使用同一调查编号追踪事件。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 统一入口**　值班人员从 Agent 返回来源核对告警，确认后发起任务，无需重复填写资源。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 五模块统一工作区 · PC-US100 · V3 规划

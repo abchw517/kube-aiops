@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 外部授权与通知可靠性**　MCP 调查令牌和企微用户绑定非管理员账号。通知可使用独立 MySQL 或 PostgreSQL 消费队列，主库保持 SQLite 单写。管理员可以撤销调查授权，运维人员可独立扩展通知进程并执行隔离恢复。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 访问与可恢复性**　企微固定域名、范围和路由摘要，站内签收审核独立。SQLite 恢复禁止覆盖现存文件。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 统一 Agent、消息与访问治理 · SM-F100 · V3 规划

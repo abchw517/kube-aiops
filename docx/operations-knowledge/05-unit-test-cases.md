@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 知识数据的归档边界**　对比恢复前后知识数据和引用，校验外置文件，拒绝覆盖已有数据库和接受错误摘要。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 运维知识治理**　TestStorageExport 验证纯文本、分页、未知空目录拒绝、缺失正文与上限。既有 Wiki 测试覆盖原目录。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 已验证案例与 Wiki 同步 · OK-UT100 · V3 规划

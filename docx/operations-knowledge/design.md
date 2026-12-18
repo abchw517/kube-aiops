@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 知识数据的归档边界**　平台库内的知识数据随 SQLite 快照归档，独立文件、外部 Wiki 及密钥需分别保护。知识审核页面保持原流程。归档和校验恢复由 kube-aiops-db 命令完成。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 运维知识治理**　保留指定文件导入及原 JSON 目录，同步支持显式 storage-v1 富文本导出。 按来源与外部 ID 标识页面。过滤脚本和样式，转换正文后走既有脱敏、预览和审核。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 已验证案例与 Wiki 同步 · 设计 · V3 规划

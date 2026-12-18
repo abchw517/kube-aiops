@@ -4,7 +4,7 @@
 
 部署基础服务后，可按需 [接入多个集群](#在控制台接入-kubernetes-集群)、[配置数据源](#配置可观测性来源) 和 [部署 HolmesGPT](#部署-holmesgpt)。API 和 Web 的 Docker 构建均以仓库根目录为上下文。
 
-[V3 调查、工具、CLI、企微和备份](#v3-rollout)
+[V3 调查、工具、CLI、企微和备份](#v3-rollout) · [V3.1 跨端调查、共享通知与加密归档](#v31)
 
 ## 0. 验证 Portal Demo
 
@@ -1096,7 +1096,7 @@ scrape_configs:
 
 ## V3 增量部署与回退
 
-本节描述本次开发分支的实现。离线原型中的双向机器人、通用写操作、自动变更和多写数据库仍属于规划。首次启用前备份整个旧版数据卷和独立密钥，记录现网镜像摘要。新版检查工具需要 V3 表结构，不能用于升级前的旧库。继续使用单个 SQLite 写实例。先在隔离环境运行，API 升级完成后更新同一提交构建的 Web。旧 API 缺少 `alertInvestigations` 标记时，Web 隐藏一键分析按钮。
+本节描述本次开发分支的实现。企微自建应用回调及发起调查见 V3.1。通用写操作、自动变更和主库多写仍属于规划。首次启用前备份整个旧版数据卷和独立密钥，记录现网镜像摘要。新版检查工具需要 V3 表结构，不能用于升级前的旧库。继续使用单个 SQLite 写实例。先在隔离环境运行，API 升级完成后更新同一提交构建的 Web。旧 API 缺少 `alertInvestigations` 标记时，Web 隐藏一键分析按钮。
 
 ### P0　告警调查
 
@@ -1128,7 +1128,7 @@ scrape_configs:
 | cache | blockedClients | 阻塞客户端数 |
 | change | recentReleases | 近期发布次数 |
 
-仅在用户发起且拥有采集权限的调查中读取。单次 3 秒、合计 4 秒、响应上限 8 KiB，拒绝重定向、未知字段、跨范围、未来或超过 30 分钟的值。失败标记本次不可用，其他证据保留。线索按 runId 固化，提供给 Holmes 辅助判断，不增加主证据分数。未配置工具和 Arthas 会话桥仍预留，Arthas 独立工作台照常使用。适配器需要由运维方部署并配置出口限制。
+仅在用户发起且拥有采集权限的调查中读取。单次 3 秒、合计 4 秒、响应上限 8 KiB，拒绝重定向、未知字段、跨范围、未来或超过 30 分钟的值。失败标记本次不可用，其他证据保留。线索按 runId 固化，提供给 Holmes 辅助判断，不增加主证据分数。Arthas 私有快照与 MCP 直连见 V3.1。适配器需要由运维方部署并配置出口限制。
 
 运维知识库继续支持 Markdown、TXT、DOCX 和原 `pages/next` 目录。新增自建 Wiki 导出格式如下，目录地址沿用现有 Basic Auth 与来源约束。
 
@@ -1162,7 +1162,7 @@ export KUBE_AIOPS_TOKEN_FILE=/run/secrets/aiops/mcp-token
 [{"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"endpoint":"https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=REPLACE_FROM_SECRET"}]
 ```
 
-同一范围仅一个路由。只发送事件编号和阶段，无故障正文、模型结论与凭据。仅 HTTP 200 且 errcode 为 0 视为已受理。最多尝试三次，失败后等待 1、2 分钟。网络超时可能重复送达。关闭或轮换路由后旧队列不会发往新群。签收独立于外发，不能用作自动处置许可。本次未开通企微双向应用回调、钉钉、短信和电话等通道。
+同一范围仅一个路由。只发送事件编号和阶段，无故障正文、模型结论与凭据。仅 HTTP 200 且 errcode 为 0 视为已受理。最多尝试三次，失败后等待 1、2 分钟。网络超时可能重复送达。关闭或轮换路由后旧队列不会发往新群。签收独立于外发，不能用作自动处置许可。其他渠道与企微应用回调见 V3.1。
 
 ### P4　SQLite 状态、备份与恢复演练
 
@@ -1177,4 +1177,157 @@ go build -o .build/kube-aiops-db ./api/cmd/kube-aiops-db
 
 使用实际路径及备份输出的 SHA-256。备份采用 SQLite VACUUM INTO，只读打开源库。确认目录存在且支持硬链接。目标必须为新文件。快照权限 0600，含敏感业务与账户数据，需加密保存，将摘要独立留存。工具检查完整性、外键、调查关联、队列及失败计数。单独备份密钥、挂载的文件与外部对象。验证时在隔离目录操作，恢复库首次启动前先阻断模型、通知和生产网络，核对 pending、sending、running 任务，避免向真实群重复发送。恢复命令只创建文件，不会切库。
 
-**回退**　关闭新入口并停外发，等待任务收敛，记录仍在运行的 ID。停写并归档现状，配套回退 Web 和 API 镜像。若必须回退数据，先在隔离目录验证升级前快照和密钥并评估新增数据差异，经变更流程切换数据卷。不得让两个实例同时写入同一数据库。MySQL、PostgreSQL、分布式存储及多写 HA 需要各自的迁移与回放测试。
+**回退**　关闭新入口并停外发，等待任务收敛，记录仍在运行的 ID。停写并归档现状，配套回退 Web 和 API 镜像。若必须回退数据，先在隔离目录验证升级前快照和密钥并评估新增数据差异，经变更流程切换数据卷。不得让两个实例同时写入同一数据库。MySQL、PostgreSQL 当前只支持通知队列。主库替换仍需要单独迁移与回放测试。
+
+<a id="v31"></a>
+
+## V3.1 接入与上线检查
+
+本轮保留 Portal 单写部署。以下连接均按需开启，未配置时不主动联系外部服务。环境变量指向只读挂载的 JSON 文件，禁止把真实密钥提交到仓库、原型或前端。变更后重启对应进程。示例中的 ID、工具名和密钥需替换。先在隔离环境验证，再按业务范围开放。
+
+### 从事件 RCA 读取 Arthas 和 MCP 证据
+
+进入「诊断控制台 → 事件 RCA」。针对 Pod，调查发起人在任务创建后 30 分钟内查看详情时，服务检查本人仍有效的已认证会话、业务授权、集群、命名空间、Pod UID 和容器 ID。必须保留会话读取和 Java 调查权限。只读取调查前 30 分钟内采集且未过期的 `jvm.info` 线程、死锁线程和已加载类数量。该路径不启动 Attach，不把个人数据写入共享快照、外部通知或模型评分。缺失时先核对原会话与采集时间。
+
+在「AI 服务 → MCP 客户端」确认目标、传输方式、业务范围和只读工具。将平台连接器 ID 和工具名写入 `DIAGNOSTIC_BRIDGES_FILE`，同一范围同类工具只允许一项。与原有 HTTPS 方式二选一。以下示例展示如何处理返回嵌套对象和毫秒时间戳的服务。
+
+```json
+[{
+  "scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},
+  "kind":"database","connectorId":"orders-db","tool":"connection_waits",
+  "profile":{
+    "provider":"database","arguments":{"InstanceId":"resourceId","At":"anchorMillis"},
+    "timeFormat":"unixMillis",
+    "result":{"environmentId":"tags.env","businessId":"tags.biz","clusterId":"tags.cluster","namespace":"tags.ns","resourceId":"InstanceId","observedAt":"data.time","value":"data.count"}
+  }
+}]
+```
+
+- `provider` 支持 `aliyun`、`kunpeng`、`cmdb`、`database`、`middleware`、`custom`。它标明来源。工具名、只读声明和实际字段应按服务端 `tools/list` 及脱敏样本核对，示例不代表厂商固定接口。
+- `arguments` 左侧是远端参数，右侧仅允许 environmentId、businessId、clusterId、namespace、resourceId、kind、name、anchor、anchorMillis。`result` 的七个字段全部必填，只接受对象内的点分路径。时间可选 rfc3339、unix、unixMillis。无映射时使用 V3 标准响应。
+- 连接器启用、当前业务范围、工具授权和只读声明必须同时成立。服务调用 `tools/call`，接收结构化结果或单段 JSON 文本。映射前上限 64 KiB，转换后上限 8 KiB。结果所含范围和资源必须独立匹配，缺字段、非整数或过期时跳过。只接收 V3 列出的六类指标。此处不支持直接传 SQL、任意命令或数组表达式。若厂商缺少身份字段，需要可信适配服务核验补齐。
+
+### 通过 CLI、MCP 或企微发起调查
+
+1. 在「AI 服务 → MCP 服务端」发布 `search_alerts_v2`、`investigate_alert` 和 `get_investigation`，签发限定业务、环境与有效期的令牌。勾选发起调查时绑定非管理员账号 ID，该账号需要 V3 告警调查所列权限。原只读令牌不会自动获得写权限。令牌仅展示一次。
+2. 从活动列表复制 source、sourceId、id、startedAt，保留原时间精度。对同一请求重试时复用 requestId。下面最后一个参数为请求键，实际时间以列表返回值为准。
+
+```bash
+go build -o .build/kube-aiops ./api/cmd/kube-aiops
+export KUBE_AIOPS_URL=https://aiops.example.invalid
+export KUBE_AIOPS_TOKEN_FILE=/run/secrets/aiops/mcp-token
+.build/kube-aiops alerts active
+.build/kube-aiops investigate webhook orders-source alert-241 2026-12-17T06:00:00Z ops-241-01
+.build/kube-aiops investigations get INVESTIGATION_ID
+```
+
+MCP 客户端完成初始化后，可向 `/api/v1/mcp` 调用同一工具。它会创建或复用调查并可能消耗模型资源，不能代替人工审核、执行命令或发布知识。
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"investigate_alert","arguments":{"source":"webhook","sourceId":"orders-source","id":"alert-241","occurrence":"2026-12-17T06:00:00Z","requestId":"ops-241-01"}}}
+```
+
+企业微信自建应用使用独立的 `DIAGNOSTIC_WECOM_BOT_FILE`，无需将群 Webhook 当作回调地址。示例的 encodingAESKey 留空，请在实际 Secret 中填写企微生成的 43 字符密钥。
+
+```json
+{"corpId":"ww-example","agentId":"100001","token":"REPLACE_FROM_SECRET","encodingAESKey":"","users":[{"userId":"user1","accountId":"operator-id","environmentId":"prod","businessId":"orders"}]}
+```
+
+在企微后台配置平台的 HTTPS `/api/v1/webhooks/wecom`。反向代理保留 GET 验证与 POST 密文 XML、原签名参数，避免记录回调正文和查询串。校验企业、应用、签名、时间和消息 ID，应用时钟须同步。当前仅支持已绑定账号私聊，输入「分析 告警ID」后，使用「进度 调查ID」获取状态、可用的候选原因、支持度和验证建议。只匹配前 20 条可见活动告警中的唯一 ID。重名或缺失时改用 CLI 或控制台。群聊 @、自由日志调查与异步主动推送仍待接入。
+
+### 通知路由与费用控制
+
+`DIAGNOSTIC_CHANNELS_FILE` 为下列数组，每个完整范围每种渠道只支持一条路由。可按需删除未使用项。保留 `DIAGNOSTIC_WECOM_FILE` 的独立企微群机器人配置。
+
+```json
+[
+ {"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"channel":"dingtalk","account":"ACCESS_TOKEN","secret":"SIGNING_SECRET"},
+ {"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"channel":"email","host":"smtp.example.invalid:465","account":"robot","secret":"SMTP_PASSWORD","from":"robot@example.invalid","to":"duty@example.invalid"},
+ {"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"channel":"sms","account":"TWILIO_ACCOUNT_SID","secret":"AUTH_TOKEN","from":"+12025550101","to":"+12025550102"},
+ {"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"channel":"voice","account":"TWILIO_ACCOUNT_SID","secret":"AUTH_TOKEN","from":"+12025550101","to":"+12025550102"}
+]
+```
+
+钉钉使用加签群机器人，邮件使用隐式 TLS SMTP 和 PLAIN。普通渠道按创建、RCA 结束、复核、回执阶段发送，最多尝试三次，可能重复。短信和语音使用 Twilio，号码采用 E.164，仅 P1 创建时尝试一次，超时后先核对供应商记录。语音只播报固定提醒。供应商受理、人员签收、故障恢复是三个独立状态。「故障详情 → 通知与签收」可核查各渠道，生产外发前应验证收件人、模板、地区支持与费用。
+
+### MySQL 或 PostgreSQL 共享通知队列
+
+先创建专用数据库，授予建表、建索引、查询与写入权限。API 与投递进程挂载相同的 `DIAGNOSTIC_RELAY_FILE` 和路由文件，数据库证书需匹配主机名。私有 CA 可通过 `SSL_CERT_FILE` 指向包含所需公有根证书的信任包。下面的密钥用 `openssl rand -base64 32` 独立生成，禁止与归档密钥共用。
+
+```json
+{"driver":"postgres","host":"db.example.invalid","port":5432,"database":"aiops","user":"delivery","password":"FROM_SECRET","namespace":"orders_prod","signingKey":"BASE64_32_BYTES"}
+```
+
+使用 MySQL 时改为 `"driver":"mysql"`、端口 3306，使用支持 SKIP LOCKED 的 InnoDB。两种驱动都校验 TLS。生产者写入 `aiops_delivery_v1` 的仅为投递 ID、路由摘要、事件编号、阶段、签名和调度字段。按部署使用独立 namespace。数据库不可用时启动失败，运行中中断时由本地事务队列保留待同步任务。
+
+在 API 单副本上启用后，另行部署以下消费者。镜像必须来自本次构建。Secret 只含 relay.json 和 channels.json，若启用企微群须再挂载同一份 wecom.json 并配置 `DIAGNOSTIC_WECOM_FILE`。
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kube-aiops-relay
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: kube-aiops-relay
+  template:
+    metadata:
+      labels:
+        app: kube-aiops-relay
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: relay
+          image: registry.example.invalid/kube-aiops-api:v3.1
+          command: ["/kube-aiops-relay"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: DIAGNOSTIC_RELAY_FILE
+              value: /config/relay.json
+            - name: DIAGNOSTIC_CHANNELS_FILE
+              value: /config/channels.json
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: kube-aiops-delivery
+            defaultMode: 0440
+```
+
+API 周期性核对范围并续发 30 秒许可。消费实例通过行锁和 45 秒租约认领，旧实例不能覆盖新实例回执。API 长时间中断时许可到期停止新发送。外部服务已经受理但本地尚未确认时，普通通知可能重复，不能承诺端到端恰好一次。
+
+切换前先停新增通知并等旧队列清空。回退时先等 `pending/sending/delegated` 清零并备份两端，再停止消费者，移除 API 的共享队列配置并滚动重启。队列未清空时不要切换 namespace、签名密钥或直接回退。保留已完成记录以便核对恢复后的重复投递。按备份保留窗口另行制定历史表清理计划。
+
+### 加密快照归档与隔离恢复
+
+`KUBE_AIOPS_S3_FILE` 指向独立 Secret。使用支持 HTTPS、路径式寻址、SigV4 和条件写入的 S3 接口。提前创建专用桶，限制到 `kube-aiops/v1/` 前缀。可选 `sessionToken` 用于临时凭据。
+
+```json
+{"endpoint":"https://objects.example.invalid","region":"region-1","bucket":"ops-archive","accessKey":"ACCESS_KEY","secretKey":"SECRET_KEY","encryptionKey":"BASE64_32_BYTES"}
+```
+
+```bash
+go build -o .build/kube-aiops-db ./api/cmd/kube-aiops-db
+export KUBE_AIOPS_S3_FILE=/run/secrets/aiops/s3.json
+.build/kube-aiops-db archive /data/portal.db
+.build/kube-aiops-db fetch SHA256_FROM_ARCHIVE /restore/rehearsal.db
+.build/kube-aiops-db status /restore/rehearsal.db
+```
+
+临时目录应可写且受保护，预留明文和密文两份快照空间。在 scratch 容器内使用工具时挂载专用临时卷并设置 TMPDIR。单对象密文上限 5,000,000,000 字节。对象名由快照摘要确定，拒绝覆盖。独立保存返回的 sha256 和对应密钥版本。恢复先验证密文认证、明文摘要和数据库完整性，只写入不存在的新文件。恢复后的首次启动隔离所有外发并核对队列。此快照不包含外置文件、密钥或远端通知数据库，需分别备份。
