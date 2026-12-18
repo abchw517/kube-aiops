@@ -21,15 +21,19 @@ import (
 	_ "github.com/lib/pq"
 )
 
+type databaseConnection struct {
+	Driver   string `json:"driver"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Database string `json:"database"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
 // The Portal owns incident state. Only the redacted delivery envelope crosses
 // into the shared queue. Workers cannot query the Portal's SQLite database.
 type relayConfig struct {
-	Driver     string `json:"driver"`
-	Host       string `json:"host"`
-	Port       int    `json:"port"`
-	Database   string `json:"database"`
-	User       string `json:"user"`
-	Password   string `json:"password"`
+	databaseConnection
 	Namespace  string `json:"namespace"`
 	SigningKey string `json:"signingKey"`
 }
@@ -56,40 +60,13 @@ func (s *Server) LoadRelay(ctx context.Context, path string) error {
 		return invalidConfig
 	}
 	secret, err := base64.StdEncoding.DecodeString(c.SigningKey)
-	if err != nil || len(secret) != 32 || !sqlName.MatchString(c.Database) || !sqlName.MatchString(c.Namespace) || c.Port < 1 || c.Port > 65535 || c.Host == "" || c.User == "" || c.Password == "" {
+	if err != nil || len(secret) != 32 || !sqlName.MatchString(c.Namespace) {
 		return invalidConfig
 	}
-	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
-	var db *sql.DB
-	switch c.Driver {
-	case "mysql":
-		cfg := mysql.NewConfig()
-		cfg.User = c.User
-		cfg.Passwd = c.Password
-		cfg.Net = "tcp"
-		cfg.Addr = addr
-		cfg.DBName = c.Database
-		cfg.TLSConfig = "true"
-		cfg.Timeout = 4 * time.Second
-		cfg.ReadTimeout = 6 * time.Second
-		cfg.WriteTimeout = 6 * time.Second
-		conn, e := mysql.NewConnector(cfg)
-		if e != nil {
-			return invalidConfig
-		}
-		db = sql.OpenDB(conn)
-	case "postgres":
-		u := url.URL{Scheme: "postgres", User: url.UserPassword(c.User, c.Password), Host: addr, Path: "/" + c.Database, RawQuery: "sslmode=verify-full&connect_timeout=4"}
-		db, err = sql.Open("postgres", u.String())
-		if err != nil {
-			return invalidConfig
-		}
-	default:
-		return invalidConfig
+	db, err := openIntegrationDB(c.databaseConnection)
+	if err != nil {
+		return err
 	}
-	db.SetMaxOpenConns(6)
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxLifetime(10 * time.Minute)
 	r := &relay{db: db, pg: c.Driver == "postgres", ns: c.Namespace, key: secret}
 	limit, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -370,4 +347,44 @@ func RunRelay(ctx context.Context, db, channels, wecom string) error {
 		}
 	}
 	return nil
+}
+
+// openIntegrationDB does not migrate or grant access to any schema.
+func openIntegrationDB(c databaseConnection) (*sql.DB, error) {
+	if !sqlName.MatchString(c.Database) || c.Port < 1 || c.Port > 65535 || c.Host == "" || c.User == "" || c.Password == "" {
+		return nil, invalidConfig
+	}
+	var err error
+	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	var db *sql.DB
+	switch c.Driver {
+	case "mysql":
+		cfg := mysql.NewConfig()
+		cfg.User = c.User
+		cfg.Passwd = c.Password
+		cfg.Net = "tcp"
+		cfg.Addr = addr
+		cfg.DBName = c.Database
+		cfg.TLSConfig = "true"
+		cfg.Timeout = 4 * time.Second
+		cfg.ReadTimeout = 6 * time.Second
+		cfg.WriteTimeout = 6 * time.Second
+		conn, e := mysql.NewConnector(cfg)
+		if e != nil {
+			return nil, invalidConfig
+		}
+		db = sql.OpenDB(conn)
+	case "postgres":
+		u := url.URL{Scheme: "postgres", User: url.UserPassword(c.User, c.Password), Host: addr, Path: "/" + c.Database, RawQuery: "sslmode=verify-full&connect_timeout=4"}
+		db, err = sql.Open("postgres", u.String())
+		if err != nil {
+			return nil, invalidConfig
+		}
+	default:
+		return nil, invalidConfig
+	}
+	db.SetMaxOpenConns(6)
+	db.SetMaxIdleConns(2)
+	db.SetConnMaxLifetime(10 * time.Minute)
+	return db, nil
 }
