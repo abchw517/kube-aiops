@@ -71,6 +71,15 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			}
 			if incidents != nil {
 				status["incidents"], _ = incidents.Authorize(r.Context(), p, incident.ListPermission, incident.Scope{}, true)
+				available := true
+				for _, code := range []string{incident.CreatePermission, incident.ReadPermission, incident.EvidencePermission, incident.CorrelatePermission, incident.RCARead, incident.RCARun, "diagnosis.health.investigate"} {
+					ok, err := incidents.Authorize(r.Context(), p, code, incident.Scope{}, true)
+					if err != nil || !ok {
+						available = false
+						break
+					}
+				}
+				status["alertInvestigations"] = available
 				status["incidentCreate"], _ = incidents.Authorize(r.Context(), p, incident.CreatePermission, incident.Scope{}, true)
 				for field, code := range map[string]string{
 					"diagnosticDatasources": incident.ConnectorRead, "diagnosticDatasourceWrite": incident.ConnectorWrite,

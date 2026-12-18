@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 38dc5111 037de97f 71740d8b e6761b15 0f8f5066 228e25ad 07737f63 2a89118e
+// Contract source SHA-256 groups: e110ff3e 8e1433ad 42671fe3 9f1fc613 87aca3bb c38b2329 c1aa02a3 f0f3d3a3
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -586,6 +586,21 @@ export interface CreateIncidentScope {
 export type IncidentStatus = "pending" | "investigating" | "recovered" | "closed";
 
 export type IncidentSeverity = "P1" | "P2" | "P3";
+
+export interface AlertReference {
+  "source": "alertmanager" | "webhook";
+  "sourceId": string;
+  "id": string;
+  "occurrence": string;
+}
+
+export interface Investigation {
+  "investigationId": string;
+  "incidentId": string;
+  "state": string;
+  "runId"?: string;
+  "reused": boolean;
+}
 
 export interface Incident {
   "id": string;
@@ -1556,6 +1571,15 @@ export interface ListObservabilityAlertsParams {
   "recent"?: string;
 }
 
+export interface StartInvestigationParams {
+  "Idempotency-Key": string;
+  "body": AlertReference;
+}
+
+export interface GetInvestigationParams {
+  "id": string;
+}
+
 export interface InvestigateHealthAlertParams {
   "source": string;
   "sourceId": string;
@@ -2231,6 +2255,19 @@ export class KubeAIOpsApiClient {
     const queryString = query.toString();
     if (queryString) path += `?${queryString}`;
     return this.request<ObservabilityAlerts>(path);
+  }
+
+  async startInvestigation(params: StartInvestigationParams): Promise<Investigation> {
+    let path = `/api/v1/diagnostics/investigations`;
+    const headers: Record<string, string> = {};
+    headers["Idempotency-Key"] = String(params["Idempotency-Key"]);
+    headers["Content-Type"] = "application/json";
+    return this.request<Investigation>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getInvestigation(params: GetInvestigationParams): Promise<Investigation> {
+    let path = `/api/v1/diagnostics/investigations/${encodeURIComponent(String(params["id"]))}`;
+    return this.request<Investigation>(path);
   }
 
   async investigateHealthAlert(params: InvestigateHealthAlertParams): Promise<HealthInvestigation> {

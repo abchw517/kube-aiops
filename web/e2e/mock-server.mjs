@@ -503,7 +503,7 @@ createServer(async (request, response) => {
   }
   if (url.pathname === "/api/v1/admin/status" && adminSession) return json(response, 200, {
     admin: catalogMode !== "readonly" && !["readonly", "image-publisher", "image-registrar"].includes(javaRuntimeMode), superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
-    incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
+    alertInvestigations: incidentMode, incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
     javaRuntimeAudit: Boolean(javaRuntimeMode) && javaRuntimeMode !== "readonly",
     javaRuntimeViewer: javaRuntimeMode === "reviewer" ? "fixture-reviewer" : "fixture-admin",
     javaRuntimeCachedScopeRead: url.searchParams.get("javaNamespace") === "default" && !["scope-denied", "denied"].includes(javaRuntimeMode),
@@ -1084,11 +1084,18 @@ async function incidents(request, response, url) {
       auth:body.credential.method,shared:true,enabled:true,version:1,syncedAt:Math.floor(Date.now()/1000)};
     return json(response, 200, observabilityFixture);
   }
+  if (path === "/investigations" && method === "POST") {
+    const ref = await readIncidentBody(request);
+    if (!request.headers["idempotency-key"] || ref.id !== "am-alert" || ref.source !== "alertmanager" ||
+      ref.sourceId !== observabilityFixture.id || !ref.occurrence || ref.scope) return json(response,400,{});
+    return json(response,202,{investigationId:"job1",incidentId:"fixture-p1",state:"pending",reused:false});
+  }
+  if (path === "/investigations/job1") return json(response,200,{investigationId:"job1",incidentId:"fixture-p1",runId:"fixture-rca",state:"succeeded",reused:false});
   if (path === "/observability/alerts" && method === "GET") {
     const source = observabilityFixture;
     const included = source && [["environmentId",source.scope.environmentId],["businessId",source.scope.businessId],
       ["clusterId",source.scope.clusterId]].every(([key,value])=>!url.searchParams.has(key)||url.searchParams.get(key)===value);
-    const items = included ? [{id:"am-alert",title:"GatewayErrors",severity:"warning",rawSeverity:"warning",
+    const items = included ? [{id:"am-alert",sourceId:source.id,namespace:"orders",title:"GatewayErrors",severity:"warning",rawSeverity:"warning",
       startedAt:new Date().toISOString(),state:"active",scope:source.scope}] : [];
     return json(response, 200, {items, sources: included ? [source] : [], truncated: false});
   }

@@ -28,7 +28,7 @@ func requestFilter(r *http.Request) (Filter, error) {
 		return Filter{}, badInput
 	}
 	switch f.Source {
-	case "", "manual", "kubernetes-events", "prometheus", "alertmanager", "victorialogs", "zabbix", "aliyun-ecs", "tencent-cvm":
+	case "", "manual", "kubernetes-events", "prometheus", "alertmanager", "webhook", "victorialogs", "zabbix", "aliyun-ecs", "tencent-cvm":
 	default:
 		return Filter{}, badInput
 	}

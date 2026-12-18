@@ -1,0 +1,88 @@
+package incident
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func investigationFixture(t *testing.T) (fixture, string) {
+	f := newFixture(t)
+	f.server.Zabbix = &ZabbixIntegration{Authorize: func(_ context.Context, p identity.Principal, _ string, sc ZabbixScope) (bool, error) {
+		return p.Subject == "admin", nil
+	}}
+	a := WebhookAlert{ID: "alert", SourceID: "hook", Title: "Gateway", State: "firing", Severity: "critical", StartedAt: nowUTC().Add(-time.Minute), Scope: Scope{EnvironmentID: "prod", ClusterID: "prod", Namespace: "orders", BusinessID: "ops"}}
+	doc, _ := json.Marshal(a)
+	if _, err := f.db.DB.Exec(`INSERT INTO diagnostic_webhook (id,config,revision,token,test_token,test_until,enabled) VALUES('hook','{}',1,'','',0,1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.DB.Exec(`INSERT INTO diagnostic_webhook_alert(id,source_id,started,updated,state,document) VALUES('alert','hook',1,1,'firing',?)`, doc); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(alertRef{"webhook", "hook", "alert", a.StartedAt})
+	return f, string(b)
+}
+
+func TestInvestigationConcurrent(t *testing.T) {
+	f, body := investigationFixture(t)
+	f.server.Model = func(context.Context, Incident, string, []byte) (string, error) { panic("no synchronous model") }
+	f.server.CompareModel = f.server.Model
+	out := make(chan *httptest.ResponseRecorder, 100)
+	for n := range 100 {
+		go func() { out <- f.request("POST", "/investigations", "admin", body, fmt.Sprintf("request-%d", n), "") }()
+	}
+	var x investigation
+	fresh := 0
+	for range 100 {
+		v := decoded[investigation](t, <-out, 202)
+		if x.ID != "" && (v.ID != x.ID || v.IncidentID != x.IncidentID) {
+			t.Fatal("duplicate")
+		}
+		if !v.Reused {
+			fresh++
+		}
+		x = v
+	}
+	if fresh != 1 || !f.server.processInvestigation(t.Context()) || f.server.processInvestigation(t.Context()) {
+		t.Fatal("job count", fresh)
+	}
+	y := decoded[investigation](t, f.request("GET", "/investigations/"+x.ID, "admin", "", "", ""), 200)
+	if y.RunID == "" {
+		t.Fatalf("missing RCA %+v", y)
+	}
+	if f.request("GET", "/investigations/"+x.ID, "viewer", "", "", "").Code == 200 {
+		t.Fatal("RCA permission bypass")
+	}
+	var ref alertRef
+	json.Unmarshal([]byte(body), &ref)
+	item, _ := f.server.Store.Get(t.Context(), x.IncidentID)
+	ref.ID = "other"
+	if _, err := f.server.Store.acceptInvestigation(t.Context(), identity.Principal{Subject: "admin", Provider: "local"}, "request-1", ref, item); err != ErrConflict {
+		t.Fatal("idempotency", err)
+	}
+}
+func TestInvestigationRecheck(t *testing.T) {
+	for _, state := range []string{"access_changed", "model_unavailable"} {
+		t.Run(state, func(t *testing.T) {
+			f, body := investigationFixture(t)
+			if f.request("POST", "/investigations", "viewer", body, "request", "").Code == 202 {
+				t.Fatal("unauthorized")
+			}
+			x := decoded[investigation](t, f.request("POST", "/investigations", "admin", body, "request", ""), 202)
+			if state == "access_changed" {
+				if _, err := f.db.DB.Exec("UPDATE diagnostic_webhook SET enabled=0"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.server.processInvestigation(t.Context())
+			y := decoded[investigation](t, f.request("GET", "/investigations/"+x.ID, "admin", "", "", ""), 200)
+			if y.State != state || y.RunID != "" {
+				t.Fatal(y)
+			}
+		})
+	}
+}

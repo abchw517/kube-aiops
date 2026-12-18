@@ -47,6 +47,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     if (/^#\/wiki\/(?:governance|draft|manage)(?:\/|$)/.test(path)) return ["knowledge.manage", "knowledge.manage"];
     return [path === "#/wiki" ? "knowledge.search" : "knowledge.detail", "knowledge.search"];
   }
+  if (path === "#/diagnostics/alerts") return ["diagnosis.alerts","diagnosis.alerts"];
   if (path === portalPages["diagnosis.incidents.rca"]?.route) return ["diagnosis.incidents.rca", "diagnosis.incidents.rca"];
   if (path === portalPages["diagnosis.policy"]?.route) return ["diagnosis.policy", "diagnosis.policy"];
   switch (javaRuntimeView(state.hash)) {
@@ -80,6 +81,7 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   if (state.signedOut || state.mustChangePassword) return { title, moduleLabel, module, groups: [], allGroups: [], modules: [] };
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents",
+    ...(state.resourceAccess.datasources ? ["diagnosis.alerts"] : []),
     ...(state.incidentsAvailable ? ["diagnosis.incidents.rca"] : []),
     ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : []), ...(state.javaRuntimeAudit ? ["diagnosis.java-operations"] : [])] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),

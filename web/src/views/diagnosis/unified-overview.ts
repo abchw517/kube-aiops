@@ -1,3 +1,4 @@
+import { alertCenter, alertsPath, bindStart, investigationProgress, startAction } from "./alert-center.ts";
 import { recentTarget } from "../../domain/assistant-skills.ts";
 import { renderPagination } from "../../components/pagination.ts";
 import { readWebhookAlerts } from "../integrations/workspace.ts";
@@ -130,7 +131,10 @@ const coverageLabels: Record<Coverage, string> = {
   complete: "", partial: "覆盖不完整", unavailable: "暂不可用", restricted: "当前权限无法读取",
 };
 
-export async function loadUnifiedOverview(hash: string, canReadIncidents: boolean, signal: AbortSignal, canReadZabbix = false) {
+export async function loadUnifiedOverview(hash: string, canReadIncidents: boolean, signal: AbortSignal, canReadZabbix = false, allowInvestigation = false) {
+  const alertsOnly = hash.split("?")[0] === alertsPath;
+  const id = new URLSearchParams(hash.split("?")[1]).get("investigation");
+  if (alertsOnly && id) return investigationProgress(id);
   const query = overviewSearch(new URLSearchParams(hash.split("?")[1]));
   const cluster = query.get("clusterId");
   const severity = overviewLevel(query.get("severity"));
@@ -138,7 +142,7 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
   const environmentId = query.get("environmentId") ?? undefined;
   const businessId = query.get("businessId") ?? undefined;
   const source = query.get("source");
-  const tryIncidents = !source || source === "incident";
+  const tryIncidents = !alertsOnly && (!source || source === "incident");
   const tryZabbix = canReadZabbix && (!source || source === "zabbix");
   const client = createOverviewClient(signal);
   const tryAlerts = canReadZabbix && (!source || source === "alertmanager");
@@ -208,6 +212,7 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
     ${incomplete ? '<button type="button" class="button secondary" data-action="retry">重试</button>' : ""}</div>` : "";
   const now = Date.now();
   const data = aggregateDiagnostics(incident.items, severity, now, 30, problems, alerts?.items, webhook?.items);
+  if (alertsOnly) return alertCenter(data.records, notice, allowInvestigation, hasData);
   const trend: Trend = { data, now, incomplete, available: hasData, sources: [] };
   if (incident.coverage === "complete" || incident.coverage === "partial") trend.sources.push("incident");
   if (problems.length || zabbixSources.some(item => item.hasSnapshot)) trend.sources.push("zabbix");
@@ -218,14 +223,14 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
     window => overviewHref(query, { trendDays: String(window) })) + (alertCoverage.length
     ? `<p class="overview-chart-note">Alertmanager 从 ${new Date(Math.min(...alertCoverage) * 1000).toLocaleString("zh-CN")} 起有平台采集记录。</p>` : "");
   const recentTotal = () => filterRecent(data.records, query).length;
-  const renderRecords = () => renderRecent(data.records, query, canReadIncidents, incomplete, hasData);
+  const renderRecords = () => renderRecent(data.records, query, canReadIncidents, incomplete, hasData, allowInvestigation);
   const html = `<section class="unified-overview" aria-label="诊断概况">
     ${renderScope(catalog, query, severity, canReadZabbix, sourceScopes)}${notice}${renderMetrics(counts, query, severity)}
     <div class="overview-analytics">
       <section class="panel overview-trend" data-overview-trend aria-labelledby="overview-trend-title">${renderWindow(days)}</section>
       ${renderDistribution(counts, query, severity, incomplete)}
     </div>
-    <div data-overview-record-page>${renderRecords()}</div>
+    <div role="status" tabindex="-1" data-alert-feedback></div><div data-overview-record-page>${renderRecords()}</div>
   </section>`;
   return { html, bind: (root: HTMLElement, lifetime: AbortSignal) => {
     bindUnifiedOverview(root, trend, query, renderWindow, renderRecords, recentTotal);
@@ -235,6 +240,7 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
       const row=data.records[Number(el?.dataset.agentRecent)];
       if(el&&row)el.dispatchEvent(new CustomEvent("assistant-record",{bubbles:true,detail:recentTarget(row)}));
     },{signal:lifetime});
+    if (section) bindStart(section, data.records, lifetime);
     if (section) bindHealthInvestigation(section, data.records, lifetime, query);
   } };
 }
@@ -296,7 +302,7 @@ function renderDistribution(data: Overview | undefined, query: URLSearchParams, 
   </section>`;
 }
 
-function renderRecent(rows: Overview["records"], query: URLSearchParams, canReadIncidents: boolean, incomplete: boolean, available: boolean,
+function renderRecent(rows: Overview["records"], query: URLSearchParams, canReadIncidents: boolean, incomplete: boolean, available: boolean, allowInvestigation: boolean,
 ) {
   const eventQuery = new URLSearchParams(query);
   for (const key of ["trendDays", "source", "recent", "alertRecent", "recentPage", "recentPageSize", ...recentFilters]) eventQuery.delete(key);
@@ -319,7 +325,7 @@ function renderRecent(rows: Overview["records"], query: URLSearchParams, canRead
       `<button type="button" class="problem" data-recent-record="${index}" aria-label="${escapeHtml(row.title)}，${escapeHtml(recordTarget(row))}">${escapeHtml(row.title)}</button>`;
     const ai = row.source === "incident" ? "事件 RCA" : "AI 调查";
     return `<div class="record" role="listitem">
-      <div class="recent-title">${title}</div><div class="chips">${recordTags(row)}</div>
+      <div class="recent-title">${title}${startAction(row,index,allowInvestigation)}</div><div class="chips">${recordTags(row)}</div>
       <div class="recent-target">${escapeHtml(recordTarget(row))}</div><div class="origin">${origin}</div>
       <div class="time"><time datetime="${escapeHtml(row.observed)}">${escapeHtml(date[0])}<small>${escapeHtml(date[1])}</small></time></div>
       <div class="actions"><button type="button" class="btn" data-recent-record="${index}">查看详情</button>

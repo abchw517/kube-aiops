@@ -2378,6 +2378,78 @@ paths:
           required: false
           schema:
             type: string
+  /api/v1/diagnostics/investigations:
+    post:
+      tags: [Incidents]
+      operationId: startInvestigation
+      summary: 从已授权告警创建或复用调查
+      security:
+        - PortalSession: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertReference'
+      responses:
+        '202':
+          description: 当前调查进度
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Investigation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: 告警已变化、归属缺失或幂等键冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/diagnostics/investigations/{id}:
+    get:
+      tags: [Incidents]
+      operationId: getInvestigation
+      summary: 查询调查与关联的 RCA 任务
+      security:
+        - PortalSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 当前调查进度
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Investigation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/health/{source}/{sourceId}/{id}/investigate:
     post:
       tags: [Incidents]
@@ -5222,6 +5294,34 @@ components:
         - P1
         - P2
         - P3
+    AlertReference:
+      type: object
+      required: [source, sourceId, id, occurrence]
+      properties:
+        source:
+          type: string
+          enum: [alertmanager, webhook]
+        sourceId:
+          type: string
+        id:
+          type: string
+        occurrence:
+          type: string
+          format: date-time
+    Investigation:
+      type: object
+      required: [investigationId, incidentId, state, reused]
+      properties:
+        investigationId:
+          type: string
+        incidentId:
+          type: string
+        state:
+          type: string
+        runId:
+          type: string
+        reused:
+          type: boolean
     Incident:
       type: object
       required:

@@ -2167,6 +2167,9 @@ async function assertRemainingDiagnosticPages(cdp) {
       return document.querySelector(".overview-trend-bars .overview-series-alertmanager").getBoundingClientRect().height;
     })()` });
   if (!alertBar.result?.value) throw new Error("Alertmanager column did not render under CSP");
+  await assertPage(cdp, `${origin}/#/diagnostics/alerts`, text=>text.includes("GatewayErrors")&&text.includes("一键分析"),"Alert investigation entry missing");
+  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-alert-investigate]").click()' });
+  await assertDOM(cdp, 'location.hash.includes("fixture-p1/rca?run=fixture-rca") && !!document.querySelector("[data-rca-extensions]")',"Investigation failed to open RCA");
 
   await assertPage(cdp, `${origin}/#/diagnostics/policies`, (text) => text.includes("新增诊断策略") && text.includes("暂无诊断策略"), "Policy page did not load");
   await cdp.send("Runtime.evaluate", { expression: `(() => {

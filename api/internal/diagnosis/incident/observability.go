@@ -53,6 +53,7 @@ type ObservabilityDashboard struct {
 }
 
 type ObservabilityAlert struct {
+	TargetPod      string              `json:"targetPod,omitempty"`
 	JavaSuggestion bool                `json:"javaSuggestion,omitempty"`
 	JavaTarget     *javaruntime.Target `json:"javaTarget,omitempty"`
 	SourceID       string              `json:"sourceId,omitempty"`
@@ -282,6 +283,7 @@ func (s *Server) readObservability(ctx context.Context, d ObservabilitySource, c
 		}
 		if full || len(allowed.Alerts) < 5 {
 			if !full || alert.State != "active" {
+				alert.TargetPod = ""
 				alert.JavaTarget = nil
 			}
 			allowed.Alerts = append(allowed.Alerts, alert)
@@ -454,7 +456,7 @@ func readObservabilityAlerts(d ObservabilitySource, body []byte, full bool) (Obs
 			result.Suppressed++
 		}
 		if (row.Status.State == "active" || d.IncludeSuppressed) && (full || len(result.Alerts) < 5) {
-			result.Alerts = append(result.Alerts, ObservabilityAlert{ID: id, Title: row.Labels["alertname"], State: row.Status.State, Severity: level,
+			result.Alerts = append(result.Alerts, ObservabilityAlert{TargetPod: row.Labels["pod"], ID: id, Title: row.Labels["alertname"], State: row.Status.State, Severity: level,
 				RawSeverity: raw, StartedAt: start, Scope: d.Scope, Namespace: row.Labels["namespace"], JavaTarget: alertJavaTarget(d.Scope, row.Labels)})
 		}
 	}

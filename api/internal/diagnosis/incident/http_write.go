@@ -1,6 +1,7 @@
 package incident
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -158,16 +159,38 @@ func (s *Server) collect(w http.ResponseWriter, r *http.Request, p identity.Prin
 	if i.Status == Closed {
 		return ErrConflict
 	}
+	signals, sources, err := s.collectSignals(ctx, i)
+	if err != nil {
+		return err
+	}
+	current, err := s.Authenticate(ctx, r)
+	if err != nil || current.Subject != p.Subject || current.Provider != p.Provider {
+		return httpError{401, "AUTHENTICATION_REQUIRED", "请登录后继续。"}
+	}
+	for _, code := range []string{ReadPermission, CorrelatePermission, EvidencePermission} {
+		if err := s.require(ctx, current, code, i.Scope, false); err != nil {
+			return err
+		}
+	}
+	updated, err := s.Store.Correlate(ctx, i.ID, p.Subject, version, signals, sources, nowUTC())
+	if err != nil {
+		return err
+	}
+	responseItem(w, updated, http.StatusOK)
+	return nil
+}
+
+func (s *Server) collectSignals(ctx context.Context, i Incident) ([]Signal, []correlation.SourceStatus, error) {
 	bundle, err := s.Collect(ctx, i)
 	if err != nil {
-		return upstream
+		return nil, nil, upstream
 	}
 	bundle, err = sanitizer.DefaultCorrelation().CorrelationBundle(bundle)
 	if err != nil {
-		return upstream
+		return nil, nil, upstream
 	}
 	if bundle.Scope.Cluster != i.Scope.ClusterID || bundle.Scope.Namespace != i.Scope.Namespace || bundle.Scope.Resource != i.Resource {
-		return upstream
+		return nil, nil, upstream
 	}
 	signals := make([]Signal, 0, len(bundle.Signals))
 	windowStart, _ := time.Parse(time.RFC3339Nano, bundle.Window.Start)
@@ -192,21 +215,7 @@ func (s *Server) collect(w http.ResponseWriter, r *http.Request, p identity.Prin
 		}
 		signals = append(signals, Signal{Key: key, State: "observed", First: first, Last: last, Value: signal})
 	}
-	current, err := s.Authenticate(ctx, r)
-	if err != nil || current.Subject != p.Subject || current.Provider != p.Provider {
-		return httpError{401, "AUTHENTICATION_REQUIRED", "请登录后继续。"}
-	}
-	for _, code := range []string{ReadPermission, CorrelatePermission, EvidencePermission} {
-		if err := s.require(ctx, current, code, i.Scope, false); err != nil {
-			return err
-		}
-	}
-	updated, err := s.Store.Correlate(ctx, i.ID, p.Subject, version, signals, bundle.Sources, nowUTC())
-	if err != nil {
-		return err
-	}
-	responseItem(w, updated, http.StatusOK)
-	return nil
+	return signals, bundle.Sources, nil
 }
 
 func (s *Server) merge(w http.ResponseWriter, r *http.Request, p identity.Principal) error {
