@@ -4,6 +4,8 @@
 
 部署基础服务后，可按需 [接入多个集群](#在控制台接入-kubernetes-集群)、[配置数据源](#配置可观测性来源) 和 [部署 HolmesGPT](#部署-holmesgpt)。API 和 Web 的 Docker 构建均以仓库根目录为上下文。
 
+[V3 调查、工具、CLI、企微和备份](#v3-rollout)
+
 ## 0. 验证 Portal Demo
 
 在仓库根目录启动 Demo。尚未获取源码时，先执行第 1 节的克隆命令。Demo 使用简体中文样例数据，可在没有 kubeconfig、Kubernetes 集群和监控凭据的环境中运行。
@@ -1089,3 +1091,90 @@ scrape_configs:
 ```
 
 `kube_aiops_java_runtime_session_records` 按有限的状态标签统计 SQLite 保留的会话记录，终态值可随数据维护变化。另有最长 STOPPING 时间、已过期未结束会话数和未过期证据数。将[告警规则](../config/prometheus/java-runtime-rules.yaml)纳入 Prometheus 的 `rule_files`，部署前执行 `promtool check rules config/prometheus/java-runtime-rules.yaml`。
+
+<a id="v3-rollout"></a>
+
+## V3 增量部署与回退
+
+本节描述本次开发分支的实现。离线原型中的双向机器人、通用写操作、自动变更和多写数据库仍属于规划。首次启用前备份整个旧版数据卷和独立密钥，记录现网镜像摘要。新版检查工具需要 V3 表结构，不能用于升级前的旧库。继续使用单个 SQLite 写实例。先在隔离环境运行，API 升级完成后更新同一提交构建的 Web。旧 API 缺少 `alertInvestigations` 标记时，Web 隐藏一键分析按钮。
+
+### P0　告警调查
+
+1. 核对告警源绑定的环境、业务、集群、命名空间。Alertmanager 使用活动快照，失败或超过 180 秒未同步时停止建单。若带 Pod 标签，服务端核对对象。Webhook 使用启用来源的 firing 记录。没有确定对象时只按已授权命名空间采集，不推测 Pod。主机型 Zabbix 保留 AI 调查。
+2. 赋予数据源读取、健康调查、故障创建和读取、证据读取与采集、RCA 读取和运行权限。另按职责分配复核、回执与知识发布权限。已有 `DIAGNOSTIC_INCIDENT_ENVIRONMENTS` 继续生效。新增 `DIAGNOSTIC_INVESTIGATION_BUSINESSES` 为空时沿用权限范围，灰度可填 `orders,payment`，临时关闭可填不匹配任何业务 ID 的 `!`。变更启动配置后重启。既有 RCA 队列与人工流程不受新入口开关影响。
+3. 在“诊断控制台 → 告警中心”搜索、过滤并点“一键分析”。客户端只提交原始记录标识和发生时间。`POST /api/v1/diagnostics/investigations` 使用 Portal 会话、同源 Origin 与 `Idempotency-Key`，返回 202。再次请求同一发生周期、范围、资源会复用记录。不同请求复用同一个人请求键会返回冲突。`GET /api/v1/diagnostics/investigations/{id}` 查询任务与 runId。RCA 详情可查看调查 ID。
+4. 调查使用 60 秒认领租约、30 秒采集预算，最多选取 12 条近 30 分钟内的指标、日志或 Kubernetes 事件，交给原有 Holmes 多候选队列。无证据、模型缺失、授权变化时停止，保留事件并提示原因。在详情手动补采，再发起新分析。评审和验证回执仍走原流程。只有验证通过才可按已验证案例沉淀，草稿仍要由知识负责人发布。
+
+### P1　扩展工具与知识导入
+
+可选启动项 `DIAGNOSTIC_BRIDGES_FILE` 指向只读挂载的 Secret JSON 文件。配置每个环境、业务、集群和命名空间下各类工具的单一 HTTPS 适配器。下例仅描述格式，不包含可用凭据。
+
+```json
+[{"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"kind":"queue","endpoint":"https://adapter.example.invalid/readonly/queue","bearer":"REPLACE_FROM_SECRET"}]
+```
+
+适配器接收 POST JSON，字段为 `scope,kind,resourceId,resource,anchor`。必须在适配器端再次校验授权范围。返回相同 scope 和 resourceId、固定的 metric、非负整数 value 及 RFC3339 observedAt。下面示例中的资源 ID 和时间由适配器按实际请求和观测生成。
+
+```json
+{"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"resourceId":"REQUEST_RESOURCE_ID","metric":"consumerLag","value":12,"observedAt":"2026-12-17T06:00:00Z"}
+```
+
+| kind | metric | 语义 |
+| --- | --- | --- |
+| trace | slowSpans | 慢调用数 |
+| topology | impactedDependencies | 受影响依赖数 |
+| database | waitingConnections | 等待连接数 |
+| queue | consumerLag | 消费积压 |
+| cache | blockedClients | 阻塞客户端数 |
+| change | recentReleases | 近期发布次数 |
+
+仅在用户发起且拥有采集权限的调查中读取。单次 3 秒、合计 4 秒、响应上限 8 KiB，拒绝重定向、未知字段、跨范围、未来或超过 30 分钟的值。失败标记本次不可用，其他证据保留。线索按 runId 固化，提供给 Holmes 辅助判断，不增加主证据分数。未配置工具和 Arthas 会话桥仍预留，Arthas 独立工作台照常使用。适配器需要由运维方部署并配置出口限制。
+
+运维知识库继续支持 Markdown、TXT、DOCX 和原 `pages/next` 目录。新增自建 Wiki 导出格式如下，目录地址沿用现有 Basic Auth 与来源约束。
+
+```json
+{"format":"storage-v1","results":[{"id":"42","title":"队列排障","body":{"storage":{"value":"<p>核对消费延迟与发布窗口</p>"}},"_links":{"webui":"/pages/42"}}],"_links":{"next":""}}
+```
+
+每批最多 100 页、2 MiB，下一页需保持同源同路径。正文转换为纯文本并进入既有脱敏、候选与审核流程。不直接接收任意第三方产品 API，需由出口提供上述格式。
+
+### P2　Agent、CLI 与 MCP
+
+Agent 读完源告警后可跳转精确记录，写入动作在告警中心由用户确认。在“AI 服务 → MCP 服务端”启用并单独授权 `search_alerts_v2` 和 `get_investigation`。旧令牌不会自动获得新工具。只返回授权业务下的活动摘要或调查状态、候选支持度与回执状态。`partial=true` 表示结果被截断或来源不完整。旧 `list_alerts` 仍仅包含 Webhook。CLI 使用平台 HTTPS 根地址，令牌存储在受限文件中，成功输出 JSON。
+
+```bash
+go build -o .build/kube-aiops ./api/cmd/kube-aiops
+export KUBE_AIOPS_URL=https://aiops.example.invalid
+export KUBE_AIOPS_TOKEN_FILE=/run/secrets/aiops/mcp-token
+.build/kube-aiops tools
+.build/kube-aiops alerts active
+.build/kube-aiops alerts list
+.build/kube-aiops incidents list
+.build/kube-aiops incidents get INCIDENT_ID
+.build/kube-aiops investigations get INVESTIGATION_ID
+```
+
+### P3　通知与签收
+
+“故障详情 → 通知与签收”显示最近 20 条。创建、RCA 完结（含失败）、方案复核和回执更新在原事务内写入站内记录。持有故障更新权限的人员可以签收。签收单独审计，保持故障和复核版本不变。仅在明确配置 `DIAGNOSTIC_WECOM_FILE` 时启用企微外发。将下列 JSON 通过 Secret 只读挂载，禁止提交真实地址。
+
+```json
+[{"scope":{"environmentId":"prod","businessId":"orders","clusterId":"ack-prod","namespace":"orders"},"endpoint":"https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=REPLACE_FROM_SECRET"}]
+```
+
+同一范围仅一个路由。只发送事件编号和阶段，无故障正文、模型结论与凭据。仅 HTTP 200 且 errcode 为 0 视为已受理。最多尝试三次，失败后等待 1、2 分钟。网络超时可能重复送达。关闭或轮换路由后旧队列不会发往新群。签收独立于外发，不能用作自动处置许可。本次未开通企微双向应用回调、钉钉、短信和电话等通道。
+
+### P4　SQLite 状态、备份与恢复演练
+
+```bash
+go build -o .build/kube-aiops-db ./api/cmd/kube-aiops-db
+.build/kube-aiops-db status /data/portal.db
+.build/kube-aiops-db backup /data/portal.db /backup/portal-v3.db
+.build/kube-aiops-db verify /backup/portal-v3.db SHA256_FROM_BACKUP
+.build/kube-aiops-db restore /backup/portal-v3.db SHA256_FROM_BACKUP /restore/portal-rehearsal.db
+.build/kube-aiops-db status /restore/portal-rehearsal.db
+```
+
+使用实际路径及备份输出的 SHA-256。备份采用 SQLite VACUUM INTO，只读打开源库。确认目录存在且支持硬链接。目标必须为新文件。快照权限 0600，含敏感业务与账户数据，需加密保存，将摘要独立留存。工具检查完整性、外键、调查关联、队列及失败计数。单独备份密钥、挂载的文件与外部对象。验证时在隔离目录操作，恢复库首次启动前先阻断模型、通知和生产网络，核对 pending、sending、running 任务，避免向真实群重复发送。恢复命令只创建文件，不会切库。
+
+**回退**　关闭新入口并停外发，等待任务收敛，记录仍在运行的 ID。停写并归档现状，配套回退 Web 和 API 镜像。若必须回退数据，先在隔离目录验证升级前快照和密钥并评估新增数据差异，经变更流程切换数据卷。不得让两个实例同时写入同一数据库。MySQL、PostgreSQL、分布式存储及多写 HA 需要各自的迁移与回放测试。

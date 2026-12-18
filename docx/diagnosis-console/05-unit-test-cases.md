@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3 迭代实现 · 告警调查与复核**　TestInvestigationConcurrent 验证百次并发去重。TestInvestigationNoEvidence 验证证据为空停止。TestDelivery 验证签收与受理独立。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
 ## 告警到事件 RCA · DC-UT100 · V3 规划
 
 离线重投演示信号两次，只有一条事件。撤掉 E1 后核对剩余合格候选。模拟模型不可用、412 与退回。unknown 不得生成草稿，verified 后可生成。现场另测真实数据、权限和并发。

@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3 迭代实现 · 告警调查与复核**　incident/investigation.go 负责认领，bridge.go 固化线索，delivery.go 处理通知。沿用原评分、审核与发布。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
 ## 告警到事件 RCA · DC-T100 · V3 规划
 
 P0 在 incident 域增加调查关联与查询，复用 rca_store、rca_workflow 和现有队列。接通 Webhook 与告警读模型，补来源去重、版本冲突和超时恢复测试。P1 接入受控工具证据。

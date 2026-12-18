@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3 迭代实现 · 运维知识治理**　storage_directory.go 只做目录转换。同步凭据、授权、同源分页和修订仍由现有 Wiki 流程处理。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
 ## 已验证案例与 Wiki 同步 · OK-T100 · V3 规划
 
 P0 复用 SavedConclusion、KnowledgeSummary、wiki_files 与 wiki_sync。P1 补来源 ACL、差异比较、失败页重试与引用撤回。隔离文档内容和模型指令。

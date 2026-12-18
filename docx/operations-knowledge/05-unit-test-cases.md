@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3 迭代实现 · 运维知识治理**　TestStorageExport 验证纯文本、分页、未知空目录拒绝、缺失正文与上限。既有 Wiki 测试覆盖原目录。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
 ## 已验证案例与 Wiki 同步 · OK-UT100 · V3 规划
 
 本地用 TXT 输入提交候选。重复同步两次核对跳过数。已退回内容不可检索，确认已验证方案后发布可定位来源。现场另验 DOCX 解析和外部平台增量权限。

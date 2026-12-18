@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3 迭代实现 · 访问与可恢复性**　TestCLI 验证 HTTPS 与工具参数，TestDelivery 验证签收权限与重试，TestSnapshot 验证 WAL、摘要和防覆盖。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
 ## 统一 Agent、消息与访问治理 · SM-UT100 · V3 规划
 
 校验三个只读工具的消息结构。跨通道复查相同告警不重复创建任务。演练绑定禁用、通知失败重试、未签收升级、角色撤权和审计检索。现场另验签名、凭据、限流和真实回执。

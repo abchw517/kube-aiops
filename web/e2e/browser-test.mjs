@@ -1781,6 +1781,7 @@ async function assertRemainingDiagnosticPages(cdp) {
     form.requestSubmit();
   })()` });
   await assertText(cdp, (text) => text.includes("探针失败需要核查容器状态") && text.includes("已核对发布记录"), "RCA result missing");
+  await assertText(cdp, text => text.includes("消费积压") && text.includes("不计入支持度"),"RCA context not shown");
   await assertDOM(cdp, `document.querySelector("[data-rca-extensions]")?.textContent.includes("Kafka") &&
     document.querySelector("[data-comparison]")?.textContent.includes("支持度 50")`, "RCA comparison or extension slots missing");
   await cdp.send("Runtime.evaluate", {expression: `(() => {
@@ -1803,6 +1804,9 @@ async function assertRemainingDiagnosticPages(cdp) {
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-rca-task] a[href*="evidence="]').click()` });
   await assertText(cdp, (text) => text.includes("故障时间线") && text.includes("Unhealthy"), "RCA reference did not open the matching evidence");
 
+  await assertText(cdp,text=>text.includes("企微已受理"),"Delivery status missing");
+  await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-notice-ack]").click()'});
+  await assertText(cdp,text=>text.includes("local:admin 已签收"),"Operator ack missing");
   await assertPage(cdp, `${origin}/#/diagnostics?source=incident`, text => text.includes("订单服务故障") &&
     text.includes("最近诊断"), "Recent incident entry did not load");
   await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-recent-ai]").click()'});
@@ -3159,8 +3163,7 @@ async function assertDOM(cdp, expression, failureMessage) {
     if (response.result?.value === true) return;
     await sleep(100);
   }
-  const debug = await cdp.send("Runtime.evaluate",{expression:'[location.hash,document.body.innerText.slice(-500)]',returnByValue:true});
-  throw new Error(failureMessage + JSON.stringify(debug.result?.value));
+  throw new Error(failureMessage);
 }
 
 function sleep(milliseconds) {

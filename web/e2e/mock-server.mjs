@@ -76,6 +76,7 @@ let adminSession = false;
 let incidentMode = false;
 let incidentFixture;
 let rcaFixture;
+let noticeAcknowledged = false;
 let datasourceFixture;
 let zabbixSourceFixture;
 let observabilityFixture;
@@ -926,9 +927,17 @@ async function incidents(request, response, url) {
   }
   if (!incidentFixture) return json(response, 404, { error: { message: "missing fixture" } });
   const pathToIncident = "/incidents/fixture-p1";
+  if (path === `${pathToIncident}/deliveries/test-notice/ack` && method === "POST") {
+    if (noticeAcknowledged) return json(response,409,{});
+    noticeAcknowledged = true;
+    return json(response,200,{acknowledged:true});
+  }
   if (path === pathToIncident && method === "GET") {
     return json(response, 200, {
       incident: incidentFixture, version: incidentFixture.version,
+      investigationId:"job1",
+      deliveries:[{id:"test-notice",kind:"created",created:incidentFixture.firstSeen,state:"accepted",attempts:1,
+        ...(noticeAcknowledged ? {ackBy:"local:admin",ackAt:incidentFixture.firstSeen}:{})}],
       extensions: [{id:"queue",name:"消息队列",provider:"Kafka",purpose:"堆积",state:"reserved"}],
       actions: { update: true, evidence: true, correlate: true, split: true,
         topology: true, topologyWrite: true, rca: { read: true, run: true, cancel: true, save: true, compare: true, review: true, record: true } },
@@ -969,7 +978,8 @@ async function incidents(request, response, url) {
     const body = await readIncidentBody(request);
     if (!request.headers["idempotency-key"] || !body.evidenceIds.includes(evidence.id)) return json(response, 400, {});
     rcaFixture = {
-      id: "fixture-rca", incidentId: incidentFixture.id, state: "succeeded", version: 3, actor: "local:admin",
+      id: "fixture-rca", incidentId: incidentFixture.id, state: "succeeded",
+      contextFacts:[{kind:"queue",metric:"consumerLag",state:"observed",value:16,observedAt:incidentFixture.firstSeen}], version: 3, actor: "local:admin",
       createdAt: incidentFixture.firstSeen, observation: body.observation, evidence: [evidence],
       revisions: [{ version: 3, actor: "模型", at: incidentFixture.firstSeen,
         conclusion: { state: "supported", judgment: "探针失败需要核查容器状态", references: [evidence.id], gaps: "确认重启次数", next: "查看容器状态" } }],

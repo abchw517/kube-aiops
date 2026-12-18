@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3 迭代实现 · 统一入口**　alert-center.ts 和 unified-overview.ts 共用启动逻辑，优先依赖 API 能力声明。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
 ## 五模块统一工作区 · PC-T100 · V3 规划
 
 P0 基于 page-registry、portal-navigation 和 app 增补告警中心与任务深链接，兼容事件详情书签。维护共享场景和离线打包，增加窄屏功能导航及键盘检查。

@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3 迭代实现 · 数据源与工具**　DIAGNOSTIC_BRIDGES_FILE 由部署侧只读挂载。尚未接通直接操作云账号及 Arthas 会话的桥。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
 ## 来源与工具适配 · RM-T100 · V3 规划
 
 P0 复用 webhook、observability 和目录接口，确认资源唯一键。P1 增加发现、收集、归一化与样例回放。P2 针对事务库和对象存储执行恢复演练。
