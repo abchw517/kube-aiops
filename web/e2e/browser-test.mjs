@@ -214,11 +214,22 @@ try {
     })()`});
     await assertText(cdp, text => text.includes("已启用") && text.includes("0 项开放工具"), "MCP service did not enable");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
-      document.querySelector('[data-mcp-publish] input').click();
+      document.querySelector('[data-mcp-publish] input[value="investigate_alert"]').click();
       document.querySelector('[data-mcp-server="publish"]').click();
       document.querySelector('[data-mcp-server="confirm"]').click();
     })()`});
     await assertText(cdp, text => text.includes("1 项开放工具"), "MCP server did not publish the selected tool");
+    await cdp.send("Runtime.evaluate", {expression: `document.querySelector('[data-mcp-server="issue"]').click()`});
+    await assertDOM(cdp, `document.querySelector('dialog[open] input[name="actor"]')?.disabled`, "Executor was enabled by default");
+    await cdp.send("Runtime.evaluate", {expression: `document.querySelector('dialog[open] input[value="investigate_alert"]').click()`});
+    await assertDOM(cdp, `document.querySelector('dialog[open] input[name="actor"]')?.validity.valueMissing`, "Investigation grant did not require an operator");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      const form = document.querySelector('dialog[open] form');
+      for (const [key,value] of Object.entries({name:"cli",environmentId:"prod",businessId:"ops",actor:"operator"})) form.elements.namedItem(key).value=value;
+      form.requestSubmit();
+    })()`});
+    await assertDOM(cdp, `document.querySelector('dialog[open] textarea')?.value === 'test-only-operator-token'`, "Scoped investigation grant did not include the operator");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("dialog[open] [data-ai-close]").click()'});
     await assertPage(cdp,"http://127.0.0.1:4173/#/ai", text => text.includes("第三方诊断模型"), "AI model configuration did not survive MCP navigation");
 
     await cdp.send("Runtime.evaluate", {expression: `(() => {
@@ -1435,7 +1446,9 @@ async function submitIncidentForm(cdp) {
     form.elements.clusterId.value = "local";
     form.elements.clusterId.dispatchEvent(new Event("change"));
   })()` });
-  await assertText(cdp, (text) => text.includes("default"), "Incident form did not load namespaces");
+  // Another incident in the directory can already mention "default".
+  await assertDOM(cdp, `!!document.querySelector('[data-incident-create] select[name="namespace"]:enabled option[value="default"]')`,
+    "Incident form did not load namespaces");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const form = document.querySelector("[data-incident-create]");
     form.elements.namespace.value = "default";

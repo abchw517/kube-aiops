@@ -13,7 +13,7 @@ const longRegistryURL = `https://registry.example.com/v2/library/${"registry-pat
 let aiConnection;
 const modelRegistry = {version: 0, defaultId: "", items: []};
 let aiBinding;
-const mockMCP = { endpoint: "/api/v1/mcp", version: 0, enabled: false, tools: [], catalogue: [{name:"get_incident_summary",description:"查询故障摘要"}], grants: [] };
+const mockMCP = { endpoint: "/api/v1/mcp", version: 0, enabled: false, tools: [], catalogue: [{name:"get_incident_summary",description:"查询故障摘要"},{name:"investigate_alert",description:"发起调查"}], grants: [] };
 const mockMCPConnections = [];
 const fixtureMCPClient = {id:"grafana-mcp",version:1,data:{name:"Grafana MCP",provider:"Grafana",target:"grafana",environmentId:"production",businessId:"ops",runtime:"holmes-pilot",tools:["list_dashboards"]}};
 
@@ -540,6 +540,10 @@ createServer(async (request, response) => {
     if (input.version !== mockMCP.version) return json(response, 409, {});
     if (input.action === "toggle") mockMCP.enabled = input.enabled;
     else if (input.action === "publish") mockMCP.tools = input.tools;
+    else if (input.action === "issue" && input.actor === "operator" && input.tools?.join() === "investigate_alert") {
+      mockMCP.version++;
+      return json(response, 200, {token:"test-only-operator-token"});
+    }
     else return json(response, 400, {});
     mockMCP.version++;
     return json(response, 200, {saved:true});

@@ -4,7 +4,7 @@ import { aiDialogMarkup, dialogFooter, pill } from "./workspace.ts";
 
 const endpoint = "/api/v1/admin/mcp-server";
 type Tool = { name: string; description: string };
-type Grant = { actor?:string; id: string; name: string; environmentId: string; businessId: string; tools: string[]; expiresAt: string };
+type Grant = { actor?: string; id: string; name: string; environmentId: string; businessId: string; tools: string[]; expiresAt: string };
 type Settings = { endpoint: string; version: number; enabled: boolean; tools: string[]; catalogue: Tool[]; grants: Grant[] };
 
 const action = (id: string, label: string, tone = "small") =>
@@ -110,19 +110,32 @@ export function bindMCPServer(root: HTMLElement, page: Awaited<ReturnType<typeof
     aiDialog(dialog, "签发令牌", `<form class="ai-form"><div class="dialog-body">
       <label>令牌名称<input name="name" required maxlength="100"></label>
       <div class="grid-2"><label>环境 ID<input name="environmentId" required></label><label>业务 ID<input name="businessId" required></label></div>
-      <label>调查执行账号 ID<input name="actor" placeholder="仅授权 investigate_alert 时必填"></label><p class="binding-note">使用专用非管理员账号，按该账号的实时权限执行。</p><label>有效天数<input name="days" type="number" min="1" max="90" value="7" required></label>
+      <label>有效天数<input name="days" type="number" min="1" max="90" value="7" required></label>
       <fieldset class="group"><legend>授权工具</legend>${catalog.map(tool => toolOption(tool)).join("")}</fieldset>
+      <div data-executor hidden><label>调查执行账号 ID<input name="actor" placeholder="填写非管理员运维账号 ID" disabled></label>
+        <p class="binding-note">发起调查会创建或复用故障并消耗模型资源。系统会在执行时核对该账号的权限。</p></div>
       <p role="status" class="feedback"></p></div>${dialogFooter('<button type="submit" class="btn primary">签发</button>')}</form>`);
     const form = dialog.querySelector("form");
     const button = form?.querySelector<HTMLButtonElement>('[type="submit"]');
     const status = form?.querySelector('[role="status"]');
     if (!form || !button || !status) return;
+    const investigate = form.querySelector<HTMLInputElement>('input[value="investigate_alert"]');
+    const actor = form.querySelector<HTMLInputElement>('input[name="actor"]');
+    const executor = form.querySelector<HTMLElement>("[data-executor]");
+    if (investigate && actor && executor) {
+      const updateExecutor = () => {
+        executor.hidden = actor.disabled = !investigate.checked;
+        actor.required = investigate.checked;
+      };
+      investigate.onchange = updateExecutor;
+      updateExecutor();
+    }
     form.onsubmit = event => {
       event.preventDefault();
       const fields = new FormData(form);
       void showResult(button, status, async () => {
         const { token } = await write<{token: string}>({
-          action: "issue", actor: fields.get("actor"), name: fields.get("name"), environmentId: fields.get("environmentId"), businessId: fields.get("businessId"),
+          action: "issue", actor: fields.get("actor") ?? "", name: fields.get("name"), environmentId: fields.get("environmentId"), businessId: fields.get("businessId"),
           days: Number(fields.get("days")), tools: fields.getAll("tools"),
         });
         aiDialog(dialog, "保存新令牌", `<div class="dialog-body"><label>访问令牌<textarea readonly rows="2">${h(token)}</textarea></label>
