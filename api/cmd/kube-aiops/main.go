@@ -16,7 +16,7 @@ import (
 )
 
 const protocol = "2025-06-18"
-const usage = "kube-aiops tools | alerts list | incidents list | incidents get ID | investigations get ID\n设置 KUBE_AIOPS_URL 和 KUBE_AIOPS_TOKEN_FILE。"
+const usage = "kube-aiops tools | alerts list | alerts active | incidents list | incidents get ID | investigations get ID\n设置 KUBE_AIOPS_URL 和 KUBE_AIOPS_TOKEN_FILE。"
 
 func main() {
 	args := os.Args[1:]
@@ -37,6 +37,8 @@ func run(ctx context.Context, args []string, base, file string, transport http.R
 	a := map[string]string{}
 	switch {
 	case len(args) == 1 && args[0] == "tools":
+	case len(args) == 2 && args[0] == "alerts" && args[1] == "active":
+		name = "search_alerts_v2"
 	case len(args) == 2 && args[1] == "list" && (args[0] == "alerts" || args[0] == "incidents"):
 		name = "list_" + args[0]
 	case len(args) == 3 && args[1] == "get" && (args[0] == "incidents" || args[0] == "investigations"):

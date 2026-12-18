@@ -63,7 +63,11 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 	automation := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_POLICY_ENVIRONMENTS"), func(r rune) bool { return r == ',' || r == ' ' })
 	zabbix := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_ZABBIX_ENDPOINTS"), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 	assets := assetmeta.New(os.Getenv("DIAGNOSTIC_CREDENTIALS_DIR"), zabbix)
+	businesses := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_INVESTIGATION_BUSINESSES"), func(r rune) bool { return r == ',' || r == ' ' })
 	server := &incident.Server{
+		InvestigationEnabled: func(scope incident.Scope) bool {
+			return len(businesses) == 0 || slices.Contains(businesses, scope.BusinessID)
+		},
 		Observability:       configureObservability(store, o),
 		Zabbix:              configureZabbix(store, admin, assets, o, allowedEnvironment),
 		IngressScopeAllowed: scopeActive,

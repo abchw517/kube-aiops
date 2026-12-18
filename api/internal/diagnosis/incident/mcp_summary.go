@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
@@ -101,6 +102,8 @@ func (s *Server) MCPRead(ctx context.Context, tool, environment, business, id st
 			}
 		}
 		return out, nil
+	case "search_alerts_v2":
+		return s.activeAlerts(ctx, environment, business, allowed)
 	case "list_alerts":
 		rows, err := s.Store.db.QueryContext(ctx, `SELECT document FROM diagnostic_webhook_alert
 			WHERE started>=? AND json_extract(document,'$.scope.environmentId')=?
@@ -140,4 +143,94 @@ func (s *Server) MCPRead(ctx context.Context, tool, environment, business, id st
 	default:
 		return nil, errors.New("unknown MCP tool")
 	}
+}
+
+type activeAlert struct {
+	Source    string    `json:"source"`
+	SourceID  string    `json:"sourceId"`
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Severity  string    `json:"severity"`
+	StartedAt time.Time `json:"startedAt"`
+	Scope     Scope     `json:"scope"`
+}
+
+func (s *Server) activeAlerts(ctx context.Context, env, biz string, allowed func(Scope) bool) (any, error) {
+	out := []activeAlert{}
+	rows, err := s.Store.db.QueryContext(ctx, `SELECT a.document FROM diagnostic_webhook_alert a JOIN diagnostic_webhook w ON w.id=a.source_id
+ WHERE w.enabled=1 AND a.state='firing' AND json_extract(a.document,'$.scope.environmentId')=? AND json_extract(a.document,'$.scope.businessId')=? ORDER BY a.started DESC,a.id LIMIT 21`, env, biz)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw []byte
+		var a WebhookAlert
+		if err = rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(raw, &a); err != nil {
+			return nil, err
+		}
+		if a.State == "firing" {
+			out = append(out, activeAlert{"webhook", a.SourceID, a.ID, a.Title, a.Severity, a.StartedAt, a.Scope})
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if err = rows.Close(); err != nil {
+		return nil, err
+	}
+	partial := len(out) > 20
+	if s.Observability != nil {
+		sources, err := s.Store.obsRows(ctx, "WHERE enabled=1 AND kind='alertmanager' AND environment=? AND business=? ORDER BY synced DESC,id LIMIT 21", env, biz)
+		if err != nil {
+			return nil, err
+		}
+		if len(sources) > 20 {
+			sources = sources[:20]
+			partial = true
+		}
+		for _, d := range sources {
+			var entries []ObservabilityAlert
+			if d.Scope.Environment != env || d.Scope.Business != biz || d.Failed || d.SyncedAt <= 0 || !s.obsAllowed(d.ObservabilitySource) || json.Unmarshal(d.snapshot, &entries) != nil {
+				partial = true
+				continue
+			}
+			for _, a := range entries {
+				if a.State != "active" {
+					continue
+				}
+				ts, err := time.Parse(time.RFC3339Nano, a.StartedAt)
+				if err != nil {
+					partial = true
+					continue
+				}
+				out = append(out, activeAlert{"alertmanager", d.ID, a.ID, a.Title, a.Severity, ts, Scope{env, biz, d.Scope.Cluster, a.Namespace}})
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
+	visible := []activeAlert{}
+	for n, a := range out {
+		if len(visible) == 20 || n >= 100 {
+			partial = true
+			break
+		}
+		if a.Source == "alertmanager" {
+			ok, err := s.Observability.AlertNamespace(ctx, ObservabilityScope{env, biz, a.Scope.ClusterID}, a.Scope.Namespace)
+			if err != nil || !ok {
+				partial = true
+				continue
+			}
+		}
+		if !allowed(a.Scope) {
+			partial = true
+			continue
+		}
+		a.Title = sanitizer.WikiText(a.Title, 200)
+		visible = append(visible, a)
+	}
+	return map[string]any{"items": visible, "partial": partial}, ctx.Err()
 }

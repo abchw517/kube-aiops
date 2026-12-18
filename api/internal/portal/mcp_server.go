@@ -47,6 +47,7 @@ type exposedTool struct {
 
 var mcpCatalogue = []exposedTool{
 	{"list_incidents", "查询授权范围内的最近故障事件摘要，最多 20 条。"},
+	{"search_alerts_v2", "按授权业务读取活动 Webhook 和 Alertmanager 告警摘要，最多 20 条。"},
 	{"list_alerts", "查询近 90 天的已接收 Webhook 告警摘要，最多 20 条。"},
 	{"get_investigation", "按调查 ID 查询事件、任务状态和候选支持度，不返回证据原文。"},
 	{"get_incident_summary", "按故障 ID 查询授权范围内的故障摘要。"},

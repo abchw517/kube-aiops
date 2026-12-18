@@ -49,6 +49,9 @@ func (s *Server) registerInvestigations(mux *http.ServeMux) {
 }
 
 func (s *Server) investigationAccess(ctx context.Context, p identity.Principal, scope Scope) error {
+	if s.InvestigationEnabled != nil && !s.InvestigationEnabled(scope) {
+		return httpError{403, "INVESTIGATION_DISABLED", "当前业务未启用一键分析。"}
+	}
 	if !fullScope(scope) {
 		return httpError{409, "SCOPE_UNRESOLVED", "当前告警缺少业务、集群或命名空间归属，请先核对来源映射。"}
 	}
@@ -284,12 +287,19 @@ func (s *Server) prepareInvestigation(ctx context.Context, id, incidentID, occ s
 	}
 	// A completed enqueue survives a crash before the investigation row was updated.
 	var existing string
-	err = s.Store.db.QueryRowContext(ctx, `SELECT id FROM diagnostic_rca_run WHERE incident_id=? ORDER BY created_at DESC LIMIT 1`, item.ID).Scan(&existing)
+	err = s.Store.db.QueryRowContext(ctx, `SELECT id FROM diagnostic_rca_run WHERE incident_id=? AND requester=? AND request_key=? AND digest=?`, item.ID, who.Provider+"\x00"+who.Subject, "investigation-"+id, occ).Scan(&existing)
 	if err == nil {
 		return "queued", existing
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "unavailable", ""
+	}
+	if item.Version != 1 {
+		var collected bool
+		// A recovered worker can resume after its own successful evidence transaction.
+		if e := s.Store.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM diagnostic_rca_run WHERE incident_id=?)", item.ID).Scan(&collected); e != nil || collected {
+			return "event_changed", ""
+		}
 	}
 	signals, sources, err := s.collectSignals(ctx, item)
 	if err != nil {

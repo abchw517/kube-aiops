@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/abchw517/kube-aiops/api/internal/diagnosis/correlation"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 	"net/http/httptest"
 	"testing"
@@ -124,6 +125,15 @@ func TestInvestigationFromScopedAlertmanager(t *testing.T) {
 	}
 	result := decoded[investigation](t, request(), 202)
 	d := decoded[Detail](t, f.request("GET", "/incidents/"+result.IncidentID, "admin", "", "", ""), 200)
+	f.server.IngressScopeAllowed = func(context.Context, Scope) (bool, error) { return true, nil }
+	view, e := f.server.MCPRead(t.Context(), "search_alerts_v2", "prod", "ops", "")
+	if e != nil || len(view.(map[string]any)["items"].([]activeAlert)) != 1 {
+		t.Fatal("active alert", e)
+	}
+	view, e = f.server.MCPRead(t.Context(), "search_alerts_v2", "prod", "other", "")
+	if e != nil || len(view.(map[string]any)["items"].([]activeAlert)) != 0 {
+		t.Fatal("scope leak", e)
+	}
 	if d.InvestigationID != result.ID {
 		t.Fatal("lost investigation id")
 	}
@@ -132,5 +142,29 @@ func TestInvestigationFromScopedAlertmanager(t *testing.T) {
 	}
 	if request().Code == 202 {
 		t.Fatal("stale snapshot was accepted")
+	}
+}
+
+func TestInvestigationNoEvidence(t *testing.T) {
+	f, body := investigationFixture(t)
+	s := f.server
+	s.InvestigationEnabled = func(Scope) bool { return false }
+	if f.request("POST", "/investigations", "admin", body, "attempt", "").Code != 403 {
+		t.Fatal("rollout guard")
+	}
+	s.InvestigationEnabled = nil
+	s.CompareModel = func(context.Context, Incident, string, []byte) (string, error) { panic("insufficient evidence") }
+	s.Model = s.CompareModel
+	collect := s.Collect
+	s.Collect = func(ctx context.Context, i Incident) (correlation.CorrelationBundle, error) {
+		bundle, err := collect(ctx, i)
+		bundle.Signals = nil
+		return bundle, err
+	}
+	x := decoded[investigation](t, f.request("POST", "/investigations", "admin", body, "attempt", ""), 202)
+	s.processInvestigation(t.Context())
+	y := decoded[investigation](t, f.request("GET", "/investigations/"+x.ID, "admin", "", "", ""), 200)
+	if y.State != "needs_evidence" || y.RunID != "" {
+		t.Fatal(y)
 	}
 }
