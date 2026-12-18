@@ -29,7 +29,7 @@ func TestContextBridge(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"value": 4, "scope": sc, "resourceId": input.Resource, "metric": contextMetrics[r.URL.Path[1:]], "observedAt": nowUTC().Add(-time.Second)})
 	}))
 	defer svc.Close()
-	list := []contextBridge{{sc, "database", svc.URL + "/database", "demo"}, {sc, "queue", svc.URL + "/queue", "demo"}, {sc, "trace", svc.URL + "/trace", "demo"}}
+	list := []contextBridge{{Scope: sc, Kind: "database", Endpoint: svc.URL + "/database", Bearer: "demo"}, {Scope: sc, Kind: "queue", Endpoint: svc.URL + "/queue", Bearer: "demo"}, {Scope: sc, Kind: "trace", Endpoint: svc.URL + "/trace", Bearer: "demo"}}
 	list[2].Scope.Namespace = "elsewhere"
 	file := filepath.Join(t.TempDir(), "bridge.json")
 	if err := os.WriteFile(file, []byte(requestJSON(t, list)), 0600); err != nil {

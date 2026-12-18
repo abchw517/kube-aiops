@@ -18,6 +18,8 @@ import (
 const base = "/api/v1/diagnostics"
 
 type Server struct {
+	RuntimeEvidence      func(context.Context, identity.Principal, Incident, time.Time) []ContextFact
+	MCPContext           func(context.Context, Incident, string, string) ([]byte, error)
 	InvestigationEnabled func(Scope) bool
 	bridges              []contextBridge
 	bridgeTransport      http.RoundTripper

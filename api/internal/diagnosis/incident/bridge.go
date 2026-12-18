@@ -19,10 +19,12 @@ const bridgeSchema = `CREATE TABLE IF NOT EXISTS diagnostic_rca_context(run_id T
 var contextMetrics = map[string]string{"trace": "slowSpans", "topology": "impactedDependencies", "database": "waitingConnections", "queue": "consumerLag", "cache": "blockedClients", "change": "recentReleases"}
 
 type contextBridge struct {
-	Scope    Scope  `json:"scope"`
-	Kind     string `json:"kind"`
-	Endpoint string `json:"endpoint"`
-	Bearer   string `json:"bearer"`
+	Connector string `json:"connectorId,omitempty"`
+	Tool      string `json:"tool,omitempty"`
+	Scope     Scope  `json:"scope"`
+	Kind      string `json:"kind"`
+	Endpoint  string `json:"endpoint"`
+	Bearer    string `json:"bearer"`
 }
 type ContextFact struct {
 	Kind       string     `json:"kind"`
@@ -74,7 +76,11 @@ func (s *Server) LoadBridges(path string) error {
 	for _, b := range list {
 		u, err := url.Parse(b.Endpoint)
 		k := key{b.Scope, b.Kind}
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !fullScope(b.Scope) || b.Bearer == "" || contextMetrics[b.Kind] == "" || seen[k] {
+		if b.Connector != "" || b.Tool != "" {
+			if !validID(b.Connector) || !validID(b.Tool) || b.Endpoint != "" || b.Bearer != "" || !fullScope(b.Scope) || contextMetrics[b.Kind] == "" || seen[k] {
+				return invalidConfig
+			}
+		} else if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !fullScope(b.Scope) || b.Bearer == "" || contextMetrics[b.Kind] == "" || seen[k] {
 			return invalidConfig
 		}
 		seen[k] = true
@@ -111,6 +117,10 @@ func (b contextBridge) collect(ctx context.Context, i Incident, transport http.R
 		return fact
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, 8193))
+	return b.project(i, data, err)
+}
+func (b contextBridge) project(i Incident, data []byte, err error) ContextFact {
+	fact := ContextFact{Kind: b.Kind, Metric: contextMetrics[b.Kind], State: "unavailable"}
 	var doc struct {
 		Scope    Scope     `json:"scope"`
 		Resource string    `json:"resourceId"`
@@ -142,7 +152,16 @@ func (s *Server) collectContext(ctx context.Context, j rcaJob, i Incident) ([]Co
 		if err := s.workerAccess(ctx, j, i); err != nil {
 			return nil, err
 		}
-		facts = append(facts, b.collect(budget, i, s.bridgeTransport))
+		if b.Connector != "" {
+			var raw []byte
+			e := invalidConfig
+			if s.MCPContext != nil {
+				raw, e = s.MCPContext(budget, i, b.Connector, b.Tool)
+			}
+			facts = append(facts, b.project(i, raw, e))
+		} else {
+			facts = append(facts, b.collect(budget, i, s.bridgeTransport))
+		}
 	}
 	if len(facts) == 0 {
 		return nil, nil

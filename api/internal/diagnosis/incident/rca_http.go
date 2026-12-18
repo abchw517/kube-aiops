@@ -192,6 +192,14 @@ func (s *Server) getRCA(w http.ResponseWriter, r *http.Request, p identity.Princ
 		return err
 	}
 	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(j.Version, 10)))
+	// Runtime evidence is owner-only and short lived. Never store it in shared model input or revisions.
+	if s.RuntimeEvidence != nil && j.ErrorCode != "evidence_changed" && j.Actor == p.Subject && j.ActorContext.Provider == p.Provider && time.Since(j.CreatedAt) < 30*time.Minute {
+		if item, e := s.Store.Get(ctx, j.IncidentID); e == nil && item.Resource.Kind == "Pod" && item.MergedInto == "" && item.Status != Closed {
+			budget, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			j.ContextFacts = append(j.ContextFacts, s.RuntimeEvidence(budget, p, item, j.CreatedAt)...)
+		}
+	}
 	adminhttp.WriteJSON(w, j.RCATask)
 	return nil
 }

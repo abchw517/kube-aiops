@@ -88,6 +88,12 @@ type mcpReply struct {
 	ID     int             `json:"id"`
 	Error  json.RawMessage `json:"error"`
 	Result struct {
+		Structured json.RawMessage `json:"structuredContent"`
+		IsError    bool            `json:"isError"`
+		Content    []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
 		Protocol string `json:"protocolVersion"`
 		Next     string `json:"nextCursor"`
 		Tools    []struct {
@@ -184,6 +190,12 @@ func mcpExchange(ctx context.Context, client *http.Client, target mcpTarget, ses
 var discoverySlots = make(chan struct{}, 4)
 
 func discoverMCP(ctx context.Context, target mcpTarget) ([]string, error) {
+	return withDiscoveredTools(ctx, target, nil)
+}
+
+type mcpExchangeFunc func(map[string]any, int) (mcpReply, error)
+
+func withDiscoveredTools(ctx context.Context, target mcpTarget, after func([]string, mcpExchangeFunc) error) ([]string, error) {
 	select {
 	case discoverySlots <- struct{}{}:
 		defer func() { <-discoverySlots }()
@@ -247,6 +259,9 @@ func discoverMCP(ctx context.Context, target mcpTarget) ([]string, error) {
 		}
 		if reply.Result.Next == "" {
 			slices.Sort(allowed)
+			if after != nil {
+				return allowed, after(allowed, exchange)
+			}
 			return allowed, nil
 		}
 		if reply.Result.Next == cursor {
