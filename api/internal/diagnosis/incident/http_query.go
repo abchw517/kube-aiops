@@ -215,6 +215,11 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, p identity.Princ
 	if actions.Evidence {
 		if actions.RCA["read"] || actions.RCA["run"] {
 			out.Extensions = s.extensions(i.Scope)
+			if actions.RCA["read"] {
+				if err = s.Store.db.QueryRowContext(ctx, "SELECT COALESCE((SELECT id FROM diagnostic_investigation WHERE incident_id=?),'')", i.ID).Scan(&out.InvestigationID); err != nil {
+					return err
+				}
+			}
 		}
 		out.Counts, err = s.Store.evidenceCounts(ctx, i.ID)
 		if err != nil {

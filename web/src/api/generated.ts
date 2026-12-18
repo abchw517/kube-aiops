@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: d2c2f084 0eef203f c9d747a8 c118d51c ab8af5da 2bb5b2b5 17c2c562 17bd4c58
+// Contract source SHA-256 groups: 53e2b326 d21418f6 2565dcca f62b51a4 ecd08179 eb2f150c 846c9b4a fd874aba
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -682,6 +682,7 @@ export interface IncidentDetail {
   "counts"?: Record<string, number>;
   "coverage": string;
   "candidates"?: Array<Incident>;
+  "investigationId"?: string;
   "deliveries"?: Array<Delivery>;
   "extensions"?: Array<EvidenceExtension>;
 }

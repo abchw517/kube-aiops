@@ -74,6 +74,7 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
       <a data-rca-detail href="${escapeHtml(incidentSubview(id, "", hash))}">查看故障详情</a>
     </div>
     <h2>${escapeHtml(detail.incident.title)}</h2>
+    ${detail.investigationId ? `<p>告警调查 ID · <code>${escapeHtml(detail.investigationId)}</code></p>` : ""}
     <p>${escapeHtml(detail.incident.displayKey)} · ${escapeHtml([scope.environmentId,scope.businessId,scope.clusterId,scope.namespace].filter(Boolean).join(" / "))}</p>
   </section>`}
   ${notice ? `<p class="system-notice" role="status" data-rca-notice>${escapeHtml(notice)}</p>` : ""}

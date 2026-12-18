@@ -5530,6 +5530,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Incident'
+        investigationId: {type: string}
         deliveries:
           type: array
           items:

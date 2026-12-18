@@ -75,6 +75,9 @@ func (s *Server) healthSnapshot(ctx context.Context, p identity.Principal, sourc
 		if err != nil {
 			return scope, nil, err
 		}
+		if includeTarget && (d.Failed || d.SyncedAt <= 0) {
+			return scope, nil, ErrConflict
+		}
 		if !d.Enabled || d.Kind != "alertmanager" || !s.obsAllowed(d.ObservabilitySource) {
 			return scope, nil, ErrNotFound
 		}

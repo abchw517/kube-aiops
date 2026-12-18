@@ -18,8 +18,8 @@ function reference(row: RecentRecord) {
 export function startAction(row: RecentRecord, index: number, enabled: boolean): string {
   if (!enabled || !reference(row)) return "";
   const ns = row.alert?.namespace ?? row.webhook?.scope.namespace;
-  if (!row.cluster || !ns) return '<small>待绑定集群和命名空间</small>';
-  return `<button class="button secondary" type="button" data-alert-investigate="${index}">一键分析</button>`;
+  if (!row.cluster || !ns || !(row.alert?.scope.businessId ?? row.webhook?.scope.businessId)) return '<small>待绑定业务、集群和命名空间</small>';
+  return `<button class="button primary" type="button" data-alert-investigate="${index}">一键分析</button>`;
 }
 
 export function bindStart(root: HTMLElement, rows: RecentRecord[], signal: AbortSignal) {
@@ -97,10 +97,10 @@ export function investigationProgress(id: string) {
 }
 
 export function alertCenter(rows: RecentRecord[], notice: string, enabled: boolean, available: boolean, selected = false) {
-  const html = `<div class="incident-overview">${notice}
-    <section class="panel incident-header"><div class="diagnostic-toolbar"><h2>告警中心</h2>${selected ? `<a href="${alertsPath}">查看全部告警</a>` : ""}<a href="#/diagnostics/rca">事件 RCA</a></div>
+  const html = `<div class="incident-overview alert-center">${notice}
+    <section class="panel incident-header"><div class="diagnostic-toolbar"><h2>告警筛选</h2>${selected ? `<a href="${alertsPath}">查看全部告警</a>` : ""}<a href="#/diagnostics/rca">事件 RCA</a></div>
     <p>${enabled?"一键分析会创建或复用故障、采集证据并启动 Holmes 调查。仅执行只读排查。":"当前为查询模式，发起调查需故障创建、采集、证据与 RCA 权限。"} 无资源归属的告警可先使用 AI 调查。</p>
-    <div class="incident-filter-actions"><input data-alert-filter aria-label="搜索告警" placeholder="告警、对象、集群或命名空间">
+    <div class="incident-filter-actions"><input data-alert-filter aria-label="搜索告警" placeholder="搜索告警、对象、集群或命名空间">
     <select data-alert-source aria-label="告警来源"><option value="">全部来源</option>${["alertmanager","webhook","zabbix"].map(k=>`<option value="${k}">${recentSources[k as keyof typeof recentSources]}</option>`).join("")}</select>
     <select data-alert-severity aria-label="告警级别"><option value="">全部级别</option><option value="critical">严重</option><option value="warning">警告</option><option value="info">信息</option></select></div>
     <p role="status" tabindex="-1" data-alert-feedback></p></section><section class="panel table-panel" data-alert-list></section></div>`;
@@ -114,8 +114,8 @@ export function alertCenter(rows: RecentRecord[], notice: string, enabled: boole
       const items=rows.map((row,i)=>({row,i})).filter(({row})=>(!source||source===row.source)&&(!severity||row.severity===severity)&&
         [row.id,row.title,row.cluster,row.alert?.namespace,row.webhook?.scope.namespace,recordTarget(row)].join(" ").toLowerCase().includes(q));
       list.innerHTML = `<div class="table-wrap"><table><thead><tr><th>告警与对象</th><th>来源</th><th>级别与状态</th><th>首次发现</th><th>操作</th></tr></thead>
-      <tbody>${items.slice(page*10,page*10+10).map(({row,i})=>`<tr><td><button type="button" class="button secondary" data-recent-record="${i}">${h(row.title)}</button><small>${h([recordTarget(row),row.alert?.namespace??row.webhook?.scope.namespace].filter(Boolean).join(" / "))}</small></td>
-      <td>${recentSources[row.source]}</td><td aria-label="${h(recordStatus(row))}">${recordTags(row)}</td><td>${h(recordDate(row))}</td>
+      <tbody>${items.slice(page*10,page*10+10).map(({row,i})=>`<tr><td><button type="button" class="alert-title" data-recent-record="${i}">${h(row.title)}</button><small>${h([recordTarget(row),row.alert?.namespace??row.webhook?.scope.namespace].filter(Boolean).join(" / "))}</small></td>
+      <td>${recentSources[row.source]}</td><td class="alert-tags" aria-label="${h(recordStatus(row))}">${recordTags(row)}</td><td>${h(recordDate(row))}</td>
       <td><div class="incident-filter-actions">${startAction(row,i,enabled)}<button type="button" class="button secondary" data-recent-record="${i}" data-recent-ai>AI 调查</button></div></td></tr>`).join("")}</tbody></table></div>
       ${items.length?"":`<p class="incident-overview-empty">${available?"当前范围没有匹配的告警。":"暂无可用来源，请检查数据源与读取权限。"}</p>`}
       <div class="diagnostic-toolbar"><span>已获取 ${items.length} 条 · 第 ${page+1} 页</span><div class="incident-filter-actions"><button class="button secondary" data-prev ${page?"":"disabled"}>上一页</button><button class="button secondary" data-next ${(page+1)*10>=items.length?"disabled":""}>下一页</button></div></div>`;

@@ -49,8 +49,8 @@ func (s *Server) registerInvestigations(mux *http.ServeMux) {
 }
 
 func (s *Server) investigationAccess(ctx context.Context, p identity.Principal, scope Scope) error {
-	if scope.ClusterID == "" || scope.Namespace == "" || scope.EnvironmentID == "" {
-		return httpError{409, "SCOPE_UNRESOLVED", "当前告警缺少集群或命名空间归属，请先核对来源映射。"}
+	if !fullScope(scope) {
+		return httpError{409, "SCOPE_UNRESOLVED", "当前告警缺少业务、集群或命名空间归属，请先核对来源映射。"}
 	}
 	for _, code := range []string{CreatePermission, ReadPermission, EvidencePermission, CorrelatePermission, RCARead, RCARun} {
 		if err := s.require(ctx, p, code, scope, false); err != nil {

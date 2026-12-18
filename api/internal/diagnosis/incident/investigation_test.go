@@ -93,3 +93,44 @@ func TestInvestigationRecheck(t *testing.T) {
 		})
 	}
 }
+
+func TestInvestigationFromScopedAlertmanager(t *testing.T) {
+	f := newFixture(t)
+	f.server.Zabbix = &ZabbixIntegration{
+		Authorize:      func(context.Context, identity.Principal, string, ZabbixScope) (bool, error) { return true, nil },
+		ClusterBinding: func(context.Context, ZabbixScope, string) (bool, error) { return true, nil },
+	}
+	f.server.Observability = &ObservabilityIntegration{
+		Allowed:        func(string, string) bool { return true },
+		AlertNamespace: func(_ context.Context, _ ObservabilityScope, ns string) (bool, error) { return ns == "orders", nil },
+	}
+	scope := ObservabilityScope{"prod", "ops", "prod"}
+	start := nowUTC().Add(-time.Minute)
+	spec := requestJSON(t, ObservabilitySource{Kind: "alertmanager", Name: "Gateway", Scope: scope, Endpoint: "https://example.org", Auth: "bearer"})
+	snapshot := requestJSON(t, []ObservabilityAlert{{ID: "a", Title: "Gateway", TargetPod: "checkout", Namespace: "orders", Scope: scope, State: "active", StartedAt: start.Format(time.RFC3339Nano)}})
+	if _, err := f.db.Exec(`INSERT INTO diagnostic_observability (id,kind,environment,business,cluster,spec,credential,snapshot,synced) VALUES('am','alertmanager','prod','ops','prod',?,'',?,?)`, spec, snapshot, nowUTC().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	prev := f.server.Resolve
+	f.server.Resolve = func(ctx context.Context, p identity.Principal, r CreateRequest) (Incident, error) {
+		if r.Resource.Kind != "Pod" || r.Resource.Name != "checkout" {
+			t.Fatal("lost pod mapping")
+		}
+		return prev(ctx, p, r)
+	}
+	ref := alertRef{"alertmanager", "am", "a", start}
+	request := func() *httptest.ResponseRecorder {
+		return f.request("POST", "/investigations", "admin", requestJSON(t, ref), "request", "")
+	}
+	result := decoded[investigation](t, request(), 202)
+	d := decoded[Detail](t, f.request("GET", "/incidents/"+result.IncidentID, "admin", "", "", ""), 200)
+	if d.InvestigationID != result.ID {
+		t.Fatal("lost investigation id")
+	}
+	if _, err := f.db.Exec("UPDATE diagnostic_observability SET failed=1"); err != nil {
+		t.Fatal(err)
+	}
+	if request().Code == 202 {
+		t.Fatal("stale snapshot was accepted")
+	}
+}
