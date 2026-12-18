@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 外部授权与通知可靠性**　按部署说明复核配置与回退。验证撤权、过期许可、竞争认领、租约接管、旧实例回写失败及密文篡改拒绝。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 访问与可恢复性**　新增 kube-aiops 与 kube-aiops-db 命令。双向机器人和生产多写保留为后续工作。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 统一 Agent、消息与访问治理 · SM-T100 · V3 规划

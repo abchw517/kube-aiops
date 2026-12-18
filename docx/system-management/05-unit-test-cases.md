@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 外部授权与通知可靠性**　验证撤权、过期许可、竞争认领、租约接管、旧实例回写失败及密文篡改拒绝。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 访问与可恢复性**　TestCLI 验证 HTTPS 与工具参数，TestDelivery 验证签收权限与重试，TestSnapshot 验证 WAL、摘要和防覆盖。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 统一 Agent、消息与访问治理 · SM-UT100 · V3 规划

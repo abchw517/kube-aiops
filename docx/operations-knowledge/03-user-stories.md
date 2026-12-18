@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 知识数据的归档边界**　知识管理员可用离线副本核对案例，外部调查令牌不能直接发布内容。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 运维知识治理**　知识管理员可以从自建 Wiki 导入排查步骤，审核后再发布。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 已验证案例与 Wiki 同步 · OK-US100 · V3 规划

@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · MCP 证据接入**　验证嵌套结果、毫秒时间、字段缺失、跨范围和失效连接器，禁止使用任意脚本作为映射。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 数据源与工具**　TestContextBridge 覆盖有效响应、跨资源结果丢弃和未授权范围不发起请求。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 来源与工具适配 · RM-UT100 · V3 规划

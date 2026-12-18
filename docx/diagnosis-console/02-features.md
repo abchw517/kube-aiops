@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 调查证据与处置**　本人在 Pod 事件 RCA 中读取有时效的 Arthas 快照。MCP 数值只作为辅助线索。值班人员可在事件详情核对各渠道状态并单独签收。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 告警调查与复核**　发生周期和资源组合去重，后台任务重新校验权限，已有分析使用调查 ID 追踪。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 告警到事件 RCA · DC-F100 · V3 规划

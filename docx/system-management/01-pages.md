@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 外部授权与通知可靠性**　签发调查令牌时按需显示执行账号。部署侧按 Secret 配置通知路由和 S3 加密归档。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 访问与可恢复性**　AI 服务 → MCP 服务端管理授权。故障详情可签收。离线数据库工具输出队列及快照校验结果。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 统一 Agent、消息与访问治理 · SM-P100 · V3 规划

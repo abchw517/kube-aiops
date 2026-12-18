@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 知识数据的归档边界**　知识管理员可用离线副本核对案例，外部调查令牌不能直接发布内容。平台库内的知识数据随 SQLite 快照归档，独立文件、外部 Wiki 及密钥需分别保护。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 运维知识治理**　保留指定文件导入及原 JSON 目录，同步支持显式 storage-v1 富文本导出。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 已验证案例与 Wiki 同步 · 需求 · V3 规划

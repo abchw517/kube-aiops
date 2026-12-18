@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 知识数据的归档边界**　按部署说明复核配置与回退。对比恢复前后知识数据和引用，校验外置文件，拒绝覆盖已有数据库和接受错误摘要。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 运维知识治理**　storage_directory.go 只做目录转换。同步凭据、授权、同源分页和修订仍由现有 Wiki 流程处理。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 已验证案例与 Wiki 同步 · OK-T100 · V3 规划

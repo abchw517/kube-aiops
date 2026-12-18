@@ -4,6 +4,8 @@
 
 <a id="six-layers-v3"></a>
 
+**V3.1 · 调查与通知入口**　按部署说明复核配置与回退。检查空列表入口、已存在同命名空间事件时再次创建、执行账号联动、禁用账号及窄屏展示。 [接入与验证](../install-deployment.md#v31)
+
 **V3 迭代实现 · 统一入口**　alert-center.ts 和 unified-overview.ts 共用启动逻辑，优先依赖 API 能力声明。 [配置、边界与回退](../install-deployment.md#v3-rollout)
 
 ## 五模块统一工作区 · PC-T100 · V3 规划
