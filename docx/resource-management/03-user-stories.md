@@ -2,6 +2,18 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · MCP 证据接入**　接入管理员可以按实际工具契约登记字段，无须将服务凭据交给浏览器。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 数据源与工具**　接入负责人可以先启用单个队列适配器，保留未开发工具的预留状态。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 来源与工具适配 · RM-US100 · V3 规划
+
+接入负责人登记鲲鹏 MCP 的提供方与范围，未验收前仅显示预留。断开新工具后，既有监控与日志调查仍可完成。
+
+[交互演练](../portal-ui/aiops-workspace.html#sources) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [RM-P100](01-pages.md#six-layers-v3) → [RM-F100](02-features.md#six-layers-v3) → [RM-US100](03-user-stories.md#six-layers-v3) → [RM-T100](04-development-tasks.md#six-layers-v3) → [RM-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖环境管理、业务线管理、Kubernetes 集群与命名空间，以及监控诊断和资产数据源。环境与业务线采用当前平台目录交互，集群与数据源采用当前工作区及专项编辑流程。
 
 <a id="current-98"></a>

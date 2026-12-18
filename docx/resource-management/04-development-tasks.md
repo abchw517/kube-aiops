@@ -2,6 +2,18 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · MCP 证据接入**　按部署说明复核配置与回退。验证嵌套结果、毫秒时间、字段缺失、跨范围和失效连接器，禁止使用任意脚本作为映射。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 数据源与工具**　DIAGNOSTIC_BRIDGES_FILE 由部署侧只读挂载。尚未接通直接操作云账号及 Arthas 会话的桥。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 来源与工具适配 · RM-T100 · V3 规划
+
+P0 复用 webhook、observability 和目录接口，确认资源唯一键。P1 增加发现、收集、归一化与样例回放。P2 针对事务库和对象存储执行恢复演练。
+
+[交互演练](../portal-ui/aiops-workspace.html#sources) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [RM-P100](01-pages.md#six-layers-v3) → [RM-F100](02-features.md#six-layers-v3) → [RM-US100](03-user-stories.md#six-layers-v3) → [RM-T100](04-development-tasks.md#six-layers-v3) → [RM-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖环境管理、业务线管理、Kubernetes 集群与命名空间，以及监控诊断和资产数据源。环境与业务线采用当前平台目录交互，集群与数据源采用当前工作区及专项编辑流程。
 
 <a id="current-98"></a>

@@ -85,8 +85,11 @@ func (s *Server) RCAAccess(ctx context.Context, p identity.Principal, i Incident
 		ok, err := s.Authorize(ctx, p, code, i.Scope, false)
 		caps[key] = err == nil && ok
 	}
-	if s.Model == nil || s.ModelAvailable != nil && !s.ModelAvailable(i) {
-		caps["run"] = false
+	// Preserve the distinction between denied execution and a missing scope binding.
+	// Never check or disclose binding availability for a caller without run access.
+	caps["runAuthorized"] = caps["run"]
+	if caps["run"] {
+		caps["run"] = s.Model != nil && (s.ModelAvailable == nil || s.ModelAvailable(i))
 	}
 	caps["compare"] = caps["run"] && s.CompareModel != nil && i.Status != Closed && i.MergedInto == ""
 	caps["review"] = caps["read"] && caps["review"]
@@ -177,6 +180,9 @@ func (s *Server) getRCA(w http.ResponseWriter, r *http.Request, p identity.Princ
 	case err != nil:
 		return err
 	default:
+		if err = loadContext(ctx, tx, &j); err != nil {
+			return err
+		}
 		j.Revisions, err = runRevisions(ctx, tx, j.ID)
 		if err != nil {
 			return err
@@ -186,6 +192,14 @@ func (s *Server) getRCA(w http.ResponseWriter, r *http.Request, p identity.Princ
 		return err
 	}
 	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(j.Version, 10)))
+	// Runtime evidence is owner-only and short lived. Never store it in shared model input or revisions.
+	if s.RuntimeEvidence != nil && j.ErrorCode != "evidence_changed" && j.Actor == p.Subject && j.ActorContext.Provider == p.Provider && time.Since(j.CreatedAt) < 30*time.Minute {
+		if item, e := s.Store.Get(ctx, j.IncidentID); e == nil && item.Resource.Kind == "Pod" && item.MergedInto == "" && item.Status != Closed {
+			budget, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			j.ContextFacts = append(j.ContextFacts, s.RuntimeEvidence(budget, p, item, j.CreatedAt)...)
+		}
+	}
 	adminhttp.WriteJSON(w, j.RCATask)
 	return nil
 }

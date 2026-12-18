@@ -23,6 +23,8 @@ export function javaWorkbenchLink(session: string, template?: string): string {
   return `${javaRuntimePaths.workbench}?${query}`;
 }
 
+export const incidentRcaPath = "#/diagnostics/rca";
+
 export const diagnosticListPaths = {
   findings: "#/findings",
   overview: "#/diagnostics",

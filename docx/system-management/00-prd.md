@@ -2,6 +2,18 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 外部授权与通知可靠性**　管理员可以撤销调查授权，运维人员可独立扩展通知进程并执行隔离恢复。MCP 调查令牌和企微用户绑定非管理员账号。通知可使用独立 MySQL 或 PostgreSQL 消费队列，主库保持 SQLite 单写。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 访问与可恢复性**　对外只读调用需显式授予工具和业务，企微群与业务范围绑定。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 统一 Agent、消息与访问治理 · 需求 · V3 规划
+
+保留三项只读 MCP 工具语义及既有身份结构。CLI、机器人、调查写入与外发通知默认关闭，模拟终端不发网络请求。
+
+[交互演练](../portal-ui/aiops-workspace.html#agent) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [SM-P100](01-pages.md#six-layers-v3) → [SM-F100](02-features.md#six-layers-v3) → [SM-US100](03-user-stories.md#six-layers-v3) → [SM-T100](04-development-tasks.md#six-layers-v3) → [SM-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖用户、用户组、角色与权限目录、LDAP/AD、登录会话、改密及操作审计。权限工作区按页面注册表派生名称、位置、顺序及旧名称搜索，接口权限编码与范围契约沿用服务端定义。
 
 <a id="rca-99"></a>

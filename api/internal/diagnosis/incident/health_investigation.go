@@ -15,8 +15,12 @@ import (
 )
 
 func (s *Server) healthEvidence(ctx context.Context, p identity.Principal, source, sourceID, id string) (holmes.Scope, any, error) {
+	return s.healthSnapshot(ctx, p, source, sourceID, id, false)
+}
+
+func (s *Server) healthSnapshot(ctx context.Context, p identity.Principal, source, sourceID, id string, includeTarget bool) (holmes.Scope, any, error) {
 	scope := holmes.Scope{Source: source, SourceID: sourceID}
-	if !validID(sourceID) || !validID(id) || s.Zabbix == nil {
+	if !validID(sourceID) || !validID(id) || (source != "alertmanager" && s.Zabbix == nil) {
 		return scope, nil, ErrNotFound
 	}
 	switch source {
@@ -71,6 +75,9 @@ func (s *Server) healthEvidence(ctx context.Context, p identity.Principal, sourc
 		if err != nil {
 			return scope, nil, err
 		}
+		if includeTarget && (d.Failed || d.SyncedAt <= 0) {
+			return scope, nil, ErrConflict
+		}
 		if !d.Enabled || d.Kind != "alertmanager" || !s.obsAllowed(d.ObservabilitySource) {
 			return scope, nil, ErrNotFound
 		}
@@ -99,6 +106,9 @@ func (s *Server) healthEvidence(ctx context.Context, p identity.Principal, sourc
 			scope.Environment, scope.Business, scope.Cluster, scope.Namespace = d.Scope.Environment, d.Scope.Business, d.Scope.Cluster, row.Namespace
 			row.Scope = d.Scope
 			row.JavaTarget = nil
+			if !includeTarget {
+				row.TargetPod = ""
+			}
 			return scope, row, nil
 		}
 	}

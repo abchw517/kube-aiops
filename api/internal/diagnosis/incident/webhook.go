@@ -120,6 +120,10 @@ func (s *Server) registerWebhooks(mux *http.ServeMux) {
 }
 
 func (s *Server) RegisterWebhookIngress(mux *http.ServeMux) {
+	if s.bot != nil {
+		mux.HandleFunc("GET /api/v1/webhooks/wecom", s.handleBot)
+		mux.HandleFunc("POST /api/v1/webhooks/wecom", s.handleBot)
+	}
 	mux.HandleFunc("POST /api/v1/webhooks/alerts/{id}", s.receiveWebhook(false))
 	mux.HandleFunc("POST /api/v1/webhooks/alerts/test/{id}", s.receiveWebhook(true))
 }

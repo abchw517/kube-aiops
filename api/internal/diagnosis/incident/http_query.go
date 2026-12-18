@@ -28,7 +28,7 @@ func requestFilter(r *http.Request) (Filter, error) {
 		return Filter{}, badInput
 	}
 	switch f.Source {
-	case "", "manual", "kubernetes-events", "prometheus", "alertmanager", "victorialogs", "zabbix", "aliyun-ecs", "tencent-cvm":
+	case "", "manual", "kubernetes-events", "prometheus", "alertmanager", "webhook", "victorialogs", "zabbix", "aliyun-ecs", "tencent-cvm":
 	default:
 		return Filter{}, badInput
 	}
@@ -202,6 +202,10 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, p identity.Princ
 	actions.Update = actions.Update && i.Status != Closed
 	actions.Split = actions.Split && actions.Correlate
 	out := Detail{Actions: actions, Version: i.Version, Coverage: "unavailable"}
+	out.Deliveries, err = s.Store.deliveries(ctx, i.ID)
+	if err != nil {
+		return err
+	}
 	if actions.Correlate {
 		out.Candidates, err = s.Store.candidates(ctx, i)
 		if err != nil {
@@ -210,7 +214,12 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, p identity.Princ
 	}
 	if actions.Evidence {
 		if actions.RCA["read"] || actions.RCA["run"] {
-			out.Extensions = reservedExtensions()
+			out.Extensions = s.extensions(i)
+			if actions.RCA["read"] {
+				if err = s.Store.db.QueryRowContext(ctx, "SELECT COALESCE((SELECT id FROM diagnostic_investigation WHERE incident_id=?),'')", i.ID).Scan(&out.InvestigationID); err != nil {
+					return err
+				}
+			}
 		}
 		out.Counts, err = s.Store.evidenceCounts(ctx, i.ID)
 		if err != nil {

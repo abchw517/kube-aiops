@@ -1,4 +1,5 @@
 import { renderCursorPagination } from "../../components/pagination.ts";
+import { incidentRcaPath } from "../../domain/diagnostic-routes.ts";
 import { overviewSearch } from "../../domain/unified-diagnostics.ts";
 import { apiClient } from "../../api/client.ts";
 import type { Incident, IncidentDetail, IncidentEvidence, IncidentSeverity, IncidentStatus, IncidentTimelineEntry } from "../../api/generated.ts";
@@ -10,13 +11,13 @@ import { incidentSubview } from "./incident-rca.ts";
 
 const sourceLabels: Record<string, string> = {
   "kubernetes-events": "Kubernetes 事件", prometheus: "Prometheus 指标",
-  alertmanager: "Alertmanager 告警", victorialogs: "VictoriaLogs 日志",
+  webhook: "Webhook 告警", alertmanager: "Alertmanager 告警", victorialogs: "VictoriaLogs 日志",
   zabbix: "Zabbix", "aliyun-ecs": "阿里云 ECS", "tencent-cvm": "腾讯云 CVM",
 };
 const sourceStates: Record<string, string> = { available: "可用", partial: "部分可用", unavailable: "不可用", disabled: "未启用" };
 const timelineLabels: Record<string, string> = {
   created: "创建故障", updated: "更新故障", correlated: "采集证据", merged: "已归并",
-  rca_queued: "启动根因分析", rca_completed: "分析任务结束", rca_canceled: "取消分析", rca_reviewed: "评审候选根因", rca_receipt: "记录处置结果", rca_saved: "修订 RCA 结论",
+  acknowledged: "签收故障通知", rca_queued: "启动根因分析", rca_completed: "分析任务结束", rca_canceled: "取消分析", rca_reviewed: "评审候选根因", rca_receipt: "记录处置结果", rca_saved: "修订 RCA 结论",
   topology_changed: "更新资源关系", signal_received: "接收连接器信号",
   merged_into: "接收归并", split: "拆分证据", split_created: "从已有故障拆分",
 };
@@ -43,7 +44,8 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
   const returns = fromOverview
     ? overviewSearch(returnParams).toString()
     : incidentQuery(incidentFilters(`#?${returnParams}`));
-  const back = `${fromOverview ? "#/diagnostics" : incidentEvents}?${returns}`;
+  const fromRca = params.get("from") === "rca";
+  const back = `${fromOverview ? "#/diagnostics" : fromRca ? incidentRcaPath : incidentEvents}?${returns}`;
   const finding = incident.findingId ?
     `<a href="#/findings/${encodeURIComponent(incident.findingId)}?cluster=${encodeURIComponent(incident.scope.clusterId)}">查看历史诊断</a>` : "";
   const evidenceItems = evidence && typeof evidence === "object" && "items" in evidence ? evidence as Awaited<ReturnType<typeof apiClient.listIncidentEvidence>> : null;
@@ -56,7 +58,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
     detail,
     html: `
     <section class="panel incident-header" data-testid="incident-detail">
-      <a href="${escapeHtml(back)}">← 返回${fromOverview ? "诊断总览" : "故障事件"}</a>
+      <a href="${escapeHtml(back)}">← 返回${fromOverview ? "诊断总览" : fromRca ? "事件 RCA" : "故障事件"}</a>
       <h2>${escapeHtml(incident.title)}</h2>
       <p>${escapeHtml(incident.displayKey)} · ${escapeHtml(incident.severity)} · ${escapeHtml(incidentStatusLabels[incident.status])} · 版本 ${incident.version}</p>
       <dl class="incident-info">
@@ -70,7 +72,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
       ${incident.mergedInto ? `<p><a href="${escapeHtml(incidentHref(incident.mergedInto, returns, fromOverview))}">查看归并后的故障</a></p>` : ""}
       ${finding}
       <div class="diagnostic-toolbar">
-        ${actions.rca?.read || actions.rca?.run ? `<a class="button secondary" href="${escapeHtml(incidentSubview(id, "rca", hash))}">AI 深度调查</a>` : ""}
+        <a class="button secondary" data-incident-rca href="${escapeHtml(incidentSubview(id, "rca", hash))}">事件 RCA</a>
         ${actions.topology ? `<a class="button secondary" href="${escapeHtml(incidentSubview(id, "topology", hash))}">关联拓扑</a>` : ""}
       </div>
       ${actions.update ? updateForm(incident) : ""}
@@ -85,6 +87,13 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
       ${sectionPageLinks(hash, "evidenceFrom", evidenceItems?.pagination.continue)}
       ${actions.correlate ? ownershipForms(actions.split && Boolean(evidenceItems?.items.length), detail.candidates ?? []) : ""}
     </section>` : ""}
+    ${detail.deliveries?.length ? `<section class="panel incident-timeline"><h2>通知与签收</h2>
+      <p>最近 20 条 · 签收仅表示已知悉，不会确认根因或修改故障状态。</p>
+      <ol class="incident-timeline-list">${detail.deliveries.map(n=>`<li>
+        <strong>${escapeHtml(timelineLabels[n.kind] ?? n.kind)}</strong> · ${formatTimestamp(n.created)}
+        <p>${({local:"站内",wecom:"企微",dingtalk:"钉钉",email:"邮件",sms:"短信",voice:"电话"})[n.channel??(n.state==="local"?"local":"wecom")]}${({local:"通知",pending:"待投递",delegated:"等待共享队列回执",sending:"投递中",accepted:"已受理",failed:"投递失败或结果未知",blocked:"通道或范围已失效"})[n.state]}${n.attempts ? ` · 尝试 ${Number(n.attempts)} 次` : ""}
+        ${n.ackAt ? ` · ${escapeHtml(n.ackBy ?? "")} 已签收 · ${formatTimestamp(n.ackAt)}` : actions.update ? `<button class="button secondary" data-notice-ack="${escapeHtml(n.id)}">签收</button>` : " · 待签收"}</p></li>`).join("")}</ol>
+        <p data-ack-result role="status"></p></section>` : ""}
     <section class="panel incident-timeline"><h2>故障时间线</h2>
       ${timelinePanel}${sectionPageLinks(hash, "timelineFrom", timelineItems?.pagination.continue)}
     </section>`,
@@ -169,6 +178,20 @@ function ownershipForms(canSplit: boolean, candidates: Incident[]): string {
 
 export function bindIncidentDetail(root: HTMLElement, detail: IncidentDetail, hash: string, refresh: () => void): void {
   const id = detail.incident.id;
+  for (const btn of root.querySelectorAll<HTMLButtonElement>("[data-notice-ack]")) {
+    btn.addEventListener("click",async()=>{
+      if(btn.disabled || !btn.dataset.noticeAck)return;
+      btn.disabled=true;
+      try {
+        await apiClient.acknowledgeDelivery({id,deliveryId:btn.dataset.noticeAck});
+        if(btn.isConnected)refresh();
+      } catch(error) {
+        const feedback=root.querySelector<HTMLElement>("[data-ack-result]");
+        if(btn.isConnected && feedback)feedback.textContent=incidentError(error);
+        btn.disabled=false;
+      }
+    });
+  }
   const version = { id, "If-Match": `"${detail.version}"` };
   const collect = root.querySelector<HTMLButtonElement>("[data-incident-collect]");
   const collectStatus = root.querySelector<HTMLElement>("[data-incident-collect-status]");

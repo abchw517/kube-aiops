@@ -1,7 +1,7 @@
 package incident
 
-// EvidenceExtension describes a planned incident bridge. It carries no credentials,
-// deployment state or invocation endpoint. Only persisted evidence is scoreable.
+// EvidenceExtension describes a scoped incident bridge. It carries no credentials
+// or invocation endpoint. Only persisted evidence is scoreable.
 type EvidenceExtension struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

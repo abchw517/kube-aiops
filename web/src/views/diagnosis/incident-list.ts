@@ -2,10 +2,10 @@ import { renderCursorPagination } from "../../components/pagination.ts";
 import { apiClient } from "../../api/client.ts";
 import { ApiError, type Cluster, type CreateIncidentInput, type Incident, type IncidentSeverity, type ListIncidentsParams } from "../../api/generated.ts";
 import { escapeHtml, formatTimestamp } from "../../components/html.ts";
-import { diagnosticListPaths } from "../../domain/diagnostic-routes.ts";
+import { diagnosticListPaths, incidentRcaPath } from "../../domain/diagnostic-routes.ts";
 import {
   bindIncidentFilters, environmentLabels, incidentEvents, incidentFilterHref, incidentFilters,
-  incidentHref, incidentQuery, incidentStatusLabels, options, platformLabels, renderIncidentScope,
+  incidentHref, rcaHref, incidentQuery, incidentStatusLabels, options, platformLabels, renderIncidentScope,
 } from "./incident-filters.ts";
 import { bindIncidentOverview, loadIncidentSeverityCounts, renderIncidentMetrics, renderIncidentOverviewCharts } from "./incident-overview.ts";
 
@@ -22,7 +22,7 @@ export function incidentError(error: unknown): string {
   return "操作未完成，请稍后重试。";
 }
 
-function createForm(clusters: Cluster[], draft: URLSearchParams): string {
+function createForm(clusters: Cluster[], draft: URLSearchParams, rca = false): string {
   const cluster = draft.get("clusterId") || undefined;
   const candidates = clusters.map(({ id, name }) => [id, name] as const);
   if (cluster && !clusters.some(({ id }) => id === cluster)) candidates.push([cluster, cluster]);
@@ -43,7 +43,7 @@ function createForm(clusters: Cluster[], draft: URLSearchParams): string {
           <label class="incident-form-wide">故障描述<textarea name="description" maxlength="1300"></textarea></label>
         </div>
         <p role="status" data-incident-form-status></p>
-        <button class="button" type="submit">创建故障</button>
+        <button class="button" type="submit">${rca ? "创建并进入事件 RCA" : "创建故障"}</button>
       </form>
     </section>`;
 }
@@ -60,6 +60,31 @@ export async function loadIncidentWorkspace(hash: string, overview: boolean, can
     throw error;
   });
   if (!canList) return createForm(await clusterRequest, draft);
+  if (hash.split("?")[0] === incidentRcaPath) {
+    const [clusters, page] = await Promise.all([clusterRequest, apiClient.listIncidents({ ...params, limit: 50 })]);
+    const query = incidentQuery(params);
+    const first = incidentQuery(firstPage);
+    const creating = canCreate && draft.get("create") === "1";
+    const href = `${incidentRcaPath}?${first ? `${first}&` : ""}create=1`;
+    const empty = page.items.length === 0;
+    return `<div class="incident-overview" data-rca-directory>
+      ${renderIncidentScope(clusters, params, incidentRcaPath)}
+      <section class="panel incident-header">
+        <div class="diagnostic-toolbar"><h2>选择故障事件</h2>
+        ${canCreate && !creating ? `<a class="button" data-rca-create href="${escapeHtml(href)}">新建故障并进入 RCA</a>` : ""}</div>
+        <p>${empty ? (query ? "没有符合当前筛选条件的事件。" : "当前范围内暂无故障。") :
+          "选择一条事件查看证据、发起根因分析或继续人工评审。"}
+        ${empty && !creating ? (query ? `<a href="${incidentRcaPath}">清除筛选</a>` :
+          canCreate ? "请先创建故障，保存后进入分析页面。" : "请联系有创建权限的同事登记故障。") : ""}</p>
+        ${page.coverage === "partial" ? '<p class="system-notice">当前仅显示部分可获取的事件。</p>' : ""}
+      </section>
+      ${creating ? createForm(clusters, draft, true) : ""}
+      ${empty ? "" : renderIncidentTable(page.items, clusters, query, false, firstPage, true)}
+      ${renderCursorPagination({ label:"事件 RCA 分页",count:page.items.length,
+        first:params.continue ? {href:incidentFilterHref(incidentRcaPath, firstPage)} : undefined,
+        next:page.pagination.continue ? {href:`${incidentRcaPath}?${incidentQuery({...params,continue:page.pagination.continue})}`} : undefined })}
+    </div>`;
+  }
   const summaryRequest = apiClient.getIncidentOverview(firstPage);
   const [clusters, page, summary, severityCounts] = await Promise.all([
     clusterRequest,
@@ -98,7 +123,10 @@ export async function loadIncidentWorkspace(hash: string, overview: boolean, can
     ${coverage}
     <div class="diagnostic-toolbar">
       <p>${summary.counts.total === undefined ? "暂不可用" : `共 ${summary.counts.total} 条故障`}</p>
+      <div class="incident-filter-actions">
+        <a class="button secondary" data-rca-directory-link href="${escapeHtml(incidentFilterHref(incidentRcaPath, firstPage))}">事件 RCA</a>
       ${canCreate ? `<a class="button" href="${incidentEvents}?${escapeHtml(firstQuery)}${firstQuery ? "&amp;" : ""}create=1">人工创建故障</a>` : ""}
+      </div>
     </div>
     ${create}
     <section class="summary-grid" aria-label="故障汇总">
@@ -112,8 +140,8 @@ export async function loadIncidentWorkspace(hash: string, overview: boolean, can
 }
 
 /** 展示最近与完整故障列表，并保留原详情回跳参数。 */
-function renderIncidentTable(items: Incident[], clusters: Cluster[], query: string, overview: boolean, firstPage: ListIncidentsParams): string {
-  const title = overview ? "最近故障事件" : "故障列表";
+function renderIncidentTable(items: Incident[], clusters: Cluster[], query: string, overview: boolean, firstPage: ListIncidentsParams, rca = false): string {
+  const title = rca ? "可见故障事件" : overview ? "最近故障事件" : "故障列表";
   const link = escapeHtml(incidentFilterHref(incidentEvents, firstPage));
   return `<section class="panel table-panel incident-overview-panel">
     <header class="incident-overview-heading"><h2 id="incident-table-title">${title}</h2>
@@ -121,24 +149,25 @@ function renderIncidentTable(items: Incident[], clusters: Cluster[], query: stri
     </header>
     ${items.length ? `<div class="table-wrap incident-table" role="region" aria-labelledby="incident-table-title" tabindex="0">
       <table><thead><tr><th scope="col">故障</th><th scope="col">环境</th><th scope="col">集群</th>
-        <th scope="col">命名空间</th><th scope="col">级别</th><th scope="col">状态</th><th scope="col">最近发生</th></tr></thead>
-        <tbody>${items.map((item) => renderIncidentRow(item, clusters, query, overview)).join("")}</tbody></table>
+        <th scope="col">命名空间</th><th scope="col">级别</th><th scope="col">状态</th><th scope="col">最近发生</th>${overview ? "" : '<th scope="col">操作</th>'}</tr></thead>
+        <tbody>${items.map((item) => renderIncidentRow(item, clusters, query, overview, rca)).join("")}</tbody></table>
     </div>` : '<p class="incident-overview-empty" data-testid="incident-empty">当前范围内暂无故障。</p>'}
   </section>`;
 }
 
-function renderIncidentRow(item: Incident, clusters: Cluster[], query: string, overview: boolean): string {
+function renderIncidentRow(item: Incident, clusters: Cluster[], query: string, overview: boolean, rca: boolean): string {
   const cluster = clusters.find(({ id }) => id === item.scope.clusterId)?.name ?? item.scope.clusterId;
   const severityTone = { P1: "critical", P2: "warning", P3: "info" }[item.severity] ?? "info";
   const statusTone = { pending: "warning", investigating: "info", recovered: "recovered", closed: "closed" }[item.status] ?? "closed";
   return `<tr>
-    <td><a href="${escapeHtml(incidentHref(item.id, query, overview))}">${escapeHtml(item.title)}</a><small>${escapeHtml(item.displayKey)}</small></td>
+    <td><a href="${escapeHtml(rca ? rcaHref(item.id, query, true) : incidentHref(item.id, query, overview))}">${escapeHtml(item.title)}</a><small>${escapeHtml(item.displayKey)}</small></td>
     <td>${escapeHtml(environmentLabels[item.scope.environmentId] ?? item.scope.environmentId) || "—"}</td>
     <td>${escapeHtml(cluster) || "—"}</td>
     <td>${escapeHtml(item.scope.namespace) || "—"}${item.scope.businessId ? `<small>${escapeHtml(item.scope.businessId)}</small>` : ""}</td>
     <td><span class="incident-status incident-status-${severityTone}">${escapeHtml(item.severity)}</span></td>
     <td><span class="incident-status incident-status-${statusTone}">${escapeHtml(incidentStatusLabels[item.status])}</span></td>
     <td>${formatTimestamp(item.lastSeen)}</td>
+    ${overview ? "" : `<td><a data-incident-rca href="${escapeHtml(rcaHref(item.id, query, rca))}">${rca ? "进入分析" : "事件 RCA"}</a></td>`}
   </tr>`;
 }
 
@@ -146,7 +175,8 @@ function renderIncidentRow(item: Incident, clusters: Cluster[], query: string, o
 export function bindIncidentWorkspace(root: HTMLElement, hash: string): void {
   bindIncidentOverview(root);
   const path = hash.split("?", 1)[0];
-  bindIncidentFilters(root, path === diagnosticListPaths.overview ? path : incidentEvents);
+  const rca = path === incidentRcaPath;
+  bindIncidentFilters(root, rca || path === diagnosticListPaths.overview ? path : incidentEvents);
 
   const form = root.querySelector<HTMLFormElement>("[data-incident-create]");
   if (!form) return;
@@ -214,7 +244,10 @@ export function bindIncidentWorkspace(root: HTMLElement, hash: string): void {
     message.textContent = "正在创建故障…";
     try {
       const created = await apiClient.createIncident({ body, "Idempotency-Key": key });
-      if (form.isConnected) window.location.hash = incidentHref(created.id, incidentQuery(incidentFilters(hash)));
+      if (form.isConnected) {
+        const query = incidentQuery(incidentFilters(hash));
+        window.location.hash = rca ? rcaHref(created.id, query, true) : incidentHref(created.id, query);
+      }
     } catch (error) {
       if (form.isConnected) message.textContent = incidentError(error);
     } finally {

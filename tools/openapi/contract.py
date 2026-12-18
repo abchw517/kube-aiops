@@ -21,6 +21,7 @@ SERVER_PATHS = [
     ROOT / "api" / "internal" / "httpapi" / "server.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "http.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "rca_http.go",
+    ROOT / "api" / "internal" / "diagnosis" / "incident" / "investigation.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "topology.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "datasource.go",
     ROOT / "api" / "internal" / "diagnosis" / "incident" / "policy.go",

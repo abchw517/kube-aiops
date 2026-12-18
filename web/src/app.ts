@@ -23,7 +23,7 @@ import {
 import { invalidateLDAPDraft, renderIdentityAdmin } from "./views/permissions/identity-admin.ts";
 import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-data.ts";
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
-import { diagnosticListPaths, diagnosticListView, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
+import { diagnosticListPaths, diagnosticListView, incidentRcaPath, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
 import { bindJavaRuntimePage, clearJavaRuntimeQuery, javaRuntimeCachedScopeQuery, javaRuntimeError, loadJavaRuntimePage, previewJavaRuntimeQuery, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { bindPortalShell, openPortalSearch, renderPortalShell } from "./components/portal-shell.ts";
 import {
@@ -59,6 +59,7 @@ export class PortalApp {
   private javaRuntimeRead = false;
   private javaRuntimeAudit = false;
   private javaRuntimeViewer = "";
+  private alertInvestigations = false;
   private incidentCreate = false;
   private overviewRequest?: AbortController;
   private diagnosticSettings = { datasourceWrite: false, datasourceDelete: false, datasourceTest: false, policies: false, policyWrite: false };
@@ -131,6 +132,7 @@ export class PortalApp {
     this.canUseAssistant = false;
     this.overviewRequest?.abort();
     this.incidentsAvailable = demoMode;
+    this.alertInvestigations = false;
     this.incidentCreate = false;
     this.javaRuntimeRead = false;
     this.javaRuntimeAudit = false;
@@ -178,6 +180,7 @@ export class PortalApp {
           datasources: status.diagnosticDatasources === true,
         };
         this.incidentsAvailable = status.incidents === true;
+        this.alertInvestigations = status.alertInvestigations === true;
         this.incidentCreate = status.incidentCreate === true;
         this.javaRuntimeRead = status.javaRuntimeRead === true;
         this.javaRuntimeAudit = status.javaRuntimeAudit === true;
@@ -398,17 +401,23 @@ export class PortalApp {
       await this.renderDiagnosticSettings(currentHash, generation, false);
       return;
     }
+    if (diagnosticPath === incidentRcaPath) {
+      if (!this.incidentsAvailable) { this.renderShell(authorizationDeniedState()); return; }
+      await this.renderIncidentPage(currentHash, generation);
+      return;
+    }
     if (diagnosticPath.startsWith(incidentPrefix)) {
       await this.renderIncidentPage(currentHash, generation, diagnosticPath.slice(incidentPrefix.length));
       return;
     }
-    if (diagnosticPath === diagnosticListPaths.overview) {
+    if (diagnosticPath === "#/diagnostics/alerts" && !this.resourceAccess.datasources) { this.renderShell(authorizationDeniedState()); return; }
+    if (diagnosticPath === diagnosticListPaths.overview || diagnosticPath === "#/diagnostics/alerts") {
       this.renderShell(loadingState("正在加载诊断总览。"));
       const request = new AbortController();
       this.overviewRequest = request;
       try {
         const overview = await loadUnifiedOverview(currentHash, this.incidentsAvailable,
-          AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]), this.resourceAccess.datasources);
+          AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]), this.resourceAccess.datasources, this.alertInvestigations);
         if (generation === this.renderGeneration) {
           this.renderShell(overview.html);
           overview.bind(this.root, request.signal);
@@ -576,6 +585,7 @@ export class PortalApp {
       showLogout: this.showLogout,
       signedOut,
       contentOwnsHeading,
+      incidentsAvailable: this.incidentsAvailable,
       diagnosticPolicies: this.diagnosticSettings.policies,
       javaRuntimeRead: this.javaRuntimeRead,
       javaRuntimeAudit: this.javaRuntimeAudit,

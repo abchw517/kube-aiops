@@ -391,6 +391,7 @@ func (s *Server) listObservabilityAlerts(w http.ResponseWriter, r *http.Request,
 			seen[scopedID] = true
 			alert.SourceID = row.ID
 			alert.JavaSuggestion = alert.State == "active" && alert.JavaTarget != nil
+			alert.TargetPod = ""
 			alert.JavaTarget = nil
 			items = append(items, alert)
 		}

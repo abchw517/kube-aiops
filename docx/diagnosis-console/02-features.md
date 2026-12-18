@@ -2,11 +2,25 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查证据与处置**　本人在 Pod 事件 RCA 中读取有时效的 Arthas 快照。MCP 数值只作为辅助线索。值班人员可在事件详情核对各渠道状态并单独签收。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 告警调查与复核**　发生周期和资源组合去重，后台任务重新校验权限，已有分析使用调查 ID 追踪。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 告警到事件 RCA · DC-F100 · V3 规划
+
+以原生 ID、发生周期与来源范围去重。调查开始前复权并冻结快照，模型只提假设，平台校验与算分。退回、无定论、超时、回退均保留版本。现有 Arthas 会话独立授权，工具桥接仍属规划。
+
+[交互演练](../portal-ui/aiops-workspace.html#alerts) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [DC-P100](01-pages.md#six-layers-v3) → [DC-F100](02-features.md#six-layers-v3) → [DC-US100](03-user-stories.md#six-layers-v3) → [DC-T100](04-development-tasks.md#six-layers-v3) → [DC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
 <a id="rca-99"></a>
 
 ## 事件 RCA 多候选评审与验证 · DC-F99
+
+新事件无证据时，支持采集且有权限的用户可在分析页手动采集，保留人工观察和比较选项。利用 `actions.rca.runAuthorized` 区分运行权限不足和 Holmes 范围绑定不可用，兼容未返回该字段的 API。
 
 只有服务端认定的证据可计分。单结论接口禁止改写比较任务。评审确认后才能回填，待验证可补录。可选手工发布核验按同批次发布前、稳定后各十分钟的同负载数据计算。未确认窗口完整且互不重叠、任一侧少于 1,000 请求或计数不合法，均返回未知。5xx 增幅 ≥1 个百分点或就绪端点不足时建议暂停下一批。只填空白指标，不改验证选择，不自动回滚。
 

@@ -2,11 +2,25 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查与通知入口**　值班人员可在终端、企微和控制台使用同一调查编号追踪事件。沿用现有控制台导航与对话框。将调查的发起身份和通知投递阶段展示给操作者。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 统一入口**　保留五个顶栏，在诊断工作区增加告警中心和事件 RCA。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 五模块统一工作区 · 需求 · V3 规划
+
+让首次使用者从首屏找到告警与事件 RCA，少一次跨页选择。明确标识离线状态、演练边界、权限与未接入原因。
+
+[交互演练](../portal-ui/aiops-workspace.html#overview) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [PC-P100](01-pages.md#six-layers-v3) → [PC-F100](02-features.md#six-layers-v3) → [PC-US100](03-user-stories.md#six-layers-v3) → [PC-T100](04-development-tasks.md#six-layers-v3) → [PC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 全站外框、导航、视觉和登录是本模块的维护范围。业务页面流程分别维护在对应模块中。当前以[浅蓝工作区](layout.html)为视觉基准。
 
 <a id="current-98"></a>
 
 ## 导航与旧书签兼容（当前版本）
+
+有故障列表权限的用户在空列表仍能从侧栏和全局搜索找到事件 RCA。无列表权限时隐藏目录并拦截目录直达。
 
 旧收藏夹可返回诊断总览。历史详情不能误跳到同名事件。低权限用户获得明确提示，登录及其他模块保持可用。
 

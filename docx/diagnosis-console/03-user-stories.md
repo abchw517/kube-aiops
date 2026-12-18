@@ -2,11 +2,25 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查证据与处置**　值班人员可在事件详情核对各渠道状态并单独签收。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 告警调查与复核**　值班工程师重开事件时，可核对采集状态、支持度和人工回执。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 告警到事件 RCA · DC-US100 · V3 规划
+
+值班人员从订单超时进入三项比较，核对主证据与反证，确认后回填工单。若等待时间仍高，保留失败结果另起调查，不产生已验证手册。
+
+[交互演练](../portal-ui/aiops-workspace.html#alerts) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [DC-P100](01-pages.md#six-layers-v3) → [DC-F100](02-features.md#six-layers-v3) → [DC-US100](03-user-stories.md#six-layers-v3) → [DC-T100](04-development-tasks.md#six-layers-v3) → [DC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
 <a id="rca-99"></a>
 
 ## 事件 RCA 多候选评审与验证 · DC-US99
+
+作为首次使用的值班人员，我能从空故障列表找到事件 RCA，新建事件、填写现场观察、采集证据后发起分析。作为只读人员，我能查看已授权记录并知道为什么不能运行。
 
 作为当班 SRE，我要从假设直接查阅原证据，拒绝没有依据的建议。确认后我能按真实执行情况登记处置，验证失败时能看到补查提示。作为交接人，我能查看原始假设、判断修订和每次回填，不能用旧版本覆盖同事的决定。
 

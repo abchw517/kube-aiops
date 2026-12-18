@@ -3,9 +3,10 @@ import { comparisonMarkup, integrationSlots, workflowInput } from "./incident-re
 import { bindIncidentKnowledge, incidentKnowledgePanel } from "./incident-knowledge.ts";
 import { renderCursorPagination } from "../../components/pagination.ts";
 import { apiClient } from "../../api/client.ts";
-import type { IncidentEvidence, RCAConclusion, RCATask } from "../../api/generated.ts";
+import type { IncidentDetail, IncidentEvidence, RCAConclusion, RCATask } from "../../api/generated.ts";
 import { escapeHtml, formatTimestamp } from "../../components/html.ts";
-import { incidentPrefix } from "./incident-filters.ts";
+import { incidentRcaPath } from "../../domain/diagnostic-routes.ts";
+import { incidentFilters, incidentPrefix, incidentQuery } from "./incident-filters.ts";
 import { incidentError } from "./incident-list.ts";
 
 const states: Record<RCATask["state"], string> = {
@@ -36,6 +37,20 @@ export function incidentSubview(id: string, tab: "" | "rca" | "topology", hash: 
 
 type RcaWorkspace = { client?: typeof apiClient; embedded?: boolean };
 
+export function rcaAvailability(detail: IncidentDetail): string {
+  const caps = detail.actions.rca ?? {};
+  if (!detail.actions.evidence) return "当前账号缺少此范围的证据读取权限。";
+  if (!caps.run) {
+    if (caps.runAuthorized === true) return "当前事件范围没有可用的 Holmes 模型。请在 AI 服务配置中核对“故障根因分析”绑定的环境、业务、集群和命名空间。";
+    if (caps.runAuthorized === false) return caps.read ? "当前账号仅可查看分析记录，发起分析需要 RCA 运行权限。" : "当前账号没有此范围的 RCA 读取或运行权限。";
+    return "当前无法发起分析，请核对 RCA 运行权限及故障根因分析模型绑定。";
+  }
+  if (detail.incident.status === "closed" || detail.incident.mergedInto) return "事件已关闭或已归并，无法发起多候选分析。";
+  if (!caps.compare) return "当前服务仅提供单结论分析。请核对 API 是否已启用多候选分析。";
+  if (!caps.read) return "当前账号可提交分析，查看结果需要 RCA 读取权限。";
+  return "";
+}
+
 export async function loadRcaPage(id: string, hash: string, workspace: RcaWorkspace = {}) {
   const client = workspace.client ?? apiClient;
   const detail = await client.getIncident({ id });
@@ -47,13 +62,27 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
   const job = selected && caps.read ? await client.getRcaRun({ id, runId: selected }) : undefined;
   const available = caps.run ? (await client.listIncidentEvidence({ id, limit: 25 })).items : [];
   const next = history.pagination.continue;
+  const notice = rcaAvailability(detail);
+  const scope = detail.incident.scope;
+  const back = incidentQuery(incidentFilters(`#?${params.get("return") ?? ""}`));
+  const directory = params.get("from") === "rca" ? `${incidentRcaPath}${back ? `?${back}` : ""}` : incidentRcaPath;
+  const collect = !workspace.embedded && !job && caps.run && !available.length && detail.actions.correlate &&
+    !["Host", "ECS", "CVM"].includes(detail.incident.resource.kind ?? "");
   const html = `${workspace.embedded ? "" : `<section class="panel incident-header">
-    <a href="${escapeHtml(incidentSubview(id, "", hash))}">← 返回故障详情</a>
+    <div class="diagnostic-toolbar">
+      <a href="${escapeHtml(directory)}">← 选择其他事件</a>
+      <a data-rca-detail href="${escapeHtml(incidentSubview(id, "", hash))}">查看故障详情</a>
+    </div>
     <h2>${escapeHtml(detail.incident.title)}</h2>
-    <p>${escapeHtml(detail.incident.displayKey)} · 根因分析</p>
+    ${detail.investigationId ? `<p>告警调查 ID · <code>${escapeHtml(detail.investigationId)}</code></p>` : ""}
+    <p>${escapeHtml(detail.incident.displayKey)} · ${escapeHtml([scope.environmentId,scope.businessId,scope.clusterId,scope.namespace].filter(Boolean).join(" / "))}</p>
   </section>`}
+  ${notice ? `<p class="system-notice" role="status" data-rca-notice>${escapeHtml(notice)}</p>` : ""}
+  ${collect ? `<section class="panel incident-header"><div class="diagnostic-toolbar">
+    <p data-rca-collect-status role="status">多候选分析需要现场证据，请先采集。</p>
+    <button class="button secondary" type="button" data-rca-collect>采集证据</button></div></section>` : ""}
   ${caps.run ? analysisForm(available, job, workspace.embedded, caps.compare) : ""}
-  <section class="panel incident-header" data-rca-task aria-live="polite">${taskMarkup(job, caps, hash, detail, workspace.embedded)}</section>
+  <section class="panel incident-header" data-rca-task aria-live="polite" ${job ? "" : "hidden"}>${taskMarkup(job, caps, hash, detail, workspace.embedded)}</section>
   ${integrationSlots(detail.extensions)}
   ${caps.read ? `<section class="panel incident-header"><h2>运行记录</h2>
     ${history.items.length ? `<ul class="incident-timeline-list">${history.items.map((item) => `<li>
@@ -65,18 +94,19 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
       first: after ? { href: incidentSubview(id, "rca", hash), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined,
       next: next ? { href: incidentSubview(id, "rca", hash, { runsFrom: next }), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined })}
   </section>` : ""}`;
-  return { html, caps, job, detail };
+  return { html: `<div data-rca-page>${html}</div>`, caps, job, detail };
 }
 
 function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = false, compare = false): string {
-  const selected = new Set(job?.evidence.map(({ id }) => id) ?? available.slice(0, 5).map(({ id }) => id));
+  const previous = new Set(job?.evidence.map(({ id }) => id));
+  const selected = available.some(item => previous.has(item.id)) ? previous : new Set(available.slice(0, 5).map(item => item.id));
   return `<section class="panel incident-header">${embedded ? `<details data-rca-options ${job?.state === "succeeded" ? "" : "open"}><summary>人工观察与证据</summary>` : "<h2>发起分析</h2>"}
     <form data-rca-start>
       <label>人工观察<textarea name="observation" rows="4" maxlength="1300">${escapeHtml(job?.observation)}</textarea></label>
       <details class="incident-actions"><summary>选择证据（最多 12 条）</summary>
         ${available.length ? available.map((item) => `<label class="rca-evidence-option"><input type="checkbox" name="evidenceIds" value="${escapeHtml(item.id)}"${selected.has(item.id) ? " checked" : ""}>
         ${escapeHtml(item.source)} · ${formatTimestamp(item.observedAt)} · ${escapeHtml(item.summary || item.kind)}</label>`).join("") :
-        "<p>暂无已采集证据。可在故障详情采集后再发起。</p>"}
+        "<p>暂无已采集证据。请在故障详情核对证据来源。</p>"}
       </details>
       ${compare ? `<label class="rca-evidence-option"><input type="checkbox" name="compare" ${job?.revisions[0]?.conclusion.comparison ? "checked" : ""}> 比较候选根因（最多 3 项，需模型支持结构化输出）</label>` : ""}
       <p data-form-status role="status"></p>
@@ -90,6 +120,7 @@ function taskMarkup(job: RCATask | undefined, caps: Record<string, boolean>, has
   const conclusion = job.revisions[0]?.conclusion;
   const status = `<h2>任务状态 · ${states[job.state]}</h2>
     <p>${formatTimestamp(job.createdAt)} · ${escapeHtml(job.actor)}${job.policyVersion ? ` · 策略版本 ${job.policyVersion}` : ""}</p>
+    ${job.contextFacts?.length ? `<details open><summary>扩展线索 · 不计入支持度</summary>${job.contextFacts.map(f=>`<p>${escapeHtml(({threads:"Arthas · 线程数（仅本人）",deadlockedThreads:"Arthas · 死锁线程（仅本人）",loadedClasses:"Arthas · 已加载类（仅本人）",slowSpans:"慢调用数", impactedDependencies:"受影响依赖数", waitingConnections:"等待连接数",consumerLag:"消费积压",blockedClients:"阻塞客户端数",recentReleases:"近期发布次数"} as Record<string,string>)[f.metric] ?? f.metric)} · ${f.state==="observed" && f.observedAt ? `${Number(f.value)} · ${formatTimestamp(f.observedAt)}` : "本次未获取有效数据"}</p>`).join("")}</details>` : ""}
     ${job.errorCode ? `<p role="alert">${failures[job.errorCode] ?? "分析未完成，请核对模型和权限配置。"}</p>` : ""}
     ${job.observation ? `<p class="incident-description">人工观察 · ${escapeHtml(job.observation)}</p>` : ""}
     ${caps.cancel && active(job) ? '<button type="button" data-rca-cancel class="button secondary">取消任务</button><p role="status" data-rca-cancel-status></p>' : ""}`;
@@ -145,6 +176,7 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
   const render = (value: RCATask) => {
     if (!region.isConnected) return;
     job = value;
+    region.hidden = false;
     region.innerHTML = taskMarkup(value, page.caps, hash, page.detail, workspace.embedded);
     if (workspace.embedded && value.state === "succeeded") root.querySelector("[data-rca-options]")?.removeAttribute("open");
     bindTaskActions(value);
@@ -241,6 +273,35 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
     poll(job);
   }
   const start = root.querySelector<HTMLFormElement>("[data-rca-start]");
+  const collect = root.querySelector<HTMLButtonElement>("[data-rca-collect]");
+  const feedback = root.querySelector<HTMLElement>("[data-rca-collect-status]");
+  const wrapper = root.querySelector<HTMLElement>("[data-rca-page]");
+  collect?.addEventListener("click", async () => {
+    if (!wrapper || !feedback || !start || collect.disabled) return;
+    const submitButton = start.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!submitButton || submitButton.disabled) return;
+    collect.disabled = submitButton.disabled = true;
+    feedback.textContent = "正在采集证据…";
+    try {
+      await client.collectIncidentEvidence({ id, "If-Match": `"${page.detail.version}"` });
+      const fresh = await loadRcaPage(id, hash, workspace);
+      if (!wrapper.isConnected) return;
+      const fields = new FormData(start);
+      wrapper.outerHTML = fresh.html;
+      const observation = root.querySelector<HTMLTextAreaElement>("[data-rca-start] [name=observation]");
+      const compare = root.querySelector<HTMLInputElement>("[data-rca-start] [name=compare]");
+      if (observation) observation.value = String(fields.get("observation") ?? "");
+      if (compare) compare.checked = fields.has("compare");
+      const status = root.querySelector<HTMLElement>("[data-rca-collect-status]");
+      if (status) status.textContent = "本次未采集到证据，请核对故障详情中的来源状态。";
+      root.querySelector("[data-rca-start] details")?.setAttribute("open", "");
+      bindRcaPage(root, id, hash, fresh, workspace);
+    } catch (error) {
+      feedback.textContent = incidentError(error);
+    } finally {
+      collect.disabled = submitButton.disabled = false;
+    }
+  });
   let lastInput = "";
   let key = "";
   start?.addEventListener("submit", async (event) => {

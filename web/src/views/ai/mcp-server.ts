@@ -4,7 +4,7 @@ import { aiDialogMarkup, dialogFooter, pill } from "./workspace.ts";
 
 const endpoint = "/api/v1/admin/mcp-server";
 type Tool = { name: string; description: string };
-type Grant = { id: string; name: string; environmentId: string; businessId: string; tools: string[]; expiresAt: string };
+type Grant = { actor?: string; id: string; name: string; environmentId: string; businessId: string; tools: string[]; expiresAt: string };
 type Settings = { endpoint: string; version: number; enabled: boolean; tools: string[]; catalogue: Tool[]; grants: Grant[] };
 
 const action = (id: string, label: string, tone = "small") =>
@@ -16,7 +16,7 @@ export async function loadMCPServer() {
   const data = await requestAI<Settings>(endpoint);
   const url = new URL(data.endpoint, window.location.origin).href;
   const html = `<div class="portal-ai-page ai-workspace mcp-server-workspace">
-    <div class="page-head row between"><div><h1>MCP 服务端</h1><p class="subtitle">向外部 MCP 客户端开放已发布的 kube-aiops 只读工具。</p></div>
+    <div class="page-head row between"><div><h1>MCP 服务端</h1><p class="subtitle">按业务发布查询工具与告警调查。调查会创建事件并消耗模型资源。</p></div>
       <a class="btn" href="#/ai/mcp/client">MCP 客户端</a></div>
     <section class="hero"><div><h2>kube-aiops 平台工具</h2><div class="chips">${pill(data.enabled ? "已启用" : "已停用", data.enabled ? "good" : "warn")}
     ${pill("Streamable HTTP")}${pill(`${data.enabled ? data.tools.length : 0} 项开放工具`)}</div></div>
@@ -40,7 +40,7 @@ export async function loadMCPServer() {
       </form></section>
     <section class="panel mcp-section"><div class="row between"><h2>访问令牌</h2>${action("issue", "签发令牌")}</div>
       <p class="muted">每个令牌限定环境、业务、工具和有效期。签发后只显示一次。</p>
-      ${data.grants.map(grant => `<div class="row between"><div><h3>${h(grant.name)}</h3><small>${h(grant.environmentId)} / ${h(grant.businessId)} · ${grant.tools.length} 项工具 · ${h(new Date(grant.expiresAt).toLocaleDateString("zh-CN"))} 到期</small></div>
+      ${data.grants.map(grant => `<div class="row between"><div><h3>${h(grant.name)}${grant.actor ? ` · 执行账号 ${h(grant.actor)}` : ""}</h3><small>${h(grant.environmentId)} / ${h(grant.businessId)} · ${grant.tools.length} 项工具 · ${h(new Date(grant.expiresAt).toLocaleDateString("zh-CN"))} 到期</small></div>
         ${action(`revoke:${h(grant.id)}`, "撤销令牌")}</div>`).join("") || '<p class="empty">暂无访问令牌。</p>'}</section></div>${aiDialogMarkup}</div>`;
   return { html, data, url };
 }
@@ -112,17 +112,30 @@ export function bindMCPServer(root: HTMLElement, page: Awaited<ReturnType<typeof
       <div class="grid-2"><label>环境 ID<input name="environmentId" required></label><label>业务 ID<input name="businessId" required></label></div>
       <label>有效天数<input name="days" type="number" min="1" max="90" value="7" required></label>
       <fieldset class="group"><legend>授权工具</legend>${catalog.map(tool => toolOption(tool)).join("")}</fieldset>
+      <div data-executor hidden><label>调查执行账号 ID<input name="actor" placeholder="填写非管理员运维账号 ID" disabled></label>
+        <p class="binding-note">发起调查会创建或复用故障并消耗模型资源。系统会在执行时核对该账号的权限。</p></div>
       <p role="status" class="feedback"></p></div>${dialogFooter('<button type="submit" class="btn primary">签发</button>')}</form>`);
     const form = dialog.querySelector("form");
     const button = form?.querySelector<HTMLButtonElement>('[type="submit"]');
     const status = form?.querySelector('[role="status"]');
     if (!form || !button || !status) return;
+    const investigate = form.querySelector<HTMLInputElement>('input[value="investigate_alert"]');
+    const actor = form.querySelector<HTMLInputElement>('input[name="actor"]');
+    const executor = form.querySelector<HTMLElement>("[data-executor]");
+    if (investigate && actor && executor) {
+      const updateExecutor = () => {
+        executor.hidden = actor.disabled = !investigate.checked;
+        actor.required = investigate.checked;
+      };
+      investigate.onchange = updateExecutor;
+      updateExecutor();
+    }
     form.onsubmit = event => {
       event.preventDefault();
       const fields = new FormData(form);
       void showResult(button, status, async () => {
         const { token } = await write<{token: string}>({
-          action: "issue", name: fields.get("name"), environmentId: fields.get("environmentId"), businessId: fields.get("businessId"),
+          action: "issue", actor: fields.get("actor") ?? "", name: fields.get("name"), environmentId: fields.get("environmentId"), businessId: fields.get("businessId"),
           days: Number(fields.get("days")), tools: fields.getAll("tools"),
         });
         aiDialog(dialog, "保存新令牌", `<div class="dialog-body"><label>访问令牌<textarea readonly rows="2">${h(token)}</textarea></label>

@@ -2,11 +2,25 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查证据与处置**　拒绝过期会话、替换容器、错误业务和旧证据。模拟缺失时仍应显示原有 RCA。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 告警调查与复核**　TestInvestigationConcurrent 验证百次并发去重。TestInvestigationNoEvidence 验证证据为空停止。TestDelivery 验证签收与受理独立。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 告警到事件 RCA · DC-UT100 · V3 规划
+
+离线重投演示信号两次，只有一条事件。撤掉 E1 后核对剩余合格候选。模拟模型不可用、412 与退回。unknown 不得生成草稿，verified 后可生成。现场另测真实数据、权限和并发。
+
+[交互演练](../portal-ui/aiops-workspace.html#alerts) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [DC-P100](01-pages.md#six-layers-v3) → [DC-F100](02-features.md#six-layers-v3) → [DC-US100](03-user-stories.md#six-layers-v3) → [DC-T100](04-development-tasks.md#six-layers-v3) → [DC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
 <a id="rca-99"></a>
 
 ## 事件 RCA 多候选评审与验证 · DC-UT99
+
+从零条故障点击侧栏，创建并进入分析，采集后断言证据已勾选且观察与比较选项保留。再从筛选列表进入已有事件完成评审。分别模拟缺权限和无模型，校验提示及运行按钮。
 
 用隔离 SQLite 和假 Holmes 运行 `go test ./api/internal/diagnosis/incident -run Comparison -count=3`。伪造分、外部 ID、同源转发、错类型和过期引用不能增分。两个评审并发只产生一条新版本。旧接口、退回、待验证、失败、已回退均不能直接生成已验证知识。执行 `make web-check`、`make web-e2e`，核对原生表单、低流量、阈值相等、只读、回填及嵌入证据跳转。实际集群与模型需另行验证结构化输出和作用域。
 

@@ -112,6 +112,34 @@ func TestMCPServerPublicationGrantAndRevocation(t *testing.T) {
 	rpc(list, token, "", 401)
 	admin(map[string]any{"version": 5, "action": "toggle", "enabled": false}, 200)
 	rpc(list, token, "", 503)
+	service.canDelegate = func(ctx context.Context, id string) bool { return id == "operator" }
+	service.start = func(ctx context.Context, g mcpGrant, ref incident.ExternalAlert) (any, error) {
+		if g.Actor != "operator" || g.Business != "ops" || ref.ID != "alert" {
+			t.Fatal("invalid binding")
+		}
+		return map[string]string{"investigationId": "inv-1"}, nil
+	}
+	admin(map[string]any{"version": 6, "action": "toggle", "enabled": true}, 200)
+	admin(map[string]any{"version": 7, "action": "publish", "tools": []string{"investigate_alert"}}, 200)
+	input["version"] = 8
+	input["tools"] = []string{"investigate_alert"}
+	admin(input, 400)
+	input["actor"] = "operator"
+	if err := json.Unmarshal([]byte(admin(input, 200)), &result); err != nil {
+		t.Fatal(err)
+	}
+	writeToken := result["token"]
+	if !strings.Contains(rpc(list, writeToken, "", 200), `"readOnlyHint":false`) {
+		t.Fatal("write tool advertised as read-only")
+	}
+	invoke := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"investigate_alert","arguments":{"source":"webhook","sourceId":"src","id":"alert","occurrence":"2026-12-17T00:00:00Z","requestId":"once"}}}`
+	if !strings.Contains(rpc(invoke, writeToken, "", 200), "inv-1") {
+		t.Fatal("start failed")
+	}
+	service.canDelegate = func(context.Context, string) bool { return false }
+	if !strings.Contains(rpc(invoke, writeToken, "", 200), "Tool unavailable") {
+		t.Fatal("revoked operator")
+	}
 }
 
 func TestMCPClientDisableAndDeleteKeepsRevisionGuard(t *testing.T) {

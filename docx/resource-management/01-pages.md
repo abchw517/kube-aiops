@@ -2,6 +2,18 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · MCP 证据接入**　事件扩展区显示已配置来源，任务结果单独标注本次采集是否成功。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 数据源与工具**　数据源管理维护归属，事件 RCA 的扩展证据栏显示配置情况，任务记录列出每次取数结果。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 来源与工具适配 · RM-P100 · V3 规划
+
+资源管理提供集群、归属、环境、业务、数据源、工具接入和存储视图。模拟接收选择来源、外部编号、发生周期及状态，显示重复次数和归属。
+
+[交互演练](../portal-ui/aiops-workspace.html#sources) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [RM-P100](01-pages.md#six-layers-v3) → [RM-F100](02-features.md#six-layers-v3) → [RM-US100](03-user-stories.md#six-layers-v3) → [RM-T100](04-development-tasks.md#six-layers-v3) → [RM-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖环境管理、业务线管理、Kubernetes 集群与命名空间，以及监控诊断和资产数据源。环境与业务线采用当前平台目录交互，集群与数据源采用当前工作区及专项编辑流程。
 
 <a id="current-98"></a>

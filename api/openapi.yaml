@@ -783,6 +783,35 @@ paths:
           required: true
           schema:
             type: string
+  /api/v1/diagnostics/incidents/{id}/deliveries/{deliveryId}/ack:
+    post:
+      tags: [Incidents]
+      operationId: acknowledgeDelivery
+      summary: Acknowledge one incident notice without changing the incident or RCA decision
+      security:
+        - PortalSession: []
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: deliveryId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Operator acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryAck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Already acknowledged or unavailable
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/incidents/{id}/collect:
     post:
       tags:
@@ -2378,6 +2407,78 @@ paths:
           required: false
           schema:
             type: string
+  /api/v1/diagnostics/investigations:
+    post:
+      tags: [Incidents]
+      operationId: startInvestigation
+      summary: 从已授权告警创建或复用调查
+      security:
+        - PortalSession: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertReference'
+      responses:
+        '202':
+          description: 当前调查进度
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Investigation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: 告警已变化、归属缺失或幂等键冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/diagnostics/investigations/{id}:
+    get:
+      tags: [Incidents]
+      operationId: getInvestigation
+      summary: 查询调查与关联的 RCA 任务
+      security:
+        - PortalSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 当前调查进度
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Investigation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/health/{source}/{sourceId}/{id}/investigate:
     post:
       tags: [Incidents]
@@ -4750,6 +4851,15 @@ components:
           format: date-time
         conclusion:
           $ref: '#/components/schemas/RCAConclusion'
+    ContextFact:
+      type: object
+      required: [kind, metric, state]
+      properties:
+        kind: {type: string}
+        metric: {type: string}
+        state: {type: string, enum: [unavailable, observed]}
+        value: {type: integer}
+        observedAt: {type: string, format: date-time}
     RCATask:
       type: object
       required:
@@ -4762,6 +4872,9 @@ components:
         - createdAt
         - revisions
       properties:
+        contextFacts:
+          type: array
+          items: {$ref: '#/components/schemas/ContextFact'}
         id:
           type: string
         incidentId:
@@ -5222,6 +5335,34 @@ components:
         - P1
         - P2
         - P3
+    AlertReference:
+      type: object
+      required: [source, sourceId, id, occurrence]
+      properties:
+        source:
+          type: string
+          enum: [alertmanager, webhook]
+        sourceId:
+          type: string
+        id:
+          type: string
+        occurrence:
+          type: string
+          format: date-time
+    Investigation:
+      type: object
+      required: [investigationId, incidentId, state, reused]
+      properties:
+        investigationId:
+          type: string
+        incidentId:
+          type: string
+        state:
+          type: string
+        runId:
+          type: string
+        reused:
+          type: boolean
     Incident:
       type: object
       required:
@@ -5349,6 +5490,23 @@ components:
           type: boolean
         topologyWrite:
           type: boolean
+    DeliveryAck:
+      type: object
+      required: [acknowledged]
+      properties:
+        acknowledged: {type: boolean}
+    Delivery:
+      type: object
+      required: [id, kind, state, created, attempts]
+      properties:
+        channel: {type: string, enum: [local, wecom, dingtalk, email, sms, voice]}
+        id: {type: string}
+        kind: {type: string}
+        state: {type: string, enum: [local, pending, delegated, sending, accepted, failed, blocked]}
+        attempts: {type: integer}
+        created: {type: string, format: date-time}
+        ackBy: {type: string}
+        ackAt: {type: string, format: date-time}
     IncidentDetail:
       type: object
       required:
@@ -5373,9 +5531,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Incident'
+        investigationId: {type: string}
+        deliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/Delivery'
         extensions:
           type: array
-          description: 事件取证预留项，不代表已接入数据源或工具授权
+          description: 当前范围的扩展工具配置状态，实际读取结果见调查任务
           items:
             $ref: '#/components/schemas/EvidenceExtension'
     EvidenceExtension:
@@ -5386,7 +5549,7 @@ components:
         name: {type: string}
         provider: {type: string}
         purpose: {type: string}
-        state: {type: string, enum: [reserved]}
+        state: {type: string, enum: [reserved, configured]}
     IncidentTimelineEntry:
       type: object
       required:

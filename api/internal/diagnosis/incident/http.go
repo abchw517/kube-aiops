@@ -18,12 +18,19 @@ import (
 const base = "/api/v1/diagnostics"
 
 type Server struct {
-	Zabbix              *ZabbixIntegration
-	Observability       *ObservabilityIntegration
-	IngressScopeAllowed func(context.Context, Scope) (bool, error)
-	Assets              AssetConnector
-	ResolveScope        func(context.Context, Scope) (Scope, error)
-	AutomationEnabled   func(Scope) bool
+	relay                *relay
+	bot                  *wecomBot
+	RuntimeEvidence      func(context.Context, identity.Principal, Incident, time.Time) []ContextFact
+	MCPContext           func(context.Context, Incident, string, string, map[string]any) ([]byte, error)
+	InvestigationEnabled func(Scope) bool
+	bridges              []contextBridge
+	bridgeTransport      http.RoundTripper
+	Zabbix               *ZabbixIntegration
+	Observability        *ObservabilityIntegration
+	IngressScopeAllowed  func(context.Context, Scope) (bool, error)
+	Assets               AssetConnector
+	ResolveScope         func(context.Context, Scope) (Scope, error)
+	AutomationEnabled    func(Scope) bool
 
 	CompareModel   IncidentModel
 	Model          IncidentModel
@@ -64,6 +71,7 @@ var (
 
 func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/diagnostics/health/{source}/{sourceId}/{id}/investigate", s.protect(s.investigateHealth))
+	s.registerInvestigations(mux)
 	s.registerRCA(mux)
 	s.registerTopology(mux)
 	s.registerDatasource(mux)
@@ -79,6 +87,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/timeline", s.protect(s.timeline))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/evidence", s.protect(s.evidence))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/evidence/{evidenceId}", s.protect(s.evidenceDetail))
+	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/deliveries/{deliveryId}/ack", s.protect(s.acknowledge))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/collect", s.protect(s.collect))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/merge", s.protect(s.merge))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/split", s.protect(s.split))

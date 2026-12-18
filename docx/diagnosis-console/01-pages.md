@@ -2,13 +2,27 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查证据与处置**　企业微信私聊可发起调查、查进度和候选支持度，复核仍在控制台完成。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 告警调查与复核**　诊断控制台 → 告警中心 → 一键分析 → 事件 RCA → 故障详情 → 通知与签收。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 告警到事件 RCA · DC-P100 · V3 规划
+
+诊断总览与告警中心均有一键分析，空态保留手工登记。事件 RCA 先列证据与候选，点选候选查看方案、风险与回退。入口并列显示运行记录、快照与评审。
+
+[交互演练](../portal-ui/aiops-workspace.html#alerts) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [DC-P100](01-pages.md#six-layers-v3) → [DC-F100](02-features.md#six-layers-v3) → [DC-US100](03-user-stories.md#six-layers-v3) → [DC-T100](04-development-tasks.md#six-layers-v3) → [DC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
 <a id="rca-99"></a>
 
 ## 事件 RCA 多候选评审与验证 · DC-P99
 
-故障详情 → 根因分析，或最近诊断 → 运行事件 RCA。复用页面原有面板、表单、折叠区、证据链接和移动端布局。首项展开，可展开其他项看步骤、风险、停止条件与回退。无评审权限只读。历史版本不可提交。下方“扩展证据”列出待接入能力。诊断助手按运行详情的最新版本显示候选及验证状态。
+从诊断控制台 → 事件 RCA（`#/diagnostics/rca`）选择事件。故障事件页的工具栏、列表行和详情也提供入口。目录保留筛选及翻页位置，未命中时可清除筛选。
+
+也可从最近诊断进入事件 RCA。复用页面原有面板、表单、折叠区、证据链接和移动端布局。首项展开，可展开其他项看步骤、风险、停止条件与回退。无评审权限只读。历史版本不可提交。下方“扩展证据”列出待接入能力。诊断助手按运行详情的最新版本显示候选及验证状态。
 
 [DC-P99](01-pages.md#rca-99) → [DC-F99](02-features.md#rca-99) → [DC-US99](03-user-stories.md#rca-99) → [DC-T99](04-development-tasks.md#rca-99) → [DC-UT99](05-unit-test-cases.md#rca-99)
 

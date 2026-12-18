@@ -2,6 +2,18 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · MCP 证据接入**　独立数据库 MCP 提供 MySQL 数据锁等待线程数和 PostgreSQL 锁等待连接数。复用连接器、范围授权和只读工具发现，按配置映射参数和数值字段。接入管理员可以按实际工具契约登记字段，无须将服务凭据交给浏览器。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 数据源与工具**　只消费白名单数值。范围、资源、观测时间或指标名称不匹配的响应均不可用。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 来源与工具适配 · RM-F100 · V3 规划
+
+Trace、数据库、中间件、CMDB、云服务、Arthas 快照统一返回带来源和采集时间的证据。独立探测、超时、熔断与撤销。平台存储先单写，兼容性按事务、迁移和恢复三项验证。
+
+[交互演练](../portal-ui/aiops-workspace.html#sources) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [RM-P100](01-pages.md#six-layers-v3) → [RM-F100](02-features.md#six-layers-v3) → [RM-US100](03-user-stories.md#six-layers-v3) → [RM-T100](04-development-tasks.md#six-layers-v3) → [RM-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖环境管理、业务线管理、Kubernetes 集群与命名空间，以及监控诊断和资产数据源。环境与业务线采用当前平台目录交互，集群与数据源采用当前工作区及专项编辑流程。
 
 <a id="current-98"></a>

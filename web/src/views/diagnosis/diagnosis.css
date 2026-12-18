@@ -549,3 +549,30 @@
 .rca-review form > label :is(textarea, input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
 .rca-review .incident-form-grid select { max-width: 100%; }
 .rca-review dd a { overflow-wrap: anywhere; }
+
+/* Keep the investigation action in view when the tabular layout collapses. */
+.alert-center .incident-header { margin: 0; border-left: 3px solid var(--accent); }
+.alert-center .diagnostic-toolbar { margin: 0; }
+.alert-center .incident-header h2 { margin: 0; font-size: 15px; }
+.alert-center .incident-header p { margin: 8px 0 12px; color: var(--muted); }
+.alert-center [data-alert-feedback]:empty { display: none; }
+.alert-center [data-alert-filter] { width: min(100%, 320px); }
+.alert-center .alert-title {
+  display: block; color: var(--accent); background: transparent; border: none; font: inherit;
+  font-weight: 600; padding: 0; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.alert-center small { display: block; color: var(--muted); margin-top: 4px; }
+.alert-center .alert-tags .pill { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 12px; background: #edf3fa; }
+.alert-center .alert-tags .warn { color: #915305; background: #fff2d7; }
+.alert-center .alert-tags .bad { color: #b02740; background: #fff0f0; }
+.alert-center .alert-tags .good { color: #077264; background: #e1f6f1; }
+.alert-center [data-alert-list] .diagnostic-toolbar { padding: 12px 16px; border-top: 1px solid var(--line); }
+@media (max-width: 1050px) {
+  .alert-center [data-alert-list] :is(table, tbody) { display:block; min-width:0; width:100%; }
+  .alert-center [data-alert-list] thead { display:none; }
+  .alert-center [data-alert-list] tr { display:grid; grid-template-columns: 1fr auto; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .alert-center [data-alert-list] td { display: block; min-width:0; padding: 5px 0; border:0; }
+  .alert-center [data-alert-list] td:is(:first-child,:nth-child(4),:last-child) { grid-column: 1 / -1; }
+  .alert-center [data-alert-list] td:nth-child(4) { color: var(--muted); font-size:12px; }
+  .alert-center [data-alert-list] td:nth-child(4)::before { content: "首次发现 · "; }
+}

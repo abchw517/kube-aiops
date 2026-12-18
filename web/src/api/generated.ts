@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 38dc5111 037de97f 71740d8b e6761b15 0f8f5066 228e25ad 07737f63 2a89118e
+// Contract source SHA-256 groups: bd1fde0d 4cb2d292 ecf402dc 0732c4ee 6119c6f3 0732f61e a1e97acf ece17773
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -404,7 +404,16 @@ export interface RCARevision {
   "conclusion": RCAConclusion;
 }
 
+export interface ContextFact {
+  "kind": string;
+  "metric": string;
+  "state": "unavailable" | "observed";
+  "value"?: number;
+  "observedAt"?: string;
+}
+
 export interface RCATask {
+  "contextFacts"?: Array<ContextFact>;
   "id": string;
   "incidentId": string;
   "state": "queued" | "running" | "succeeded" | "failed" | "timed_out" | "canceled";
@@ -587,6 +596,21 @@ export type IncidentStatus = "pending" | "investigating" | "recovered" | "closed
 
 export type IncidentSeverity = "P1" | "P2" | "P3";
 
+export interface AlertReference {
+  "source": "alertmanager" | "webhook";
+  "sourceId": string;
+  "id": string;
+  "occurrence": string;
+}
+
+export interface Investigation {
+  "investigationId": string;
+  "incidentId": string;
+  "state": string;
+  "runId"?: string;
+  "reused": boolean;
+}
+
 export interface Incident {
   "id": string;
   "displayKey": string;
@@ -637,6 +661,21 @@ export interface IncidentActions {
   "topologyWrite"?: boolean;
 }
 
+export interface DeliveryAck {
+  "acknowledged": boolean;
+}
+
+export interface Delivery {
+  "channel"?: "local" | "wecom" | "dingtalk" | "email" | "sms" | "voice";
+  "id": string;
+  "kind": string;
+  "state": "local" | "pending" | "delegated" | "sending" | "accepted" | "failed" | "blocked";
+  "attempts": number;
+  "created": string;
+  "ackBy"?: string;
+  "ackAt"?: string;
+}
+
 export interface IncidentDetail {
   "incident": Incident;
   "actions": IncidentActions;
@@ -644,6 +683,8 @@ export interface IncidentDetail {
   "counts"?: Record<string, number>;
   "coverage": string;
   "candidates"?: Array<Incident>;
+  "investigationId"?: string;
+  "deliveries"?: Array<Delivery>;
   "extensions"?: Array<EvidenceExtension>;
 }
 
@@ -652,7 +693,7 @@ export interface EvidenceExtension {
   "name": string;
   "provider": string;
   "purpose": string;
-  "state": "reserved";
+  "state": "reserved" | "configured";
 }
 
 export interface IncidentTimelineEntry {
@@ -1369,6 +1410,11 @@ export interface GetIncidentEvidenceParams {
   "evidenceId": string;
 }
 
+export interface AcknowledgeDeliveryParams {
+  "id": string;
+  "deliveryId": string;
+}
+
 export interface CollectIncidentEvidenceParams {
   "id": string;
   "If-Match": string;
@@ -1554,6 +1600,15 @@ export interface ListObservabilityAlertsParams {
   "businessId"?: string;
   "clusterId"?: string;
   "recent"?: string;
+}
+
+export interface StartInvestigationParams {
+  "Idempotency-Key": string;
+  "body": AlertReference;
+}
+
+export interface GetInvestigationParams {
+  "id": string;
 }
 
 export interface InvestigateHealthAlertParams {
@@ -1944,6 +1999,12 @@ export class KubeAIOpsApiClient {
     return this.request<IncidentEvidenceDetail>(path);
   }
 
+  async acknowledgeDelivery(params: AcknowledgeDeliveryParams): Promise<DeliveryAck> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/deliveries/${encodeURIComponent(String(params["deliveryId"]))}/ack`;
+    const headers: Record<string, string> = {};
+    return this.request<DeliveryAck>(path, { method: "POST", headers });
+  }
+
   async collectIncidentEvidence(params: CollectIncidentEvidenceParams): Promise<Incident> {
     let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/collect`;
     const headers: Record<string, string> = {};
@@ -2231,6 +2292,19 @@ export class KubeAIOpsApiClient {
     const queryString = query.toString();
     if (queryString) path += `?${queryString}`;
     return this.request<ObservabilityAlerts>(path);
+  }
+
+  async startInvestigation(params: StartInvestigationParams): Promise<Investigation> {
+    let path = `/api/v1/diagnostics/investigations`;
+    const headers: Record<string, string> = {};
+    headers["Idempotency-Key"] = String(params["Idempotency-Key"]);
+    headers["Content-Type"] = "application/json";
+    return this.request<Investigation>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getInvestigation(params: GetInvestigationParams): Promise<Investigation> {
+    let path = `/api/v1/diagnostics/investigations/${encodeURIComponent(String(params["id"]))}`;
+    return this.request<Investigation>(path);
   }
 
   async investigateHealthAlert(params: InvestigateHealthAlertParams): Promise<HealthInvestigation> {

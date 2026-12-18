@@ -2,6 +2,18 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 知识数据的归档边界**　知识管理员可用离线副本核对案例，外部调查令牌不能直接发布内容。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 运维知识治理**　知识管理员可以从自建 Wiki 导入排查步骤，审核后再发布。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 已验证案例与 Wiki 同步 · OK-US100 · V3 规划
+
+知识负责人从回执生成候选，再通过授权复核发布。第二次调查只显示在当前业务可见、未过期的已发布版本。
+
+[交互演练](../portal-ui/aiops-workspace.html#wiki) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [OK-P100](01-pages.md#six-layers-v3) → [OK-F100](02-features.md#six-layers-v3) → [OK-US100](03-user-stories.md#six-layers-v3) → [OK-T100](04-development-tasks.md#six-layers-v3) → [OK-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖知识检索、预览、全文、诊断关联、草稿、审核发布、版本、问答、反馈、导入与同步。当前检索交互以本文件开头的「知识检索与快速预览」为准。
 
 <a id="rca-99"></a>

@@ -149,6 +149,9 @@ func lockedIncident(ctx context.Context, tx *sql.Tx, id string, version int64) (
 func (s *Store) record(ctx context.Context, tx *sql.Tx, i Incident, actor, kind, reason, before, after string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO diagnostic_timeline(incident_id,at,actor,kind,reason,before_state,after_state)
 		VALUES (?,?,?,?,?,?,?)`, i.ID, i.UpdatedAt.UnixMilli(), actor, kind, reason, before, after)
+	if err == nil {
+		err = s.notify(ctx, tx, i, kind)
+	}
 	if err != nil || s.audit == nil {
 		return err
 	}

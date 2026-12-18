@@ -13,7 +13,7 @@ const longRegistryURL = `https://registry.example.com/v2/library/${"registry-pat
 let aiConnection;
 const modelRegistry = {version: 0, defaultId: "", items: []};
 let aiBinding;
-const mockMCP = { endpoint: "/api/v1/mcp", version: 0, enabled: false, tools: [], catalogue: [{name:"get_incident_summary",description:"查询故障摘要"}], grants: [] };
+const mockMCP = { endpoint: "/api/v1/mcp", version: 0, enabled: false, tools: [], catalogue: [{name:"get_incident_summary",description:"查询故障摘要"},{name:"investigate_alert",description:"发起调查"}], grants: [] };
 const mockMCPConnections = [];
 const fixtureMCPClient = {id:"grafana-mcp",version:1,data:{name:"Grafana MCP",provider:"Grafana",target:"grafana",environmentId:"production",businessId:"ops",runtime:"holmes-pilot",tools:["list_dashboards"]}};
 
@@ -76,6 +76,7 @@ let adminSession = false;
 let incidentMode = false;
 let incidentFixture;
 let rcaFixture;
+let noticeAcknowledged = false;
 let datasourceFixture;
 let zabbixSourceFixture;
 let observabilityFixture;
@@ -503,7 +504,7 @@ createServer(async (request, response) => {
   }
   if (url.pathname === "/api/v1/admin/status" && adminSession) return json(response, 200, {
     admin: catalogMode !== "readonly" && !["readonly", "image-publisher", "image-registrar"].includes(javaRuntimeMode), superAdministrator: fixtureSuperAdministrator, canChangePassword: fixtureSuperAdministrator,
-    incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
+    alertInvestigations: incidentMode, incidents: incidentMode, incidentCreate: incidentMode, javaRuntimeRead: Boolean(javaRuntimeMode) && javaRuntimeMode !== "denied",
     javaRuntimeAudit: Boolean(javaRuntimeMode) && javaRuntimeMode !== "readonly",
     javaRuntimeViewer: javaRuntimeMode === "reviewer" ? "fixture-reviewer" : "fixture-admin",
     javaRuntimeCachedScopeRead: url.searchParams.get("javaNamespace") === "default" && !["scope-denied", "denied"].includes(javaRuntimeMode),
@@ -539,6 +540,10 @@ createServer(async (request, response) => {
     if (input.version !== mockMCP.version) return json(response, 409, {});
     if (input.action === "toggle") mockMCP.enabled = input.enabled;
     else if (input.action === "publish") mockMCP.tools = input.tools;
+    else if (input.action === "issue" && input.actor === "operator" && input.tools?.join() === "investigate_alert") {
+      mockMCP.version++;
+      return json(response, 200, {token:"test-only-operator-token"});
+    }
     else return json(response, 400, {});
     mockMCP.version++;
     return json(response, 200, {saved:true});
@@ -926,14 +931,22 @@ async function incidents(request, response, url) {
   }
   if (!incidentFixture) return json(response, 404, { error: { message: "missing fixture" } });
   const pathToIncident = "/incidents/fixture-p1";
+  if (path === `${pathToIncident}/deliveries/test-notice/ack` && method === "POST") {
+    if (noticeAcknowledged) return json(response,409,{});
+    noticeAcknowledged = true;
+    return json(response,200,{acknowledged:true});
+  }
   if (path === pathToIncident && method === "GET") {
     return json(response, 200, {
       incident: incidentFixture, version: incidentFixture.version,
+      investigationId:"job1",
+      deliveries:[{id:"test-notice",kind:"created",created:incidentFixture.firstSeen,state:"accepted",attempts:1,
+        ...(noticeAcknowledged ? {ackBy:"local:admin",ackAt:incidentFixture.firstSeen}:{})}],
       extensions: [{id:"queue",name:"消息队列",provider:"Kafka",purpose:"堆积",state:"reserved"}],
       actions: { update: true, evidence: true, correlate: true, split: true,
         topology: true, topologyWrite: true, rca: { read: true, run: true, cancel: true, save: true, compare: true, review: true, record: true } },
-      counts: { evidence: incidentFixture.version >= 3 ? 1 : 0 },
-      coverage: incidentFixture.version >= 3 ? "partial" : "unavailable",
+      counts: { evidence: incidentFixture.sources?.length ? 1 : 0 },
+      coverage: incidentFixture.sources?.length ? "partial" : "unavailable",
     });
   }
   if (path === pathToIncident && method === "PATCH") {
@@ -946,8 +959,8 @@ async function incidents(request, response, url) {
     return json(response, 200, incidentFixture);
   }
   if (path.endsWith("/collect") && method === "POST") {
-    if (request.headers["if-match"] !== '"2"') return json(response, 412, { error: { message: "stale version" } });
-    incidentFixture.version = 3;
+    if (request.headers["if-match"] !== JSON.stringify(String(incidentFixture.version))) return json(response, 412, { error: { message: "stale version" } });
+    incidentFixture.version++;
     incidentFixture.sources = [
       { source: "kubernetes-events", state: "available" },
       { source: "prometheus", state: "available" },
@@ -969,7 +982,8 @@ async function incidents(request, response, url) {
     const body = await readIncidentBody(request);
     if (!request.headers["idempotency-key"] || !body.evidenceIds.includes(evidence.id)) return json(response, 400, {});
     rcaFixture = {
-      id: "fixture-rca", incidentId: incidentFixture.id, state: "succeeded", version: 3, actor: "local:admin",
+      id: "fixture-rca", incidentId: incidentFixture.id, state: "succeeded",
+      contextFacts:[{kind:"queue",metric:"consumerLag",state:"observed",value:16,observedAt:incidentFixture.firstSeen}], version: 3, actor: "local:admin",
       createdAt: incidentFixture.firstSeen, observation: body.observation, evidence: [evidence],
       revisions: [{ version: 3, actor: "模型", at: incidentFixture.firstSeen,
         conclusion: { state: "supported", judgment: "探针失败需要核查容器状态", references: [evidence.id], gaps: "确认重启次数", next: "查看容器状态" } }],
@@ -983,7 +997,7 @@ async function incidents(request, response, url) {
     }
     return json(response, 202, rcaFixture);
   }
-  if (path === pathToIncident+"/rca-runs/fixture-rca/workflow" && method === "PATCH") {
+  if (path === `${pathToIncident}/rca-runs/fixture-rca/workflow` && method === "PATCH") {
     const input = await readIncidentBody(request);
     if (request.headers["if-match"] !== JSON.stringify(String(rcaFixture.version))) return json(response, 412, {});
     const conclusion = structuredClone(rcaFixture.revisions[0].conclusion);
@@ -1084,11 +1098,18 @@ async function incidents(request, response, url) {
       auth:body.credential.method,shared:true,enabled:true,version:1,syncedAt:Math.floor(Date.now()/1000)};
     return json(response, 200, observabilityFixture);
   }
+  if (path === "/investigations" && method === "POST") {
+    const ref = await readIncidentBody(request);
+    if (!request.headers["idempotency-key"] || ref.id !== "am-alert" || ref.source !== "alertmanager" ||
+      ref.sourceId !== observabilityFixture.id || !ref.occurrence || ref.scope) return json(response,400,{});
+    return json(response,202,{investigationId:"job1",incidentId:"fixture-p1",state:"pending",reused:false});
+  }
+  if (path === "/investigations/job1") return json(response,200,{investigationId:"job1",incidentId:"fixture-p1",runId:"fixture-rca",state:"succeeded",reused:false});
   if (path === "/observability/alerts" && method === "GET") {
     const source = observabilityFixture;
     const included = source && [["environmentId",source.scope.environmentId],["businessId",source.scope.businessId],
       ["clusterId",source.scope.clusterId]].every(([key,value])=>!url.searchParams.has(key)||url.searchParams.get(key)===value);
-    const items = included ? [{id:"am-alert",title:"GatewayErrors",severity:"warning",rawSeverity:"warning",
+    const items = included ? [{id:"am-alert",sourceId:source.id,namespace:"orders",title:"GatewayErrors",severity:"warning",rawSeverity:"warning",
       startedAt:new Date().toISOString(),state:"active",scope:source.scope}] : [];
     return json(response, 200, {items, sources: included ? [source] : [], truncated: false});
   }
@@ -1127,7 +1148,7 @@ async function incidents(request, response, url) {
       version: 1, state: "succeeded", queuedAt: incidentFixture.firstSeen }] });
   }
   if (path.endsWith("/evidence")) {
-    return json(response, 200, { items: incidentFixture.version >= 3 ? [evidence] : [], pagination: {} });
+    return json(response, 200, { items: incidentFixture.sources?.length ? [evidence] : [], pagination: {} });
   }
   if (path.endsWith("/evidence/fixture-event")) {
     return json(response, 200, { ...evidence, signal: { id: "fixture-event", name: "Unhealthy" } });

@@ -63,7 +63,11 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 	automation := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_POLICY_ENVIRONMENTS"), func(r rune) bool { return r == ',' || r == ' ' })
 	zabbix := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_ZABBIX_ENDPOINTS"), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 	assets := assetmeta.New(os.Getenv("DIAGNOSTIC_CREDENTIALS_DIR"), zabbix)
+	businesses := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_INVESTIGATION_BUSINESSES"), func(r rune) bool { return r == ',' || r == ' ' })
 	server := &incident.Server{
+		InvestigationEnabled: func(scope incident.Scope) bool {
+			return len(businesses) == 0 || slices.Contains(businesses, scope.BusinessID)
+		},
 		Observability:       configureObservability(store, o),
 		Zabbix:              configureZabbix(store, admin, assets, o, allowedEnvironment),
 		IngressScopeAllowed: scopeActive,
@@ -100,6 +104,21 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 			FindingID: i.ID, AnchorTime: anchor.Format(time.RFC3339),
 			Scope: correlation.CorrelationScope{Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace, Resource: i.Resource},
 		})
+	}
+	if err = server.LoadBridges(os.Getenv("DIAGNOSTIC_BRIDGES_FILE")); err != nil {
+		return nil, err
+	}
+	if err = server.LoadWeCom(os.Getenv("DIAGNOSTIC_WECOM_FILE")); err != nil {
+		return nil, err
+	}
+	if err = server.LoadWeComBot(os.Getenv("DIAGNOSTIC_WECOM_BOT_FILE"), admin.DelegatedOperator); err != nil {
+		return nil, err
+	}
+	if err = server.LoadChannels(os.Getenv("DIAGNOSTIC_CHANNELS_FILE")); err != nil {
+		return nil, err
+	}
+	if err = server.LoadRelay(ctx, os.Getenv("DIAGNOSTIC_RELAY_FILE")); err != nil {
+		return nil, err
 	}
 	return server, nil
 }

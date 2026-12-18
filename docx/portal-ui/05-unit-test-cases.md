@@ -2,11 +2,25 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查与通知入口**　检查空列表入口、已存在同命名空间事件时再次创建、执行账号联动、禁用账号及窄屏展示。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 统一入口**　浏览器测试须等待告警中心列表就绪，点击后核对 run ID。手机 390 像素宽时操作按钮应在视口内。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 五模块统一工作区 · PC-UT100 · V3 规划
+
+在 390、1280、1440、1920 像素遍历工作区。核对布局无整页横向溢出、手机二次导航、角色切换、空列表、搜索、关闭弹层和重置。
+
+[交互演练](../portal-ui/aiops-workspace.html#overview) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [PC-P100](01-pages.md#six-layers-v3) → [PC-F100](02-features.md#six-layers-v3) → [PC-US100](03-user-stories.md#six-layers-v3) → [PC-T100](04-development-tasks.md#six-layers-v3) → [PC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 全站外框、导航、视觉和登录是本模块的维护范围。业务页面流程分别维护在对应模块中。当前以[浅蓝工作区](layout.html)为视觉基准。
 
 <a id="current-98"></a>
 
 ## 导航与旧书签兼容（当前版本）
+
+有故障列表权限时校验空列表入口及两种地址的当前项。无权限时校验侧栏与搜索均不包含该目录。
 
 用管理员与低权限账号打开旧列表、已归档条目、无权条目和真实事件。验证地址、返回路径、只读状态及无旧实时请求。
 

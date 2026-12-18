@@ -2,11 +2,25 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查证据与处置**　按部署说明复核配置与回退。拒绝过期会话、替换容器、错误业务和旧证据。模拟缺失时仍应显示原有 RCA。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 告警调查与复核**　incident/investigation.go 负责认领，bridge.go 固化线索，delivery.go 处理通知。沿用原评分、审核与发布。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 告警到事件 RCA · DC-T100 · V3 规划
+
+P0 在 incident 域增加调查关联与查询，复用 rca_store、rca_workflow 和现有队列。接通 Webhook 与告警读模型，补来源去重、版本冲突和超时恢复测试。P1 接入受控工具证据。
+
+[交互演练](../portal-ui/aiops-workspace.html#alerts) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [DC-P100](01-pages.md#six-layers-v3) → [DC-F100](02-features.md#six-layers-v3) → [DC-US100](03-user-stories.md#six-layers-v3) → [DC-T100](04-development-tasks.md#six-layers-v3) → [DC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 覆盖诊断总览、故障事件、原有诊断结果、证据与复核、拓扑、AI 分析和诊断策略。总览采用聚合后的全量统计与最近诊断分页，数据源配置归[资源管理](../resource-management/design.md)。
 
 <a id="rca-99"></a>
 
 ## 事件 RCA 多候选评审与验证 · DC-T99
+
+复用 `loadIncidentWorkspace` 和 `loadRcaPage`。创建成功后按返回的事件 ID 跳转。采集携带故障版本并重读证据。`RCAAccess` 独立返回授权状态，继续由后端校验每次写入。
 
 在 `api/internal/diagnosis/incident` 的 queueRun、worker、rankOptions、workflowRCA 和 amendRun 串联快照、模型、评分、审计与事务。复用 `diagnostic_rca_revision`，增量表 `diagnostic_rca_comparison` 保存 run_id 和事件版本。上线前备份 SQLite，先升级全部 API/worker 再开放 Web 入口，避免旧 worker 消费比较任务。撤回入口前排空比较队列，保留新数据和服务端写保护。前端入口 `incident-rca.ts`、`incident-review.ts`、`release-check.ts` 共用生成的客户端。依赖 [SM-T99](../system-management/04-development-tasks.md#rca-99) 与 [OK-T99](../operations-knowledge/04-development-tasks.md#rca-99)。
 

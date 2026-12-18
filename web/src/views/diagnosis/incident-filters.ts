@@ -1,6 +1,6 @@
 import type { Cluster, IncidentStatus, ListIncidentsParams } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
-import { diagnosticListPaths } from "../../domain/diagnostic-routes.ts";
+import { diagnosticListPaths, type incidentRcaPath } from "../../domain/diagnostic-routes.ts";
 
 export const incidentEvents = diagnosticListPaths.events;
 export const incidentPrefix = "#/diagnostics/incidents/";
@@ -47,7 +47,13 @@ export function options(items: Array<readonly [string, string]>, selected?: stri
   ).join("");
 }
 
-type IncidentListPath = typeof diagnosticListPaths.overview | typeof incidentEvents;
+export function rcaHref(id: string, query: string, fromRca: boolean): string {
+  const params = new URLSearchParams({ return: query });
+  if (fromRca) params.set("from", "rca");
+  return `${incidentPrefix}${encodeURIComponent(id)}/rca?${params}`;
+}
+
+type IncidentListPath = typeof diagnosticListPaths.overview | typeof incidentEvents | typeof incidentRcaPath;
 
 /** 生成从第一页开始的查询链接，排除分页参数和临时操作。 */
 export function incidentFilterHref(path: IncidentListPath, params: ListIncidentsParams): string {

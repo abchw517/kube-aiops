@@ -365,3 +365,17 @@ func (a *Admin) OperationGroupExists(ctx context.Context, id string) (bool, erro
 	_, found := state.Groups[id]
 	return found, err
 }
+
+// DelegatedOperator resolves an explicit integration binding to a live non-admin
+// platform account. It never accepts caller-provided groups, roles or privileges.
+func (a *Admin) DelegatedOperator(ctx context.Context, id string) (identity.Principal, error) {
+	state, err := a.platform(ctx)
+	if err != nil {
+		return identity.Principal{}, err
+	}
+	acct, ok := state.Accounts[id]
+	if !ok || id == "" || acct.ID != id || acct.Generation == "" || acct.MustChange || acct.Disabled || acct.DirectoryDisabled || acct.Kind == "administrator" || state.isAdministrator(acct) {
+		return identity.Principal{}, identity.ErrUnauthenticated
+	}
+	return state.principal(acct), nil
+}

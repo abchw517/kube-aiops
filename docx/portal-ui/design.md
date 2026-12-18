@@ -2,12 +2,26 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查与通知入口**　沿用现有控制台导航与对话框。将调查的发起身份和通知投递阶段展示给操作者。仅勾选调查工具时要求账号。详情区分共享队列处理中、平台受理与人工签收。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 统一入口**　保留五个顶栏，在诊断工作区增加告警中心和事件 RCA。 按来源、等级和关键词过滤，每页 10 条。进度页轮询，超时可手动刷新。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 五模块统一工作区 · 设计 · V3 规划
+
+沿用五个顶栏和蓝色诊断台。在同一离线工作区共享身份、事件、证据、文档和投递状态。原有页面原型保留，用于相邻功能回归。
+
+[交互演练](../portal-ui/aiops-workspace.html#overview) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [PC-P100](01-pages.md#six-layers-v3) → [PC-F100](02-features.md#six-layers-v3) → [PC-US100](03-user-stories.md#six-layers-v3) → [PC-T100](04-development-tasks.md#six-layers-v3) → [PC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 全站外框、导航、视觉和登录是本模块的维护范围。业务页面流程分别维护在对应模块中。当前以[浅蓝工作区](layout.html)为视觉基准。
 
 
 <a id="current-98"></a>
 
 ## 导航与旧书签兼容（当前版本）
+
+在诊断工作区复用 `diagnosis.incidents.rca` 注册[事件 RCA](../diagnosis-console/01-pages.md#rca-99)。以故障列表可用性控制导航，事件数量不参与判断。
 
 入口按可用页面权限选择。总览和事件详情采用独立路由，历史详情通过受限归档接口打开。演示与线上使用相同导航口径。
 

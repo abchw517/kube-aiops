@@ -2,11 +2,25 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="six-layers-v3"></a>
+
+**V3.1 · 调查与通知入口**　值班人员可在终端、企微和控制台使用同一调查编号追踪事件。 [接入与验证](../install-deployment.md#v31)
+
+**V3 迭代实现 · 统一入口**　值班人员从 Agent 返回来源核对告警，确认后发起任务，无需重复填写资源。 [配置、边界与回退](../install-deployment.md#v3-rollout)
+
+## 五模块统一工作区 · PC-US100 · V3 规划
+
+值班工程师在手机上查看告警，直接进入 RCA；回到桌面可通过编号找到相同调查。真实跨端持久化需依赖服务端，原型仅限同一标签。
+
+[交互演练](../portal-ui/aiops-workspace.html#overview) · [总体设计](../diagnosis-console/design.md#six-layers-v3) · [PC-P100](01-pages.md#six-layers-v3) → [PC-F100](02-features.md#six-layers-v3) → [PC-US100](03-user-stories.md#six-layers-v3) → [PC-T100](04-development-tasks.md#six-layers-v3) → [PC-UT100](05-unit-test-cases.md#six-layers-v3)
+
 全站外框、导航、视觉和登录是本模块的维护范围。业务页面流程分别维护在对应模块中。当前以[浅蓝工作区](layout.html)为视觉基准。
 
 <a id="current-98"></a>
 
 ## 导航与旧书签兼容（当前版本）
+
+值班人员无需记住事件 ID 或旧书签，就能从侧栏打开事件 RCA 并选择故障。
 
 用户从知识正文打开旧诊断链接，能阅读授权历史或返回总览。无权限时不泄露对象是否存在。
 

@@ -214,11 +214,22 @@ try {
     })()`});
     await assertText(cdp, text => text.includes("已启用") && text.includes("0 项开放工具"), "MCP service did not enable");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
-      document.querySelector('[data-mcp-publish] input').click();
+      document.querySelector('[data-mcp-publish] input[value="investigate_alert"]').click();
       document.querySelector('[data-mcp-server="publish"]').click();
       document.querySelector('[data-mcp-server="confirm"]').click();
     })()`});
     await assertText(cdp, text => text.includes("1 项开放工具"), "MCP server did not publish the selected tool");
+    await cdp.send("Runtime.evaluate", {expression: `document.querySelector('[data-mcp-server="issue"]').click()`});
+    await assertDOM(cdp, `document.querySelector('dialog[open] input[name="actor"]')?.disabled`, "Executor was enabled by default");
+    await cdp.send("Runtime.evaluate", {expression: `document.querySelector('dialog[open] input[value="investigate_alert"]').click()`});
+    await assertDOM(cdp, `document.querySelector('dialog[open] input[name="actor"]')?.validity.valueMissing`, "Investigation grant did not require an operator");
+    await cdp.send("Runtime.evaluate", {expression: `(() => {
+      const form = document.querySelector('dialog[open] form');
+      for (const [key,value] of Object.entries({name:"cli",environmentId:"prod",businessId:"ops",actor:"operator"})) form.elements.namedItem(key).value=value;
+      form.requestSubmit();
+    })()`});
+    await assertDOM(cdp, `document.querySelector('dialog[open] textarea')?.value === 'test-only-operator-token'`, "Scoped investigation grant did not include the operator");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("dialog[open] [data-ai-close]").click()'});
     await assertPage(cdp,"http://127.0.0.1:4173/#/ai", text => text.includes("第三方诊断模型"), "AI model configuration did not survive MCP navigation");
 
     await cdp.send("Runtime.evaluate", {expression: `(() => {
@@ -1427,10 +1438,7 @@ async function assertAccountDetailLayout(cdp, width) {
   }
 }
 
-async function assertIncidentLifecycle(cdp) {
-  await fetch("http://127.0.0.1:4173/test/incident-mode");
-  await assertPage(cdp, "http://127.0.0.1:4173/#/diagnostics/events?create=1", (text) =>
-    text.includes("人工创建故障") && text.includes("暂无故障"), "Incident mode did not show the create form");
+async function submitIncidentForm(cdp) {
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const form = document.querySelector("[data-incident-create]");
     form.elements.title.value = "订单服务故障";
@@ -1438,12 +1446,42 @@ async function assertIncidentLifecycle(cdp) {
     form.elements.clusterId.value = "local";
     form.elements.clusterId.dispatchEvent(new Event("change"));
   })()` });
-  await assertText(cdp, (text) => text.includes("default"), "Incident form did not load namespaces");
+  // Another incident in the directory can already mention "default".
+  await assertDOM(cdp, `!!document.querySelector('[data-incident-create] select[name="namespace"]:enabled option[value="default"]')`,
+    "Incident form did not load namespaces");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const form = document.querySelector("[data-incident-create]");
     form.elements.namespace.value = "default";
     form.requestSubmit();
   })()` });
+}
+
+async function assertIncidentLifecycle(cdp) {
+  await fetch("http://127.0.0.1:4173/test/incident-mode");
+  await assertPage(cdp, "http://127.0.0.1:4173/#/diagnostics/events", text => text.includes("暂无故障"),
+    "Empty incident directory did not load");
+  await assertDOM(cdp, `!!document.querySelector('[data-rca-directory-link]') &&
+    !!document.querySelector('.portal-sidebar a[href="#/diagnostics/rca"]')`,"Missing RCA entry on empty incident list");
+  await cdp.send("Runtime.evaluate", { expression: `document.querySelector('.portal-sidebar a[href="#/diagnostics/rca"]').click()` });
+  await assertDOM(cdp, `!!document.querySelector('[data-rca-directory] [data-rca-create]') &&
+    !!document.querySelector('.portal-sidebar a[href="#/diagnostics/rca"][aria-current=page]')`, "RCA directory not active");
+  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-rca-create]").click()' });
+  await assertDOM(cdp, `!!document.querySelector("[data-rca-directory] [data-incident-create]")`,"Missing RCA creation form");
+  await submitIncidentForm(cdp);
+  await assertDOM(cdp, `!!document.querySelector("[data-rca-page] [data-rca-collect]")`, "New incident did not enter RCA");
+  await cdp.send("Runtime.evaluate", { expression: `(() => {
+    const form = document.querySelector("[data-rca-start]");
+    form.elements.observation.value = "保留现场观察";
+    form.elements.compare.checked = true;
+    document.querySelector("[data-rca-collect]").click();
+  })()` });
+  await assertDOM(cdp, `document.querySelector("[data-rca-start] [name=evidenceIds]:checked") &&
+    document.querySelector("[data-rca-start] [name=compare]").checked &&
+    document.querySelector("[data-rca-start] [name=observation]").value === "保留现场观察"`,
+    "RCA collection did not load evidence and preserve the draft");
+  await assertPage(cdp, "http://127.0.0.1:4173/#/diagnostics/events?create=1", (text) =>
+    text.includes("人工创建故障") && text.includes("故障列表"), "Incident mode did not show the create form");
+  await submitIncidentForm(cdp);
   await assertText(cdp, (text) => text.includes("订单服务故障") && text.includes("版本 1") &&
     text.includes("故障时间线"), "Persisted incident did not open after creation");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
@@ -1743,8 +1781,12 @@ async function assertDatasourceTabs(cdp, origin) {
 
 async function assertRemainingDiagnosticPages(cdp) {
   const origin = "http://127.0.0.1:4173";
-  await assertPage(cdp, `${origin}/#/diagnostics/incidents/fixture-p1/rca`, (text) => text.includes("发起分析") &&
-    text.includes("运行记录"), "RCA page did not load");
+  await assertPage(cdp, `${origin}/#/diagnostics/events?severity=P1`, text => text.includes("订单服务故障"), "Incident missing");
+  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-rca-directory-link]").click()' });
+  await assertDOM(cdp, `location.hash.includes("rca?severity=P1") && !!document.querySelector("[data-rca-directory] [data-incident-rca]")`,
+    "RCA list lost event filter");
+  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-incident-rca]").click()' });
+  await assertText(cdp, text => text.includes("发起分析") && text.includes("运行记录"), "RCA page did not load");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const form = document.querySelector("[data-rca-start]");
     form.elements.compare.checked = true;
@@ -1752,6 +1794,7 @@ async function assertRemainingDiagnosticPages(cdp) {
     form.requestSubmit();
   })()` });
   await assertText(cdp, (text) => text.includes("探针失败需要核查容器状态") && text.includes("已核对发布记录"), "RCA result missing");
+  await assertText(cdp, text => text.includes("消费积压") && text.includes("不计入支持度"),"RCA context not shown");
   await assertDOM(cdp, `document.querySelector("[data-rca-extensions]")?.textContent.includes("Kafka") &&
     document.querySelector("[data-comparison]")?.textContent.includes("支持度 50")`, "RCA comparison or extension slots missing");
   await cdp.send("Runtime.evaluate", {expression: `(() => {
@@ -1774,6 +1817,9 @@ async function assertRemainingDiagnosticPages(cdp) {
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-rca-task] a[href*="evidence="]').click()` });
   await assertText(cdp, (text) => text.includes("故障时间线") && text.includes("Unhealthy"), "RCA reference did not open the matching evidence");
 
+  await assertText(cdp,text=>text.includes("企微已受理"),"Delivery status missing");
+  await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-notice-ack]").click()'});
+  await assertText(cdp,text=>text.includes("local:admin 已签收"),"Operator ack missing");
   await assertPage(cdp, `${origin}/#/diagnostics?source=incident`, text => text.includes("订单服务故障") &&
     text.includes("最近诊断"), "Recent incident entry did not load");
   await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-recent-ai]").click()'});
@@ -2138,6 +2184,10 @@ async function assertRemainingDiagnosticPages(cdp) {
       return document.querySelector(".overview-trend-bars .overview-series-alertmanager").getBoundingClientRect().height;
     })()` });
   if (!alertBar.result?.value) throw new Error("Alertmanager column did not render under CSP");
+  await assertPage(cdp, `${origin}/#/diagnostics/alerts`, text=>text.includes("GatewayErrors")&&text.includes("一键分析"),"Alert investigation entry missing");
+  await assertDOM(cdp, '!!document.querySelector("[data-alert-list] [data-alert-investigate]")',"Alert center not ready");
+  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-alert-list] [data-alert-investigate]").click()' });
+  await assertDOM(cdp, 'location.hash.includes("fixture-p1/rca?run=fixture-rca") && !!document.querySelector("[data-rca-extensions]")',"Investigation failed to open RCA");
 
   await assertPage(cdp, `${origin}/#/diagnostics/policies`, (text) => text.includes("新增诊断策略") && text.includes("暂无诊断策略"), "Policy page did not load");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
