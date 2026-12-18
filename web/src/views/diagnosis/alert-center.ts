@@ -96,9 +96,9 @@ export function investigationProgress(id: string) {
     }};
 }
 
-export function alertCenter(rows: RecentRecord[], notice: string, enabled: boolean, available: boolean) {
+export function alertCenter(rows: RecentRecord[], notice: string, enabled: boolean, available: boolean, selected = false) {
   const html = `<div class="incident-overview">${notice}
-    <section class="panel incident-header"><div class="diagnostic-toolbar"><h2>告警中心</h2><a href="#/diagnostics/rca">事件 RCA</a></div>
+    <section class="panel incident-header"><div class="diagnostic-toolbar"><h2>告警中心</h2>${selected ? `<a href="${alertsPath}">查看全部告警</a>` : ""}<a href="#/diagnostics/rca">事件 RCA</a></div>
     <p>${enabled?"一键分析会创建或复用故障、采集证据并启动 Holmes 调查。仅执行只读排查。":"当前为查询模式，发起调查需故障创建、采集、证据与 RCA 权限。"} 无资源归属的告警可先使用 AI 调查。</p>
     <div class="incident-filter-actions"><input data-alert-filter aria-label="搜索告警" placeholder="告警、对象、集群或命名空间">
     <select data-alert-source aria-label="告警来源"><option value="">全部来源</option>${["alertmanager","webhook","zabbix"].map(k=>`<option value="${k}">${recentSources[k as keyof typeof recentSources]}</option>`).join("")}</select>

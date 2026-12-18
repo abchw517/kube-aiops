@@ -48,6 +48,7 @@ type exposedTool struct {
 var mcpCatalogue = []exposedTool{
 	{"list_incidents", "查询授权范围内的最近故障事件摘要，最多 20 条。"},
 	{"list_alerts", "查询近 90 天的已接收 Webhook 告警摘要，最多 20 条。"},
+	{"get_investigation", "按调查 ID 查询事件、任务状态和候选支持度，不返回证据原文。"},
 	{"get_incident_summary", "按故障 ID 查询授权范围内的故障摘要。"},
 }
 
@@ -291,7 +292,7 @@ func (m mcpPortal) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			fields := map[string]any{}
 			schema := map[string]any{"type": "object", "additionalProperties": false, "properties": fields}
-			if tool.Name == "get_incident_summary" {
+			if tool.Name == "get_incident_summary" || tool.Name == "get_investigation" {
 				fields["id"] = map[string]string{"type": "string"}
 				schema["required"] = []string{"id"}
 			}
@@ -308,7 +309,7 @@ func (m mcpPortal) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var record string
-		if params.Name == "get_incident_summary" {
+		if params.Name == "get_incident_summary" || params.Name == "get_investigation" {
 			if len(params.Arguments) != 1 || json.Unmarshal(params.Arguments["id"], &record) != nil || !mcpName.MatchString(record) {
 				mcpFailure(w, req.ID, -32602, "Invalid incident ID")
 				return

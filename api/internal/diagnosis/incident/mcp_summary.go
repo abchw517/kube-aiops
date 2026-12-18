@@ -32,6 +32,49 @@ func (s *Server) MCPRead(ctx context.Context, tool, environment, business, id st
 			"severity": item.Severity, "status": item.Status, "lastSeen": item.LastSeen, "scope": item.Scope}
 	}
 	switch tool {
+	case "get_investigation":
+		if !validID(id) {
+			return nil, ErrNotFound
+		}
+		var x investigation
+		if err := s.Store.db.QueryRowContext(ctx, investigationQuery+" WHERE v.id=?", id).Scan(&x.ID, &x.IncidentID, &x.State, &x.RunID); err != nil {
+			return nil, ErrNotFound
+		}
+		item, err := s.Store.Get(ctx, x.IncidentID)
+		if err != nil || !allowed(item.Scope) {
+			return nil, ErrNotFound
+		}
+		view := map[string]any{"investigationId": x.ID, "incidentId": item.ID, "state": x.State, "runId": x.RunID}
+		if x.RunID != "" && x.State == "succeeded" {
+			j, err := readRun(ctx, s.Store.db, item.ID, x.RunID)
+			if err != nil || evidenceCurrent(ctx, s.Store.db, j) != nil {
+				return nil, ErrNotFound
+			}
+			revisions, err := runRevisions(ctx, s.Store.db, j.ID)
+			if err != nil {
+				return nil, err
+			}
+			if len(revisions) > 0 {
+				c := revisions[0].Conclusion.Comparison
+				if c != nil && c.IncidentVersion == item.Version {
+					scores := map[string]int{}
+					for _, candidate := range c.Candidates {
+						scores[candidate.ID] = candidate.Score.Total
+					}
+					view["support"] = scores
+					view["rule"] = c.Rule
+					if c.Review != nil {
+						view["review"] = c.Review.Decision
+					}
+					if c.Receipt != nil {
+						view["receipt"] = c.Receipt.Outcome
+					}
+				} else {
+					view["stale"] = true
+				}
+			}
+		}
+		return view, nil
 	case "get_incident_summary":
 		if !validID(id) {
 			return nil, ErrNotFound

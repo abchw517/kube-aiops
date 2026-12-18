@@ -51,6 +51,13 @@ func TestInvestigationConcurrent(t *testing.T) {
 		t.Fatal("job count", fresh)
 	}
 	y := decoded[investigation](t, f.request("GET", "/investigations/"+x.ID, "admin", "", "", ""), 200)
+	f.server.IngressScopeAllowed = func(context.Context, Scope) (bool, error) { return true, nil }
+	if _, err := f.server.MCPRead(t.Context(), "get_investigation", "prod", "other", x.ID); err != ErrNotFound {
+		t.Fatal("cross-business read", err)
+	}
+	if view, err := f.server.MCPRead(t.Context(), "get_investigation", "prod", "ops", x.ID); err != nil || view.(map[string]any)["runId"] != y.RunID {
+		t.Fatal("MCP task", err)
+	}
 	if y.RunID == "" {
 		t.Fatalf("missing RCA %+v", y)
 	}

@@ -238,6 +238,7 @@ export async function queryAgent(
       ]
         .filter(Boolean)
         .join("\n"),
+      choices: t.kind === "zabbix" ? [] : [{label:"在告警中心核对并发起事件 RCA",href:`#/diagnostics/alerts?${new URLSearchParams({alertId:t.id,sourceId:t.sourceId,source:t.kind})}`}],
     };
   }
   return records(client, thread.scope, access, skill, signal);

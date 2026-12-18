@@ -212,7 +212,12 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
     ${incomplete ? '<button type="button" class="button secondary" data-action="retry">重试</button>' : ""}</div>` : "";
   const now = Date.now();
   const data = aggregateDiagnostics(incident.items, severity, now, 30, problems, alerts?.items, webhook?.items);
-  if (alertsOnly) return alertCenter(data.records, notice, allowInvestigation, hasData);
+  if (alertsOnly) {
+    const ref = new URLSearchParams(hash.split("?")[1]);
+    const selected = ref.get("alertId");
+    const records = selected ? data.records.filter(row => row.id === selected && (row.alert?.sourceId ?? row.webhook?.sourceId) === ref.get("sourceId")) : data.records;
+    return alertCenter(records, notice, allowInvestigation, hasData, Boolean(selected));
+  }
   const trend: Trend = { data, now, incomplete, available: hasData, sources: [] };
   if (incident.coverage === "complete" || incident.coverage === "partial") trend.sources.push("incident");
   if (problems.length || zabbixSources.some(item => item.hasSnapshot)) trend.sources.push("zabbix");
