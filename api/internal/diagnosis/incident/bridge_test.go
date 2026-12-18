@@ -63,3 +63,64 @@ func TestContextBridge(t *testing.T) {
 		t.Fatal("scope, persistence or failure isolation", got.ContextFacts)
 	}
 }
+
+func TestMappedEvidence(t *testing.T) {
+	i := Incident{Scope: Scope{"prod", "shop", "ack", "orders"}, ResourceID: "db1", AnchorAt: nowUTC()}
+	prof := &mcpProfile{Arguments: map[string]string{"InstanceId": "resourceId", "At": "anchorMillis"}, Result: map[string]string{"environmentId": "tags.env", "businessId": "tags.biz", "clusterId": "tags.cluster", "namespace": "tags.ns", "resourceId": "InstanceId", "observedAt": "data.time", "value": "data.count"}, TimeFormat: "unixMillis"}
+	b := contextBridge{Scope: i.Scope, Connector: "approved", Tool: "lag", Kind: "database", Profile: prof}
+	path := filepath.Join(t.TempDir(), "bridges.json")
+	srv := &Server{}
+	load := func() error {
+		if err := os.WriteFile(path, []byte(requestJSON(t, []contextBridge{b})), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return srv.LoadBridges(path)
+	}
+	for provider := range mcpProviders {
+		prof.Provider = provider
+		if err := load(); err != nil {
+			t.Fatal(err)
+		}
+		args := prof.arguments(i)
+		if len(args) != 2 || args["InstanceId"] != "db1" || args["At"] != i.AnchorAt.UnixMilli() {
+			t.Fatal(args)
+		}
+	}
+	tags := map[string]string{"env": "prod", "biz": "shop", "cluster": "ack", "ns": "orders"}
+	sample := map[string]any{"count": 17, "time": i.AnchorAt.UnixMilli()}
+	get := func() ContextFact {
+		raw, _ := json.Marshal(map[string]any{"tags": tags, "InstanceId": "db1", "data": sample, "extra": "do not project"})
+		msg, e := prof.normalize(raw, contextMetrics[b.Kind])
+		return b.project(i, msg, e)
+	}
+	if got := get(); got.State != "observed" || *got.Value != 17 || got.Metric != "waitingConnections" {
+		t.Fatal(got)
+	}
+	tags["biz"] = "other"
+	if get().Value != nil {
+		t.Fatal("scope mismatch")
+	}
+	delete(tags, "biz")
+	if get().Value != nil {
+		t.Fatal("missing scope")
+	}
+	tags["biz"] = "shop"
+	sample["count"] = "17"
+	if get().Value != nil {
+		t.Fatal("string passed as number")
+	}
+	sample["count"] = 1
+	sample["time"] = i.AnchorAt.Add(-time.Hour).UnixMilli()
+	if get().Value != nil {
+		t.Fatal("old data")
+	}
+	prof.Arguments["cmd"] = "description"
+	if load() == nil {
+		t.Fatal("freeform text mapping")
+	}
+	delete(prof.Arguments, "cmd")
+	prof.Result["value"] = "data.*"
+	if load() == nil {
+		t.Fatal("wildcard projection")
+	}
+}

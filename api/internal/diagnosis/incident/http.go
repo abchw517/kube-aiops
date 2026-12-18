@@ -21,7 +21,7 @@ type Server struct {
 	relay                *relay
 	bot                  *wecomBot
 	RuntimeEvidence      func(context.Context, identity.Principal, Incident, time.Time) []ContextFact
-	MCPContext           func(context.Context, Incident, string, string) ([]byte, error)
+	MCPContext           func(context.Context, Incident, string, string, map[string]any) ([]byte, error)
 	InvestigationEnabled func(Scope) bool
 	bridges              []contextBridge
 	bridgeTransport      http.RoundTripper

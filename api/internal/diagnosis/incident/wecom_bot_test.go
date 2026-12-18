@@ -92,3 +92,10 @@ func TestExternalAndWeCom(t *testing.T) {
 		t.Fatal(job)
 	}
 }
+
+func TestBotSummary(t *testing.T) {
+	result := botSummary("已完成", []RCACandidate{{ID: "one", RCAOption: RCAOption{Title: "连接池等待", Steps: "private", Verify: "核对排队时间"}}, {ID: "other", RCAOption: RCAOption{Title: "unexpected"}}}, map[string]int{"one": 87})
+	if strings.Contains(result, "private") || strings.Contains(result, "unexpected") || !strings.Contains(result, "87 分") || !strings.Contains(result, "核对排队时间") {
+		t.Fatal(result)
+	}
+}

@@ -19,12 +19,13 @@ const bridgeSchema = `CREATE TABLE IF NOT EXISTS diagnostic_rca_context(run_id T
 var contextMetrics = map[string]string{"trace": "slowSpans", "topology": "impactedDependencies", "database": "waitingConnections", "queue": "consumerLag", "cache": "blockedClients", "change": "recentReleases"}
 
 type contextBridge struct {
-	Connector string `json:"connectorId,omitempty"`
-	Tool      string `json:"tool,omitempty"`
-	Scope     Scope  `json:"scope"`
-	Kind      string `json:"kind"`
-	Endpoint  string `json:"endpoint"`
-	Bearer    string `json:"bearer"`
+	Profile   *mcpProfile `json:"profile,omitempty"`
+	Connector string      `json:"connectorId,omitempty"`
+	Tool      string      `json:"tool,omitempty"`
+	Scope     Scope       `json:"scope"`
+	Kind      string      `json:"kind"`
+	Endpoint  string      `json:"endpoint"`
+	Bearer    string      `json:"bearer"`
 }
 type ContextFact struct {
 	Kind       string     `json:"kind"`
@@ -77,10 +78,10 @@ func (s *Server) LoadBridges(path string) error {
 		u, err := url.Parse(b.Endpoint)
 		k := key{b.Scope, b.Kind}
 		if b.Connector != "" || b.Tool != "" {
-			if !validID(b.Connector) || !validID(b.Tool) || b.Endpoint != "" || b.Bearer != "" || !fullScope(b.Scope) || contextMetrics[b.Kind] == "" || seen[k] {
+			if !b.Profile.valid() || !validID(b.Connector) || !validID(b.Tool) || b.Endpoint != "" || b.Bearer != "" || !fullScope(b.Scope) || contextMetrics[b.Kind] == "" || seen[k] {
 				return invalidConfig
 			}
-		} else if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !fullScope(b.Scope) || b.Bearer == "" || contextMetrics[b.Kind] == "" || seen[k] {
+		} else if b.Profile != nil || err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !fullScope(b.Scope) || b.Bearer == "" || contextMetrics[b.Kind] == "" || seen[k] {
 			return invalidConfig
 		}
 		seen[k] = true
@@ -88,12 +89,19 @@ func (s *Server) LoadBridges(path string) error {
 	s.bridges = list
 	return nil
 }
-func (s *Server) extensions(scope Scope) []EvidenceExtension {
+func (s *Server) extensions(i Incident) []EvidenceExtension {
 	slots := reservedExtensions()
 	for n, slot := range slots {
+		if slot.ID == "runtime" && s.RuntimeEvidence != nil && i.Resource.Kind == "Pod" && i.Scope.BusinessID != "" {
+			slots[n].State = "configured"
+			slots[n].Purpose = "仅对调查发起人匹配本人有效会话，快照不参与评分"
+		}
 		for _, b := range s.bridges {
-			if b.Scope == scope && b.Kind == slot.ID {
+			if b.Scope == i.Scope && b.Kind == slot.ID {
 				slots[n].State = "configured"
+				if b.Profile != nil {
+					slots[n].Provider = mcpProviders[b.Profile.Provider] + " MCP"
+				}
 			}
 		}
 	}
@@ -156,7 +164,10 @@ func (s *Server) collectContext(ctx context.Context, j rcaJob, i Incident) ([]Co
 			var raw []byte
 			e := invalidConfig
 			if s.MCPContext != nil {
-				raw, e = s.MCPContext(budget, i, b.Connector, b.Tool)
+				raw, e = s.MCPContext(budget, i, b.Connector, b.Tool, b.Profile.arguments(i))
+				if e == nil && b.Profile != nil {
+					raw, e = b.Profile.normalize(raw, contextMetrics[b.Kind])
+				}
 			}
 			facts = append(facts, b.project(i, raw, e))
 		} else {

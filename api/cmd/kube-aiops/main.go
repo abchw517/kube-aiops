@@ -1,4 +1,4 @@
-// Command kube-aiops exposes the platform's read-only MCP operations.
+// Command kube-aiops uses the platform's explicitly granted MCP operations.
 package main
 
 import (

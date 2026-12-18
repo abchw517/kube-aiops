@@ -2,7 +2,6 @@ package portal
 
 import (
 	"encoding/json"
-	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
 	jr "github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"testing"
 	"time"
@@ -33,14 +32,14 @@ func TestCallEvidenceTool(t *testing.T) {
 		}
 		return r, nil
 	}
-	if _, err := callEvidenceTool(nil, exchange, "slow", incident.Incident{}); err == nil || calls != 0 {
+	if _, err := callEvidenceTool(nil, exchange, "slow", map[string]any{"id": "pod"}); err == nil || calls != 0 {
 		t.Fatal("unapproved invocation")
 	}
 	data, err := callEvidenceTool([]string{"slow"}, func(req map[string]any, n int) (mcpReply, error) {
 		r, _ := exchange(req, n)
 		r.Result.Structured = json.RawMessage(`{"value":9}`)
 		return r, nil
-	}, "slow", incident.Incident{})
+	}, "slow", map[string]any{"id": "pod"})
 	if err != nil || string(data) != `{"value":9}` || calls != 1 {
 		t.Fatal(err)
 	}

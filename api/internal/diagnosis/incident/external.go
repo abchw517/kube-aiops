@@ -2,8 +2,11 @@ package incident
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
+	"strings"
+
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
+	"github.com/abchw517/kube-aiops/api/internal/sanitizer"
 )
 
 type ExternalAlert struct {
@@ -72,11 +75,55 @@ func (s *Server) BotQuery(ctx context.Context, p identity.Principal, env, biz, c
 			return "", e
 		}
 		v := view.(map[string]any)
-		if _, e = s.rcaIncident(ctx, p, v["incidentId"].(string), RCARead); e != nil {
-			return "", e
+		item, e := s.rcaIncident(ctx, p, v["incidentId"].(string), RCARead)
+		if e != nil || item.Scope.EnvironmentID != env || item.Scope.BusinessID != biz {
+			return "", ErrForbidden
 		}
-		result, _ := json.Marshal(v)
-		return string(result), nil
+		state, _ := v["state"].(string)
+		status := map[string]string{"pending": "等待调查", "collecting": "采集证据中", "queued": "排队中", "running": "正在分析", "succeeded": "分析完成", "failed": "调查失败", "stopped": "已停止"}[state]
+		if status == "" {
+			status = "调查状态"
+		}
+		text := fmt.Sprintf("%s · %s（%s）", item.DisplayKey, status, state)
+		if v["stale"] == true {
+			return text + "。事件已变更，请在控制台重新核对。", nil
+		}
+		scores, ok := v["support"].(map[string]int)
+		if !ok || len(scores) == 0 {
+			return text, nil
+		}
+		run := v["runId"].(string)
+		job, e := readRun(ctx, s.Store.db, item.ID, run)
+		if e != nil || evidenceCurrent(ctx, s.Store.db, job) != nil {
+			return "", ErrNotFound
+		}
+		versions, e := runRevisions(ctx, s.Store.db, run)
+		if e != nil || len(versions) == 0 {
+			return "", ErrNotFound
+		}
+		comparison := versions[0].Conclusion.Comparison
+		if comparison == nil || comparison.IncidentVersion != item.Version {
+			return "", ErrConflict
+		}
+		return botSummary(text, comparison.Candidates, scores), nil
 	}
 	return "请发送「分析 告警ID」或「进度 调查ID」。", nil
+}
+
+// The encrypted application response is addressed only to the authorized
+// operator. Raw evidence and executable remediation steps stay in the Portal.
+func botSummary(text string, candidates []RCACandidate, scores map[string]int) string {
+	clean := func(s string, limit int) string {
+		return strings.Join(strings.Fields(sanitizer.WikiText(s, limit)), " ")
+	}
+	for n, c := range candidates {
+		if score, ok := scores[c.ID]; ok && n < 3 {
+			line := fmt.Sprintf("\n%d. %s · 支持度 %d 分\n验证建议　%s", n+1, clean(c.Title, 54), score, clean(c.Verify, 72))
+			if len(text)+len(line) > 1750 {
+				break
+			}
+			text += line
+		}
+	}
+	return text + "\n请在事件 RCA 核对证据和处置风险后人工复核。"
 }

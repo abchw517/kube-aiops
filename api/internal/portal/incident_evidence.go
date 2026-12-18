@@ -66,8 +66,8 @@ func runtimeProjection(s jr.Session, e jr.Evidence, at, now time.Time) []inciden
 
 var errMCPContext = errors.New("MCP evidence unavailable")
 
-func connectorEvidence(workspace *holmes.Workspace) func(context.Context, incident.Incident, string, string) ([]byte, error) {
-	return func(ctx context.Context, i incident.Incident, id, name string) ([]byte, error) {
+func connectorEvidence(workspace *holmes.Workspace) func(context.Context, incident.Incident, string, string, map[string]any) ([]byte, error) {
+	return func(ctx context.Context, i incident.Incident, id, name string, args map[string]any) ([]byte, error) {
 		load := func() (holmes.Entry[aiConnector], error) {
 			return holmes.GetEntry[aiConnector](ctx, workspace, "ai-connector", id)
 		}
@@ -102,7 +102,7 @@ func connectorEvidence(workspace *holmes.Workspace) func(context.Context, incide
 				return errMCPContext
 			}
 			var e error
-			result, e = callEvidenceTool(tools, exchange, name, i)
+			result, e = callEvidenceTool(tools, exchange, name, args)
 			if !current() {
 				return errMCPContext
 			}
@@ -114,11 +114,11 @@ func connectorEvidence(workspace *holmes.Workspace) func(context.Context, incide
 		return result, nil
 	}
 }
-func callEvidenceTool(tools []string, exchange mcpExchangeFunc, name string, i incident.Incident) ([]byte, error) {
+func callEvidenceTool(tools []string, exchange mcpExchangeFunc, name string, args map[string]any) ([]byte, error) {
 	if !slices.Contains(tools, name) {
 		return nil, errMCPContext
 	}
-	args := map[string]any{"scope": i.Scope, "resourceId": i.ResourceID, "resource": i.Resource, "anchor": i.AnchorAt}
+
 	reply, err := exchange(map[string]any{"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}}, 20)
 	if err != nil || reply.Result.IsError {
 		return nil, errMCPContext
