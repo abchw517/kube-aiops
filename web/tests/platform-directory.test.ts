@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-	deliveryParams,
+	deliveryParams, deliveryReturn, investigationCommand,
 	renderIntegrationDirectory,
 } from "../src/views/integrations/platform-directory-model.ts";
 const status = {
@@ -44,4 +44,18 @@ test("delivery filters only accept supported values", () => {
 			ack: undefined,
 		},
 	);
+});
+
+test("delivery return only preserves supported directory fields", () => {
+  assert.equal(deliveryReturn("page=2&limit=7&channel=local&ack=no&from=evil&return=https://evil.invalid"), "#/admin/deliveries?page=2&limit=7&channel=local&ack=no");
+  assert.equal(deliveryReturn("limit=1e1&page=0xff"), "#/admin/deliveries?page=1&limit=10");
+});
+test("CLI builder keeps the original timestamp and rejects invalid arguments", () => {
+  const args = ["webhook","source","id","2024-02-29T12:22:11.123456789+08:00","request"];
+  assert.ok(investigationCommand(args)?.includes(args[3] ?? ""));
+  for (const value of ["2025-02-29T12:22:11Z","2026-01-01T12:22:11+24:00","2025-02-20T12:22:11.1234567890Z"]) {
+    assert.equal(investigationCommand(args.with(3,value)), undefined);
+  }
+  for (const bad of ["..","a'b","$(id)","a".repeat(254)]) assert.equal(investigationCommand(args.with(1,bad)), undefined);
+  assert.equal(investigationCommand(args.with(0,"other")),undefined);
 });

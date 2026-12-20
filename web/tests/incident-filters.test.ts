@@ -27,3 +27,10 @@ test("numbered pages preserve source and scope and reject unsafe URL values", ()
   assert.equal(incidentFilters("#/diagnostics/events?page=0&limit=101").limit,undefined);
   assert.equal(incidentFilters("#/diagnostics/events?page=3&continue=legacy").page,undefined);
 });
+
+test("creation origin and evidence filters remain independent", () => {
+  const filters = incidentFilters("#/diagnostics/events?origin=manual&source=prometheus&limit=7");
+  assert.equal(filters.origin, "manual");
+  assert.equal(filters.source, "prometheus");
+  assert.equal(incidentFilters("#?origin=prometheus").origin, undefined);
+});

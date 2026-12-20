@@ -1,3 +1,4 @@
+import { deliveryReturn } from "../integrations/platform-directory-model.ts";
 import { renderCursorPagination } from "../../components/pagination.ts";
 import { incidentRcaPath } from "../../domain/diagnostic-routes.ts";
 import { overviewSearch } from "../../domain/unified-diagnostics.ts";
@@ -45,7 +46,8 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
     ? overviewSearch(returnParams).toString()
     : incidentQuery(incidentFilters(`#?${returnParams}`));
   const fromRca = params.get("from") === "rca";
-  const back = `${fromOverview ? "#/diagnostics" : fromRca ? incidentRcaPath : params.get("from")==="topology"?"#/diagnostics/topology":incidentEvents}?${returns}`;
+  const fromDelivery = params.get("from") === "deliveries";
+  const back = fromDelivery ? deliveryReturn(returnParams.toString()) : `${fromOverview ? "#/diagnostics" : fromRca ? incidentRcaPath : params.get("from")==="topology"?"#/diagnostics/topology":incidentEvents}?${returns}`;
   const finding = incident.findingId ?
     `<a href="#/findings/${encodeURIComponent(incident.findingId)}?cluster=${encodeURIComponent(incident.scope.clusterId)}">查看历史诊断</a>` : "";
   const evidenceItems = evidence && typeof evidence === "object" && "items" in evidence ? evidence as Awaited<ReturnType<typeof apiClient.listIncidentEvidence>> : null;
@@ -58,7 +60,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
     detail,
     html: `
     <section class="panel incident-header" data-testid="incident-detail">
-      <a href="${escapeHtml(back)}">← 返回${fromOverview ? "诊断总览" : fromRca ? "事件 RCA" : "故障事件"}</a>
+      <a href="${escapeHtml(back)}">← 返回${fromDelivery ? "投递与签收" : fromOverview ? "诊断总览" : fromRca ? "事件 RCA" : "故障事件"}</a>
       <h2>${escapeHtml(incident.title)}</h2>
       <p>${escapeHtml(incident.displayKey)} · ${escapeHtml(incident.severity)} · ${escapeHtml(incidentStatusLabels[incident.status])} · 版本 ${incident.version}</p>
       <dl class="incident-info">

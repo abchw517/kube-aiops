@@ -8,6 +8,7 @@ export const incidentStatusLabels: Record<IncidentStatus, string> = {
   pending: "待确认", investigating: "处理中", recovered: "已恢复", closed: "已关闭",
 };
 export const platformLabels: Record<string, string> = { kubernetes: "Kubernetes / ACK / TKE", zabbix: "Zabbix 主机", "aliyun-ecs": "阿里云 ECS", "tencent-cvm": "腾讯云 CVM" };
+export const originLabels = {manual: "人工登记", split: "拆分事件", webhook: "Webhook", alertmanager: "Alertmanager"};
 export const incidentSourceLabels: Record<string, string> = {
   manual: "人工登记", "kubernetes-events": "Kubernetes 事件", prometheus: "Prometheus",
   alertmanager: "Alertmanager", webhook: "Webhook", victorialogs: "VictoriaLogs", zabbix: "Zabbix",
@@ -21,6 +22,7 @@ export function incidentFilters(hash: string): ListIncidentsParams {
   const value = (key: string) => p.get(key)?.trim() || undefined;
   const status = value("status");
   const severity = value("severity");
+  const origin = value("origin");
   const source = value("source");
   const positive = (key: string, max: number) => {
     const raw = value(key);
@@ -32,6 +34,7 @@ export function incidentFilters(hash: string): ListIncidentsParams {
     status: status && Object.hasOwn(incidentStatusLabels, status) ? status as IncidentStatus : undefined,
     severity: severity === "P1" || severity === "P2" || severity === "P3" ? severity : undefined,
     q: value("q"), platform: value("platform"),
+    origin: origin && Object.hasOwn(originLabels, origin) ? origin as keyof typeof originLabels : undefined,
     source: source && Object.hasOwn(incidentSourceLabels, source) ? source : undefined,
     continue: value("continue"), page: value("continue") ? undefined : positive("page", 2147483647), limit: positive("limit", 100),
   };
@@ -92,7 +95,8 @@ export function renderIncidentScope(clusters: Cluster[], params: ListIncidentsPa
     { key: "namespace", label: "命名空间" },
     { key: "businessId", label: "业务 ID" },
     { key: "platform", label: "平台", choices: Object.entries(platformLabels) },
-    { key: "source", label: "来源", choices: Object.entries(incidentSourceLabels) },
+    { key: "origin", label: "建单来源", choices: Object.entries(originLabels) },
+    { key: "source", label: "关联证据来源", choices: Object.entries(incidentSourceLabels).filter(([id]) => id !== "manual" || params.source === "manual") },
     { key: "status", label: "状态", choices: Object.entries(incidentStatusLabels) },
     { key: "severity", label: "严重程度", choices: [["P1", "P1 高风险"], ["P2", "P2 中风险"], ["P3", "P3 低风险"]] },
     { key: "q", label: "关键词" },

@@ -115,7 +115,7 @@ export function renderIntegrationDirectory(
 				) +
 				section(
 					"生成调查命令",
-					`<form data-cli-builder class="incident-form-grid"><label>来源<select name="source"><option>webhook</option><option>alertmanager</option></select></label><label>来源 ID<input name="sourceId" required pattern="[A-Za-z0-9_.:-]+" maxlength="253"></label><label>告警 ID<input name="id" required pattern="[A-Za-z0-9_.:-]+" maxlength="253"></label><label>原始发生时间<input name="occurrence" placeholder="RFC3339" required maxlength="40"></label><label>请求键<input name="requestId" required pattern="[A-Za-z0-9_.:-]+" maxlength="128"></label><button class="button" type="submit">生成命令</button></form><p role="status" data-cli-result></p><div data-cli-output hidden>${copyCode("")}</div>`,
+					`<form data-cli-builder class="incident-form-grid"><label>来源<select name="source"><option>webhook</option><option>alertmanager</option></select></label><label>来源 ID<input name="sourceId" required pattern="[A-Za-z0-9_.:\\-]+" maxlength="253"></label><label>告警 ID<input name="id" required pattern="[A-Za-z0-9_.:\\-]+" maxlength="253"></label><label>原始发生时间<input name="occurrence" placeholder="RFC3339" required maxlength="40"></label><label>请求键<input name="requestId" required pattern="[A-Za-z0-9_.:\\-]+" maxlength="128"></label><button class="button" type="submit">生成命令</button></form><p role="status" data-cli-result></p><div data-cli-output hidden>${copyCode("")}</div>`,
 				) +
 				section(
 					"查询进度",
@@ -217,13 +217,13 @@ export function renderIntegrationDirectory(
 
 const positive = (value: string | null, max: number, fallback: number) => {
 	const n = Number(value);
-	return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : fallback;
+	return /^\d+$/.test(value ?? "") && Number.isSafeInteger(n) && n >= 1 && n <= max ? n : fallback;
 };
 export function deliveryParams(hash: string): ListDeliveriesParams {
 	const query = new URLSearchParams(hash.split("?")[1]);
-	const pick = (key: string, values: Record<string, string>) => {
+	const pick = <K extends keyof ListDeliveriesParams>(key: K, values: Record<string, string>) => {
 		const v = query.get(key) ?? "";
-		return Object.hasOwn(values, v) ? v : undefined;
+		return Object.hasOwn(values, v) ? v as ListDeliveriesParams[K] : undefined;
 	};
 	return {
 		page: positive(query.get("page"), 2147483647, 1),
@@ -232,4 +232,27 @@ export function deliveryParams(hash: string): ListDeliveriesParams {
 		state: pick("state", states),
 		ack: pick("ack", { yes: "已签收", no: "待签收" }),
 	};
+}
+
+export const deliveryHref = (p: ListDeliveriesParams, page: number, limit: number) => {
+	const q = new URLSearchParams({ page: String(page), limit: String(limit) });
+	for (const key of ["channel", "state", "ack"] as const)
+		if (p[key]) q.set(key, p[key]);
+	return deliveryPath + "?" + q;
+};
+
+export function deliveryReturn(query: string): string {
+    const p = deliveryParams(`${deliveryPath}?${query}`);
+    return deliveryHref(p, p.page ?? 1, p.limit ?? 10);
+}
+
+export function investigationCommand(args: string[]): string | undefined {
+    const [source, sourceId, id, time, request] = args;
+    const safe = (value: string | undefined, max: number) => value && value.length <= max && value !== "." && value !== ".." && /^[A-Za-z0-9_.:-]+$/.test(value);
+    if (args.length !== 5 || (source !== "webhook" && source !== "alertmanager") ||
+        !safe(sourceId,253) || !safe(id,253) || !safe(request,128) || !time) return;
+    const match = /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(time);
+    if (!match || !Number.isFinite(Date.parse(time)) ||
+        new Date(`${match[1]}T00:00:00Z`).toISOString().slice(0,10) !== match[1]) return;
+    return ".build/kube-aiops investigate " + args.map(value => `'${value}'`).join(" ");
 }

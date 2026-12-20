@@ -114,6 +114,7 @@ export function bindPagination(root: HTMLElement, state: () => { page: number; s
     const input = form.querySelector<HTMLInputElement>("input");
     const value = Number(input?.value);
     if (!input || !Number.isSafeInteger(value) || value < 1 || value > Number(input.max)) { input?.reportValidity(); return; }
+    cancel(form);
     change(1, value);
   });
   root.addEventListener("keydown", event => {

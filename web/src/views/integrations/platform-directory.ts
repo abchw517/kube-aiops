@@ -5,13 +5,15 @@ import {
 	section,
 	table,
 	deliveryParams,
+	deliveryHref,
+	investigationCommand,
 	deliveryPath,
 	renderIntegrationDirectory,
 	type IntegrationPath,
 } from "./platform-directory-model.ts";
 export { deliveryPath, isIntegrationPath } from "./platform-directory-model.ts";
 import { apiClient } from "../../api/client.ts";
-import type { ListDeliveriesParams } from "../../api/generated.ts";
+import { ApiError } from "../../api/generated.ts";
 import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
 import {
 	bindPagination,
@@ -41,32 +43,31 @@ export function bindIntegrationDirectory(root: HTMLElement) {
 			};
 		});
 	const form = root.querySelector<HTMLFormElement>("[data-cli-builder]");
-	form?.addEventListener("submit", (event) => {
+	form?.addEventListener("input", () => {
+        const output = root.querySelector<HTMLElement>("[data-cli-output]");
+        if (output) output.hidden = true;
+        output?.querySelector("pre")?.replaceChildren();
+        root.querySelector("[data-cli-result]")?.replaceChildren();
+    });
+    form?.addEventListener("submit", (event) => {
 		event.preventDefault();
 		const data = new FormData(form);
 		const args = ["source", "sourceId", "id", "occurrence", "requestId"].map(
 			(k) => String(data.get(k) ?? ""),
 		);
-		const valid =
-			args.every((x) => /^[A-Za-z0-9_.:+-]+$/.test(x)) &&
-			/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(
-				args[3] ?? "",
-			) &&
-			Number.isFinite(Date.parse(args[3] ?? ""));
+		const command = investigationCommand(args);
 		const result = root.querySelector<HTMLElement>("[data-cli-result]");
 		const output = root.querySelector<HTMLElement>("[data-cli-output]");
 		const code = output?.querySelector("pre");
-		if (!valid) {
+		if (!command) {
+			if (code) code.textContent = "";
 			if (result)
 				result.textContent =
 					"输入必须来自活动告警列表，发生时间请使用 RFC3339。";
 			if (output) output.hidden = true;
 			return;
 		}
-		if (code)
-			code.textContent =
-				".build/kube-aiops investigate " +
-				args.map((x) => "'" + x + "'").join(" ");
+		if (code) code.textContent = command;
 		if (output) output.hidden = false;
 		if (result) result.textContent = "命令已生成，请核对原始告警记录后执行。";
 	});
@@ -79,12 +80,6 @@ export async function loadIntegrationDirectory(path: IntegrationPath) {
 	);
 }
 
-const deliveryHref = (p: ListDeliveriesParams, page: number, limit: number) => {
-	const q = new URLSearchParams({ page: String(page), limit: String(limit) });
-	for (const key of ["channel", "state", "ack"] as const)
-		if (p[key]) q.set(key, p[key]);
-	return deliveryPath + "?" + q;
-};
 const select = (
 	name: string,
 	label: string,
@@ -105,11 +100,11 @@ export async function loadDeliveryDirectory(hash: string) {
 	const page = result.pagination.page ?? 1,
 		size = result.pagination.limit ?? 10,
 		total = result.pagination.total ?? 0;
-	const html = `<div class="incident-overview" data-delivery-directory>${section("投递与签收", `<p>仅显示有权查看的故障通知。供应商受理不代表已送达，人员签收不改变故障状态。</p><form data-delivery-filter class="incident-filter-actions">${select("channel", "渠道", channels, params.channel)}${select("state", "投递状态", states, params.state)}${select("ack", "签收状态", { yes: "已签收", no: "待签收" }, params.ack)}<button type="submit" class="button">查询</button><a href="${deliveryPath}">清除</a></form>`)}
+	const html = `<div class="incident-overview" data-delivery-directory>${section("投递与签收", `<p>仅显示有权查看的故障通知。供应商受理不代表已送达，人员签收不改变故障状态。</p><form data-delivery-filter class="incident-filter-actions">${select("channel", "渠道", channels, params.channel)}${select("state", "投递状态", states, params.state)}${select("ack", "签收状态", { yes: "已签收", no: "待签收" }, params.ack)}<button type="submit" class="button">查询</button><button type="button" class="button secondary" data-delivery-refresh>刷新</button><a href="${deliveryPath}">清除</a></form>`)}
   ${table(
 		["故障事件", "资源范围", "渠道 / 阶段", "投递", "记录时间", "签收"],
 		result.items.map(({ delivery: d, ...entry }, i) => [
-			`<a href="#/diagnostics/incidents/${encodeURIComponent(entry.incidentId)}">${h(entry.title)}</a><small>${h(entry.displayKey)}</small>`,
+			`<a href="#/diagnostics/incidents/${encodeURIComponent(entry.incidentId)}?from=deliveries&amp;return=${encodeURIComponent(deliveryHref(params,page,size).split("?")[1] ?? "")}">${h(entry.title)}</a><small>${h(entry.displayKey)}</small>`,
 			h(
 				[
 					entry.scope.environmentId,
@@ -139,7 +134,8 @@ export async function loadDeliveryDirectory(hash: string) {
 	return {
 		html,
 		bind(root: HTMLElement, refresh: () => void) {
-			const pager = root.querySelector<HTMLElement>(
+			root.querySelector("[data-delivery-refresh]")?.addEventListener("click", refresh);
+            const pager = root.querySelector<HTMLElement>(
 				"[data-delivery-directory] [data-pagination]",
 			);
 			if (pager)
@@ -153,7 +149,13 @@ export async function loadDeliveryDirectory(hash: string) {
 			const form = root.querySelector<HTMLFormElement>(
 				"[data-delivery-filter]",
 			);
-			form?.addEventListener("submit", (e) => {
+			form?.addEventListener("input", () => {
+        const output = root.querySelector<HTMLElement>("[data-cli-output]");
+        if (output) output.hidden = true;
+        output?.querySelector("pre")?.replaceChildren();
+        root.querySelector("[data-cli-result]")?.replaceChildren();
+    });
+    form?.addEventListener("submit", (e) => {
 				e.preventDefault();
 				const fields = new FormData(form);
 				window.location.hash = deliveryHref(
@@ -186,7 +188,7 @@ export async function loadDeliveryDirectory(hash: string) {
 							const el = root.querySelector<HTMLElement>(
 								"[data-delivery-feedback]",
 							);
-							if (el) el.textContent = incidentError(error);
+							if (el) el.textContent = error instanceof ApiError && error.status === 409 ? "签收状态已变更，请刷新后核对。" : incidentError(error);
 							button.disabled = false;
 						}
 					};
