@@ -211,3 +211,5 @@ Portal 页面配置固定的 Wiki 绑定。共享模式由 API Deployment 设置
 ## V3.2 原型一致性修复（2026-12-18）
 
 拆分 renderWikiTools 视图模式，复用 bindWikiTools，新增路由和权限导航。
+
+在 WikiAccess 中传递 wikiToolGrants。表单阻止输入框回车隐式提交，执行记录按明细和重试授权渲染操作。

@@ -288,3 +288,5 @@ GET /api/v1/diagnostics/java/operations 增加 page、limit 参数。传入任�
 ## V3.2 原型一致性修复（2026-12-18）
 
 GET /api/v1/diagnostics/incidents 支持 page 与 limit；view=topology 需编号分页且逐范围验证拓扑读权。旧 continue 保留兼容，二者不可混用。
+
+`origin` 匹配事件的建单来源，`source` 匹配关联信号。历史 `source=manual` 链接仍按人工建单处理。页码模式的 `counts` 与 `pagination.total` 只计入授权结果。

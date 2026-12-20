@@ -99,3 +99,5 @@ bindPagination(host, () => state, async (page, size) => {
 ## V3.2 原型一致性修复（2026-12-18）
 
 同步 page-registry、portal-navigation、app 路由与 aiops-workspace.html。真实配置状态、操作结果由 API 返回。
+
+维护 deliveryParams 与 deliveryReturn 的字段白名单。用浏览器验证路由回跳和表单失效状态。

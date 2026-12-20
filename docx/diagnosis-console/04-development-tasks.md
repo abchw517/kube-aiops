@@ -481,4 +481,6 @@ java-runtime.ts 在统一分页组件上实现任务和实例行分页，保留�
 
 ## V3.2 原型一致性修复（2026-12-18）
 
-复用 renderPagination/bindPagination；Store.visit 按授权行计算 total 并处理空值、越界页；补齐 OpenAPI 和浏览器回归。
+复用 renderPagination 和 bindPagination。页码模式由 Store.numberedIncidents 计算授权总数并处理空值和越界页。
+
+更新 OpenAPI 并重新生成客户端。列表优先使用页码响应的 counts，旧响应缺少该字段时再请求总览。按时间和 ID 倒序稳定排序。
