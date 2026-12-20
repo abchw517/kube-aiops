@@ -1,3 +1,4 @@
+import type { WikiAccess } from "./wiki.ts";
 import { ApiError } from "../../api/generated.ts";
 import { knowledgeLink, wikiSectionLabel } from "./governance.ts";
 import { bindWikiRuns, renderWikiRuns } from "./wiki-runs.ts";
@@ -62,29 +63,33 @@ export function renderKnowledgeAsk(): string {
     </form></dialog>`;
 }
 
-export function renderWikiTools(admin: boolean, mode?: "import"|"sync"): string {
+export function renderWikiTools(admin: boolean, mode?: "import"|"sync", access?: WikiAccess): string {
+  const can = (key: string) => admin || (access ? access.toolGrants?.[`knowledge.${key}`] === true : !["source.register","source.disable"].includes(key));
+  const readBinding = can("credential.status");
+  const saveBinding = can("credential.bind") || can("credential.rotate");
+  const readSchedule = can("schedule.read");
   return `${mode ? "" : renderKnowledgeAsk()}
-  ${mode !== "sync" ? `<details class="panel wiki-tool"${mode ? " open" : ""}><summary>批量导入</summary><form data-wiki-batch class="wiki-import-form">
+  ${mode !== "sync" && (admin || !access || access.canImport) ? `<details class="panel wiki-tool"${mode ? " open" : ""}><summary>批量导入</summary><form data-wiki-batch data-can-draft="${admin || !access || access.draft}" class="wiki-import-form">
     <label>集群实例<input name="cluster" required value="local"></label><label>命名空间<input name="namespace" required></label>
 
     <label>类型<select name="documentType"><option>排障手册</option><option>故障复盘</option><option>操作规程</option><option>常见问题</option></select></label>
     <label>文档<input name="files" type="file" accept=".md,.markdown,.txt,.docx" multiple required></label>
     <p role="status"></p><button class="button" type="submit">生成逐文件预览</button></form><div data-wiki-batch-list></div></details>` : ""}
-  ${mode !== "import" ? `<details class="panel wiki-tool"${mode ? " open" : ""}><summary>远端 Wiki 同步</summary><p>目录支持 pages JSON 和 storage-v1 富文本导出。每批最多 100 页、2 MiB，转换为纯文本后进入候选审核。</p><form data-wiki-sync class="wiki-import-form">
+  ${mode !== "import" && (admin || !access || access.canSync) ? `<details class="panel wiki-tool"${mode ? " open" : ""}><summary>远端 Wiki 同步</summary><p>目录支持 pages JSON 和 storage-v1 富文本导出。每批最多 100 页、2 MiB，转换为纯文本后进入候选审核。</p><form data-wiki-sync class="wiki-import-form">
     <label>来源编号<input name="id" pattern="[a-z0-9][a-z0-9\\-]{0,62}" required></label>
-    ${admin ? '<label>目录 URL<input type="url" name="url"></label><label>集群实例<input name="cluster" value="local"></label><label>命名空间<input name="namespace"></label><button type="submit" value="source" class="button secondary">注册来源</button>' : ""}
-    <label for="wiki-sync-username">Wiki 账号</label><input id="wiki-sync-username" name="username" autocomplete="off">
-    <label>Wiki 密码<input type="password" name="password" autocomplete="new-password"></label>
-    <button type="submit" value="load" class="button secondary">读取本人绑定</button>
-    <button type="submit" value="check" class="button secondary">测试连接</button>
-    <button type="submit" value="credential" class="button secondary">保存绑定</button>
-    <button type="submit" value="sync" class="button">立即同步</button>
-    ${admin ? '<button type="submit" value="disable" class="button secondary catalog-danger">停用来源</button>' : ""}
-    <label>定时间隔（分钟，0 为关闭）<input type="number" name="interval" min="0" max="10080" value="0"></label>
+    ${can("source.register") ? '<label>目录 URL<input type="url" name="url"></label><label>集群实例<input name="cluster" value="local"></label><label>命名空间<input name="namespace"></label><button type="submit" value="source" class="button secondary">注册来源</button>' : ""}
+    ${readBinding || saveBinding || can("source.check") ? '<label for="wiki-sync-username">Wiki 账号</label><input id="wiki-sync-username" name="username" autocomplete="off">' : ""}
+    ${saveBinding || can("source.check") ? '<label>Wiki 密码<input type="password" name="password" autocomplete="new-password"></label>' : ""}
+    ${readBinding || readSchedule ? `<button type="submit" value="load" data-read-binding="${readBinding}" data-read-schedule="${readSchedule}" class="button secondary">${readBinding ? "读取本人绑定" : "读取计划"}</button>` : ""}
+    ${can("source.check") ? '<button type="submit" value="check" class="button secondary">测试连接</button>' : ""}
+    ${saveBinding ? '<button type="submit" value="credential" class="button secondary">保存绑定</button>' : ""}
+    ${can("sync.run") ? '<button type="submit" value="sync" class="button">立即同步</button>' : ""}
+    ${can("source.disable") ? '<button type="submit" value="disable" class="button secondary catalog-danger">停用来源</button>' : ""}
+    ${readSchedule || can("schedule.save") ? `<fieldset class="incident-form-wide" ${can("schedule.save") ? "" : "disabled"}><legend>同步计划</legend><label>定时间隔（分钟，0 为关闭）<input type="number" name="interval" min="0" max="10080" value="0"></label>
     <label>Cron（可选）<input name="cron" placeholder="0 2 * * *"></label>
     <label>时区<input name="zone" value="Asia/Shanghai"></label>
-    <button type="submit" value="schedule" class="button secondary">保存定时计划</button><p role="status"></p>
-  </form>${renderWikiRuns()}</details>` : ""}`;
+    ${can("schedule.save") ? '<button type="submit" value="schedule" class="button secondary">保存定时计划</button>' : ""}</fieldset>` : ""}<p role="status"></p>
+  </form>${can("sync.runs") ? renderWikiRuns(can("sync.run-read"),can("sync.retry")) : ""}</details>` : ""}`;
 }
 
 export function bindKnowledgeAsk(root: HTMLElement): void {
@@ -176,7 +181,9 @@ export function bindWikiTools(root: HTMLElement): void {
             button.disabled = false;
           }
         });
-        entry.append(preview, button);
+        entry.append(preview);
+        if (root.querySelector('[data-wiki-batch][data-can-draft="true"]')) entry.append(button);
+        else entry.append("当前账号可预览文件，创建草稿需要候选创建权限。");
       } else {
         const detail = document.createElement("p");
         detail.textContent = row.error ?? "转换失败";
@@ -188,6 +195,9 @@ export function bindWikiTools(root: HTMLElement): void {
   });
   const reloadRuns = bindWikiRuns(root, wikiRequest);
   const sourceInput = root.querySelector<HTMLInputElement>("[data-wiki-sync] [name=id]");
+  sourceInput?.form?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
+  });
   sourceInput?.addEventListener("change", () => {
     const load = root.querySelector<HTMLButtonElement>('[data-wiki-sync] [value="load"]');
     for (const [name, value] of Object.entries({ username: "", password: "", interval: "0", cron: "", zone: "Asia/Shanghai" })) {
@@ -212,12 +222,18 @@ export function bindWikiTools(root: HTMLElement): void {
       if (password) password.value = "";
       status.textContent = "已保存本人绑定。";
     } else if (action === "load") {
-      const response = await wikiRequest(`${base}/credential`, "GET");
-      const data = await response.json() as {username?: string; configured: boolean};
-      const username = root.querySelector<HTMLInputElement>("[data-wiki-sync] [name=username]");
-      if (username) username.value = data.username ?? "";
-      status.textContent = data.configured ? "密码已配置。" : "请绑定本人 Wiki 账号。";
+      const load = event.submitter;
+      if (!(load instanceof HTMLButtonElement)) return;
+      if (load.dataset.readBinding === "true") {
+        const response = await wikiRequest(`${base}/credential`, "GET");
+        const data = await response.json() as {username?: string; configured: boolean};
+        const username = root.querySelector<HTMLInputElement>("[data-wiki-sync] [name=username]");
+        if (username) username.value = data.username ?? "";
+        status.textContent = data.configured ? "密码已配置。" : "请绑定本人 Wiki 账号。";
+      }
+      if (load.dataset.readSchedule !== "true") return;
       const plan = await (await wikiRequest(`${base}/schedule`, "GET")).json() as {intervalMinutes: number; cron?: string; timeZone?: string; nextRun?: number};
+      if (load.dataset.readBinding !== "true") status.textContent = "同步计划已读取。";
       const planFields = {interval: plan.intervalMinutes, cron: plan.cron ?? "", zone: plan.timeZone || "Asia/Shanghai"};
       for (const [name, value] of Object.entries(planFields)) {
         const field = sourceInput?.form?.elements.namedItem(name);

@@ -15,6 +15,10 @@ export interface PortalNavigationState {
   signedOut: boolean;
   diagnosticPolicies?: boolean;
   incidentsAvailable?: boolean;
+  incidentRead?: boolean;
+  incidentTopology?: boolean;
+  wikiImport?: boolean;
+  wikiSync?: boolean;
   javaRuntimeRead?: boolean;
   javaRuntimeAudit?: boolean;
 }
@@ -86,17 +90,20 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
   const allowed = [
     "diagnosis.overview", "diagnosis.incidents",
     ...(state.resourceAccess.datasources ? ["diagnosis.alerts"] : []),
-    ...(state.incidentsAvailable ? ["diagnosis.incidents.rca","diagnosis.incidents.topology"] : []),
+    ...(state.incidentsAvailable ? ["diagnosis.incidents.rca"] : []),
+    ...(state.incidentsAvailable && (state.identityAdmin || state.incidentRead && state.incidentTopology) ? ["diagnosis.incidents.topology"] : []),
     ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : []), ...(state.javaRuntimeAudit ? ["diagnosis.java-operations"] : [])] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),
     ...(!state.demoMode ? ["knowledge.search"] : []),
-    ...(state.wikiGovernance ? ["knowledge.manage","knowledge.import","knowledge.sync"] : []),
+    ...(state.wikiGovernance ? ["knowledge.manage"] : []),
+    ...(state.identityAdmin || state.wikiImport ? ["knowledge.import"] : []),
+    ...(state.identityAdmin || state.wikiSync ? ["knowledge.sync"] : []),
     ...(state.identityAdmin ? ["system.ldap", "system.users", "system.access"] : state.permissionCatalog ? ["system.catalog"] : []),
     ...(state.identityAdmin && !state.demoMode ? ["ai.configuration", "ai.mcp-client", "ai.mcp-server", "ai.skills","ai.agent","ai.cli","ai.bot","resource.tools","resource.storage","system.channels","system.health"] : []),
     ...(state.canChangePassword ? ["system.password"] : []),
     ...(state.auditRead ? ["system.audit"] : []),
-    ...(state.incidentsAvailable && !state.demoMode ? ["system.deliveries"] : []),
+    ...(state.incidentsAvailable && (state.identityAdmin || state.incidentRead) && !state.demoMode ? ["system.deliveries"] : []),
   ].map((id) => pageTrail(id, registry)).filter((trail) => trail.length > 0).sort(comparePageTrails);
   const groups = new Map<string, PageGroup>();
   for (const trail of allowed) {

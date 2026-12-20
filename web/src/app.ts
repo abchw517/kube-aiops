@@ -56,6 +56,10 @@ export class PortalApp {
   private wikiAccess: WikiAccess | undefined;
   private catalogFilters = new Map<Catalog, CatalogFilters>();
   private resourceAccess: ResourceAccess = { clusters: false, environments: false, "business-lines": false };
+  private incidentRead = false;
+  private incidentTopology = false;
+  private wikiImport = false;
+  private wikiSync = false;
   private incidentsAvailable = false;
   private javaRuntimeRead = false;
   private javaRuntimeAudit = false;
@@ -132,6 +136,10 @@ export class PortalApp {
     const generation = ++this.renderGeneration;
     this.canUseAssistant = false;
     this.overviewRequest?.abort();
+    this.identityAdmin = false;
+    this.wikiAccess = undefined;
+    this.wikiSync = this.wikiImport = false;
+    this.incidentRead = this.incidentTopology = false;
     this.incidentsAvailable = demoMode;
     this.alertInvestigations = false;
     this.incidentCreate = false;
@@ -171,6 +179,7 @@ export class PortalApp {
         this.permissionCatalog = status.permissionCatalog === true || this.identityAdmin;
         this.auditRead = status.auditRead === true || this.identityAdmin;
         this.wikiAccess = status.interfaceRoleAccount === true ? {
+          canImport: status.wikiImport === true, canSync: status.wikiSync === true, toolGrants: status.wikiToolGrants,
           draft: status.wikiDraft === true, candidates: status.wikiCandidates === true,
           governance: status.wikiGovernance === true, ask: status.wikiAsk !== false,
         } : undefined;
@@ -181,6 +190,10 @@ export class PortalApp {
           datasources: status.diagnosticDatasources === true,
         };
         this.incidentsAvailable = status.incidents === true;
+        this.incidentRead = this.identityAdmin || status.incidentRead === true;
+        this.incidentTopology = this.incidentRead && (this.identityAdmin || status.incidentTopology === true);
+        this.wikiImport = this.identityAdmin || status.wikiImport === true;
+        this.wikiSync = this.identityAdmin || status.wikiSync === true;
         this.alertInvestigations = status.alertInvestigations === true;
         this.incidentCreate = status.incidentCreate === true;
         this.javaRuntimeRead = status.javaRuntimeRead === true;
@@ -227,7 +240,7 @@ export class PortalApp {
         return;
       }
       if (!this.mustChangePassword && (isIntegrationPath(path) || path === deliveryPath)) {
-        if (path === deliveryPath ? !this.incidentsAvailable : !this.identityAdmin) {this.renderShell(authorizationDeniedState());return;}
+        if (path === deliveryPath ? !this.incidentsAvailable || !this.incidentRead : !this.identityAdmin) {this.renderShell(authorizationDeniedState());return;}
         this.renderShell(loadingState("正在读取平台工作区。"));
         try {
           if(path===deliveryPath){
@@ -382,7 +395,8 @@ export class PortalApp {
       }
     }
     if (!demoMode && /^#\/wiki(?:[/?]|$)/.test(window.location.hash)) {
-      if(/^#\/wiki\/(import|sync)(?:[?]|$)/.test(window.location.hash) && !this.identityAdmin && !this.wikiAccess?.candidates && !this.wikiAccess?.governance){
+      const wikiPath = window.location.hash.split("?")[0];
+      if ((wikiPath === "#/wiki/import" && !this.wikiImport) || (wikiPath === "#/wiki/sync" && !this.wikiSync)) {
         this.renderShell(authorizationDeniedState());return;
       }
 
@@ -433,7 +447,7 @@ export class PortalApp {
       return;
     }
     if (diagnosticPath === incidentRcaPath || diagnosticPath===incidentTopologyPath) {
-      if (!this.incidentsAvailable) { this.renderShell(authorizationDeniedState()); return; }
+      if (!this.incidentsAvailable || (diagnosticPath === incidentTopologyPath && !this.incidentTopology)) { this.renderShell(authorizationDeniedState()); return; }
       await this.renderIncidentPage(currentHash, generation);
       return;
     }
@@ -617,6 +631,8 @@ export class PortalApp {
       signedOut,
       contentOwnsHeading,
       incidentsAvailable: this.incidentsAvailable,
+      incidentRead: this.incidentRead, incidentTopology: this.incidentTopology,
+      wikiImport: this.wikiImport, wikiSync: this.wikiSync,
       diagnosticPolicies: this.diagnosticSettings.policies,
       javaRuntimeRead: this.javaRuntimeRead,
       javaRuntimeAudit: this.javaRuntimeAudit,

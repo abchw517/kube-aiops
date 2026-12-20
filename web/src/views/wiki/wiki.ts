@@ -11,7 +11,7 @@ const typeMarks: Record<string, string> = { 排障手册: "排", 故障复盘: "
 const keywords = ["CrashLoopBackOff", "内存", "FailedScheduling", "证书"];
 const searchFields = ["q", ...filters.map(([key]) => key), "sort", "page", "cursor"];
 
-export type WikiAccess = { draft: boolean; candidates: boolean; governance: boolean; ask: boolean };
+export type WikiAccess = { canImport?: boolean; canSync?: boolean; toolGrants?: Record<string, boolean>; draft: boolean; candidates: boolean; governance: boolean; ask: boolean };
 type WikiPage = { items: WikiDocument[]; filters: Record<string, string[]>; page: number; pageSize: number; total: number; nextCursor?: string };
 
 function listQuery(query: URLSearchParams): URLSearchParams {
@@ -193,7 +193,7 @@ function renderSearch(data: WikiPage, query: URLSearchParams, admin: boolean, ac
       <footer><button type="button" class="button secondary" data-wiki-preview-close>关闭</button>
         <a class="button" data-wiki-preview-read hidden>阅读全文</a></footer>
     </dialog>
-    <section class="wiki-management" aria-label="知识工具">${renderWikiTools(admin)}</section>
+    <section class="wiki-management" aria-label="知识工具">${renderWikiTools(admin, undefined, access)}</section>
   </div>`;
 }
 
@@ -202,7 +202,7 @@ export async function renderWiki(hash: string, admin: boolean, access?: WikiAcce
   const allowed = admin ? undefined : access;
   const [path, search] = hash.split("?", 2);
   const query = new URLSearchParams(search);
-  if (path==="#/wiki/import" || path==="#/wiki/sync") return `<div class="wiki-management">${renderWikiTools(admin,path.endsWith("/import")?"import":"sync")}</div>`;
+  if (path==="#/wiki/import" || path==="#/wiki/sync") return `<div class="wiki-management">${renderWikiTools(admin,path.endsWith("/import")?"import":"sync", access)}</div>`;
   if (/^#\/wiki\/(governance|draft\/|manage\/)/.test(path ?? "")) return renderWikiGovernance(path ?? "", query, allowed);
   const id = path?.match(/^#\/wiki\/([a-f0-9]{64})$/)?.[1];
   const revision = Number(query.get("revision")) || 0;
