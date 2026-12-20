@@ -94,3 +94,8 @@ bindPagination(host, () => state, async (page, size) => {
 ```
 
 路由型列表可以通过 `PageAction.href` 提供已保留筛选条件的地址，组件统一转义。仅游标接口使用 `renderCursorPagination`。审计等已具备异步控制器的业务复用组件渲染函数，其请求状态、URL 及聚焦行为继续由业务控制器管理。
+
+
+## V3.2 原型一致性修复（2026-12-18）
+
+同步 page-registry、portal-navigation、app 路由与 aiops-workspace.html。真实配置状态、操作结果由 API 返回。

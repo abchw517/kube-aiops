@@ -1,3 +1,4 @@
+import { bindIntegrationDirectory, deliveryPath, isIntegrationPath, loadDeliveryDirectory, loadIntegrationDirectory } from "./views/integrations/platform-directory.ts";
 import {renderArchive} from "./views/diagnosis/archive.ts";
 import { bindMCPServer, loadMCPServer } from "./views/ai/mcp-server.ts";
 import { bindIntegration, loadIntegration } from "./views/integrations/workspace.ts";
@@ -23,7 +24,7 @@ import {
 import { invalidateLDAPDraft, renderIdentityAdmin } from "./views/permissions/identity-admin.ts";
 import { parseAuditRoute, type AuditFilters } from "./views/permissions/audit-data.ts";
 import { bindAudit, loadAudit } from "./views/permissions/audit.ts";
-import { diagnosticListPaths, diagnosticListView, incidentRcaPath, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
+import { diagnosticListPaths, diagnosticListView, incidentRcaPath, incidentTopologyPath, javaRuntimePaths, javaRuntimeView } from "./domain/diagnostic-routes.ts";
 import { bindJavaRuntimePage, clearJavaRuntimeQuery, javaRuntimeCachedScopeQuery, javaRuntimeError, loadJavaRuntimePage, previewJavaRuntimeQuery, renderJavaRuntimePage } from "./views/diagnosis/java-runtime.ts";
 import { bindPortalShell, openPortalSearch, renderPortalShell } from "./components/portal-shell.ts";
 import {
@@ -218,6 +219,32 @@ export class PortalApp {
         return;
       }
       const path = hash.split("?", 1)[0] ?? "";
+      if(!this.mustChangePassword && path==="#/ai/agent"){
+        if(!this.identityAdmin){this.renderShell(authorizationDeniedState());return;}
+        const enabled=this.canUseAssistant||this.incidentsAvailable||this.resourceAccess.datasources;
+        this.renderShell(`<section class="panel incident-header"><h2>运维 Agent</h2><p>使用诊断助手查询平台授权范围内的故障、告警、Arthas 任务和知识库，并跳转相应操作页面。</p>${enabled?'<button class="button" type="button" data-agent-launch>打开诊断助手</button>':'<p>当前没有可用的助手能力，请检查服务与权限。</p>'}${this.resourceAccess.datasources?' <a class="button secondary" href="#/diagnostics/alerts">告警中心</a>':""}</section>`,false,true);
+        this.root.querySelector("[data-agent-launch]")?.addEventListener("click",()=>this.root.querySelector<HTMLButtonElement>("[data-open-wiki-ask]")?.click());
+        return;
+      }
+      if (!this.mustChangePassword && (isIntegrationPath(path) || path === deliveryPath)) {
+        if (path === deliveryPath ? !this.incidentsAvailable : !this.identityAdmin) {this.renderShell(authorizationDeniedState());return;}
+        this.renderShell(loadingState("正在读取平台工作区。"));
+        try {
+          if(path===deliveryPath){
+            const page=await loadDeliveryDirectory(hash);
+            if(generation!==this.renderGeneration)return;
+            this.renderShell(page.html,false,true);
+            page.bind(this.root,()=>void this.route());
+          } else if(isIntegrationPath(path)){
+            const page=await loadIntegrationDirectory(path);
+            if(generation!==this.renderGeneration)return;
+            this.renderShell(page,false,true);
+            bindIntegrationDirectory(this.root);
+          }
+        } catch(error){if(generation===this.renderGeneration)this.renderRequestError(error)}
+        return;
+      }
+
       const integrationView = new URLSearchParams(hash.split("?", 2)[1]).get("view");
       if (!this.mustChangePassword && path === "#/ai/mcp/server") {
         if (!this.identityAdmin) { this.renderShell(authorizationDeniedState()); return; }
@@ -355,6 +382,10 @@ export class PortalApp {
       }
     }
     if (!demoMode && /^#\/wiki(?:[/?]|$)/.test(window.location.hash)) {
+      if(/^#\/wiki\/(import|sync)(?:[?]|$)/.test(window.location.hash) && !this.identityAdmin && !this.wikiAccess?.candidates && !this.wikiAccess?.governance){
+        this.renderShell(authorizationDeniedState());return;
+      }
+
       this.renderShell(loadingState("正在加载知识库。"));
       try {
         const body = await renderWiki(window.location.hash, this.identityAdmin, this.wikiAccess);
@@ -401,7 +432,7 @@ export class PortalApp {
       await this.renderDiagnosticSettings(currentHash, generation, false);
       return;
     }
-    if (diagnosticPath === incidentRcaPath) {
+    if (diagnosticPath === incidentRcaPath || diagnosticPath===incidentTopologyPath) {
       if (!this.incidentsAvailable) { this.renderShell(authorizationDeniedState()); return; }
       await this.renderIncidentPage(currentHash, generation);
       return;

@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: bd1fde0d 4cb2d292 ecf402dc 0732c4ee 6119c6f3 0732f61e a1e97acf ece17773
+// Contract source SHA-256 groups: ced1b4b3 94129c65 02cb8331 6a3e3be8 dde6ffc7 b7197077 ad0f4eb3 28c5f04f
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -665,6 +665,29 @@ export interface DeliveryAck {
   "acknowledged": boolean;
 }
 
+export interface IntegrationStatus {
+  "tools": Record<string, number>;
+  "channels": Record<string, number>;
+  "runtimeEvidence": boolean;
+  "botConfigured": boolean;
+  "relay": "local" | "mysql" | "postgres";
+  "incidentStorage": string;
+}
+
+export interface DeliveryEntry {
+  "delivery": Delivery;
+  "incidentId": string;
+  "displayKey": string;
+  "title": string;
+  "scope": IncidentScope;
+  "canAcknowledge": boolean;
+}
+
+export interface DeliveryDirectory {
+  "items": Array<DeliveryEntry>;
+  "pagination": IncidentPagination;
+}
+
 export interface Delivery {
   "channel"?: "local" | "wecom" | "dingtalk" | "email" | "sms" | "voice";
   "id": string;
@@ -729,6 +752,9 @@ export interface IncidentEvidenceDetail {
 
 export interface IncidentPagination {
   "continue"?: string;
+  "page"?: number;
+  "limit"?: number;
+  "total"?: number;
 }
 
 export interface IncidentList {
@@ -1362,7 +1388,16 @@ export interface GetIncidentOverviewParams {
   "to"?: string;
 }
 
+export interface ListDeliveriesParams {
+  "page"?: number;
+  "limit"?: number;
+  "channel"?: string;
+  "state"?: string;
+  "ack"?: string;
+}
+
 export interface ListIncidentsParams {
+  "view"?: "topology";
   "environmentId"?: string;
   "businessId"?: string;
   "clusterId"?: string;
@@ -1375,6 +1410,7 @@ export interface ListIncidentsParams {
   "from"?: string;
   "to"?: string;
   "limit"?: number;
+  "page"?: number;
   "continue"?: string;
 }
 
@@ -1932,9 +1968,28 @@ export class KubeAIOpsApiClient {
     return this.request<IncidentOverview>(path);
   }
 
+  async getIntegrationStatus(): Promise<IntegrationStatus> {
+    let path = `/api/v1/diagnostics/integration-status`;
+    return this.request<IntegrationStatus>(path);
+  }
+
+  async listDeliveries(params: ListDeliveriesParams = {}): Promise<DeliveryDirectory> {
+    let path = `/api/v1/diagnostics/deliveries`;
+    const query = new URLSearchParams();
+    if (params["page"] !== undefined) query.set("page", String(params["page"]));
+    if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
+    if (params["channel"] !== undefined) query.set("channel", String(params["channel"]));
+    if (params["state"] !== undefined) query.set("state", String(params["state"]));
+    if (params["ack"] !== undefined) query.set("ack", String(params["ack"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<DeliveryDirectory>(path);
+  }
+
   async listIncidents(params: ListIncidentsParams = {}): Promise<IncidentList> {
     let path = `/api/v1/diagnostics/incidents`;
     const query = new URLSearchParams();
+    if (params["view"] !== undefined) query.set("view", String(params["view"]));
     if (params["environmentId"] !== undefined) query.set("environmentId", String(params["environmentId"]));
     if (params["businessId"] !== undefined) query.set("businessId", String(params["businessId"]));
     if (params["clusterId"] !== undefined) query.set("clusterId", String(params["clusterId"]));
@@ -1947,6 +2002,7 @@ export class KubeAIOpsApiClient {
     if (params["from"] !== undefined) query.set("from", String(params["from"]));
     if (params["to"] !== undefined) query.set("to", String(params["to"]));
     if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
+    if (params["page"] !== undefined) query.set("page", String(params["page"]));
     if (params["continue"] !== undefined) query.set("continue", String(params["continue"]));
     const queryString = query.toString();
     if (queryString) path += `?${queryString}`;

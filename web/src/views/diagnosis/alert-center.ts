@@ -1,4 +1,5 @@
 import { createOverviewClient } from "../../api/client.ts";
+import { bindPagination, renderPagination } from "../../components/pagination.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import { incidentPrefix } from "./incident-filters.ts";
 import { incidentError } from "./incident-list.ts";
@@ -107,21 +108,22 @@ export function alertCenter(rows: RecentRecord[], notice: string, enabled: boole
   return {html,bind(root:HTMLElement,signal:AbortSignal) {
     const list=root.querySelector<HTMLElement>("[data-alert-list]");
     if(!list)return;
-    let page=0;
+    let page=1, size=10;
     const draw=()=>{
       const value=(name:string)=>root.querySelector<HTMLInputElement>(`[data-alert-${name}]`)?.value.trim().toLowerCase()??"";
       const q=value("filter"),source=value("source"),severity=value("severity");
       const items=rows.map((row,i)=>({row,i})).filter(({row})=>(!source||source===row.source)&&(!severity||row.severity===severity)&&
         [row.id,row.title,row.cluster,row.alert?.namespace,row.webhook?.scope.namespace,recordTarget(row)].join(" ").toLowerCase().includes(q));
+      page=Math.min(page,Math.max(1,Math.ceil(items.length/size)));
       list.innerHTML = `<div class="table-wrap"><table><thead><tr><th>告警与对象</th><th>来源</th><th>级别与状态</th><th>首次发现</th><th>操作</th></tr></thead>
-      <tbody>${items.slice(page*10,page*10+10).map(({row,i})=>`<tr><td><button type="button" class="alert-title" data-recent-record="${i}">${h(row.title)}</button><small>${h([recordTarget(row),row.alert?.namespace??row.webhook?.scope.namespace].filter(Boolean).join(" / "))}</small></td>
+      <tbody>${items.slice((page-1)*size,page*size).map(({row,i})=>`<tr><td><button type="button" class="alert-title" data-recent-record="${i}">${h(row.title)}</button><small>${h([recordTarget(row),row.alert?.namespace??row.webhook?.scope.namespace].filter(Boolean).join(" / "))}</small></td>
       <td>${recentSources[row.source]}</td><td class="alert-tags" aria-label="${h(recordStatus(row))}">${recordTags(row)}</td><td>${h(recordDate(row))}</td>
       <td><div class="incident-filter-actions">${startAction(row,i,enabled)}<button type="button" class="button secondary" data-recent-record="${i}" data-recent-ai>AI 调查</button></div></td></tr>`).join("")}</tbody></table></div>
       ${items.length?"":`<p class="incident-overview-empty">${available?"当前范围没有匹配的告警。":"暂无可用来源，请检查数据源与读取权限。"}</p>`}
-      <div class="diagnostic-toolbar"><span>已获取 ${items.length} 条 · 第 ${page+1} 页</span><div class="incident-filter-actions"><button class="button secondary" data-prev ${page?"":"disabled"}>上一页</button><button class="button secondary" data-next ${(page+1)*10>=items.length?"disabled":""}>下一页</button></div></div>`;
+      ${renderPagination({label:"告警分页",page,size,total:items.length,partial:true,previous:{},next:{},limit:{value:size,custom:{id:"alert-page-size",max:100,name:"limit"}}})}`;
     };
-    root.querySelectorAll("[data-alert-filter],[data-alert-source],[data-alert-severity]").forEach(el=>{ el.addEventListener("input",()=>{page=0;draw()},{signal}); });
-    list.addEventListener("click",e=>{if(e.target instanceof Element&&e.target.matches("[data-prev],[data-next]")){page+=e.target.matches("[data-next]")?1:-1;draw()}},{signal});
+    root.querySelectorAll("[data-alert-filter],[data-alert-source],[data-alert-severity]").forEach(el=>{ el.addEventListener("input",()=>{page=1;draw()},{signal}); });
+    bindPagination(list,()=>({page,size}),(nextPage,nextSize)=>{page=nextPage;size=nextSize;draw()});
     draw();
     bindHealthInvestigation(list, rows,signal,new URLSearchParams());
     bindStart(root,rows,signal);

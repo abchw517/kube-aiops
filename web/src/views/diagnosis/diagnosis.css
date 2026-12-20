@@ -576,3 +576,16 @@
   .alert-center [data-alert-list] td:nth-child(4) { color: var(--muted); font-size:12px; }
   .alert-center [data-alert-list] td:nth-child(4)::before { content: "首次发现 · "; }
 }
+
+/* Configuration directories use the same shell and table primitives. */
+[data-integration-directory] pre {
+  background: #172339;
+  color: #d4eaff;
+  border-radius: var(--control-radius);
+  padding: 12px;
+  overflow: auto;
+  max-width: 100%;
+  white-space: pre;
+}
+[data-delivery-directory] td small { display: block; color: var(--muted); margin-top: 4px; }
+[data-delivery-directory] [data-delivery-filter] label { display: grid; gap: 4px; }

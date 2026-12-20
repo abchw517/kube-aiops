@@ -149,6 +149,9 @@ type SplitRequest struct {
 
 type Pagination struct {
 	Continue string `json:"continue,omitempty"`
+	Page     int    `json:"page,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+	Total    *int   `json:"total,omitempty"`
 }
 
 type Page[T any] struct {

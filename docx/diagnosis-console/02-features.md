@@ -283,3 +283,8 @@ GET /api/v1/diagnostics/java/operations 增加 page、limit 参数。传入任�
 诊断任务保留原有最近 100 条的 API 上限，超过范围没有全量计数。JVM 实例保持现有继续游标与只读发现，页内搜索和就绪筛选仅作用于当前批。返回已访问上一批时定位其最后一个匹配页，缺少历史游标时仍可返回首批。
 
 [统一分页交互原型](../portal-ui/pagination.html#jvm-instances)
+
+
+## V3.2 原型一致性修复（2026-12-18）
+
+GET /api/v1/diagnostics/incidents 支持 page 与 limit；view=topology 需编号分页且逐范围验证拓扑读权。旧 continue 保留兼容，二者不可混用。

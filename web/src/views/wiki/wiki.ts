@@ -202,6 +202,7 @@ export async function renderWiki(hash: string, admin: boolean, access?: WikiAcce
   const allowed = admin ? undefined : access;
   const [path, search] = hash.split("?", 2);
   const query = new URLSearchParams(search);
+  if (path==="#/wiki/import" || path==="#/wiki/sync") return `<div class="wiki-management">${renderWikiTools(admin,path.endsWith("/import")?"import":"sync")}</div>`;
   if (/^#\/wiki\/(governance|draft\/|manage\/)/.test(path ?? "")) return renderWikiGovernance(path ?? "", query, allowed);
   const id = path?.match(/^#\/wiki\/([a-f0-9]{64})$/)?.[1];
   const revision = Number(query.get("revision")) || 0;

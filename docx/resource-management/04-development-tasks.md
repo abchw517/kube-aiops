@@ -313,3 +313,8 @@ Kubernetes 集群管理交互参见 [资源管理原型](cluster-onboarding.html
 ### 列表 ID 点击复制
 
 catalog-workspace.ts 将 ID 和独立复制按钮合并为可键盘操作的 ID 控件，catalog.css 提供悬停及焦点样式。catalog.html 同步交互。
+
+
+## V3.2 原型一致性修复（2026-12-18）
+
+基于配置真实状态渲染工具与存储目录；对于未配置厂商和主数据多实例能力保留限制。

@@ -45,7 +45,7 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
     ? overviewSearch(returnParams).toString()
     : incidentQuery(incidentFilters(`#?${returnParams}`));
   const fromRca = params.get("from") === "rca";
-  const back = `${fromOverview ? "#/diagnostics" : fromRca ? incidentRcaPath : incidentEvents}?${returns}`;
+  const back = `${fromOverview ? "#/diagnostics" : fromRca ? incidentRcaPath : params.get("from")==="topology"?"#/diagnostics/topology":incidentEvents}?${returns}`;
   const finding = incident.findingId ?
     `<a href="#/findings/${encodeURIComponent(incident.findingId)}?cluster=${encodeURIComponent(incident.scope.clusterId)}">查看历史诊断</a>` : "";
   const evidenceItems = evidence && typeof evidence === "object" && "items" in evidence ? evidence as Awaited<ReturnType<typeof apiClient.listIncidentEvidence>> : null;

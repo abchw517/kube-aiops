@@ -22,6 +22,7 @@ const deliverySchema = `CREATE TABLE IF NOT EXISTS diagnostic_delivery(
  route TEXT NOT NULL,state TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,
  due INTEGER NOT NULL DEFAULT 0,ack_by TEXT NOT NULL DEFAULT '',ack_at INTEGER NOT NULL DEFAULT 0);
  CREATE INDEX IF NOT EXISTS delivery_incident ON diagnostic_delivery(incident_id,created DESC);
+ CREATE INDEX IF NOT EXISTS delivery_directory ON diagnostic_delivery(created DESC,id DESC);
  CREATE INDEX IF NOT EXISTS delivery_due ON diagnostic_delivery(state,due);`
 
 var phases = map[string]string{"created": "故障已登记", "rca_completed": "RCA 任务结束", "rca_reviewed": "RCA 已复核", "rca_receipt": "处置回执已更新"}

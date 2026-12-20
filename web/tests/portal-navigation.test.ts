@@ -84,3 +84,13 @@ test("RCA selection and event investigation share a visible active navigation it
     assert.ok(!hidden.groups.flatMap(g=>g.links).some(l=>l.href==="#/diagnostics/rca"));
   }
 });
+
+test("prototype configuration workspaces are only exposed to permitted accounts", () => {
+  const admin=resolvePortalNavigation({...state,identityAdmin:true,incidentsAvailable:true,wikiGovernance:true,hash:"#/resources/tools"});
+  const links=admin.allGroups.flatMap(group=>group.links);
+  for(const href of ["#/resources/tools","#/resources/storage","#/ai/agent","#/ai/cli","#/ai/bot","#/admin/notification-channels","#/admin/deliveries","#/admin/health","#/wiki/import","#/wiki/sync"]) assert.ok(links.some(l=>l.href===href),href);
+  assert.equal(admin.title,"工具接入");
+  const reader=resolvePortalNavigation({...state,identityAdmin:false,incidentsAvailable:true,hash:"#/admin/deliveries"});
+  assert.ok(reader.allGroups.flatMap(g=>g.links).some(l=>l.href==="#/admin/deliveries"&&l.active));
+  assert.ok(!reader.allGroups.flatMap(g=>g.links).some(l=>l.href==="#/admin/notification-channels"));
+});

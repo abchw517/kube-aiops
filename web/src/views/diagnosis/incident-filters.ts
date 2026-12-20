@@ -1,6 +1,6 @@
 import type { Cluster, IncidentStatus, ListIncidentsParams } from "../../api/generated.ts";
 import { escapeHtml } from "../../components/html.ts";
-import { diagnosticListPaths, type incidentRcaPath } from "../../domain/diagnostic-routes.ts";
+import { diagnosticListPaths, type incidentRcaPath, type incidentTopologyPath } from "../../domain/diagnostic-routes.ts";
 
 export const incidentEvents = diagnosticListPaths.events;
 export const incidentPrefix = "#/diagnostics/incidents/";
@@ -8,6 +8,11 @@ export const incidentStatusLabels: Record<IncidentStatus, string> = {
   pending: "待确认", investigating: "处理中", recovered: "已恢复", closed: "已关闭",
 };
 export const platformLabels: Record<string, string> = { kubernetes: "Kubernetes / ACK / TKE", zabbix: "Zabbix 主机", "aliyun-ecs": "阿里云 ECS", "tencent-cvm": "腾讯云 CVM" };
+export const incidentSourceLabels: Record<string, string> = {
+  manual: "人工登记", "kubernetes-events": "Kubernetes 事件", prometheus: "Prometheus",
+  alertmanager: "Alertmanager", webhook: "Webhook", victorialogs: "VictoriaLogs", zabbix: "Zabbix",
+  "aliyun-ecs": "阿里云 ECS", "tencent-cvm": "腾讯云 CVM",
+};
 export const environmentLabels: Record<string, string> = { development: "研发", testing: "测试", staging: "预发", production: "生产" };
 
 /** 读取故障 URL 中受支持的查询字段。 */
@@ -16,11 +21,19 @@ export function incidentFilters(hash: string): ListIncidentsParams {
   const value = (key: string) => p.get(key)?.trim() || undefined;
   const status = value("status");
   const severity = value("severity");
+  const source = value("source");
+  const positive = (key: string, max: number) => {
+    const raw = value(key);
+    const n = Number(raw);
+    return raw && /^\d+$/.test(raw) && Number.isSafeInteger(n) && n >= 1 && n <= max ? n : undefined;
+  };
   return {
     clusterId: value("clusterId"), namespace: value("namespace"), environmentId: value("environmentId"), businessId: value("businessId"),
     status: status && Object.hasOwn(incidentStatusLabels, status) ? status as IncidentStatus : undefined,
     severity: severity === "P1" || severity === "P2" || severity === "P3" ? severity : undefined,
-    q: value("q"), platform: value("platform"), continue: value("continue"),
+    q: value("q"), platform: value("platform"),
+    source: source && Object.hasOwn(incidentSourceLabels, source) ? source : undefined,
+    continue: value("continue"), page: value("continue") ? undefined : positive("page", 2147483647), limit: positive("limit", 100),
   };
 }
 
@@ -53,11 +66,11 @@ export function rcaHref(id: string, query: string, fromRca: boolean): string {
   return `${incidentPrefix}${encodeURIComponent(id)}/rca?${params}`;
 }
 
-type IncidentListPath = typeof diagnosticListPaths.overview | typeof incidentEvents | typeof incidentRcaPath;
+type IncidentListPath = typeof diagnosticListPaths.overview | typeof incidentEvents | typeof incidentRcaPath | typeof incidentTopologyPath;
 
 /** 生成从第一页开始的查询链接，排除分页参数和临时操作。 */
 export function incidentFilterHref(path: IncidentListPath, params: ListIncidentsParams): string {
-  const query = incidentQuery({ ...params, continue: undefined, limit: undefined });
+  const query = incidentQuery({ ...params, continue: undefined, page: undefined, limit: undefined });
   return query ? `${path}?${query}` : path;
 }
 
@@ -79,6 +92,7 @@ export function renderIncidentScope(clusters: Cluster[], params: ListIncidentsPa
     { key: "namespace", label: "命名空间" },
     { key: "businessId", label: "业务 ID" },
     { key: "platform", label: "平台", choices: Object.entries(platformLabels) },
+    { key: "source", label: "来源", choices: Object.entries(incidentSourceLabels) },
     { key: "status", label: "状态", choices: Object.entries(incidentStatusLabels) },
     { key: "severity", label: "严重程度", choices: [["P1", "P1 高风险"], ["P2", "P2 中风险"], ["P3", "P3 低风险"]] },
     { key: "q", label: "关键词" },
@@ -118,7 +132,10 @@ export function bindIncidentFilters(root: HTMLElement, path: IncidentListPath): 
     event.preventDefault();
     const query = new URLSearchParams();
     for (const [name, value] of new FormData(filters)) query.set(name, String(value));
-    const href = incidentFilterHref(path, incidentFilters(`#?${query}`));
+    const selected = incidentFilters(`#?${query}`);
+    const hrefBase = incidentFilterHref(path, selected);
+    const limit = incidentFilters(window.location.hash).limit;
+    const href = path !== diagnosticListPaths.overview && limit ? `${hrefBase}${hrefBase.includes("?") ? "&" : "?"}limit=${limit}` : hrefBase;
     if (window.location.hash === href) {
       const details = filters.closest("details");
       if (details) {

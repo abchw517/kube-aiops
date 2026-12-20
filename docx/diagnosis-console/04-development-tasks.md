@@ -477,3 +477,8 @@ java_operations.go 提供授权范围内的页码查询和快照总数，OpenAPI
 java-runtime.ts 在统一分页组件上实现任务和实例行分页，保留现有权限、扫描游标、实例目标标识与详情绑定。任务及实例列表分页参数独立于 Pod 扫描上限。
 
 [统一分页交互原型](../portal-ui/pagination.html#jvm-instances)
+
+
+## V3.2 原型一致性修复（2026-12-18）
+
+复用 renderPagination/bindPagination；Store.visit 按授权行计算 total 并处理空值、越界页；补齐 OpenAPI 和浏览器回归。

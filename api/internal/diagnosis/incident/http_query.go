@@ -106,14 +106,86 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, p identity.Princip
 	if err != nil {
 		return err
 	}
+	pageNumber := 0
+	if raw, present := r.URL.Query()["page"]; present {
+		if len(raw) != 1 || r.URL.Query().Get("continue") != "" {
+			return badInput
+		}
+		n, err := strconv.ParseInt(raw[0], 10, 32)
+		if err != nil || n < 1 {
+			return badInput
+		}
+		pageNumber = int(n)
+	}
 	visible, err := s.collection(r, p, f)
 	if err != nil {
 		return err
+	}
+	view := r.URL.Query().Get("view")
+	if view != "" {
+		if view != "topology" || pageNumber == 0 {
+			return badInput
+		}
+		baseVisible := visible
+		access := map[Scope]bool{}
+		visible = func(i Incident) (bool, error) {
+			ok, err := baseVisible(i)
+			if err != nil || !ok {
+				return ok, err
+			}
+			if value, cached := access[i.Scope]; cached {
+				return value, nil
+			}
+			ok, err = s.Authorize(r.Context(), p, ReadPermission, i.Scope, false)
+			if err != nil {
+				return false, err
+			}
+			if ok {
+				ok, err = s.Authorize(r.Context(), p, TopologyRead, i.Scope, false)
+			}
+			if err == nil {
+				access[i.Scope] = ok
+			}
+			return ok, err
+		}
 	}
 	out := struct {
 		Page[Incident]
 		Coverage string `json:"coverage"`
 	}{Page[Incident]{Items: []Incident{}}, "complete"}
+	if pageNumber > 0 {
+		// Count only authorized rows in the same traversal as the selected page.
+		// Retain the final page to handle concurrent deletions or out-of-range links.
+		total := 0
+		lastPage := make([]Incident, 0, limit)
+		err = s.Store.visit(r.Context(), f, cursor{}, func(i Incident) (bool, error) {
+			ok, err := visible(i)
+			if !ok || err != nil {
+				return true, err
+			}
+			i.Sources = nil
+			if total%limit == 0 {
+				lastPage = lastPage[:0]
+			}
+			lastPage = append(lastPage, i)
+			if total/limit+1 == pageNumber {
+				out.Items = append(out.Items, i)
+			}
+			total++
+			return true, nil
+		})
+		if err != nil {
+			return err
+		}
+		pages := max(1, (total+limit-1)/limit)
+		if pageNumber > pages {
+			pageNumber = pages
+			out.Items = lastPage
+		}
+		out.Pagination = Pagination{Page: pageNumber, Limit: limit, Total: &total}
+		adminhttp.WriteJSON(w, out)
+		return nil
+	}
 	err = s.Store.visit(r.Context(), f, after, func(i Incident) (bool, error) {
 		ok, err := visible(i)
 		if !ok || err != nil {

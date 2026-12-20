@@ -131,3 +131,8 @@ GET 返回 canDraft 与 canLink。POST draft 再校验权限、摘要与 reviewR
 ## 统一分页接入
 
 文档页码分页和同步明细分页改用共享组件。文档接口固定 20 条，同步明细按服务端 more 字段控制翻页。 组件规范与验收见[前端 UI 统一分页](../portal-ui/02-features.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+
+## V3.2 原型一致性修复（2026-12-18）
+
+原有批量文件 .md/.markdown/.txt/.docx 与远端 Wiki 同步 API 保持不变。数据写入仍由原有权限授权。
