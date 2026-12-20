@@ -12,6 +12,7 @@ import (
 )
 
 type Filter struct {
+	Origin                                                                                string `json:",omitempty"`
 	Environment, Business, Cluster, Namespace, Status, Severity, Source, Search, Platform string
 	From, To                                                                              time.Time
 }
@@ -49,7 +50,7 @@ func (f Filter) where() (string, []any) {
 	args := []any{}
 	for _, field := range []struct{ column, value string }{
 		{"environment", f.Environment}, {"business", f.Business}, {"cluster", f.Cluster}, {"namespace", f.Namespace},
-		{"status", f.Status}, {"severity", f.Severity},
+		{"source", f.Origin}, {"status", f.Status}, {"severity", f.Severity},
 	} {
 		if field.value != "" {
 			where = append(where, field.column+"=?")

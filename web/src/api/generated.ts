@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: ced1b4b3 94129c65 02cb8331 6a3e3be8 dde6ffc7 b7197077 ad0f4eb3 28c5f04f
+// Contract source SHA-256 groups: 499aa6e4 e14900dd fca7a090 cfa00571 cf99c661 996e1ed0 473d8a3f 99a23f81
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -761,6 +761,7 @@ export interface IncidentList {
   "items": Array<Incident>;
   "pagination": IncidentPagination;
   "coverage": string;
+  "counts"?: Record<string, number>;
 }
 
 export interface IncidentTimelinePage {
@@ -1382,6 +1383,7 @@ export interface GetIncidentOverviewParams {
   "namespace"?: string;
   "severity"?: IncidentSeverity;
   "status"?: IncidentStatus;
+  "origin"?: "manual" | "split" | "webhook" | "alertmanager";
   "source"?: string;
   "q"?: string;
   "from"?: string;
@@ -1391,9 +1393,9 @@ export interface GetIncidentOverviewParams {
 export interface ListDeliveriesParams {
   "page"?: number;
   "limit"?: number;
-  "channel"?: string;
-  "state"?: string;
-  "ack"?: string;
+  "channel"?: "local" | "wecom" | "dingtalk" | "email" | "sms" | "voice";
+  "state"?: "local" | "pending" | "delegated" | "sending" | "accepted" | "failed" | "blocked";
+  "ack"?: "yes" | "no";
 }
 
 export interface ListIncidentsParams {
@@ -1405,6 +1407,7 @@ export interface ListIncidentsParams {
   "namespace"?: string;
   "severity"?: IncidentSeverity;
   "status"?: IncidentStatus;
+  "origin"?: "manual" | "split" | "webhook" | "alertmanager";
   "source"?: string;
   "q"?: string;
   "from"?: string;
@@ -1959,6 +1962,7 @@ export class KubeAIOpsApiClient {
     if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
     if (params["severity"] !== undefined) query.set("severity", String(params["severity"]));
     if (params["status"] !== undefined) query.set("status", String(params["status"]));
+    if (params["origin"] !== undefined) query.set("origin", String(params["origin"]));
     if (params["source"] !== undefined) query.set("source", String(params["source"]));
     if (params["q"] !== undefined) query.set("q", String(params["q"]));
     if (params["from"] !== undefined) query.set("from", String(params["from"]));
@@ -1997,6 +2001,7 @@ export class KubeAIOpsApiClient {
     if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
     if (params["severity"] !== undefined) query.set("severity", String(params["severity"]));
     if (params["status"] !== undefined) query.set("status", String(params["status"]));
+    if (params["origin"] !== undefined) query.set("origin", String(params["origin"]));
     if (params["source"] !== undefined) query.set("source", String(params["source"]));
     if (params["q"] !== undefined) query.set("q", String(params["q"]));
     if (params["from"] !== undefined) query.set("from", String(params["from"]));

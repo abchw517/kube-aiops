@@ -17,7 +17,7 @@ func requestFilter(r *http.Request) (Filter, error) {
 	f := Filter{
 		Environment: q.Get("environmentId"), Business: q.Get("businessId"), Cluster: q.Get("clusterId"),
 		Namespace: q.Get("namespace"), Status: q.Get("status"), Severity: q.Get("severity"),
-		Source: q.Get("source"), Search: strings.TrimSpace(q.Get("q")), Platform: q.Get("platform"),
+		Origin: q.Get("origin"), Source: q.Get("source"), Search: strings.TrimSpace(q.Get("q")), Platform: q.Get("platform"),
 	}
 	for _, value := range []string{f.Environment, f.Business, f.Cluster, f.Namespace, f.Platform} {
 		if value != "" && !validID(value) {
@@ -25,6 +25,11 @@ func requestFilter(r *http.Request) (Filter, error) {
 		}
 	}
 	if len(f.Search) > 256 || f.Status != "" && !validStatus(f.Status) || f.Severity != "" && !validSeverity(f.Severity) {
+		return Filter{}, badInput
+	}
+	switch f.Origin {
+	case "", "manual", "split", "webhook", "alertmanager":
+	default:
 		return Filter{}, badInput
 	}
 	switch f.Source {
@@ -49,13 +54,9 @@ func requestFilter(r *http.Request) (Filter, error) {
 
 func requestPage(r *http.Request, key string) (cursor, int, error) {
 	q := r.URL.Query()
-	limit := 50
-	if raw := q.Get("limit"); raw != "" {
-		v, err := strconv.Atoi(raw)
-		if err != nil || v < 1 || v > 100 {
-			return cursor{}, 0, badInput
-		}
-		limit = v
+	limit, err := positiveParam(q, "limit", 50, 100)
+	if err != nil || len(q["continue"]) > 1 {
+		return cursor{}, 0, badInput
 	}
 	after, ok := decodeCursor(q.Get("continue"), key)
 	if !ok {
@@ -64,7 +65,7 @@ func requestPage(r *http.Request, key string) (cursor, int, error) {
 	return after, limit, nil
 }
 
-func (s *Server) collection(r *http.Request, p identity.Principal, f Filter) (func(Incident) (bool, error), error) {
+func (s *Server) collection(r *http.Request, p identity.Principal, f Filter) (func(Scope) (bool, error), error) {
 	ctx := r.Context()
 	if err := s.require(ctx, p, ListPermission, Scope{}, true); err != nil {
 		return nil, err
@@ -76,22 +77,22 @@ func (s *Server) collection(r *http.Request, p identity.Principal, f Filter) (fu
 		}
 	}
 	visible := map[Scope]bool{}
-	return func(i Incident) (bool, error) {
-		allowed, cached := visible[i.Scope]
+	return func(scope Scope) (bool, error) {
+		allowed, cached := visible[scope]
 		if cached {
 			return allowed, nil
 		}
-		allowed, err := s.Authorize(ctx, p, ListPermission, i.Scope, false)
+		allowed, err := s.Authorize(ctx, p, ListPermission, scope, false)
 		if err != nil {
 			return false, err
 		}
 		if allowed && f.Source != "" && f.Source != "manual" {
-			allowed, err = s.Authorize(ctx, p, EvidencePermission, i.Scope, false)
+			allowed, err = s.Authorize(ctx, p, EvidencePermission, scope, false)
 			if err != nil {
 				return false, err
 			}
 		}
-		visible[i.Scope] = allowed
+		visible[scope] = allowed
 		return allowed, nil
 	}, nil
 }
@@ -106,16 +107,9 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, p identity.Princip
 	if err != nil {
 		return err
 	}
-	pageNumber := 0
-	if raw, present := r.URL.Query()["page"]; present {
-		if len(raw) != 1 || r.URL.Query().Get("continue") != "" {
-			return badInput
-		}
-		n, err := strconv.ParseInt(raw[0], 10, 32)
-		if err != nil || n < 1 {
-			return badInput
-		}
-		pageNumber = int(n)
+	pageNumber, err := positiveParam(r.URL.Query(), "page", 0, 2147483647)
+	if err != nil || pageNumber > 0 && r.URL.Query().Has("continue") {
+		return badInput
 	}
 	visible, err := s.collection(r, p, f)
 	if err != nil {
@@ -128,66 +122,42 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, p identity.Princip
 		}
 		baseVisible := visible
 		access := map[Scope]bool{}
-		visible = func(i Incident) (bool, error) {
-			ok, err := baseVisible(i)
+		visible = func(scope Scope) (bool, error) {
+			ok, err := baseVisible(scope)
 			if err != nil || !ok {
 				return ok, err
 			}
-			if value, cached := access[i.Scope]; cached {
+			if value, cached := access[scope]; cached {
 				return value, nil
 			}
-			ok, err = s.Authorize(r.Context(), p, ReadPermission, i.Scope, false)
+			ok, err = s.Authorize(r.Context(), p, ReadPermission, scope, false)
 			if err != nil {
 				return false, err
 			}
 			if ok {
-				ok, err = s.Authorize(r.Context(), p, TopologyRead, i.Scope, false)
+				ok, err = s.Authorize(r.Context(), p, TopologyRead, scope, false)
 			}
 			if err == nil {
-				access[i.Scope] = ok
+				access[scope] = ok
 			}
 			return ok, err
 		}
 	}
 	out := struct {
 		Page[Incident]
-		Coverage string `json:"coverage"`
-	}{Page[Incident]{Items: []Incident{}}, "complete"}
+		Coverage string         `json:"coverage"`
+		Counts   map[string]int `json:"counts,omitempty"`
+	}{Page: Page[Incident]{Items: []Incident{}}, Coverage: "complete"}
 	if pageNumber > 0 {
-		// Count only authorized rows in the same traversal as the selected page.
-		// Retain the final page to handle concurrent deletions or out-of-range links.
-		total := 0
-		lastPage := make([]Incident, 0, limit)
-		err = s.Store.visit(r.Context(), f, cursor{}, func(i Incident) (bool, error) {
-			ok, err := visible(i)
-			if !ok || err != nil {
-				return true, err
-			}
-			i.Sources = nil
-			if total%limit == 0 {
-				lastPage = lastPage[:0]
-			}
-			lastPage = append(lastPage, i)
-			if total/limit+1 == pageNumber {
-				out.Items = append(out.Items, i)
-			}
-			total++
-			return true, nil
-		})
+		out.Page, out.Counts, err = s.Store.numberedIncidents(r.Context(), f, pageNumber, limit, visible)
 		if err != nil {
 			return err
 		}
-		pages := max(1, (total+limit-1)/limit)
-		if pageNumber > pages {
-			pageNumber = pages
-			out.Items = lastPage
-		}
-		out.Pagination = Pagination{Page: pageNumber, Limit: limit, Total: &total}
 		adminhttp.WriteJSON(w, out)
 		return nil
 	}
 	err = s.Store.visit(r.Context(), f, after, func(i Incident) (bool, error) {
-		ok, err := visible(i)
+		ok, err := visible(i.Scope)
 		if !ok || err != nil {
 			return true, err
 		}
@@ -223,7 +193,7 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request, p identity.Pri
 		out.Trend[trendStart.AddDate(0, 0, day).Format(time.DateOnly)] = 0
 	}
 	err = s.Store.visit(r.Context(), f, cursor{}, func(i Incident) (bool, error) {
-		ok, err := visible(i)
+		ok, err := visible(i.Scope)
 		if !ok || err != nil {
 			return true, err
 		}

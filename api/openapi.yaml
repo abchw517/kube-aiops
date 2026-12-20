@@ -387,6 +387,12 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/IncidentStatus'
+        - name: origin
+          in: query
+          description: Incident creation source, independent of linked evidence.
+          schema:
+            type: string
+            enum: [manual, split, webhook, alertmanager]
         - name: source
           in: query
           required: false
@@ -440,26 +446,32 @@ paths:
           required: false
           schema:
             type: integer
+            minimum: 1
         - name: limit
           in: query
           required: false
           schema:
             type: integer
+            minimum: 1
+            maximum: 100
         - name: channel
           in: query
           required: false
           schema:
             type: string
+            enum: [local, wecom, dingtalk, email, sms, voice]
         - name: state
           in: query
           required: false
           schema:
             type: string
+            enum: [local, pending, delegated, sending, accepted, failed, blocked]
         - name: ack
           in: query
           required: false
           schema:
             type: string
+            enum: ['yes', 'no']
       responses:
         '200':
           description: Authorized and filtered deliveries with exact accessible total
@@ -541,6 +553,12 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/IncidentStatus'
+        - name: origin
+          in: query
+          description: Incident creation source, independent of linked evidence.
+          schema:
+            type: string
+            enum: [manual, split, webhook, alertmanager]
         - name: source
           in: query
           required: false
@@ -5774,6 +5792,10 @@ components:
           $ref: '#/components/schemas/IncidentPagination'
         coverage:
           type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
     IncidentTimelinePage:
       type: object
       required:
