@@ -58,6 +58,11 @@ func TestIncidentPortalKeepsBusinessGrantsSeparateInSharedNamespace(t *testing.T
 		for _, code := range []string{incident.ListPermission, incident.CreatePermission, incident.ReadPermission} {
 			grants = append(grants, map[string]any{"code": code, "scope": scope})
 		}
+		if business == "fixture-a" {
+			for _, code := range []string{"knowledge.sync.runs", "knowledge.candidate.import"} {
+				grants = append(grants, map[string]any{"code": code, "scope": scope})
+			}
+		}
 		value, err := json.Marshal(map[string]any{"id": business, "name": business, "grants": grants})
 		if err != nil {
 			t.Fatal(err)
@@ -114,6 +119,16 @@ func TestIncidentPortalKeepsBusinessGrantsSeparateInSharedNamespace(t *testing.T
 	}
 
 	cookieA, cookieB := login("fixture-a"), login("fixture-b")
+	for cookie, want := range map[*http.Cookie]bool{cookieA: true, cookieB: false} {
+		response := call("GET", "/api/v1/admin/status", "", cookie, 200)
+		var status struct {
+			WikiSync, WikiImport, WikiDraft, WikiGovernance bool
+			WikiToolGrants                                  map[string]bool
+		}
+		if json.Unmarshal(response.Body.Bytes(), &status) != nil || status.WikiSync != want || status.WikiImport != want || status.WikiDraft || status.WikiGovernance || status.WikiToolGrants["knowledge.sync.runs"] != want || status.WikiToolGrants["knowledge.sync.run"] {
+			t.Fatalf("incorrect knowledge navigation grants: %s", response.Body)
+		}
+	}
 	body := func(business string) string {
 		return `{"title":"Shared namespace incident","severity":"P2","scope":{"clusterId":"local","namespace":"payments","businessId":"` + business + `"}}`
 	}
@@ -122,6 +137,16 @@ func TestIncidentPortalKeepsBusinessGrantsSeparateInSharedNamespace(t *testing.T
 	createdB := call("POST", root+"/incidents", body("fixture-b"), cookieB, 201)
 	call("GET", createdA.Header().Get("Location"), "", cookieA, 200)
 	call("GET", createdB.Header().Get("Location"), "", cookieA, 404)
+	for _, path := range []string{"/incidents?page=1&limit=1", "/deliveries?page=1&limit=1"} {
+		response := call("GET", root+path, "", cookieA, 200)
+		var data struct {
+			Pagination incident.Pagination `json:"pagination"`
+		}
+		if json.Unmarshal(response.Body.Bytes(), &data) != nil || data.Pagination.Total == nil || *data.Pagination.Total != 1 || strings.Contains(response.Body.String(), "fixture-b") || !strings.Contains(response.Body.String(), "fixture-a") {
+			t.Fatalf("business isolation %s: %s", path, response.Body)
+		}
+	}
+	call("GET", root+"/integration-status", "", cookieA, 403)
 	list := call("GET", root+"/incidents", "", cookieA, 200)
 	if !strings.Contains(list.Body.String(), "fixture-a") || strings.Contains(list.Body.String(), "fixture-b") {
 		t.Fatalf("business-specific role saw wrong incident: %s", list.Body)
