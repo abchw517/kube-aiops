@@ -79,6 +79,7 @@ func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/heap-snapshots", api.withSession(api.heapSnapshots))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/heap-snapshots", withRuntime(api.startHeap))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/heap-snapshots/{snapshot}/download", withRuntime(api.downloadHeap))
+	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/console-policy", api.withSession(api.saveConsolePolicy))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/console", withRuntime(api.console))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/cancel", withRuntime(api.end(false)))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/stop", withRuntime(api.end(true)))
@@ -464,6 +465,10 @@ func respondJavaSessionError(w http.ResponseWriter, err error) {
 		writeJavaSessionError(w, 400, "INVALID_SESSION_REQUEST")
 	case errors.Is(err, kubernetes.ErrJavaTargetChanged), errors.Is(err, kubernetes.ErrJavaTargetNotRunning):
 		writeJavaSessionError(w, 409, "JAVA_TARGET_CHANGED")
+	case errors.Is(err, javaruntime.ErrConsoleDenied):
+		writeJavaSessionError(w, 403, "CONSOLE_COMMAND_DENIED")
+	case errors.Is(err, javaruntime.ErrConsolePolicy):
+		writeJavaSessionError(w, 400, "INVALID_CONSOLE_POLICY")
 	case errors.Is(err, javaruntime.ErrInvalidCommand):
 		writeJavaSessionError(w, http.StatusBadRequest, "INVALID_COMMAND")
 	case errors.Is(err, javaruntime.ErrSessionForbidden):

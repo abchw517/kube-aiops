@@ -6,12 +6,14 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
 	"net/http"
 	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
@@ -90,13 +92,20 @@ func (a javaSessionRoutes) heapSnapshots(w http.ResponseWriter, r *http.Request,
 		respondJavaSessionError(w, err)
 		return
 	}
+	policy, err := a.store.JavaConsolePolicy(ctx, s.Target.Cluster, s.Target.Namespace)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
 	active := s.Authenticated && s.State == javaruntime.StateActive && s.ExpiresAt.After(time.Now()) &&
 		a.orchestrator != nil && a.orchestrator.HasSessionWorker(s.ID)
 	adminhttp.WriteJSON(w, map[string]any{
 		"items": items, "defaultPath": defaults.Path,
-		"canCreate":   active && a.canUseSession(ctx, p, s, catalog.JavaHeapCreate),
-		"canDownload": active && a.canUseSession(ctx, p, s, catalog.JavaHeapDownload),
-		"canConsole":  active && a.canUseSession(ctx, p, s, catalog.JavaConsoleExecute),
+		"canCreate":            active && a.canUseSession(ctx, p, s, catalog.JavaHeapCreate),
+		"canDownload":          active && a.canUseSession(ctx, p, s, catalog.JavaHeapDownload),
+		"consolePolicy":        policy,
+		"canEditConsolePolicy": a.canUseSession(ctx, p, s, catalog.JavaConsolePolicyManage),
+		"canConsole":           active && a.canUseSession(ctx, p, s, catalog.JavaConsoleExecute),
 	})
 }
 
@@ -277,18 +286,57 @@ func (a javaSessionRoutes) console(w http.ResponseWriter, r *http.Request, p ide
 	if _, ok := a.load(w, r, p, catalog.JavaSessionRead); !ok {
 		return
 	}
-	var output string
-	if a.withOperation(w, r, p, catalog.JavaConsoleExecute, "执行控制窗口命令", command, 0, func(s javaruntime.Session) (string, error) {
+	var output, decision string
+	// Command arguments may contain credentials or sensitive expressions.
+	auditName, _, _ := strings.Cut(command, " ")
+	if a.withOperation(w, r, p, catalog.JavaConsoleExecute, "执行控制窗口命令", auditName, 0, func(s javaruntime.Session) (string, error) {
 		if validation != nil {
 			return "拒绝", validation
 		}
 		var err error
-		output, err = a.orchestrator.RunConsole(r.Context(), s.ID, p.Subject, command)
+		output, decision, err = a.orchestrator.RunConsole(r.Context(), s.ID, p.Subject, command)
+		if errors.Is(err, javaruntime.ErrConsoleDenied) {
+			return "拒绝", err
+		}
 		if err != nil {
 			return "失败", err
 		}
 		return "成功", nil
 	}) {
-		adminhttp.WriteJSON(w, map[string]string{"output": output})
+		adminhttp.WriteJSON(w, map[string]string{"output": output, "decision": decision})
+	}
+}
+
+func (a javaSessionRoutes) saveConsolePolicy(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var req struct {
+		Blacklist []string `json:"blacklist"`
+		Whitelist []string `json:"whitelist"`
+		Revision  *int64   `json:"revision"`
+	}
+	if !decodeJavaSession(w, r, &req) {
+		return
+	}
+	if _, ok := a.load(w, r, p, catalog.JavaSessionRead); !ok {
+		return
+	}
+	if req.Revision == nil {
+		respondJavaSessionError(w, javaruntime.ErrConsolePolicy)
+		return
+	}
+	next, err := (javaruntime.ConsolePolicy{Blacklist: req.Blacklist, Whitelist: req.Whitelist, Revision: *req.Revision}).Normalize()
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	var saved javaruntime.ConsolePolicy
+	summary := fmt.Sprintf("v%d → v%d 黑名单 %v 白名单 %v", next.Revision, next.Revision+1, next.Blacklist, next.Whitelist)
+	if a.withOperation(w, r, p, catalog.JavaConsolePolicyManage, "修改控制窗口命令策略", summary, 0, func(s javaruntime.Session) (string, error) {
+		saved, err = a.store.SaveJavaConsolePolicy(r.Context(), s.Target.Cluster, s.Target.Namespace, next)
+		if err != nil {
+			return "失败", err
+		}
+		return "成功", nil
+	}) {
+		adminhttp.WriteJSON(w, saved)
 	}
 }

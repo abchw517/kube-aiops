@@ -27,6 +27,8 @@ SOURCES = {
         ("Java Runtime 实例、总览及历史", "web/src/views/diagnosis/java-runtime.ts"),
         ("JVM 命名空间权限与操作审计", "api/internal/portal/java_runtime_scope.go"),
         ("Arthas 镜像清单、发布与回滚", "web/src/views/diagnosis/java-runtime-images.ts"),
+        ("Arthas 控制窗口与命令策略", "web/src/views/diagnosis/java-console.ts"),
+        ("命令匹配和单条输入校验", "api/internal/diagnosis/javaruntime/console_policy.go"),
         ("四步向导、工作台与证据操作", "web/src/views/diagnosis/java-runtime-sessions.ts"),
     ],
     "operations-knowledge": [
@@ -94,7 +96,8 @@ def local_target(source, href):
 
 def source_bundle(entry):
     index = Index((DOCS / entry).read_text(encoding="utf-8"))
-    views = [[local_target(entry, href), label] for href, label in index.links]
+    # Indexes also link to deployment notes. Only local HTML scenes are navigable offline.
+    views = [[target, label] for href, label in index.links if (target := local_target(entry, href))]
     pages = {}
 
     def read_page(target):

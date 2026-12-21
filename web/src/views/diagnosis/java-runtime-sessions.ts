@@ -1,3 +1,4 @@
+import { renderJavaConsole } from "./java-console.ts";
 import { javaSessionTTLLabel } from "./java-session-ttl.ts";
 import { bindHeapWorkspace, renderHeapWorkspace } from "./java-heap-workbench.ts";
 import type { JavaRuntimeCommand, JavaRuntimeInvestigation, JavaRuntimeEvidence, JavaRuntimeInstance, JavaRuntimeInstances, JavaRuntimeSession, JavaRuntimeSessionStatus, JavaRuntimeTarget } from "../../api/generated.ts";
@@ -192,6 +193,7 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
         <div data-session-investigation aria-live="polite"></div>
       </section>
     </div>
+    ${renderJavaConsole()}
   </section>`;
 }
 

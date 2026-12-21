@@ -32,6 +32,7 @@ const (
 	JavaHeapCreate           = "diagnosis.java-runtime.heap.create"
 	JavaHeapDownload         = "diagnosis.java-runtime.heap.download"
 	JavaHeapPathManage       = "diagnosis.java-runtime.heap.path.manage"
+	JavaConsolePolicyManage  = "diagnosis.java-runtime.console.policy.manage"
 	JavaConsoleExecute       = "diagnosis.java-runtime.console.execute"
 	JavaSessionCommand       = "diagnosis.java-runtime.session.command"
 	ReviewRead               = "diagnosis.review.read"

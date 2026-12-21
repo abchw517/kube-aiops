@@ -452,6 +452,8 @@ Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号�
 
 接入会话执行锁和认证代理，加入 HPROF 读取助手、SQLite 元数据、授权与审计、生成与流式下载 API。更新 OpenAPI 客户端、会话和运行策略页面。上线前构建并发布新 Arthas 调试镜像。
 
+DC-T42 · 在 javaruntime/console_policy.go 定义名称解析与优先级，在 identitystore 保存范围和修订号，portal 负责授权及操作记录。同步 OpenAPI、权限目录、java-console.ts、java-console-rules.ts 和会话布局。以 DC-UT42 验证直接请求、前端一致性及版本冲突。
+
 ## Arthas 会话有效期
 
 实现规则存储、优先级解析、真实目标身份确认、会话创建事务校验、审计、OpenAPI 契约和工作台交互。保留旧命名空间策略回退及历史会话时限。

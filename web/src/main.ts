@@ -4,6 +4,7 @@ import "./components/theme.css";
 import "./styles.css";
 import "./components/portal-shell.css";
 import "./views/diagnosis/diagnosis.css";
+import "./views/diagnosis/java-console.css";
 import "./views/diagnosis/unified-overview.css";
 import "./views/diagnosis/java-runtime-image-history.css";
 import "./views/permissions/audit.css";

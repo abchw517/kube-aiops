@@ -33,6 +33,7 @@ type Runtime interface {
 }
 
 type OrchestratorRepository interface {
+	JavaConsolePolicy(context.Context, string, string) (ConsolePolicy, error)
 	SessionRepository
 	ListUnfinishedJavaRuntimeSessions(context.Context) ([]Session, error)
 	RecordJavaRuntimeSelection(context.Context, string, string, JVMCandidate) error
