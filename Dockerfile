@@ -14,6 +14,7 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     go mod download
 
+COPY api/contract.go api/openapi.yaml ./api/
 COPY api/cmd ./api/cmd
 COPY api/internal ./api/internal
 
