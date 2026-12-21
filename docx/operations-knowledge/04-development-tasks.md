@@ -206,3 +206,10 @@ Portal 页面配置固定的 Wiki 绑定。共享模式由 API Deployment 设置
 ## 统一分页接入
 
 文档页码分页和同步明细分页改用共享组件。文档接口固定 20 条，同步明细按服务端 more 字段控制翻页。 组件规范与验收见[前端 UI 统一分页](../portal-ui/04-development-tasks.md#统一分页子功能)，[交互原型](../portal-ui/pagination.html)。
+
+
+## V3.2 原型一致性修复（2026-12-18）
+
+拆分 renderWikiTools 视图模式，复用 bindWikiTools，新增路由和权限导航。
+
+在 WikiAccess 中传递 wikiToolGrants。表单阻止输入框回车隐式提交，执行记录按明细和重试授权渲染操作。

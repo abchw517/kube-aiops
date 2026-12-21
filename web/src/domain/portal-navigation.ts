@@ -15,6 +15,10 @@ export interface PortalNavigationState {
   signedOut: boolean;
   diagnosticPolicies?: boolean;
   incidentsAvailable?: boolean;
+  incidentRead?: boolean;
+  incidentTopology?: boolean;
+  wikiImport?: boolean;
+  wikiSync?: boolean;
   javaRuntimeRead?: boolean;
   javaRuntimeAudit?: boolean;
 }
@@ -26,6 +30,9 @@ type PageGroup = { owner: string; moduleLabel: string; label: string; links: Pag
 
 function currentPage(path: string, state: PortalNavigationState): [string, string] {
   if (state.mustChangePassword) return ["system.password", "system.password"];
+  const directory = ["resource.tools","resource.storage","knowledge.import","knowledge.sync","ai.agent","ai.cli","ai.bot","system.channels","system.deliveries","system.health"]
+    .find(id=>portalPages[id]?.route===path);
+  if(directory)return [directory,directory];
   if (path === "#/ai" || path === "#/ai/skills" || path === "#/ai/mcp" || path === "#/ai/mcp/client" || path === "#/ai/mcp/server") {
     const page = path.endsWith("/skills") ? "ai.skills" : path.endsWith("/server") ? "ai.mcp-server" : path.includes("/mcp") ? "ai.mcp-client" : "ai.configuration";
     return [page, page];
@@ -48,6 +55,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
     return [path === "#/wiki" ? "knowledge.search" : "knowledge.detail", "knowledge.search"];
   }
   if (path === "#/diagnostics/alerts") return ["diagnosis.alerts","diagnosis.alerts"];
+  if (path==="#/diagnostics/topology")return ["diagnosis.incidents.topology","diagnosis.incidents.topology"];
   if (path === portalPages["diagnosis.incidents.rca"]?.route) return ["diagnosis.incidents.rca", "diagnosis.incidents.rca"];
   if (path === portalPages["diagnosis.policy"]?.route) return ["diagnosis.policy", "diagnosis.policy"];
   switch (javaRuntimeView(state.hash)) {
@@ -62,7 +70,7 @@ function currentPage(path: string, state: PortalNavigationState): [string, strin
   if (/^#\/diagnostics\/(?:events|incidents)\/[^/]+/.test(path)) {
     const page = path.endsWith("/topology") ? "diagnosis.incidents.topology" : path.endsWith("/rca") ?
       "diagnosis.incidents.rca" : "diagnosis.incident-detail";
-    return [page, page === "diagnosis.incidents.rca" ? page : "diagnosis.incidents"];
+    return [page, page === "diagnosis.incidents.rca" || (page==="diagnosis.incidents.topology" && new URLSearchParams(state.hash.split("?")[1]).get("from")==="topology") ? page : "diagnosis.incidents"];
   }
   if (path.startsWith("#/findings/")) return ["diagnosis.finding-detail", "diagnosis.overview"];
   if (path === "#/diagnostics/webhook-alerts") return ["diagnosis.overview", "diagnosis.overview"];
@@ -83,15 +91,19 @@ export function resolvePortalNavigation(state: PortalNavigationState, registry: 
     "diagnosis.overview", "diagnosis.incidents",
     ...(state.resourceAccess.datasources ? ["diagnosis.alerts"] : []),
     ...(state.incidentsAvailable ? ["diagnosis.incidents.rca"] : []),
+    ...(state.incidentsAvailable && (state.identityAdmin || state.incidentRead && state.incidentTopology) ? ["diagnosis.incidents.topology"] : []),
     ...(state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...(state.identityAdmin ? ["diagnosis.java-rules"] : []), ...(state.javaRuntimeAudit ? ["diagnosis.java-operations"] : [])] : []),
     ...(state.diagnosticPolicies ? ["diagnosis.policy"] : []),
     ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key as keyof ResourceAccess]).map(([, id]) => id),
     ...(!state.demoMode ? ["knowledge.search"] : []),
     ...(state.wikiGovernance ? ["knowledge.manage"] : []),
+    ...(state.identityAdmin || state.wikiImport ? ["knowledge.import"] : []),
+    ...(state.identityAdmin || state.wikiSync ? ["knowledge.sync"] : []),
     ...(state.identityAdmin ? ["system.ldap", "system.users", "system.access"] : state.permissionCatalog ? ["system.catalog"] : []),
-    ...(state.identityAdmin && !state.demoMode ? ["ai.configuration", "ai.mcp-client", "ai.mcp-server", "ai.skills"] : []),
+    ...(state.identityAdmin && !state.demoMode ? ["ai.configuration", "ai.mcp-client", "ai.mcp-server", "ai.skills","ai.agent","ai.cli","ai.bot","resource.tools","resource.storage","system.channels","system.health"] : []),
     ...(state.canChangePassword ? ["system.password"] : []),
     ...(state.auditRead ? ["system.audit"] : []),
+    ...(state.incidentsAvailable && (state.identityAdmin || state.incidentRead) && !state.demoMode ? ["system.deliveries"] : []),
   ].map((id) => pageTrail(id, registry)).filter((trail) => trail.length > 0).sort(comparePageTrails);
   const groups = new Map<string, PageGroup>();
   for (const trail of allowed) {

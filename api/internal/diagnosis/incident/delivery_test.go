@@ -78,3 +78,26 @@ func TestDelivery(t *testing.T) {
 		t.Fatal("duplicate ack")
 	}
 }
+
+func TestDeliveryDirectoryScopePaginationAndAck(t *testing.T) {
+	f := newFixture(t)
+	createFixture(t, f, "pre", "hidden-delivery")
+	createFixture(t, f, "prod", "visible-delivery-1")
+	createFixture(t, f, "prod", "visible-delivery-2")
+	page := decoded[Page[DeliveryEntry]](t, f.request("GET", "/deliveries?limit=1&page=2", "reader", "", "", ""), 200)
+	if page.Pagination.Total == nil || *page.Pagination.Total != 2 || len(page.Items) != 1 || page.Items[0].Scope.ClusterID != "prod" || page.Items[0].CanAcknowledge {
+		t.Fatalf("incorrect visible deliveries: %+v", page)
+	}
+	admin := decoded[Page[DeliveryEntry]](t, f.request("GET", "/deliveries?channel=local&ack=no", "admin", "", "", ""), 200)
+	if len(admin.Items) != 3 || !admin.Items[0].CanAcknowledge {
+		t.Fatalf("incorrect admin deliveries: %+v", admin)
+	}
+	entry := admin.Items[0]
+	decoded[map[string]bool](t, f.request("POST", "/incidents/"+entry.IncidentID+"/deliveries/"+entry.Delivery.ID+"/ack", "admin", "", "", ""), 200)
+	acked := decoded[Page[DeliveryEntry]](t, f.request("GET", "/deliveries?ack=yes", "admin", "", "", ""), 200)
+	if len(acked.Items) != 1 || acked.Items[0].Delivery.AckAt == nil || acked.Items[0].CanAcknowledge {
+		t.Fatalf("ack was not reflected: %+v", acked)
+	}
+	decoded[map[string]any](t, f.request("GET", "/integration-status", "reader", "", "", ""), 403)
+	decoded[map[string]any](t, f.request("GET", "/deliveries?limit=101", "reader", "", "", ""), 400)
+}

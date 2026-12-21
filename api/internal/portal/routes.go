@@ -71,11 +71,19 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			w.Header().Set("Cache-Control", "no-store")
 			read := func(resource string) bool { return canEnterAdmin(a, r, p, resource) }
 			status := map[string]any{"admin": admin, "permissionCatalog": read("permission-catalog"), "auditRead": read("operations"), "mustChangePassword": permissions.MustChangePassword(p), "canChangePassword": permissions.CanChangePassword(p), "superAdministrator": p.Subject == "local:admin" && p.Provider == permissions.AdminProvider}
-			for field, code := range map[string]string{
-				"wikiDraft": "knowledge.candidate.create", "wikiCandidates": "knowledge.candidate.list",
-				"wikiGovernance": "knowledge.governance.list",
-			} {
-				status[field], _ = a.AuthorizeOperation(r.Context(), p, code, "", authorization.GlobalScope(), true)
+			syncActions := []string{"knowledge.source.check", "knowledge.source.register", "knowledge.source.disable", "knowledge.credential.status", "knowledge.credential.bind", "knowledge.credential.rotate", "knowledge.sync.run", "knowledge.sync.runs", "knowledge.schedule.save", "knowledge.schedule.read"}
+			wikiGrants := a.NavigationGrants(r.Context(), p, append(syncActions, "knowledge.sync.run-read", "knowledge.sync.retry", "knowledge.candidate.create", "knowledge.candidate.list", "knowledge.governance.list", "knowledge.candidate.import"))
+			status["wikiDraft"] = wikiGrants["knowledge.candidate.create"]
+			status["wikiCandidates"] = wikiGrants["knowledge.candidate.list"]
+			status["wikiGovernance"] = wikiGrants["knowledge.governance.list"]
+			status["wikiImport"] = wikiGrants["knowledge.candidate.import"]
+			status["wikiToolGrants"] = wikiGrants
+			status["wikiSync"] = false
+			for _, key := range syncActions {
+				if wikiGrants[key] {
+					status["wikiSync"] = true
+					break
+				}
 			}
 			if incidents != nil {
 				status["incidents"], _ = incidents.Authorize(r.Context(), p, incident.ListPermission, incident.Scope{}, true)
@@ -90,7 +98,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 				status["alertInvestigations"] = available
 				status["incidentCreate"], _ = incidents.Authorize(r.Context(), p, incident.CreatePermission, incident.Scope{}, true)
 				for field, code := range map[string]string{
-					"diagnosticDatasources": incident.ConnectorRead, "diagnosticDatasourceWrite": incident.ConnectorWrite,
+					"incidentRead": incident.ReadPermission, "incidentTopology": incident.TopologyRead, "diagnosticDatasources": incident.ConnectorRead, "diagnosticDatasourceWrite": incident.ConnectorWrite,
 					"diagnosticDatasourceTest": incident.ConnectorTest, "diagnosticDatasourceDelete": incident.ConnectorDelete, "diagnosticPolicies": incident.PolicyRead,
 					"diagnosticPolicyWrite": incident.PolicyWrite,
 				} {

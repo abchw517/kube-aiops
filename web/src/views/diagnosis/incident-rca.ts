@@ -64,8 +64,8 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
   const next = history.pagination.continue;
   const notice = rcaAvailability(detail);
   const scope = detail.incident.scope;
-  const back = incidentQuery(incidentFilters(`#?${params.get("return") ?? ""}`));
-  const directory = params.get("from") === "rca" ? `${incidentRcaPath}${back ? `?${back}` : ""}` : incidentRcaPath;
+  const back = params.get("from") === "deliveries" ? "" : incidentQuery(incidentFilters(`#?${params.get("return") ?? ""}`));
+  const directory = `${incidentRcaPath}${back ? `?${back}` : ""}`;
   const collect = !workspace.embedded && !job && caps.run && !available.length && detail.actions.correlate &&
     !["Host", "ECS", "CVM"].includes(detail.incident.resource.kind ?? "");
   const html = `${workspace.embedded ? "" : `<section class="panel incident-header">

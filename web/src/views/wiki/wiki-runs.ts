@@ -18,8 +18,8 @@ const counts = (run: WikiRun): string => `候选 ${run.saved} · 跳过 ${run.sk
 const button = (label: string, action: string, value = "") =>
   `<button type="button" class="button secondary" data-wiki-run-action="${action}" value="${h(value)}">${label}</button>`;
 
-export function renderWikiRuns(): string {
-  return `<section class="wiki-sync-runs"><div class="wiki-toolbar"><h3>同步执行记录</h3>${button("刷新记录", "reload")}</div>
+export function renderWikiRuns(canRead = true, canRetry = true): string {
+  return `<section class="wiki-sync-runs" data-can-read="${canRead}" data-can-retry="${canRetry}"><div class="wiki-toolbar"><h3>同步执行记录</h3>${button("刷新记录", "reload")}</div>
     <p role="status" data-wiki-runs-status></p><div data-wiki-runs-list></div><div data-wiki-run-detail></div></section>`;
 }
 
@@ -57,7 +57,7 @@ export function bindWikiRuns(root: HTMLElement, request: Request): (() => Promis
       status.textContent = "";
       list.innerHTML = runs.length ? `<p>${lastSucceeded ? `最近成功 · ${h(when(lastSucceeded))}` : "暂无成功记录"}</p><ul class="wiki-run-list">${runs.map((run) =>
         `<li><div><strong>${h(runStatus[run.status] ?? run.status)}</strong> · ${h(runTriggers[run.trigger] ?? run.trigger)}
-          <p>${h(when(run.started))} · ${counts(run)}${run.reason ? ` · ${h(run.reason)}` : ""}</p></div>${button("查看明细", "detail", run.id)}</li>`).join("")}</ul>` :
+          <p>${h(when(run.started))} · ${counts(run)}${run.reason ? ` · ${h(run.reason)}` : ""}</p></div>${panel?.dataset.canRead === "true" ? button("查看明细", "detail", run.id) : ""}</li>`).join("")}</ul>` :
         "<p>此来源暂无执行记录。</p>";
     } catch { if (current(id, path)) status.textContent = "无法读取此来源的执行记录。请核对来源或当前权限。"; }
   };
@@ -77,10 +77,10 @@ export function bindWikiRuns(root: HTMLElement, request: Request): (() => Promis
         <p>${h(when(run.started))}${run.finished ? ` 至 ${h(when(run.finished))}` : ""} · ${counts(run)}</p>
         ${run.retryOf ? `<p>重试自 ${h(run.retryOf)}${run.pageId ? ` · 页面 ${h(run.pageId)}` : ""}</p>` : ""}
         <div class="system-actions">${button(failures ? "显示全部" : "只看失败", "filter")}
-        ${retryable.has(run.status) ? button("重试整个来源", "retry") : ""}</div>
+        ${panel?.dataset.canRetry === "true" && retryable.has(run.status) ? button("重试整个来源", "retry") : ""}</div>
         ${items.length ? `<div class="table-wrap"><table><thead><tr><th>远端页面 ID</th><th>状态</th><th>说明</th><th>操作</th></tr></thead>
         <tbody>${items.map((item) => `<tr><td>${h(item.pageId || "—")}</td><td>${h(runStatus[item.status] ?? item.status)}</td><td>${h(item.reason || "—")}</td>
-        <td>${item.status === "failed" && item.pageId && retryable.has(run.status) ? button("重试此页", "retry", item.pageId) : ""}</td></tr>`).join("")}</tbody></table></div>` : "<p>暂无明细。</p>"}
+        <td>${item.status === "failed" && item.pageId && panel?.dataset.canRetry === "true" && retryable.has(run.status) ? button("重试此页", "retry", item.pageId) : ""}</td></tr>`).join("")}</tbody></table></div>` : "<p>暂无明细。</p>"}
         ${renderPagination({ label: "同步明细分页", page, count: items.length,
           previous: { attributes: { "data-wiki-run-action": "previous" } },
           next: more ? { attributes: { "data-wiki-run-action": "next" } } : undefined })}`;

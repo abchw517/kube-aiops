@@ -387,6 +387,12 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/IncidentStatus'
+        - name: origin
+          in: query
+          description: Incident creation source, independent of linked evidence.
+          schema:
+            type: string
+            enum: [manual, split, webhook, alertmanager]
         - name: source
           in: query
           required: false
@@ -409,6 +415,76 @@ paths:
           schema:
             type: string
             format: date-time
+  /api/v1/diagnostics/integration-status:
+    get:
+      tags: [Incidents]
+      operationId: getIntegrationStatus
+      summary: Read administrator-only configuration inventory without secrets
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Configuration inventory, not a live readiness check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrationStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/diagnostics/deliveries:
+    get:
+      tags: [Incidents]
+      operationId: listDeliveries
+      summary: List authorized delivery records
+      security:
+        - PortalSession: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [local, wecom, dingtalk, email, sms, voice]
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [local, pending, delegated, sending, accepted, failed, blocked]
+        - name: ack
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['yes', 'no']
+      responses:
+        '200':
+          description: Authorized and filtered deliveries with exact accessible total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryDirectory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/diagnostics/incidents:
     get:
       tags:
@@ -435,6 +511,13 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       parameters:
+        - name: view
+          in: query
+          required: false
+          description: Numbered topology directory also requires scoped incident and topology read access.
+          schema:
+            type: string
+            enum: [topology]
         - name: environmentId
           in: query
           required: false
@@ -470,6 +553,12 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/IncidentStatus'
+        - name: origin
+          in: query
+          description: Incident creation source, independent of linked evidence.
+          schema:
+            type: string
+            enum: [manual, split, webhook, alertmanager]
         - name: source
           in: query
           required: false
@@ -499,6 +588,14 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: page
+          in: query
+          required: false
+          description: One-based numbered page. Omit for cursor pagination. Cannot combine with continue. A page beyond the last page returns the last authorized page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
         - name: continue
           in: query
           required: false
@@ -5495,6 +5592,42 @@ components:
       required: [acknowledged]
       properties:
         acknowledged: {type: boolean}
+    IntegrationStatus:
+      type: object
+      required: [tools, channels, runtimeEvidence, botConfigured, relay, incidentStorage]
+      properties:
+        tools:
+          type: object
+          additionalProperties: {type: integer}
+        channels:
+          type: object
+          additionalProperties: {type: integer}
+        runtimeEvidence: {type: boolean}
+        botConfigured: {type: boolean}
+        relay: {type: string, enum: [local, mysql, postgres]}
+        incidentStorage: {type: string}
+    DeliveryEntry:
+      type: object
+      required: [delivery, incidentId, displayKey, title, scope, canAcknowledge]
+      properties:
+        delivery:
+          $ref: '#/components/schemas/Delivery'
+        incidentId: {type: string}
+        displayKey: {type: string}
+        title: {type: string}
+        scope:
+          $ref: '#/components/schemas/IncidentScope'
+        canAcknowledge: {type: boolean}
+    DeliveryDirectory:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryEntry'
+        pagination:
+          $ref: '#/components/schemas/IncidentPagination'
     Delivery:
       type: object
       required: [id, kind, state, created, attempts]
@@ -5633,6 +5766,17 @@ components:
       properties:
         continue:
           type: string
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+          description: Number of authorized matching incidents in numbered pagination.
     IncidentList:
       type: object
       required:
@@ -5648,6 +5792,10 @@ components:
           $ref: '#/components/schemas/IncidentPagination'
         coverage:
           type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
     IncidentTimelinePage:
       type: object
       required:

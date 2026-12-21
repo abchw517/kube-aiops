@@ -74,6 +74,8 @@ let authenticated = false;
 const ldapReaderId = "ldap:cn=reader,ou=安全组,ou=公共支撑部,ou=研发管理中心,ou=platform-engineering," + "ou=regional-infrastructure,dc=example,dc=internal";
 let adminSession = false;
 let incidentMode = false;
+let wikiRunsOnly = false;
+let incidentPaginationMode = false;
 let incidentFixture;
 let rcaFixture;
 let noticeAcknowledged = false;
@@ -401,6 +403,17 @@ createServer(async (request, response) => {
     authenticated = false;
     response.writeHead(204).end();
     return;
+  }
+  if (url.pathname === "/test/wiki-runs-only") {
+    wikiRunsOnly = url.searchParams.get("enabled") === "1";
+    response.writeHead(204).end();
+    return;
+  }
+  if (url.pathname === "/api/v1/admin/status" && adminSession && wikiRunsOnly) {
+    return json(response, 200, {admin:false,interfaceRoleAccount:true,wikiSync:true,wikiToolGrants:{"knowledge.sync.runs":true}});
+  }
+  if (url.pathname === "/test/incident-pagination") {
+    incidentPaginationMode=url.searchParams.get("enabled")==="1";response.writeHead(204).end();return;
   }
   if (url.pathname === "/test/incident-mode") {
     incidentMode = true;
@@ -885,7 +898,7 @@ function matchingIncidentFixture(query) {
   if (!incidentFixture) return undefined;
   const { scope, status, severity, title } = incidentFixture;
   const fields = { clusterId: scope.clusterId, environmentId: scope.environmentId, namespace: scope.namespace,
-    businessId: scope.businessId, status, severity, platform: "kubernetes" };
+    businessId: scope.businessId, origin: incidentFixture.source, status, severity, platform: "kubernetes" };
   const keyword = query.get("q");
   if (keyword && !title.includes(keyword)) return undefined;
   return Object.entries(fields).some(([key, value]) => query.has(key) && query.get(key) !== value) ? undefined : incidentFixture;
@@ -894,6 +907,14 @@ function matchingIncidentFixture(query) {
 async function incidents(request, response, url) {
   const path = url.pathname.slice("/api/v1/diagnostics".length);
   const method = request.method;
+  if(path==="/integration-status"&&method==="GET")return json(response,200,{tools:{database:1},channels:{wecom:1},runtimeEvidence:true,botConfigured:false,relay:"local",incidentStorage:"sqlite"});
+  if(path==="/deliveries"&&method==="GET"){
+    const items=incidentFixture?[{delivery:{id:"fixture-notice",kind:"created",state:"local",channel:"local",attempts:0,created:incidentFixture.firstSeen,ackAt:incidentFixture.ackAt,ackBy:incidentFixture.ackAt?"local:admin":undefined},incidentId:incidentFixture.id,title:incidentFixture.title,displayKey:incidentFixture.displayKey,scope:incidentFixture.scope,canAcknowledge:!incidentFixture.ackAt}]:[];
+    return json(response,200,{items,pagination:{page:1,limit:Number(url.searchParams.get("limit")??10),total:items.length}});
+  }
+  if(path==="/incidents/fixture-p1/deliveries/fixture-notice/ack"&&method==="POST"){
+    incidentFixture.ackAt=incidentFixture.firstSeen;return json(response,200,{acknowledged:true});
+  }
   if (path === "/webhooks" && method === "GET") {
     const scope = { environmentId: "prod", businessId: "ops", clusterId: "", namespace: "" };
     const webhook = (id, name, enabled) => ({
@@ -914,7 +935,14 @@ async function incidents(request, response, url) {
   }
   if (path === "/incidents" && method === "GET") {
     const item = matchingIncidentFixture(url.searchParams);
-    return json(response, 200, { items: item ? [item] : [], pagination: {}, coverage: "complete" });
+    const items = item ? incidentPaginationMode ? Array.from({length:12},(_,i)=>({...item,title:`分页故障 ${i+1}`})) : [item] : [];
+    if (url.searchParams.has("page")) {
+      const limit = Number(url.searchParams.get("limit") ?? 10);
+      const page = Math.max(1,Math.min(Number(url.searchParams.get("page")),Math.ceil(items.length/limit)));
+      const counts = incidentPaginationMode ? {total: items.length, active: items.length, pending: items.length, investigating: 0, recovered: 0, closed: 0} : undefined;
+      return json(response, 200, {items:items.slice((page-1)*limit,page*limit),pagination:{page,limit,total:items.length},counts,coverage:"complete"});
+    }
+    return json(response, 200, { items, pagination: {}, coverage: "complete" });
   }
   if (path === "/incidents" && method === "POST") {
     const body = await readIncidentBody(request);

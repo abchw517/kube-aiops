@@ -7,12 +7,13 @@ const relationship: Record<string, string> = { calls: "调用", depends_on: "依
 
 export async function loadTopologyPage(id: string, hash: string) {
   const params = new URLSearchParams(hash.split("?")[1]);
+  const directory = params.get("from")==="topology";
   const depth = Number(params.get("depth") ?? "2");
   const [detail, graph] = await Promise.all([apiClient.getIncident({ id }), apiClient.getIncidentTopology({ id, depth })]);
   return {
     graph,
     html: `<section class="panel incident-header">
-      <a href="${escapeHtml(incidentSubview(id, "", hash))}">← 返回故障详情</a>
+      <a href="${escapeHtml(directory?`#/diagnostics/topology?${params.get("return")??""}`:incidentSubview(id, "", hash))}">${directory?"← 返回拓扑事件列表":"← 返回故障详情"}</a>
       <h2>${escapeHtml(detail.incident.title)}</h2>
       <nav class="pagination" aria-label="拓扑深度">${[1, 2, 3, 4].map((level) =>
         `<a class="button secondary" href="${escapeHtml(incidentSubview(id, "topology", hash, { depth: String(level) }))}"${depth === level ? ' aria-current="page"' : ""}>${level} 层</a>`).join("")}</nav>

@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: bd1fde0d 4cb2d292 ecf402dc 0732c4ee 6119c6f3 0732f61e a1e97acf ece17773
+// Contract source SHA-256 groups: 499aa6e4 e14900dd fca7a090 cfa00571 cf99c661 996e1ed0 473d8a3f 99a23f81
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -665,6 +665,29 @@ export interface DeliveryAck {
   "acknowledged": boolean;
 }
 
+export interface IntegrationStatus {
+  "tools": Record<string, number>;
+  "channels": Record<string, number>;
+  "runtimeEvidence": boolean;
+  "botConfigured": boolean;
+  "relay": "local" | "mysql" | "postgres";
+  "incidentStorage": string;
+}
+
+export interface DeliveryEntry {
+  "delivery": Delivery;
+  "incidentId": string;
+  "displayKey": string;
+  "title": string;
+  "scope": IncidentScope;
+  "canAcknowledge": boolean;
+}
+
+export interface DeliveryDirectory {
+  "items": Array<DeliveryEntry>;
+  "pagination": IncidentPagination;
+}
+
 export interface Delivery {
   "channel"?: "local" | "wecom" | "dingtalk" | "email" | "sms" | "voice";
   "id": string;
@@ -729,12 +752,16 @@ export interface IncidentEvidenceDetail {
 
 export interface IncidentPagination {
   "continue"?: string;
+  "page"?: number;
+  "limit"?: number;
+  "total"?: number;
 }
 
 export interface IncidentList {
   "items": Array<Incident>;
   "pagination": IncidentPagination;
   "coverage": string;
+  "counts"?: Record<string, number>;
 }
 
 export interface IncidentTimelinePage {
@@ -1356,13 +1383,23 @@ export interface GetIncidentOverviewParams {
   "namespace"?: string;
   "severity"?: IncidentSeverity;
   "status"?: IncidentStatus;
+  "origin"?: "manual" | "split" | "webhook" | "alertmanager";
   "source"?: string;
   "q"?: string;
   "from"?: string;
   "to"?: string;
 }
 
+export interface ListDeliveriesParams {
+  "page"?: number;
+  "limit"?: number;
+  "channel"?: "local" | "wecom" | "dingtalk" | "email" | "sms" | "voice";
+  "state"?: "local" | "pending" | "delegated" | "sending" | "accepted" | "failed" | "blocked";
+  "ack"?: "yes" | "no";
+}
+
 export interface ListIncidentsParams {
+  "view"?: "topology";
   "environmentId"?: string;
   "businessId"?: string;
   "clusterId"?: string;
@@ -1370,11 +1407,13 @@ export interface ListIncidentsParams {
   "namespace"?: string;
   "severity"?: IncidentSeverity;
   "status"?: IncidentStatus;
+  "origin"?: "manual" | "split" | "webhook" | "alertmanager";
   "source"?: string;
   "q"?: string;
   "from"?: string;
   "to"?: string;
   "limit"?: number;
+  "page"?: number;
   "continue"?: string;
 }
 
@@ -1923,6 +1962,7 @@ export class KubeAIOpsApiClient {
     if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
     if (params["severity"] !== undefined) query.set("severity", String(params["severity"]));
     if (params["status"] !== undefined) query.set("status", String(params["status"]));
+    if (params["origin"] !== undefined) query.set("origin", String(params["origin"]));
     if (params["source"] !== undefined) query.set("source", String(params["source"]));
     if (params["q"] !== undefined) query.set("q", String(params["q"]));
     if (params["from"] !== undefined) query.set("from", String(params["from"]));
@@ -1932,9 +1972,28 @@ export class KubeAIOpsApiClient {
     return this.request<IncidentOverview>(path);
   }
 
+  async getIntegrationStatus(): Promise<IntegrationStatus> {
+    let path = `/api/v1/diagnostics/integration-status`;
+    return this.request<IntegrationStatus>(path);
+  }
+
+  async listDeliveries(params: ListDeliveriesParams = {}): Promise<DeliveryDirectory> {
+    let path = `/api/v1/diagnostics/deliveries`;
+    const query = new URLSearchParams();
+    if (params["page"] !== undefined) query.set("page", String(params["page"]));
+    if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
+    if (params["channel"] !== undefined) query.set("channel", String(params["channel"]));
+    if (params["state"] !== undefined) query.set("state", String(params["state"]));
+    if (params["ack"] !== undefined) query.set("ack", String(params["ack"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<DeliveryDirectory>(path);
+  }
+
   async listIncidents(params: ListIncidentsParams = {}): Promise<IncidentList> {
     let path = `/api/v1/diagnostics/incidents`;
     const query = new URLSearchParams();
+    if (params["view"] !== undefined) query.set("view", String(params["view"]));
     if (params["environmentId"] !== undefined) query.set("environmentId", String(params["environmentId"]));
     if (params["businessId"] !== undefined) query.set("businessId", String(params["businessId"]));
     if (params["clusterId"] !== undefined) query.set("clusterId", String(params["clusterId"]));
@@ -1942,11 +2001,13 @@ export class KubeAIOpsApiClient {
     if (params["namespace"] !== undefined) query.set("namespace", String(params["namespace"]));
     if (params["severity"] !== undefined) query.set("severity", String(params["severity"]));
     if (params["status"] !== undefined) query.set("status", String(params["status"]));
+    if (params["origin"] !== undefined) query.set("origin", String(params["origin"]));
     if (params["source"] !== undefined) query.set("source", String(params["source"]));
     if (params["q"] !== undefined) query.set("q", String(params["q"]));
     if (params["from"] !== undefined) query.set("from", String(params["from"]));
     if (params["to"] !== undefined) query.set("to", String(params["to"]));
     if (params["limit"] !== undefined) query.set("limit", String(params["limit"]));
+    if (params["page"] !== undefined) query.set("page", String(params["page"]));
     if (params["continue"] !== undefined) query.set("continue", String(params["continue"]));
     const queryString = query.toString();
     if (queryString) path += `?${queryString}`;

@@ -191,6 +191,43 @@ func (a *Admin) platformOperation(ctx context.Context, actor identity.Principal,
 	if err != nil {
 		return false, err
 	}
+	return a.platformOperationFrom(ctx, state, actor, point, scope, collection, business)
+}
+
+// NavigationGrants evaluates menu hints against one role snapshot. Each API
+// still checks the signed-in user against its actual resource.
+func (a *Admin) NavigationGrants(ctx context.Context, actor identity.Principal, codes []string) map[string]bool {
+	result := make(map[string]bool, len(codes))
+	if MustChangePassword(actor) {
+		return result
+	}
+	var state platformState
+	if UsesInterfaceRoles(actor) && !IsAdministrator(actor) {
+		var err error
+		state, err = a.platform(ctx)
+		if err != nil {
+			return result
+		}
+	}
+	for _, code := range codes {
+		point, ok := catalog.Find(code)
+		if !ok {
+			continue
+		}
+		if IsAdministrator(actor) {
+			result[code] = true
+			continue
+		}
+		if point.Restricted || !UsesInterfaceRoles(actor) {
+			continue
+		}
+		granted, err := a.platformOperationFrom(ctx, state, actor, point, authorization.GlobalScope(), true, nil)
+		result[code] = err == nil && granted
+	}
+	return result
+}
+
+func (a *Admin) platformOperationFrom(ctx context.Context, state platformState, actor identity.Principal, point catalog.Point, scope authorization.Scope, collection bool, business *string) (bool, error) {
 	account := state.Accounts[actor.Subject]
 	if account.ID == "" || account.Disabled || account.DirectoryDisabled || account.MustChange || account.Generation != actor.SessionVersion {
 		return false, nil

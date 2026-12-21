@@ -1458,6 +1458,9 @@ async function submitIncidentForm(cdp) {
 
 async function assertIncidentLifecycle(cdp) {
   await fetch("http://127.0.0.1:4173/test/incident-mode");
+  await assertPage(cdp, "http://127.0.0.1:4173/#/diagnostics/events", text=>text.includes("显示第 0–0 条 · 共 0 条"),"Missing numbered pagination on empty incidents");
+  await assertDOM(cdp, 'document.querySelector(".page-size")?.value==="10" && document.querySelector("[data-page-direction=previous]")?.disabled', "Shared pager size or boundary missing");
+
   await assertPage(cdp, "http://127.0.0.1:4173/#/diagnostics/events", text => text.includes("暂无故障"),
     "Empty incident directory did not load");
   await assertDOM(cdp, `!!document.querySelector('[data-rca-directory-link]') &&
@@ -1484,6 +1487,55 @@ async function assertIncidentLifecycle(cdp) {
   await submitIncidentForm(cdp);
   await assertText(cdp, (text) => text.includes("订单服务故障") && text.includes("版本 1") &&
     text.includes("故障时间线"), "Persisted incident did not open after creation");
+  await fetch("http://127.0.0.1:4173/test/incident-pagination?enabled=1");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/diagnostics/events?limit=5&page=1",text=>text.includes("显示第 1–5 条 · 共 12 条") && text.includes("共 12 条故障"),"First incident page or scoped counts missing");
+  await cdp.send("Runtime.evaluate",{expression:'document.querySelector("[data-page-direction=next]").click()'});
+  await assertDOM(cdp,'location.hash.includes("page=2") && document.querySelector(".incident-table tbody")?.textContent.includes("分页故障 6")',"Next incident page failed");
+  await cdp.send("Runtime.evaluate",{expression:'document.querySelector(".incident-table tbody tr td a").click()'});
+  await assertDOM(cdp,'location.hash.startsWith("#/diagnostics/incidents/") && document.body.innerText.includes("故障时间线")',"Incident detail did not load from page two");
+  await cdp.send("Runtime.evaluate",{expression:`Array.from(document.querySelectorAll("#portal-content a")).find(a=>a.href.includes("#/diagnostics/events?") && a.href.includes("page=2")).click()`});
+  await assertDOM(cdp,'location.hash.includes("page=2") && document.querySelector("[data-incident-page]")?.dataset.incidentPage==="2"',"Incident return lost page and size");
+
+  await cdp.send("Runtime.evaluate",{expression:'document.querySelector("[data-page-direction=previous]").click()'});
+  await assertDOM(cdp,'location.hash.includes("page=1") && document.querySelector("[data-incident-page]")?.dataset.incidentPage==="1" && document.querySelector(".incident-table tbody tr")?.textContent.includes("分页故障 1")',"Previous incident page failed");
+  await cdp.send("Runtime.evaluate",{expression:`(()=>{const select=document.querySelector(".page-size");select.value="custom";select.dispatchEvent(new Event("change",{bubbles:true}));const form=document.querySelector("#incident-custom-page-size");form.elements.customLimit.value="7";form.requestSubmit()})()`});
+  await assertDOM(cdp,'location.hash.includes("limit=7") && document.querySelectorAll(".incident-table tbody tr").length===7',"Custom incident size failed");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/diagnostics/rca?page=2&limit=5",text=>text.includes("显示第 6–10 条 · 共 12 条"),"RCA did not reuse numbered pagination");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/diagnostics/topology?page=2&limit=5",text=>text.includes("显示第 6–10 条 · 共 12 条")&&text.includes("查看关联拓扑"),"Topology directory did not reuse numbered pagination");
+  await cdp.send("Runtime.evaluate",{expression:`(()=>{const f=document.querySelector("[data-incident-filters]");f.elements.origin.value="manual";f.requestSubmit()})()`});
+  await assertDOM(cdp,'location.hash.includes("origin=manual") && location.hash.includes("limit=5") && !location.hash.includes("page=2") && document.querySelector("[data-incident-page]")?.dataset.incidentPage==="1"',"Filtering did not reset page and preserve limit");
+  await assertPage(cdp, "http://127.0.0.1:4173/#/diagnostics/events?origin=alertmanager&limit=5", text=>text.includes("没有符合当前筛选条件的事件") && text.includes("共 0 条故障"), "Filtered empty page not explained");
+  await fetch("http://127.0.0.1:4173/test/incident-pagination?enabled=0");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/resources/tools",text=>text.includes("数据库 MCP")&&text.includes("配置 1 条范围绑定"),"Tools directory did not read integration inventory");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/ai/cli",text=>text.includes("生成命令"),"Missing CLI builder");
+  await cdp.send("Runtime.evaluate",{expression:`(()=>{const f=document.querySelector("[data-cli-builder]");for(const [name,value] of Object.entries({sourceId:"ops",id:"evt-1",occurrence:"2026-12-18T00:00:00.123456789Z",requestId:"req-1"}))f.elements[name].value=value;f.requestSubmit()})()`});
+  await assertDOM(cdp,'document.querySelector("[data-cli-output]:not([hidden]) pre")?.textContent.includes("123456789Z")',"CLI lost time precision");
+  await cdp.send("Runtime.evaluate",{expression:`(()=>{const el=document.querySelector("[data-cli-builder] [name=requestId]");el.value="new";el.dispatchEvent(new Event("input",{bubbles:true}))})()`});
+  await assertDOM(cdp,'document.querySelector("[data-cli-output]")?.hidden && !document.querySelector("[data-cli-output] pre")?.textContent',"Changing inputs left a stale CLI command");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/ai/bot",text=>text.includes("尚未加载自建应用回调配置"),"Bot status was not displayed");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/wiki/import",text=>text.includes("生成逐文件预览"),"Document import workspace missing");
+  await assertDOM(cdp,'!!document.querySelector("[data-wiki-batch]")&&!document.querySelector("[data-wiki-sync]")',"Document workspace does not reuse import form");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/wiki/sync",text=>text.includes("立即同步"),"Wiki sync workspace missing");
+  await assertDOM(cdp,'!!document.querySelector("[data-wiki-sync]")&&!document.querySelector("[data-wiki-batch]")',"Wiki sync workspace does not reuse sync form");
+
+  await fetch("http://127.0.0.1:4173/test/wiki-runs-only?enabled=1");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/wiki/sync?viewer=1",text=>text.includes("同步执行记录")&&!text.includes("立即同步"),"Read-only sync workspace missing");
+  await assertDOM(cdp,'!document.querySelector("[data-wiki-sync] button, [data-wiki-sync] input[type=password]")',"Viewer saw privileged controls");
+  await cdp.send("Runtime.evaluate",{expression:`(()=>{document.querySelector("[data-wiki-sync]").elements.id.value="ops";document.querySelector('[data-wiki-run-action="reload"]').click()})()`});
+  await assertDOM(cdp,'document.querySelector("[data-wiki-runs-list]")?.textContent.includes("部分失败") && !document.querySelector("[data-wiki-run-action=detail], [data-wiki-run-action=retry]")',"Viewer saw unavailable sync details");
+  await fetch("http://127.0.0.1:4173/test/wiki-runs-only?enabled=0");
+  await assertPage(cdp,"http://127.0.0.1:4173/#/admin/deliveries",text=>text.includes("供应商受理")&&text.includes("订单服务故障"),"Delivery directory did not display authorized record");
+  await cdp.send("Runtime.evaluate",{expression:`(()=>{const f=document.querySelector("[data-delivery-filter]");f.elements.channel.value="local";f.requestSubmit()})()`});
+  await assertDOM(cdp,'document.querySelector("[data-delivery-directory] table a")?.href.includes("local")',"Delivery return did not include channel");
+  await cdp.send("Runtime.evaluate",{expression:'document.querySelector("[data-delivery-directory] table a").click()'});
+  await assertDOM(cdp,'document.body.innerText.includes("返回投递与签收")',"Delivery return missing");
+  await cdp.send("Runtime.evaluate",{expression:`Array.from(document.querySelectorAll("#portal-content a")).find(a=>a.textContent.includes("返回投递与签收")).click()`});
+  await assertDOM(cdp,'document.querySelector("[data-delivery-filter] [name=channel]")?.value==="local"',"Delivery filter lost on return");
+  await cdp.send("Runtime.evaluate",{expression:'document.querySelector("[data-delivery-ack]").click()'});
+  await assertDOM(cdp,'!document.querySelector("[data-delivery-ack]") && document.querySelector("[data-delivery-directory]")?.textContent.includes("local:admin")',"Delivery acknowledgement did not refresh");
+
+  await assertPage(cdp,"http://127.0.0.1:4173/#/diagnostics/incidents/fixture-p1",text=>text.includes("故障时间线"),"Could not return to persisted incident");
+
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const form = document.querySelector('[data-incident-operation="update"]');
     form.closest("details").open = true;

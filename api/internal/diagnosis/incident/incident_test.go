@@ -292,3 +292,86 @@ func TestTimelineAndAuditFailureRollBackIncidentMutation(t *testing.T) {
 		t.Fatalf("timeline escaped failed audit transaction: %+v", timeline)
 	}
 }
+
+func TestIncidentNumberedPagination(t *testing.T) {
+	f := newFixture(t)
+	hidden := map[string]bool{}
+	for i := range 7 {
+		cluster := "prod"
+		if i%3 == 0 && i < 6 {
+			cluster = "pre"
+		}
+		item, _ := createFixture(t, f, cluster, "numbered-"+strconv.Itoa(i))
+		if cluster == "pre" {
+			hidden[item.ID] = true
+		}
+	}
+	load := func(query string) Page[Incident] {
+		return decoded[Page[Incident]](t, f.request("GET", "/incidents?"+query, "reader", "", "", ""), 200)
+	}
+	seen := map[string]bool{}
+	for p := 1; p <= 3; p++ {
+		result := load("limit=2&page=" + strconv.Itoa(p))
+		expected := 2
+		if p == 3 {
+			expected = 1
+		}
+		if result.Pagination.Total == nil || *result.Pagination.Total != 5 || result.Pagination.Page != p || result.Pagination.Limit != 2 || len(result.Items) != expected || result.Pagination.Continue != "" {
+			t.Fatalf("page %d: %+v", p, result)
+		}
+		for _, item := range result.Items {
+			if hidden[item.ID] || seen[item.ID] {
+				t.Fatalf("hidden or duplicate row: %s", item.ID)
+			}
+			seen[item.ID] = true
+		}
+	}
+	last := load("limit=2&page=2147483647")
+	if last.Pagination.Page != 3 || len(last.Items) != 1 {
+		t.Fatalf("stale page: %+v", last)
+	}
+	empty := load("limit=2&page=3&q=no-match")
+	if empty.Pagination.Page != 1 || empty.Pagination.Total == nil || *empty.Pagination.Total != 0 || len(empty.Items) != 0 {
+		t.Fatalf("empty page: %+v", empty)
+	}
+	noTopology := load("view=topology&limit=2&page=1")
+	if noTopology.Pagination.Total == nil || *noTopology.Pagination.Total != 0 {
+		t.Fatalf("topology read access leaked: %+v", noTopology)
+	}
+	topologyAdmin := decoded[Page[Incident]](t, f.request("GET", "/incidents?view=topology&limit=2&page=1", "admin", "", "", ""), 200)
+	if topologyAdmin.Pagination.Total == nil || *topologyAdmin.Pagination.Total != 7 {
+		t.Fatalf("topology admin count: %+v", topologyAdmin)
+	}
+	legacy := load("limit=2")
+	if legacy.Pagination.Continue == "" || legacy.Pagination.Total != nil {
+		t.Fatalf("cursor compatibility: %+v", legacy)
+	}
+	for _, query := range []string{"page=0", "page=-1", "page=2147483648", "page=1&page=2", "page=1&limit=101", "page=1&continue=" + legacy.Pagination.Continue} {
+		decoded[map[string]any](t, f.request("GET", "/incidents?"+query, "reader", "", "", ""), 400)
+	}
+}
+
+func TestIntegrationStatusRedactsConfiguration(t *testing.T) {
+	f := newFixture(t)
+	f.server.Authenticate = func(_ context.Context, r *http.Request) (identity.Principal, error) {
+		if r.Header.Get("X-Fixture-Account") == "admin" {
+			return identity.Principal{Subject: "admin", Provider: permissions.AdminProvider}, nil
+		}
+		return identity.Principal{Subject: "reader", Provider: "local"}, nil
+	}
+	scope := Scope{EnvironmentID: "hidden-environment", BusinessID: "hidden-business", ClusterID: "hidden-cluster", Namespace: "hidden-ns"}
+	f.server.bridges = []contextBridge{{Kind: "database", Scope: scope, Bearer: "secret-fixture", Endpoint: "https://internal.example.invalid"}}
+	f.server.Store.wecom = map[Scope]wecomRoute{scope: {Scope: scope, Endpoint: "secret-webhook"}}
+	f.server.bot = &wecomBot{Token: "secret-token"}
+	response := f.request("GET", "/integration-status", "admin", "", "", "")
+	result := decoded[integrationStatus](t, response, 200)
+	if result.Tools["database"] != 1 || result.Channels["wecom"] != 1 || !result.BotConfigured || result.IncidentStorage != "sqlite" || result.Relay != "local" {
+		t.Fatalf("configuration inventory incorrect: %+v", result)
+	}
+	for _, raw := range []string{"secret", "internal.example", "hidden-environment", "hidden-business", "hidden-cluster", "hidden-ns"} {
+		if strings.Contains(response.Body.String(), raw) {
+			t.Fatalf("status leaks config: %s", raw)
+		}
+	}
+	decoded[map[string]any](t, f.request("GET", "/integration-status", "reader", "", "", ""), 403)
+}

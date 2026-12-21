@@ -80,6 +80,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.registerWebhooks(mux)
 	s.registerPolicy(mux)
 	mux.HandleFunc("GET /api/v1/diagnostics/overview", s.protect(s.overview))
+	mux.HandleFunc("GET /api/v1/diagnostics/deliveries", s.protect(s.deliveryDirectory))
+	mux.HandleFunc("GET /api/v1/diagnostics/integration-status", s.protect(s.integrationStatus))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents", s.protect(s.list))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents", s.protect(s.create))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}", s.protect(s.detail))
