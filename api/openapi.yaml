@@ -7,7 +7,7 @@ info:
     sanitization, and bounded Phase 2 observability correlation. Correlation never exposes raw
     PromQL, LogsQL, upstream URLs, raw logs, raw Kubernetes objects, or mutation capabilities.
 servers:
-  - url: http://localhost:8080
+  - url: /
 security: []
 tags:
   - name: Health

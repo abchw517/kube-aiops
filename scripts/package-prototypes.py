@@ -16,6 +16,7 @@ DOCS = ROOT / "docx"
 # against the application where the corresponding rules are implemented.
 SOURCES = {
     "portal-ui": [
+        ("API 接口文档与启停控制", "api/internal/apidocs/handler.go"),
         ("诊断助手与对话交互", "web/src/views/diagnosis/agent-drawer.ts"),
         ("导航随路由和授权变化", "web/src/domain/portal-navigation.ts"),
         ("登录默认本地账号，LDAP 由复选框选择", "web/src/components/states.ts#L25-L30"),

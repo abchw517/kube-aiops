@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: c0d12ec3 9079bf01 219b3c1c 16add0f4 ca15bfcc bc07e255 7a0c8c99 09cb75f3
+// Contract source SHA-256 groups: 36e101a5 67d1d936 27d559e6 42df2213 8e9bde5a f6155df0 e7c0b121 c127ef0a
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";

@@ -51,3 +51,10 @@ spec:
       backendRefs:
         - name: kube-aiops-api
           port: 8080
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /apidox
+      backendRefs:
+        - name: kube-aiops-api
+          port: 8080

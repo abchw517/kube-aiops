@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kube-AIOps · API 接口文档</title>
+<link rel="stylesheet" href="/apidox/explorer.css">
+<script defer src="/apidox/explorer.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">K</span><strong>Kube-AIOps</strong><span class="separator"></span><span>API 接口文档</span></div>
+  <a class="secondary" href="/">返回平台</a>
+</header>
+<main class="workspace">
+  <section class="intro">
+    <div><p class="eyebrow">开发者中心 / API Reference</p><h1>API 接口文档 <span id="version" class="badge">OpenAPI</span></h1>
+      <p class="muted" id="description">正在读取当前版本接口契约…</p>
+      <p class="origin"><span class="dot"></span><span>当前服务</span><code id="origin"></code></p>
+    </div>
+    <div class="downloads"><a href="/apidox/openapi.yaml" download="openapi.yaml" class="secondary">下载 YAML</a><a href="/apidox/openapi.json" download="openapi.json" class="primary">下载 JSON</a></div>
+  </section>
+  <section class="notice" aria-label="鉴权说明">
+    <details>
+      <summary><strong>鉴权与使用说明</strong><span class="muted">Session Cookie · Bearer Token · 只读文档</span></summary>
+      <div class="note-body">
+        <p>PortalSession 接口沿用实际平台会话 Cookie <code>__Host-kube-aiops-session</code>，请通过平台登录获取会话。涉及写操作的接口按原有 Origin 校验和权限控制执行。</p>
+        <p>登录入口 <code>POST /api/v1/auth/login</code>（JSON 字段 provider、username、password，成功 204）；退出入口 <code>POST /api/v1/auth/logout</code>。入口要求匹配平台配置的 Origin。请保护凭据及会话 Cookie。</p>
+        <p>DiagnosticIngress 等 Bearer 接口须使用对应服务签发的凭据。MCP 的协议入口为 <code>/api/v1/mcp</code>，启用及授权由平台 MCP 服务端配置控制。</p>
+        <p>健康检查 <code>/healthz</code>、<code>/readyz</code> 仅通过 API Service 访问，示例使用本地 8080 端口，可通过 <code>kubectl -n kube-aiops-system port-forward svc/kube-aiops-api 8080:8080</code> 连接。默认 Gateway 不暴露健康检查。</p>
+        <p>OpenAPI 是结构化契约，权限目录仅补充方法、路径、权限点和范围。实际可用性受部署、认证、业务范围和运行状态影响。历史 Findings 接口可能已退役。本页只读取文档文件，不提交业务 API 请求，也不收集任何 Token。文档启用时，能访问此地址的客户端均可读取静态契约；公网环境建议关闭或在 Gateway 限制访问。</p>
+      </div>
+    </details>
+  </section>
+  <div class="layout">
+    <aside class="card sidebar">
+      <div class="aside-head"><h2>接口目录</h2><span id="count" class="muted">—</span></div>
+      <label class="search-label" for="query">搜索接口</label><input id="query" type="search" placeholder="路径 / 操作名 / 权限码" autocomplete="off">
+      <label class="search-label" for="method">请求方法</label>
+      <select id="method"><option value="">全部方法</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
+      <div class="filters" aria-label="文档来源"><button type="button" data-mode="all" aria-pressed="true">全部</button><button type="button" data-mode="spec" aria-pressed="false">OpenAPI</button><button type="button" data-mode="catalog" aria-pressed="false">权限目录补充</button></div>
+      <nav id="routes" aria-label="接口列表" aria-live="polite"><p class="muted">正在加载…</p></nav>
+    </aside>
+    <article id="detail" class="card detail" aria-live="polite"><p class="muted">选择接口查看请求参数、权限及响应结构。</p></article>
+  </div>
+</main>
+<div role="status" id="feedback" class="toast" hidden></div>
+</body>
+</html>
