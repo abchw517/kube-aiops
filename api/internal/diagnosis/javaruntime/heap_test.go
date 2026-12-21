@@ -13,7 +13,7 @@ func TestHeapPathAndConsoleBoundaries(t *testing.T) {
 			t.Errorf("accepted invalid path %q", path)
 		}
 	}
-	for _, command := range []string{"jvm ; stop", "thread -n 300", "heapdump /tmp/f.hprof", "memory\nstop"} {
+	for _, command := range []string{"jvm ; stop", "thread | stop", "jvm && stop", "memory\nstop"} {
 		if _, err := ConsoleCommand(command); err == nil {
 			t.Errorf("accepted invalid console command %q", command)
 		}

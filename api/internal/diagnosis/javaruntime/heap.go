@@ -37,16 +37,6 @@ func ValidHeapPath(path string) bool {
 	return len(path) <= 240 && heapPath.MatchString(path)
 }
 
-func ConsoleCommand(input string) (string, error) {
-	command := strings.Join(strings.Fields(input), " ")
-	switch command {
-	case "jvm", "memory", "dashboard -n 1", "thread -n 3":
-		return command, nil
-	default:
-		return "", ErrInvalidCommand
-	}
-}
-
 type heapRuntime interface {
 	captureHeap(context.Context, Session, JVMCandidate, HeapSnapshot) (int64, string, error)
 	readHeap(context.Context, Session, JVMCandidate, HeapSnapshot, io.Writer) error
@@ -84,22 +74,29 @@ func (o *Orchestrator) ReadHeap(ctx context.Context, id, actor string, file Heap
 	})
 }
 
-func (o *Orchestrator) RunConsole(ctx context.Context, id, actor, input string) (string, error) {
+func (o *Orchestrator) RunConsole(ctx context.Context, id, actor, input string) (string, string, error) {
 	command, err := ConsoleCommand(input)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	var output string
+	var output, decision string
 	err = o.withActiveCommand(ctx, id, actor, 15*time.Second, func(ctx context.Context, s Session, w *sessionWorker, selected JVMCandidate) error {
 		runtime, ok := w.runtime.(heapRuntime)
 		if !ok || !s.Authenticated {
 			return ErrRuntimeUnavailable
 		}
-		var err error
+		policy, err := o.repository.JavaConsolePolicy(ctx, s.Target.Cluster, s.Target.Namespace)
+		if err != nil {
+			return err
+		}
+		decision = policy.Decision(command)
+		if decision == "denied" {
+			return ErrConsoleDenied
+		}
 		output, err = runtime.runConsole(ctx, s, selected, command)
 		return err
 	})
-	return output, err
+	return output, decision, err
 }
 
 func (r KubernetesRuntime) captureHeap(ctx context.Context, s Session, selected JVMCandidate, file HeapSnapshot) (int64, string, error) {

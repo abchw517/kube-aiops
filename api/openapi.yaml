@@ -3684,6 +3684,47 @@ paths:
         '409':
           description: Session, snapshot or policy state conflict
       x-portal-client: false
+  /api/v1/diagnostics/java/sessions/{id}/console-policy:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags:
+        - Incidents
+      operationId: saveJavaConsolePolicy
+      summary: Save the cluster and namespace console policy for this session
+      security:
+        - PortalSession: []
+      responses:
+        '200':
+          description: Save the cluster and namespace console policy for this session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaConsolePolicy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          description: Session, snapshot or policy state conflict
+        '415':
+          description: Request body must be JSON
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JavaConsolePolicy'
   /api/v1/diagnostics/java/sessions/{id}/console:
     parameters:
       - name: id
@@ -4139,6 +4180,8 @@ components:
         - canCreate
         - canDownload
         - canConsole
+        - consolePolicy
+        - canEditConsolePolicy
       properties:
         items:
           type: array
@@ -4154,6 +4197,31 @@ components:
           type: boolean
         canConsole:
           type: boolean
+        canEditConsolePolicy:
+          type: boolean
+        consolePolicy:
+          $ref: '#/components/schemas/JavaConsolePolicy'
+    JavaConsolePolicy:
+      type: object
+      additionalProperties: false
+      required:
+        - blacklist
+        - whitelist
+        - revision
+      properties:
+        blacklist:
+          type: array
+          description: Block named commands or ALL, except for whitelist entries
+          items:
+            type: string
+        whitelist:
+          type: array
+          description: Exact command names that override the blacklist
+          items:
+            type: string
+        revision:
+          type: integer
+          minimum: 0
     JavaConsoleInput:
       type: object
       required:
@@ -4161,12 +4229,17 @@ components:
       properties:
         command:
           type: string
-          maxLength: 128
+          maxLength: 2048
+          description: Single Arthas command, up to 2048 UTF-8 bytes
     JavaConsoleOutput:
       type: object
       required:
         - output
+        - decision
       properties:
+        decision:
+          type: string
+          enum: [default, whitelist]
         output:
           type: string
     ObservabilityScope:

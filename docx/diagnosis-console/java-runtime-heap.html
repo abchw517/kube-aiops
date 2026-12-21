@@ -12,7 +12,7 @@
 </head>
 <body>
 <header class="top"><div class="row"><div class="brand"><b aria-hidden="true">K</b>kube-aiops</div><span class="sector muted">诊断控制台 / Arthas 工作台</span></div>
-<div class="row"><span class="tag neutral">原型 · 模拟数据</span><label for="role"><span>演示角色 </span><select id="role" aria-label="演示角色"><option value="diagnoser" selected>诊断运维</option><option value="executor">控制窗口执行员</option><option value="admin">存储管理员</option><option value="viewer">会话查看者</option></select></label><button id="design" class="small">设计说明</button></div></header>
+<div class="row"><span class="tag neutral">原型 · 模拟数据</span><label for="role"><span>演示角色 </span><select id="role" aria-label="演示角色"><option value="policy" selected>控制窗口管理员</option><option value="diagnoser">诊断运维</option><option value="executor">控制窗口执行员</option><option value="admin">存储管理员</option><option value="viewer">会话查看者</option></select></label><button id="design" class="small">设计说明</button></div></header>
 <div class="shell"><aside><nav aria-label="Arthas 工作台"><p>Arthas 工作台</p><button data-nav="session">诊断任务</button><button data-nav="storage">运行策略</button><button data-nav="audit">JVM 操作记录</button></nav></aside><main id="main"></main></div>
 <dialog id="modal" aria-labelledby="modal-title"></dialog><div id="toast" class="toast" role="status" hidden></div>
 <script>
@@ -20,15 +20,9 @@
 const main=document.querySelector('#main'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast');
 const scope='dev / dev-base', pod='kalala-data-purge-service-868bd9849b-k4ndt', container='kalala-data-purge-service', pid=1, sessionId='demo-ce90d3d1';
 const modes={live:'仅存活对象',all:'全部对象'};
-const roles={diagnoser:{name:'诊断运维',capture:true,download:true},executor:{name:'控制窗口执行员',capture:true,download:true,execute:true},admin:{name:'存储管理员',manage:true},viewer:{name:'会话查看者'}};
-const state={page:'session',role:'diagnoser',active:true,tool:'template',group:'JVM 概览',preset:'JVM 基础信息',rail:'evidence',evidence:false,selected:false,ai:false,templateResult:'',files:[],terminal:[],audits:[],sequence:0,command:null,storage:{path:'/tmp/dump.hprof',revision:1},draft:null,lastFailure:false};
+const roles={policy:{name:'控制窗口管理员',execute:true,policy:true,capture:true,download:true},diagnoser:{name:'诊断运维',capture:true,download:true},executor:{name:'控制窗口执行员',capture:true,download:true,execute:true},admin:{name:'存储管理员',manage:true},viewer:{name:'会话查看者'}};
+const state={page:'session',role:'policy',active:true,tool:'console',group:'JVM 概览',preset:'JVM 基础信息',rail:'evidence',evidence:false,selected:false,ai:false,templateResult:'',files:[],terminal:[],audits:[],sequence:0,command:null,storage:{path:'/tmp/dump.hprof',revision:1},draft:null,lastFailure:false};
 const groups={'JVM 概览':['JVM 基础信息','JVM Dashboard'],'线程分析':['繁忙线程','线程堆栈'],'方法分析':['已加载方法查询'],'类加载':['类加载查询']};
-const samples={
- 'jvm':'RUNTIME\n JAVA_VERSION  21.0.3\n VM_NAME       OpenJDK 64-Bit Server VM\n\nTHREAD\n COUNT         96\n DAEMON        92\n DEADLOCK      0\nAffect(row-cnt: 1) cost in 18 ms.',
- 'dashboard -n 1':'ID    NAME             STATE         CPU%\n21    http-worker-1    RUNNABLE      2.1\n37    scheduler-1      TIMED_WAITING 0.2\n\nMemory  used  committed  max\nheap    63M   107M       768M\nProcess ends after 1 time(s).',
- 'thread -n 3':'ID    NAME             STATE         CPU%\n21    http-worker-1    RUNNABLE      2.1\n37    scheduler-1      TIMED_WAITING 0.2\n16    GC Thread#0      RUNNABLE      0.1',
- 'memory':'Memory   used  committed  max\nheap     63M   107M       768M\nnonheap  140M  155M       704M'
-};
 const $=id=>document.getElementById(id);
 const h=value=>String(value??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
 const button=(label,act,css='',attrs='')=>`<button type="button" class="${css}" data-act="${act}" ${attrs}>${label}</button>`;
@@ -39,20 +33,24 @@ const disabled=(value,reason='')=>value?`disabled${reason?' title="'+h(reason)+'
 const timeFormat=new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Shanghai'});
 const now=()=>timeFormat.format(new Date());
 const collecting=()=>state.files.some(file=>file.state==='collecting');
-const snapshotAccess=()=>can('capture')&&!collecting()&&!state.command;
+const snapshotAccess=()=>can('capture')&&!collecting();
 const heapCommand=(mode,path)=>'heapdump '+(mode==='all'?'':'--live ')+path;
 const fileName=file=>file.path.split('/').at(-1);
 const validPath=path=>/^\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.hprof$/.test(path);
 const tab=(label,key,selected)=>button(label,key,selected?'active':'',`aria-pressed="${selected}"`);
 const targetText=()=>state.active?'诊断进行中':'会话已结束';
-let timer,commandDraft='';
+let timer;
 function notify(message){toast.textContent=message;toast.hidden=false;clearTimeout(timer);timer=setTimeout(()=>toast.hidden=true,3500);}
 function audit(action,status,detail,actor=roles[state.role].name){state.audits.unshift({action,status,detail,time:now(),actor});}
 function title(section,name,summary,actions=''){return `<div class="crumb">诊断控制台 / Arthas 工作台 / ${section}</div><header class="head row between"><div><h1>${name}</h1><p>${summary}</p></div><div class="row">${actions}</div></header>`;}
+window.commandPolicyDemo=()=>commandPolicy;
+window.consoleDemoAccess=()=>({execute:can('execute')&&!collecting(),manage:has('policy'),active:state.active,pod});
+window.saveCommandDemo=p=>{commandPolicy=structuredClone(p);audit('修改控制窗口命令策略','成功',scope)};
+window.recordCommandDemo=name=>audit('执行控制窗口命令','成功',name);
 function render(){
   for(const button of document.querySelectorAll('[data-nav]')){const selected=button.dataset.nav===state.page;button.classList.toggle('active',selected);if(selected)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}
   main.innerHTML={session:sessionHTML,storage:storageHTML,audit:auditHTML}[state.page]();
-  const output=$('terminal-output');if(output)output.scrollTop=output.scrollHeight;
+  if($('policy-frame'))$('policy-frame').srcdoc=$('policy-template').innerHTML;
 }
 function go(page){if(modal.open)modal.close();state.page=page;render();window.scrollTo(0,0);}
 function sessionHTML(){
@@ -62,10 +60,10 @@ function sessionHTML(){
  <div class="grid"><div class="stack">
  <section class="card"><div class="title-row row between"><h2>JVM 诊断</h2><div class="row tab-action">${button('快照','snapshot','primary',disabled(!snapshotAccess(),'需要快照创建权限、活动会话且当前无采集任务'))}${button('路径配置','nav:storage','ghost small')}</div></div>
  <div class="tabs" role="group" aria-label="JVM 诊断模式">${tab('诊断模板','tool:template',state.tool==='template')}${tab('Arthas 控制窗口','tool:console',state.tool==='console')}${has('execute')?'':pill('需执行权限','neutral')}</div>
- <div class="pad">${state.tool==='template'?templateHTML():consoleHTML()}</div></section>
+ <div class="pad">${state.tool==='template'?templateHTML():'命令输入、执行结果和范围策略见下方控制窗口。'}</div></section>
  ${state.templateResult&&state.tool==='template'?`<section class="card pad"><h2>模板结果</h2><div class="note">${h(state.templateResult)}</div></section>`:''}
  </div><section class="card"><div class="tabs" role="group" aria-label="诊断资料">${tab('证据与 AI','rail:evidence',state.rail==='evidence')}${tab('快照文件 · '+state.files.length,'rail:files',state.rail==='files')}</div>
- <div class="pad">${state.rail==='evidence'?evidenceHTML():filesHTML()}</div></section></div>`;
+ <div class="pad">${state.rail==='evidence'?evidenceHTML():filesHTML()}</div></section></div>${state.tool==='console'?consoleHTML():''}`;
 }
 function templateHTML(){
  return `<div class="row preset">${Object.keys(groups).map(group=>button(group,'group:'+group,'small',`aria-pressed="${state.group===group}"`)).join('')}</div>
@@ -73,19 +71,9 @@ function templateHTML(){
  ${button('执行模板','template','primary',disabled(!can('capture')))}</div>
  <div class="note muted">堆快照用于分析 Java 堆中的对象，生成后在「快照文件」下载 .hprof。</div>`;
 }
+let commandPolicy={black:[],white:[]};
 function consoleHTML(){
- const allowed=can('execute'),busy=Boolean(state.command),paused=collecting();
- const info=!state.active?'会话已结束，历史输出仍可查看。':!has('execute')?'需要当前范围的 Arthas 命令执行权限。可切换顶部演示角色查看执行效果。':paused?'正在采集堆快照，采集完成后可执行其他命令。':'输入已放行的 Arthas 命令并按回车。';
- const text=has('execute')&&state.terminal.length?state.terminal.map(entry=>`[arthas@${pid}]$ ${entry.command}\n${entry.output}`).join('\n\n'):'Arthas 控制窗口 · 等待命令';
- return `<div class="row between"><div class="row"><h3>Arthas 会话</h3>${pill(allowed?'可执行':state.active?'未授权':'已关闭',allowed?'':'warn')}</div>
- ${button('命令范围','command-help','ghost small')}</div><p class="muted meta">${info}</p>
- <div class="terminal"><div class="terminal-top row between"><span class="mono">arthas@${pid} <span class="muted">· ${scope}</span></span>
- ${button('停止当前命令','stop-command','small',disabled(!allowed||!busy))}</div>
- <pre id="terminal-output" tabindex="0" aria-label="Arthas 输出" aria-live="polite">${h(text)}</pre>
- <form id="command-form" class="prompt"><span class="mono" aria-hidden="true">[arthas@${pid}]$</span>
- <input id="command" class="mono" aria-label="Arthas 命令" placeholder="输入 Arthas 命令" spellcheck="false" autocomplete="off" maxlength="200" value="${allowed?h(commandDraft):''}" ${disabled(!allowed||busy||paused)}>
- <button class="primary" type="submit" ${disabled(!allowed||busy||paused)}>${busy?'执行中…':'执行'}</button></form></div>
- <div class="commands" aria-label="常用命令">${Object.keys(samples).map(command=>button(`<code>${command}</code>`,'pick:'+command,'small',disabled(!allowed||busy||paused))).join('')}</div>`;
+ return '<iframe id="policy-frame" title="Arthas 控制窗口" style="display:block;width:100%;height:925px;border:0;margin-top:14px"></iframe>';
 }
 function evidenceHTML(){return `<div class="row between"><h2>结构化证据</h2>${pill((state.evidence?'1':'0')+' 条','neutral')}</div>
  ${state.evidence?`<div class="file row"><input id="evidence-check" type="checkbox" aria-label="选择 JVM 基础信息" ${state.selected?'checked':''}><details><summary>JVM 基础信息</summary><p class="muted meta">当前线程数 96 · 死锁数 0 · PID 1</p></details></div>`:'<p class="note muted">暂无 JVM 基础信息证据。可执行诊断模板采集。</p>'}
@@ -177,31 +165,6 @@ function download(file){
  setTimeout(()=>URL.revokeObjectURL(url),5000);
  audit('下载堆快照','成功',file.id+' · '+file.path);notify('已下载空的 HPROF 示例');
 }
-function commandHelp(){
- dialog('Arthas 命令执行范围',`<dl class="kv"><dt>执行权限</dt><dd>Arthas 控制窗口执行 · 当前集群及命名空间</dd><dt>会话状态</dt><dd>${targetText()} · PID ${pid}</dd><dt>原型命令</dt><dd>${Object.keys(samples).map(cmd=>`<code>${cmd}</code>`).join('、')}</dd><dt>结果</dt><dd>显示 Arthas 命令及其输出、成功、停止或拒绝状态。</dd></dl><p class="note muted">服务端按命令及参数白名单处理。heapdump 由「快照」入口发起，使用独立的创建与下载权限。</p>`,{close:'关闭'});
-}
-function submitCommand(val){
- if(!can('execute')||state.command||collecting())return;
- const command=val.trim().replace(/\s+/g,' ');
- if(!command)return;
- commandDraft='';
- if(!Object.hasOwn(samples,command)){
-  const message=/^heapdump(?: |$)/.test(command)?'请使用「快照」入口指定输出路径并生成 HPROF。':'拒绝：此命令或参数未获放行。';
-  state.terminal.push({command,output:message});audit('Arthas 命令','拒绝','不匹配允许命令 · '+sessionId);render();$('command')?.focus();return;
- }
- const entry={command,output:'正在执行…',actor:roles[state.role].name};
- state.command=entry;state.terminal.push(entry);render();
- setTimeout(()=>{
-  if(state.command!==entry)return;
-  entry.output=samples[command];state.command=null;audit('Arthas 命令','成功',command+' · PID '+pid,entry.actor);
-  if(state.page==='session'&&state.tool==='console'){render();$('command')?.focus();}
- },820);
-}
-function cancelCommand(reason){
- if(!state.command)return;
- const entry=state.command;
- entry.output=reason;state.command=null;audit('Arthas 命令','已停止',entry.command+' · '+reason,entry.actor);
-}
 function saveDefaultPath(form){
  if(!has('manage'))return;
  const path=String(new FormData(form).get('path')).trim();
@@ -216,14 +179,14 @@ function stopSession(){
  if(!can('capture')||collecting())return;
  dialog('停止诊断',`<p>停止 ${sessionId} 后，控制窗口将关闭执行。会话结束后保留快照记录，文件需要在结束前下载。</p>`,{submit:'确认停止',handler:()=>{
   if(!can('capture')||collecting())return '当前会话暂时无法停止。';
-  cancelCommand('会话结束，命令已停止。');state.active=false;
+  state.active=false;
   audit('停止诊断','成功',sessionId);modal.close();render();notify('诊断已停止');
  }});
 }
 function design(){
  dialog('设计说明',`<h3>HPROF 堆快照</h3><p>用户为单次 <a href="https://arthas.aliyun.com/doc/heapdump.html" target="_blank" rel="noopener">heapdump</a> 指定目标 JVM 容器内的输出文件，默认 <code>/tmp/dump.hprof</code>。服务端核对目标 JVM 和路径，拒绝已有文件。写入权限与可用空间由实际采集结果确认。默认采集存活对象。</p>
  <h3 style="margin-top:10px">页面下载</h3><p>授权用户在快照列表按记录下载 .hprof。服务端从记录绑定的源容器读取对应文件，下载时再次核验范围、文件位置与可读性。下载需要活动会话。容器删除或文件清理后无法下载。原型只下载空的 HPROF 示例。</p>
- <h3 style="margin-top:10px">控制窗口与授权</h3><p>控制窗口绑定当前会话。创建快照、下载、修改默认路径与执行控制窗口命令分别授权，并记录操作者、会话和结果。</p>
+ <h3 style="margin-top:10px">控制窗口与授权</h3><p>控制窗口绑定当前会话。创建快照、下载、修改默认路径、编辑命令策略与执行控制窗口命令分别授权，并记录操作者、会话和结果。</p>
  <p class="note muted">演示入口：切换顶部角色。浏览器中的状态随重载恢复。所有动作均为模拟。</p>
  ${button('模拟下一次路径不可写','simulate-failure','small',disabled(!can('capture')))}`,{close:'关闭'});
 }
@@ -247,16 +210,16 @@ document.addEventListener('click',event=>{
  case 'retry':snapshotDialog(file);break;
  case 'file':if(file)fileDetails(file);break;
  case 'download':download(file);break;
- case 'command-help':commandHelp();break;
- case 'pick':if(can('execute')&&!state.command){commandDraft=arg;$('command').value=arg;$('command').focus();}break;
- case 'stop-command':if(can('execute')){cancelCommand('操作者已停止当前命令。');render();$('command')?.focus();}break;
+
+
+
  case 'stop':stopSession();break;
  case 'simulate-failure':state.lastFailure=true;modal.close();notify('下一次快照将模拟目标路径不可写');break;
  }
 });
 document.addEventListener('submit',event=>{
  const id=event.target.id;
- if(id==='command-form'){event.preventDefault();submitCommand($('command').value);}
+
  if(id==='storage-form'){event.preventDefault();saveDefaultPath(event.target);}
 });
 function updateCommandPreview(){
@@ -265,15 +228,15 @@ function updateCommandPreview(){
  $('modal-error').hidden=true;
 }
 document.addEventListener('input',event=>{
- if(event.target.id==='command')commandDraft=event.target.value;
+
  if(event.target.id==='heap-path')updateCommandPreview();
  if(event.target.closest('#storage-form')){state.draft=event.target.value;$('storage-msg').hidden=true;}
 });
 document.addEventListener('change',event=>{
  const input=event.target;
  if(input.id==='role'){
-   if(state.command&&!roles[input.value].execute)cancelCommand('执行权限已撤销，命令已停止。');
-   state.role=input.value;state.draft=null;commandDraft='';
+
+   state.role=input.value;state.draft=null;
    if(modal.open)modal.close();
    render();
  }else if(input.id==='heap-mode')updateCommandPreview();
@@ -281,7 +244,394 @@ document.addEventListener('change',event=>{
  else if(input.id==='preset')state.preset=input.value;
  else if(input.id==='evidence-check'){state.selected=input.checked;render();$('evidence-check')?.focus();}
 });
-render();
+window.addEventListener('DOMContentLoaded',render);
 </script>
+<template id="policy-template">
+<style>
+:root{--ink:#172e2b;--dim:#647672;--green:#08775d;--dark:#056148;--mint:#e8f6ef;--line:#dde6e2;--soft:#f5f8f6;--red:#b64539;--rose:#fff0ed;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f4f7f5;font:14px/1.55 Inter,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+button,input{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;border:0;background:none;padding:0;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+button:disabled{cursor:default;opacity:.48}
+button:focus-visible,a:focus-visible{outline:3px solid #6fcbad;outline-offset:3px}
+input{background:transparent;border:0;outline:none;min-width:0}
+input::placeholder{color:#879994;font:13px sans-serif}
+h1,h2,h3,p{margin:0}
+h1{font-size:28px;line-height:1.3;letter-spacing:-.7px;font-weight:700}
+h2{font-size:17px;letter-spacing:-.3px;font-weight:650}
+h3{font-size:14px;font-weight:650}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;vertical-align:middle}
+[hidden]{display:none!important}
+.row,.between,.brand,.crumb,.ctx,.prompt,.tags,.token,.pill,.flex{display:flex;align-items:center;gap:9px}
+.between{justify-content:space-between}
+.wrap{width:min(1192px,92%);margin:auto}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header .wrap{height:66px}
+.brand{font-weight:720;font-size:19px;letter-spacing:-.65px;gap:10px}
+.logo{width:34px;height:36px;stroke:none}
+.crumb{border-left:1px solid var(--line);margin-left:14px;padding-left:23px;color:var(--dim);font-size:13px}
+.crumb svg{width:14px;color:#9eaba7}
+.crumb strong{font-weight:550;color:var(--ink)}
+.avatar{background:#d8eee4;border:1px solid #c8e5d9;border-radius:100%;height:34px;width:34px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#175e49;margin-left:12px}
+.demo{font-size:12px;color:var(--dim);gap:6px}
+.demo svg{width:16px}
+.hero{margin:32px 0 23px}
+.ctx{color:var(--dim);font-size:13px;gap:9px;margin-top:12px;flex-wrap:wrap;overflow-wrap:anywhere}
+.ctx svg{height:16px;width:16px}
+.ctx i{font-style:normal;color:#a6b3af}
+.ctx span{display:inline-flex;align-items:center;gap:6px}
+.ctx .pod{color:#39534c;display:block}
+.pill{font-size:12px;line-height:1.5;padding:4px 10px;gap:6px;color:var(--green);font-weight:500;background:var(--mint);border-radius:20px;width:fit-content;flex-shrink:0}
+.pill svg{height:14px;width:14px}
+.dot{height:7px;width:7px;background:currentColor;border-radius:100%;display:inline-block}
+.hero .pill{margin-left:5px}
+.grid{display:grid;grid-template-columns:minmax(0,1.94fr) minmax(350px,1fr);gap:20px;align-items:start;padding-bottom:42px}
+.left{display:grid;min-width:0;gap:20px}
+.card{border:1px solid var(--line);box-shadow:0 3px 10px #20393004,0 1px 2px #20393003;background:#fff;border-radius:17px;min-width:0}
+.command,.policy{padding:23px 24px}
+.title svg{color:var(--green);width:21px;height:21px}
+.title{gap:10px}
+.prompt{border:1px solid #b8ccc3;border-radius:10px;padding:0 6px 0 14px;height:54px;margin:18px 0 14px;gap:10px;box-shadow:0 1px 3px #183c2c06 inset}
+.prompt:focus-within,.tags:focus-within{border-color:#189775;box-shadow:0 0 0 3px #e1f4ec}
+.prompt>svg{color:var(--green);stroke-width:2.2}
+.prompt input{flex:1;font:15px var(--mono);height:100%}
+.btn{min-height:38px;border-radius:8px;font-size:13px;line-height:1.5;font-weight:550;padding:0 15px;border:1px solid #d7e1dd;background:white;color:#334e45}
+.btn:hover:enabled,.chip:hover:enabled,.tiny:hover:enabled{background:#eff8f3;color:var(--green);border-color:#afd3c4}
+.primary{background:var(--green);color:white;border-color:var(--green);box-shadow:0 2px 3px #073c3012}
+.primary:hover:enabled{background:var(--dark);color:white;border-color:var(--dark)}
+.primary:disabled{background:#edf1ef;color:#92a09b;border-color:#e2e9e6;opacity:1;box-shadow:none}
+.primary svg{width:16px;height:16px}
+#run{height:40px;font-size:14px}
+.quick{flex-wrap:wrap;gap:7px;font-size:12px;color:var(--dim)}
+.chip{font:12px var(--mono);padding:6px 9px;line-height:1.2;color:#415b53;border:1px solid #e1e9e4;border-radius:7px;background:#f7f9f8}
+.quick span{margin-right:3px}
+.chip.on{border-color:#bddfce;color:var(--green);background:#eef9f2}
+.chip.block{color:var(--red);background:#fff6f4;border-color:#f1d4ce}
+.chip svg{width:12px;height:12px}
+.bad{background:var(--rose);color:var(--red)}
+.neutral{background:#f1f4f3;color:#60766e}
+.feedback{font-size:13px;margin-top:15px;color:var(--red);overflow-wrap:anywhere}
+.output{overflow:hidden;background:#132523;border-color:#20332e;color:#e5f2ee}
+.outhead{height:56px;padding:0 20px 0 23px;background:#1b302d;border-bottom:1px solid #31433f;gap:6px}
+.tabs{gap:23px;height:100%}
+.tabs button{height:100%;font-size:14px;position:relative;font-weight:500;color:#a6bbb5}
+.tabs button[aria-selected=true],.tabs button:hover{color:#f6fffb}
+.tabs button[aria-selected=true]:after{content:"";position:absolute;bottom:0;width:100%;height:3px;background:#6fdbb6;border-radius:2px}
+.count{padding:0 6px;font:11px/18px var(--mono);border-radius:6px;background:#304642;color:#c6d7d1}
+.icon{width:30px;height:30px;color:#a9bdb7;border-radius:6px}
+.icon:hover{background:#ffffff14;color:white}
+.icon svg{height:16px;width:16px}
+.tools{gap:3px}
+.outbody{padding:21px 24px;min-height:281px;overflow:auto;max-height:450px;font:13px/1.9 var(--mono);color:#d9e8e3;scrollbar-color:#426359 transparent}
+.output.expanded{position:fixed;inset:16px;z-index:10;display:flex;flex-direction:column;box-shadow:0 0 0 100vmax #09241e87}
+.expanded .outbody{flex:1;min-height:0;max-height:none}
+body:has(.expanded){overflow:hidden}
+.line{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.line span{overflow-wrap:anywhere}
+.line time{font-size:12px;color:#91a9a2;white-space:nowrap}
+.line em,.cursor,.ok{color:#7be2bb;font-style:normal}
+pre{white-space:pre-wrap;font:inherit;margin:15px 0;overflow-wrap:anywhere}
+.cursor{margin-top:16px}
+.cursor:after{display:inline-block;vertical-align:middle;content:'';width:7px;height:14px;background:#7be2bb;margin-left:7px}
+table{border-collapse:collapse;text-align:left;width:100%;min-width:430px;margin:15px 0}
+td,th{padding:1px 8px 1px 0;white-space:nowrap}
+th{font-weight:400;color:#93aba4;border-bottom:1px dashed #36504a;padding-bottom:5px}
+tbody tr:first-child td{padding-top:6px}
+.bar{width:clamp(50px,7vw,112px);background:#314842;border-radius:9px;display:inline-block;vertical-align:middle;height:6px;margin-right:12px}
+.bar i{background:#6bcca8;display:block;height:100%;border-radius:9px}
+.outfoot{padding:12px 24px;font-size:12px;color:#a4bab4;border-top:1px solid #293e39}
+.outfoot .dot{width:6px;height:6px}
+.hist{padding:14px 0;border-bottom:1px solid #2d443f;gap:10px;font:13px sans-serif}
+.hist code{display:block;color:white;font:14px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}
+.hist small{color:#9ab0aa}
+.hist button{color:#8be0c0}
+.hist button:hover{text-decoration:underline}
+.empty{padding-top:78px;color:#a1b3ad;text-align:center;font:14px sans-serif}
+.policy{scroll-margin-top:12px}
+.link{font-size:12px;color:var(--dim);gap:5px}
+.link svg{width:14px;height:14px}
+.link:hover:enabled{color:var(--green)}
+.summary{background:#eff8f3;color:#1a604d;padding:14px 15px;border-radius:10px;margin:17px 0 21px}
+.summary.restrict{background:#fff6e9;color:#916022}
+.summary.deny{background:#fff2ee;color:#a73e31}
+.summary p{font-size:12px;margin-top:5px;line-height:1.7}
+.summary strong{font-size:14px;font-weight:600}
+.summary .row{gap:8px}
+.summary .dot{width:7px;height:7px}
+.label{gap:7px}
+.label svg{width:17px;height:17px}
+.label.red svg{color:#c75a4b}
+.label.green svg{color:#12865e}
+.num{font-size:12px;font-weight:500;color:var(--dim);background:#f0f4f2;border-radius:6px;padding:1px 6px}
+.check{cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12px;color:#41564f}
+.check input{margin:0;width:15px;height:15px;accent-color:var(--green);cursor:pointer}
+.desc{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.7}
+.tags{border:1px solid #d3dfd9;border-radius:9px;margin:11px 0 0;padding:7px 8px 7px 11px;gap:6px;flex-wrap:wrap}
+.tags input{font:13px var(--mono);height:26px;flex:1 1 100px}
+.tiny{width:26px;height:26px;font-size:16px;background:#f0f5f2;color:#476159;border-radius:6px}
+.tiny svg{width:15px;height:15px}
+.token{font:12px/1.3 var(--mono);padding:4px 5px 4px 8px;gap:3px;max-width:100%;overflow-wrap:anywhere;border-radius:5px;background:var(--rose);color:var(--red)}
+#whiteTags .token{background:var(--mint);color:var(--green)}
+.token button{height:17px;width:17px;flex-shrink:0;border-radius:5px}
+.token button:hover{background:#0001}
+.token svg{width:12px;height:12px}
+.section{margin-top:22px}
+.priority{font-size:11px;font-weight:500;color:var(--green);background:var(--mint);padding:2px 7px;border-radius:5px}
+.note{margin:17px 0 0;font-size:12px;line-height:1.7;color:var(--dim);display:flex;gap:6px}
+.note svg{width:15px;height:15px;margin-top:3px}
+.error{font-size:12px;color:var(--red);margin-top:6px}
+.preview{border-radius:8px;background:var(--soft);padding:12px;font-size:12px;margin:14px 0 0;overflow-wrap:anywhere}
+.preview p{margin-top:5px}
+.actions{border-top:1px solid #e8eeeb;padding-top:18px;margin-top:21px;gap:10px}
+.actions .primary{flex:1}
+#jump{display:none}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#19362e;color:white;border-radius:9px;padding:11px 20px;font-size:13px;box-shadow:0 5px 18px #143d2c25;white-space:nowrap;z-index:20}
+@media(min-width:1450px){.hero{margin:44px 0 28px}.outbody{min-height:301px}}
+@media(max-width:1120px){.wrap{width:94%}.grid,.left{gap:15px}.command,.policy{padding:19px}.grid{grid-template-columns:minmax(0,1fr) 328px}.outbody{padding:18px}.quick{gap:5px}.chip{padding:6px 7px}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.wrap{max-width:740px}#jump{display:flex}.hero{margin:22px 0 18px}.outbody{min-height:245px}.policy{padding:22px}}
+@media(max-width:600px){.wrap{width:93%}.crumb,.demo svg,.hero .pill,.quick span,.line time{display:none}.avatar{margin-left:0;width:30px;height:30px}.brand{font-size:16px;gap:6px}.logo{width:29px}header .wrap{height:56px}.demo{font-size:11px}h1{font-size:21px}.ctx{font-size:12px;gap:6px}.ctx .pod{width:100%}.ctx i:last-of-type{display:none}.command,.policy{padding:16px}.outhead{padding:0 10px 0 15px;height:48px}.tabs{gap:16px}.tabs button{font-size:13px}.title{gap:6px}.title svg{width:18px}.title h2{font-size:15px}.pill{font-size:11px;padding:4px 7px}.outbody{padding:15px;font-size:12px}.outfoot{padding:12px 14px;font-size:11px;flex-wrap:wrap}.prompt{gap:5px;padding-left:8px;height:48px;margin:14px 0 10px}.prompt input{font-size:14px}#run{padding:0 10px;height:35px;font-size:13px}#run svg{display:none}.chip{font-size:11px}.quick{gap:6px}.bar{display:none}table{min-width:290px;font-size:11px}td,th{padding-right:5px}.tools{gap:0}.icon{width:27px}.card{border-radius:13px}#jump{padding:0 10px;font-size:12px;min-height:32px}.actions .btn{padding:0 12px}}
+</style>
+</head>
+
+
+<main class="wrap">
+<div class="hero">
+<div class="between"><div class="row"><h1>Arthas 控制窗口</h1><span class="pill"><b class="dot"></b>会话已连接</span></div><button class="btn" id="jump"><i data-i="shield"></i>命令策略</button></div>
+<div class="ctx"><span><i data-i="cluster"></i>dev</span><i>/</i><span><i data-i="layers"></i>dev-base</span><i>/</i><span class="pod"><i data-i="cube"></i> arch-audit-api-7d69cb46df-ktv2m</span></div>
+</div>
+<div class="grid">
+<div class="left">
+<section class="card command" id="control">
+<div class="between"><div class="row title"><i data-i="terminal"></i><h2>Arthas 命令</h2></div><div class="pill" id="decision" role="status"></div></div>
+<form id="form"><div class="prompt"><i data-i="chevron"></i><input id="cmd" aria-label="Arthas 命令" value="memory" placeholder="输入 Arthas 命令及参数" autocomplete="off" spellcheck="false"><button class="btn primary" id="run"><i data-i="play"></i>执行命令</button></div></form>
+<div class="quick row" id="quick"></div>
+<div class="feedback" id="reason" hidden></div>
+</section>
+<section class="card output" id="panel">
+<div class="outhead between">
+<div class="row tabs" role="tablist" aria-label="命令结果"><button role="tab" aria-selected="true" id="outputTab">执行输出</button><button role="tab" aria-selected="false" id="historyTab">执行历史 <span class="count" id="count"></span></button></div>
+<div class="row tools"><button class="icon" id="copy" title="复制输出" aria-label="复制输出"><i data-i="copy"></i></button><button class="icon" id="clear" title="清空输出" aria-label="清空输出"><i data-i="clear"></i></button><button class="icon" id="expand" title="放大窗口" aria-label="放大窗口"><i data-i="expand"></i></button></div>
+</div>
+<div class="outbody" id="out" role="tabpanel" aria-live="polite"></div>
+<div class="outfoot between"><span class="row" id="status"></span><span>模拟输出 · 未连接 JVM</span></div>
+</section>
+</div>
+<aside id="policy" class="card policy" aria-label="命令策略">
+<div class="between"><div class="row title"><i data-i="shield"></i><h2>命令策略</h2></div><button class="link" id="reset"><i data-i="reset"></i>恢复默认</button></div>
+<div id="summary" class="summary" role="status"></div>
+<div class="between"><div class="row label red"><i data-i="ban"></i><h3>黑名单</h3><span id="blackNum" class="num">0</span></div><label class="check"><input type="checkbox" id="all">禁止全部 (ALL)</label></div>
+<p class="desc">禁止执行名单中的命令。</p>
+<div class="tags" id="blackTags"><input id="black" aria-label="添加黑名单命令" placeholder="输入命令名，如 trace" autocomplete="off" spellcheck="false"><button class="tiny" id="blackAdd" aria-label="添加到黑名单" title="添加到黑名单"><i data-i="plus"></i></button></div>
+<p id="blackError" class="error" role="alert" hidden></p>
+<div class="section">
+<div class="between"><div class="row label green"><i data-i="check"></i><h3>白名单</h3><span id="whiteNum" class="num">0</span></div><span class="priority">优先级最高</span></div>
+<p class="desc">优先放行，即使黑名单包含同名命令或 ALL。</p>
+<div class="tags" id="whiteTags"><input id="white" aria-label="添加白名单命令" placeholder="输入命令名，如 jvm" autocomplete="off" spellcheck="false"><button class="tiny" id="whiteAdd" aria-label="添加到白名单" title="添加到白名单"><i data-i="plus"></i></button></div>
+<p id="whiteError" class="error" role="alert" hidden></p>
+</div>
+<div class="note"><i data-i="info"></i><span>仅匹配命令名，适用于所有参数。按回车添加，多条命令可用逗号分隔。</span></div>
+<div class="preview" id="preview" aria-live="polite" hidden></div>
+<div class="actions row"><button class="btn" id="cancel" disabled>取消修改</button><button class="btn primary" id="save" disabled>保存策略</button></div>
+</aside>
+</div>
+</main>
+<div id="toast" hidden role="status"></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const paths={
+  next:'M9 6l6 6-6 6',chevron:'M7 5l7 7-7 7',flask:'M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
+  cluster:'M8 3h8v6H8zM3 15h7v6H3zM14 15h7v6h-7zM12 9v3m-6 3v-3h12v3',
+  cube:'M12 2 3 7v10l9 5 9-5V7L12 2zM3 7l9 5 9-5M12 12v10M7 5l9 5',
+  layers:'M2 7l10-5 10 5-10 5L2 7zm0 5 10 5 10-5M2 17l10 5 10-5',
+  terminal:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2zM6 9l3 3-3 3m6 0h5',
+  play:'M6 4v16l13-8z',shield:'M12 2q5 3 9 3v6q0 7-9 11-9-4-9-11V5q4 0 9-3zM8 12l3 3 5-6',
+  reset:'M3 4v6h6m-6 0a9 9 0 1 1 2 8',ban:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0zM5 5l14 14',
+  check:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0zM7.5 12l3 3 6-6',info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0zM12 11v5m0-9v.5',
+  plus:'M12 5v14M5 12h14',x:'M6 6l12 12M6 18 18 6',
+  copy:'M9 9h12v12H9zM15 6V3H3v12h3',clear:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',shrink:'M9 3v6H3m12-6v6h6m0 6h-6v6m-6 0v-6H3'
+};
+const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
+document.querySelectorAll('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i));
+const esc=str=>String(str).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+let timer;
+function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2300)}
+const blank=()=>({black:[],white:[]}), sides=['black','white'];
+let saved=structuredClone(parent.commandPolicyDemo()),draft=structuredClone(saved);
+const clone=p=>({black:[...p.black],white:[...p.white]});
+const validName=/^[a-z][a-z0-9_-]*$/;
+const nameOf=cmd=>cmd.trim().split(/\s+/)[0].toLowerCase();
+function decide(cmd,p){
+  const key=nameOf(cmd);
+  if(!key)return {ok:false,why:'等待输入',type:'empty'};
+  if(!validName.test(key)||key==='all')return {ok:false,why:'请检查命令名',type:'invalid'};
+  if(p.white.includes(key))return {ok:true,why:'白名单放行'};
+  if(p.black.includes('ALL'))return {ok:false,why:'黑名单 ALL'};
+  if(p.black.includes(key))return {ok:false,why:'命中黑名单'};
+  return {ok:true,why:'默认放行'};
+}
+const presets=['jvm','memory','dashboard -n 1','thread -n 3','sysprop','help'];
+function updateCmd(){
+  let cmd=$('cmd').value.trim(),d=decide(cmd,saved);
+  $('decision').className='pill '+(d.type?'neutral':d.ok?'':'bad');
+  $('decision').innerHTML=icon(d.type?'info':d.ok?'check':'ban')+(d.type?d.why:(d.ok?'允许执行':'禁止执行')+' · '+d.why);
+  $('run').disabled=!d.ok;
+  $('reason').hidden=d.ok||!!d.type;
+  $('reason').textContent='当前策略已拦截 '+nameOf(cmd)+'。可在白名单中添加该命令并保存策略。';
+  $('quick').innerHTML='<span>常用命令</span>'+presets.map((s,i)=>{
+    const r=decide(s,saved);
+    return '<button data-index="'+i+'" class="chip '+(!r.ok?'block':cmd===s?'on':'')+'" title="填入命令 · '+r.why+'">'+(r.ok?'':icon('ban'))+s+'</button>';
+  }).join('');
+  updateDraft();
+}
+function fill(s){$('cmd').value=s;updateCmd();$('cmd').focus()}
+$('quick').onclick=e=>{const b=e.target.closest('button');if(b)fill(presets[b.dataset.index])};
+$('cmd').oninput=updateCmd;
+$('jump').onclick=()=>{$('policy').scrollIntoView({behavior:'smooth'})};
+function showTags(){
+  for(const side of sides){
+    const box=$(side+'Tags');
+    box.querySelectorAll('.token').forEach(n=>n.remove());
+    draft[side].forEach((key,i)=>{
+      const el=document.createElement('span');el.className='token';el.textContent=key;
+      const btn=document.createElement('button');btn.type='button';btn.setAttribute('aria-label','移除 '+key);btn.innerHTML=icon('x');
+      btn.onclick=()=>{draft[side].splice(i,1);showTags();$(side).focus()};
+      el.append(btn);box.insertBefore(el,$(side));
+    });
+    $(side+'Num').textContent=draft[side].length;
+    $(side).placeholder=draft[side].length?'继续添加':'输入命令名，如 '+(side==='black'?'trace':'jvm');
+  }
+  $('all').checked=draft.black.includes('ALL');updateDraft();
+}
+function values(side){
+  const raw=$(side).value.trim().toLowerCase();
+  if(!raw)return {items:[]};
+  const list=raw.split(/[,，、\n]+/).map(s=>s.trim()).filter(Boolean);
+  if(!list.length||list.some(s=>!validName.test(s)))return {error:'仅填写命令名，例如 thread。多条请用逗号分隔。'};
+  if(side==='white'&&list.includes('all'))return {error:'ALL 仅用于黑名单，白名单请填写具体命令名。'};
+  return {items:list.map(s=>s==='all'?'ALL':s)};
+}
+function add(side){
+  const r=values(side);
+  if(r.error||!r.items.length){$(side).focus();updateDraft();return}
+  const old=draft[side].length;draft[side]=[...new Set(draft[side].concat(r.items))];
+  if(draft[side].length===old)toast('命令已在名单中');
+  $(side).value='';showTags();$(side).focus();
+}
+for(const side of sides){
+  $(side+'Add').onclick=()=>add(side);
+  $(side).oninput=updateDraft;
+  $(side).onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'){e.preventDefault();add(side)}};
+  $(side).onpaste=e=>{
+    const t=e.clipboardData.getData('text');
+    if(/[\r\n]/.test(t)){e.preventDefault();$(side).setRangeText(t.replace(/[\r\n]+/g,','),$(side).selectionStart,$(side).selectionEnd,'end');updateDraft()}
+  };
+}
+$('all').onchange=e=>{draft.black=draft.black.filter(k=>k!=='ALL');if(e.target.checked)draft.black.unshift('ALL');showTags()};
+function describe(p){
+  const n=p.white.length;
+  const count=p.black.filter(k=>!p.white.includes(k)).length;
+  if(p.black.includes('ALL'))return n?['仅放行白名单','仅允许白名单中的 '+n+' 个命令，其余命令全部禁止。','restrict']:['全部禁止','黑名单 ALL 已覆盖所有命令。可通过白名单单独放行。','deny'];
+  if(count)return ['部分禁止','禁止 '+count+' 个命令，其余命令默认放行。','restrict'];
+  return ['全部放行',n?'白名单优先，其他未被禁止的命令也可执行。':'黑白名单均为空，默认允许执行所有 Arthas 命令。',''];
+}
+function updateDraft(){
+  let p=clone(draft),invalid=false,typing=false;
+  for(const side of sides){
+    const r=values(side),err=$(side+'Error');
+    err.hidden=!r.error;err.textContent=r.error||'';
+    $(side+'Add').disabled=!$(side).value.trim();
+    typing=typing||!!$(side).value.trim();
+    if(r.error)invalid=true;else p[side]=[...new Set([...p[side],...r.items])];
+  }
+  const changed=sides.some(k=>p[k].length!==saved[k].length||p[k].some(v=>!saved[k].includes(v)));
+  const dirty=changed||invalid||typing;
+  $('save').disabled=invalid||!changed;
+  $('cancel').disabled=!dirty&&JSON.stringify(saved)===JSON.stringify(draft);
+  $('reset').disabled=!typing&&!draft.white.length&&!draft.black.length;
+  const [name,detail,tone]=describe(saved);
+  $('summary').className='summary '+tone;
+  $('summary').innerHTML='<div class="row"><span class="dot"></span><strong>当前生效 · '+name+'</strong></div><p>'+detail+'</p>';
+  $('preview').hidden=!dirty;
+  if(dirty){
+    const [next,summary]=describe(p),cmd=$('cmd').value.trim(),result=decide(cmd,p);
+    const conflict=p.white.filter(key=>p.black.includes(key));
+    $('preview').innerHTML=invalid?'修改尚未生效，请检查名单格式。':'<strong>保存后 · '+next+'</strong><p>'+summary+'</p>'+
+    (conflict.length?'<p>'+esc(conflict.join('、'))+' 同时在两份名单中，按白名单放行。</p>':'')+
+    (result.type?'':'<p>当前输入 <code>'+esc(nameOf(cmd))+'</code> 将'+(result.ok?'放行':'被拦截')+'（'+result.why+'）</p>');
+  }
+  return p;
+}
+function loadDraft(p){draft=clone(p);for(const k of sides)$(k).value='';showTags()}
+$('save').onclick=()=>{
+  const next=updateDraft();if($('save').disabled)return;
+  saved=next;parent.saveCommandDemo(saved);loadDraft(saved);updateCmd();toast('命令策略已在本页生效');
+  if(innerWidth<=900)$('control').scrollIntoView({behavior:'smooth',block:'start'});
+};
+$('reset').onclick=()=>{loadDraft(blank());toast($('save').disabled?'已恢复默认':'请保存策略以恢复默认放行')};
+$('cancel').onclick=()=>{loadDraft(saved);toast('已取消修改')};
+const memory=[['heap','384M','512M','1024M',37.5],['nonheap','156M','172M','-','-'],['metaspace','98M','104M','256M',38.28],['direct','24M','24M','-','-'],['mapped','0K','0K','-','-']];
+const samples={
+  'jvm':'RUNTIME\n JAVA_VERSION       21.0.3\n JVM_NAME           OpenJDK 64-Bit Server VM\n PID                1\n\nTHREADS\n COUNT              86\n DAEMON_COUNT       74',
+  'dashboard -n 1':'ID   NAME                    STATE           CPU%\n42   http-nio-8080-exec-1    RUNNABLE        3.20\n18   pool-1-thread-2         WAITING         0.60\n 1   main                    RUNNABLE        0.10\n\nHeap   384M / 1024M     Threads   86',
+  'thread -n 3':'"http-nio-8080-exec-1"  Id=42  cpuUsage=3.20%  RUNNABLE\n  at java.base/sun.nio.ch.Net.poll(Native Method)\n"pool-1-thread-2"       Id=18  cpuUsage=0.60%  WAITING\n  at java.base/jdk.internal.misc.Unsafe.park(Native Method)\n"main"                  Id=1   cpuUsage=0.10%  RUNNABLE',
+  'sysprop':'KEY                    VALUE\njava.version           21.0.3\njava.vm.name           OpenJDK 64-Bit Server VM\nos.name                Linux\nos.arch                amd64\nfile.encoding          UTF-8',
+  'help':'命令示例\n  jvm             查看 JVM 信息\n  memory          查看内存用量\n  dashboard       查看实时面板\n  thread          查看线程信息\n  sysprop         查看系统属性\n\n也可直接输入其他 Arthas 命令。'
+};
+let records=[{cmd:'memory',why:'默认放行',time:'09:06:35'}],current=records[0],historyOpen=false;
+function resultHtml(s){
+  if(s==='memory')return '<table><thead><tr>'+['Memory','used','total','max','usage'].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+memory.map(row=>'<tr>'+row.map((v,i)=>'<td>'+(i!==4?v:v==='-'?'<span class="bar"></span>–':'<span class="bar"><i style="width:'+v+'%"></i></span>'+v.toFixed(2)+'%')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  return '<pre>'+esc(Object.hasOwn(samples,s)?samples[s]:'已通过命令策略检查。\n原型仅模拟放行结果，未验证命令语法或执行实际操作。')+'</pre>';
+}
+function render(){
+  $('count').textContent=records.length;
+  $('outputTab').setAttribute('aria-selected',String(!historyOpen));
+  $('historyTab').setAttribute('aria-selected',String(historyOpen));
+  $('copy').hidden=$('clear').hidden=historyOpen;
+  $('copy').disabled=$('clear').disabled=!current;
+  const out=$('out');
+  if(historyOpen){
+    out.innerHTML=records.map((r,i)=>'<div class="between hist"><div style="min-width:0"><code>'+esc(r.cmd)+'</code><small>'+r.time+' · '+r.why+'</small></div><button data-id="'+i+'">重新填入</button></div>').join('');
+    $('status').textContent='本页共 '+records.length+' 条记录';
+  }else if(current){
+    out.innerHTML='<div class="line"><span><em>[arthas@1]$</em> '+esc(current.cmd)+'</span><time>'+current.time+'</time></div>'+resultHtml(current.cmd)+'<div class="cursor">[arthas@1]$</div>';
+    $('status').innerHTML='<span class="row ok"><b class="dot"></b>上次已放行</span> · '+current.why;
+  }else{out.innerHTML='<p class="empty">等待执行命令</p>';$('status').textContent='输出已清空'}
+  out.scrollTop=0;
+}
+$('form').onsubmit=e=>{
+  e.preventDefault();const cmd=$('cmd').value.trim(),r=decide(cmd,saved);if(!r.ok)return;
+  current={cmd,why:r.why,time:new Date().toTimeString().slice(0,8)};
+  parent.recordCommandDemo(nameOf(cmd));records.unshift(current);historyOpen=false;render()
+};
+$('outputTab').onclick=()=>{historyOpen=false;render()};
+$('historyTab').onclick=()=>{historyOpen=true;render()};
+$('out').onclick=e=>{const b=e.target.closest('button[data-id]');if(b){expand(false);fill(records[b.dataset.id].cmd);toast('已填入命令，按当前策略重新检查')}};
+$('clear').onclick=()=>{current=null;render()};
+$('copy').onclick=async()=>{
+  const s=$('out').innerText;
+  try{await navigator.clipboard.writeText(s);toast('已复制输出')}catch{
+    const selection=getSelection(),range=document.createRange();range.selectNodeContents($('out'));selection.removeAllRanges();selection.addRange(range);
+    if(document.execCommand('copy')){selection.removeAllRanges();toast('已复制输出')}else toast('已选中输出，请手动复制');
+  }
+};
+function expand(on){
+  $('panel').classList.toggle('expanded',on);$('expand').innerHTML=icon(on?'shrink':'expand');$('expand').title=on?'还原窗口':'放大窗口';$('expand').setAttribute('aria-label',$('expand').title);
+  for(const id of ['control','policy','jump'])$(id).inert=on;
+}
+$('expand').onclick=()=>expand(!$('panel').classList.contains('expanded'));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')expand(false)});
+showTags();updateCmd();render();
+const caps=parent.consoleDemoAccess();
+if(!caps.manage){$('policy').inert=true;$('policy').querySelector('h2').textContent+=' · 只读';}
+if(!caps.execute){$('control').inert=true;$('run').disabled=true;$('decision').textContent='当前不可执行';$('out').textContent='等待授权的活动会话';$('status').textContent='不可执行';$('count').textContent='0';records=[];current=null;}
+if(!caps.active)document.querySelector('.hero .pill').textContent='会话已结束';
+document.querySelector('.pod').textContent=caps.pod;
+new ResizeObserver(()=>{if(frameElement)frameElement.style.height=(document.querySelector('main').offsetHeight+80)+'px'}).observe(document.querySelector('main'));
+</script>
+
+</template>
 </body>
 </html>
