@@ -1714,6 +1714,16 @@
           "risk": "敏感",
           "rule": "授权集群与命名空间",
           "status": "新增路由"
+        },
+        {
+          "action": "U",
+          "code": "diagnosis.java-runtime.console.policy.manage",
+          "label": "管理 Arthas 命令策略",
+          "method": "POST",
+          "path": "/api/v1/diagnostics/java/sessions/{id}/console-policy",
+          "risk": "敏感",
+          "rule": "授权集群与命名空间",
+          "status": "新增路由"
         }
       ]
     }

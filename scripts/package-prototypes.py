@@ -16,6 +16,7 @@ DOCS = ROOT / "docx"
 # against the application where the corresponding rules are implemented.
 SOURCES = {
     "portal-ui": [
+        ("API 接口文档与启停控制", "api/internal/apidocs/handler.go"),
         ("诊断助手与对话交互", "web/src/views/diagnosis/agent-drawer.ts"),
         ("导航随路由和授权变化", "web/src/domain/portal-navigation.ts"),
         ("登录默认本地账号，LDAP 由复选框选择", "web/src/components/states.ts#L25-L30"),
@@ -27,6 +28,8 @@ SOURCES = {
         ("Java Runtime 实例、总览及历史", "web/src/views/diagnosis/java-runtime.ts"),
         ("JVM 命名空间权限与操作审计", "api/internal/portal/java_runtime_scope.go"),
         ("Arthas 镜像清单、发布与回滚", "web/src/views/diagnosis/java-runtime-images.ts"),
+        ("Arthas 控制窗口与命令策略", "web/src/views/diagnosis/java-console.ts"),
+        ("命令匹配和单条输入校验", "api/internal/diagnosis/javaruntime/console_policy.go"),
         ("四步向导、工作台与证据操作", "web/src/views/diagnosis/java-runtime-sessions.ts"),
     ],
     "operations-knowledge": [
@@ -94,7 +97,8 @@ def local_target(source, href):
 
 def source_bundle(entry):
     index = Index((DOCS / entry).read_text(encoding="utf-8"))
-    views = [[local_target(entry, href), label] for href, label in index.links]
+    # Indexes also link to deployment notes. Only local HTML scenes are navigable offline.
+    views = [[target, label] for href, label in index.links if (target := local_target(entry, href))]
     pages = {}
 
     def read_page(target):

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/abchw517/kube-aiops/api/internal/apidocs"
 	"github.com/abchw517/kube-aiops/api/internal/config"
 	"github.com/abchw517/kube-aiops/api/internal/httpapi"
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
@@ -182,6 +183,13 @@ func Run() {
 	if managed != nil || os.Getenv("HOLMES_BINDINGS_FILE") != "" {
 		writeTimeout = max(writeTimeout, 55*time.Second)
 	}
+	handler, err = apidocs.Wrap(handler, cfg.APIDocsEnabled)
+	if err != nil {
+		logger.Error("API documentation setup failed", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("API documentation configured", "enabled", cfg.APIDocsEnabled, "path", "/apidox")
+
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           handler,

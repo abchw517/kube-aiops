@@ -37,3 +37,22 @@ func TestLoadRejectsUnsupportedSecurityMode(t *testing.T) {
 		t.Fatal("expected unsupported SECURITY_MODE rejection")
 	}
 }
+
+func TestAPIDocsEnabledConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		value   string
+		enabled bool
+		invalid bool
+	}{
+		{"", true, false}, {"true", true, false}, {"false", false, false}, {" FALSE ", false, false}, {"flase", false, true}, {"0", false, true},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			t.Setenv("SECURITY_MODE", "development")
+			t.Setenv("API_DOCS_ENABLED", tc.value)
+			cfg, err := Load()
+			if (err != nil) != tc.invalid || (!tc.invalid && cfg.APIDocsEnabled != tc.enabled) {
+				t.Fatalf("value %q: enabled=%t error=%v", tc.value, cfg.APIDocsEnabled, err)
+			}
+		})
+	}
+}

@@ -111,6 +111,7 @@ const catalogs = {
   "business-lines": [{ id: "yunfan", name: "云帆" }, { id: "platform", name: "平台" }],
 };
 
+let javaConsolePolicy = { blacklist: [], whitelist: [], revision: 0 };
 let javaHeapPath = { path: "/tmp/dump.hprof", revision: 0 };
 let javaHeap;
 let javaRuntimeMode = "";
@@ -346,12 +347,25 @@ async function javaRuntime(request, response, url) {
     }
     return json(response, 200, {
       items: javaHeap ? [javaHeap] : [], defaultPath: javaHeapPath.path, canCreate: allowed, canDownload: allowed, canConsole: allowed,
+      consolePolicy: javaConsolePolicy, canEditConsolePolicy: allowed,
     });
+  }
+  if (path === `sessions/${javaSessionID}/console-policy` && request.method === "POST") {
+    if (javaRuntimeMode !== "write") return json(response, 403, {});
+    const body = await readIncidentBody(request);
+    if (body.revision !== javaConsolePolicy.revision) return json(response, 409, {error:{code:"JAVA_RUNTIME_POLICY_CHANGED"}});
+    javaConsolePolicy = { ...body, revision: body.revision + 1 };
+    return json(response, 200, javaConsolePolicy);
   }
   if (path === `sessions/${javaSessionID}/console` && request.method === "POST") {
     const body = await readIncidentBody(request);
-    if (javaRuntimeMode !== "write" || body.command !== "memory") return json(response, 400, {});
-    return json(response, 200, { output: "Arthas memory fixture" });
+    if (javaRuntimeMode !== "write") return json(response, 403, {});
+    const name = body.command.trim().split(/\s+/)[0].toLowerCase();
+    const white = javaConsolePolicy.whitelist.includes(name);
+    if (!white && (javaConsolePolicy.blacklist.includes("ALL") || javaConsolePolicy.blacklist.includes(name))) {
+      return json(response, 403, {error:{code:"CONSOLE_COMMAND_DENIED"}});
+    }
+    return json(response, 200, { output: `Arthas ${body.command} fixture`, decision: white ? "whitelist" : "default" });
   }
   if (/^sessions\/[0-9a-f]{32}\/evidence$/.test(path)) {
     const items = path === `sessions/${javaSessionID}/evidence` && javaEvidenceCollected

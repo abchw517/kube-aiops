@@ -101,3 +101,11 @@ bindPagination(host, () => state, async (page, size) => {
 同步 page-registry、portal-navigation、app 路由与 aiops-workspace.html。真实配置状态、操作结果由 API 返回。
 
 维护 deliveryParams 与 deliveryReturn 的字段白名单。用浏览器验证路由回跳和表单失效状态。
+
+## API 接口文档
+
+- 配置：API_DOCS_ENABLED 默认 true、严格布尔解析、显式 Deployment env。
+- 服务端：嵌入契约、页面、样式和脚本，集中启停、限制方法及缓存，保留业务处理链。
+- Gateway：增加 /apidox 前缀路由；指标和健康检查仍不进入外部入口。
+- 页面：契约与权限目录去重检索、参数详情、示例及下载；生成同源离线交互原型。
+- 发布：更新客户端契约指纹、部署手册、测试及 CI 冒烟。修改契约或页面后执行 `python3 scripts/generate-apidox-prototype.py`（需要 PyYAML）。

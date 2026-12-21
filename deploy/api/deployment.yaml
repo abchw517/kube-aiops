@@ -39,6 +39,8 @@ spec:
               value: production
             - name: HTTP_ADDR
               value: ":8080"
+            - name: API_DOCS_ENABLED
+              value: "true"
             - name: READY_TIMEOUT
               value: "3s"
           securityContext:

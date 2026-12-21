@@ -91,6 +91,26 @@ try {
   await until("document.querySelector('[data-session-evidence-list]').innerText.includes('当前线程数')");
   assert.equal(await evaluate("document.querySelector('[data-session-evidence-list]').textContent.includes('discard-this-value')"), false);
   assert.equal(await evaluate("Boolean(document.querySelector('[data-session-output] script') || window.badOutput)"), false);
+  await until("document.querySelector('#jc-run')?.disabled === false");
+  await evaluate("document.querySelector('#jc-all').click(); document.querySelector('#jc-save').click()");
+  await until("document.querySelector('#jc-summary').textContent.includes('全部禁止') && document.querySelector('#jc-run').disabled");
+  await evaluate(`(() => {
+    const input = document.querySelector("#jc-white");
+    input.value = "thread";
+    input.dispatchEvent(new Event("input"));
+    document.querySelector("#jc-save").click();
+  })()`);
+  await until("document.querySelector('#jc-summary').textContent.includes('仅放行白名单')");
+  await evaluate(`(() => {
+    const cmd = document.querySelector("#jc-cmd");
+    cmd.value = "thread -n 12";
+    cmd.dispatchEvent(new Event("input"));
+    document.querySelector("#jc-run").click();
+  })()`);
+  await until("document.querySelector('#jc-out').textContent.includes('thread console fixture') && document.querySelector('#jc-status').textContent.includes('白名单')");
+  await evaluate("document.querySelector('#jc-reset').click(); document.querySelector('#jc-save').click()");
+  await until("document.querySelector('#jc-summary').textContent.includes('全部放行')");
+  console.log("PASS Browser → Portal API → SQLite console policy and authenticated fixture transport");
   await evaluate("window.confirm = () => true; document.querySelector('[data-session-action=end]').click()");
   await until("document.querySelector('[data-session-detail] strong')?.textContent === '已停止'");
   const stoppedSession = await evaluate("new URLSearchParams(location.hash.split('?')[1]).get('session')");

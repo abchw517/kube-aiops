@@ -2804,13 +2804,29 @@ async function assertJavaRuntimeWorkspace(cdp) {
     form.requestSubmit();
   })()`);
   await assertDOM(cdp, 'document.querySelector("[data-heap-files] a[download]")?.download === "browser.hprof"', "Ready heap did not expose its download link");
-  await click("[data-java-console] summary");
+  await assertDOM(cdp, 'document.querySelector("[data-java-console] details")?.open && !document.querySelector("#jc-run").disabled', "Console did not open with an empty policy");
   await run(`(() => {
     const form = document.querySelector("[data-console-form]");
     form.elements.command.value = "memory";
     form.requestSubmit();
   })()`);
   await assertText(cdp, text => text.includes("Arthas memory fixture"), "Arthas console did not show output");
+  await click("#jc-all");
+  await assertDOM(cdp, '!document.querySelector("#jc-run").disabled && document.querySelector("#jc-preview").textContent.includes("全部禁止")', "Draft affected execution");
+  await click("#jc-save");
+  await assertDOM(cdp, 'document.querySelector("#jc-run").disabled && document.querySelector("#jc-summary").textContent.includes("全部禁止")', "ALL did not block memory");
+  await run(`(() => {
+    const input = document.querySelector("#jc-white");
+    input.value = "memory,thread";
+    input.dispatchEvent(new Event("input"));
+  })()`);
+  await click("#jc-save");
+  await assertDOM(cdp, '!document.querySelector("#jc-run").disabled && document.querySelector("#jc-decision").textContent.includes("白名单")', "Whitelist did not override ALL");
+  await click("#jc-historyTab");
+  await click("#jc-out button");
+  await click("#jc-reset");
+  await click("#jc-save");
+  await assertDOM(cdp, 'document.querySelector("#jc-summary").textContent.includes("全部放行")', "Default policy did not reset");
   await click("[data-heap-policy]");
   await assertDOM(cdp, 'document.querySelector("[data-heap-path-editor] [name=path]")?.value === "/tmp/dump.hprof"', "Policy did not open scoped heap path tab");
   await run(`(() => {

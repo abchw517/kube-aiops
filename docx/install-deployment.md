@@ -160,7 +160,7 @@ printf '%s\n' "$api_image" "$web_image"
 | 清单 | 用途 |
 | --- | --- |
 | [API Deployment](../deploy/api/deployment.yaml)、[Service](../deploy/api/service.yaml) | API 工作负载和 TCP 8080 ClusterIP Service |
-| [API HTTPRoute](../deploy/api/httproute.yaml)、[NetworkPolicy](../deploy/api/networkpolicy.yaml) | `/api/v1` 路由。API 入站允许指定 Gateway 代理和同命名空间 Web Pod |
+| [API HTTPRoute](../deploy/api/httproute.yaml)、[NetworkPolicy](../deploy/api/networkpolicy.yaml) | `/api/v1`、`/apidox` 路由。API 入站允许指定 Gateway 代理和同命名空间 Web Pod |
 | [Web Deployment](../deploy/web/deployment.yaml)、[Service](../deploy/web/service.yaml) | Web 工作负载和 TCP 8080 ClusterIP Service |
 | [Web HTTPRoute](../deploy/web/httproute.yaml)、[NetworkPolicy](../deploy/web/networkpolicy.yaml) | `/` 路由。Web 入站允许指定 Gateway 代理，出站允许 API TCP 8080 和集群 DNS |
 
@@ -407,7 +407,7 @@ API 和 Web 应各自就绪，PVC 为 `Bound`。若 API 在启动时退出，核
           kubernetes.io/metadata.name: kube-aiops-system
 ```
 
-按环境将 `portal_host` 解析到 Gateway 地址。两个 HTTPRoute 使用同一个域名和 HTTPS listener。API 路由将 `/api/v1` 转发到 API Service，Web 路由将 `/` 转发到 Web Service。
+按环境将 `portal_host` 解析到 Gateway 地址。两个 HTTPRoute 使用同一个域名和 HTTPS listener。API 路由将 `/api/v1` 和 `/apidox` 转发到 API Service，Web 路由将 `/` 转发到 Web Service。
 
 将 [API](../deploy/api) 和 [Web](../deploy/web) 的 HTTPRoute 与 NetworkPolicy 复制到本次发布目录。
 
@@ -1077,7 +1077,7 @@ kubectl -n holmes-pilot exec deployment/holmes-pilot-holmes -- \
 
 ### 采集 Java 运行时指标
 
-从 Secret 注入独立的 `JAVA_RUNTIME_METRICS_TOKEN`，使用 32–256 个可打印 ASCII 字符。Prometheus 使用同一密钥的挂载文件抓取内部 Service。公网 HTTPRoute 只转发 `/api/v1`，部署时保持指标路径不进入公网路由。应在集群内限制指标采集到可信网络，按部署条件使用受控 TLS 链路。
+从 Secret 注入独立的 `JAVA_RUNTIME_METRICS_TOKEN`，使用 32–256 个可打印 ASCII 字符。Prometheus 使用同一密钥的挂载文件抓取内部 Service。公网 HTTPRoute 只转发 `/api/v1` 和 `/apidox`，部署时保持指标路径不进入公网路由。应在集群内限制指标采集到可信网络，按部署条件使用受控 TLS 链路。
 
 ```yaml
 scrape_configs:
@@ -1364,3 +1364,41 @@ export KUBE_AIOPS_S3_FILE=/run/secrets/aiops/s3.json
 - 现阶段不能在浏览器中修改外部 Secret、进行主数据库迁移或归档恢复；厂商 MCP 实际联通、企微群聊 @、WebSocket 推送、主数据多实例一致性及生产外发需另行验收。
 - 建议先升级 API，再发布 Web。新版列表使用 `origin` 与 `counts`，新版权限菜单依赖 `/api/v1/admin/status` 的新增能力字段。旧 API 缺少字段时，受限账号的部分入口会隐藏，旧版本还可能忽略建单来源过滤。
 - 本次无表结构迁移。页码查询使用 SQLite 的 JSON 函数和聚合 FILTER。升级后核对同命名空间不同业务线的可见总数、分页回跳、同步只读账号与管理员操作。
+
+
+## API 接口文档
+
+默认在当前平台同源地址 `https://kube-aiops.example.com/apidox` 提供交互式 OpenAPI 参考，支持搜索、筛选、请求/响应定义、权限索引、cURL 复制与契约下载。无需额外部署 Swagger 容器或访问 CDN。升级时同时应用新版 API Deployment、镜像和 [API HTTPRoute](../deploy/api/httproute.yaml)，保留部署环境实际的域名、Gateway 引用及其他配置。
+
+| 地址 | 用途 |
+|---|---|
+| `/apidox` | 文档页面（也接受末尾 /） |
+| `/apidox/openapi.yaml` | 原始 OpenAPI 3.1 YAML |
+| `/apidox/openapi.json` | 等价 JSON |
+| `/apidox/catalog.json` | 静态权限目录补充接口索引 |
+
+在 `deploy/api/deployment.yaml` 中 API 容器的 `env` 已显式定义：
+
+```yaml
+env:
+  - name: API_DOCS_ENABLED
+    value: "true"
+```
+
+改为 `value: "false"` 后滚动更新即可关闭页面、契约、权限目录和资源。未配置或空值默认 true；无效值阻止 API 启动。通过 GitOps 管理时同步修改声明式配置。手动验证示例（部署前替换实际域名）：
+
+```bash
+kubectl -n kube-aiops-system set env deployment/kube-aiops-api API_DOCS_ENABLED=false
+kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
+curl -sS -o /dev/null -w '%{http_code}\n' https://kube-aiops.example.com/apidox
+curl -sS -o /dev/null -w '%{http_code}\n' https://kube-aiops.example.com/apidox/openapi.json
+```
+
+滚动更新完成后以上文档路径均应返回 404。恢复启用：
+
+```bash
+kubectl -n kube-aiops-system set env deployment/kube-aiops-api API_DOCS_ENABLED=true
+kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
+```
+
+启停不修改现有业务接口认证、权限或 Kubernetes RBAC，不影响健康检查。启用时，能访问文档地址的客户端可读取静态接口定义，不需要登录，故公网生产环境应关闭或通过 Gateway 限制文档访问范围。文档不收集真实凭据或发起业务请求。当前契约包含部分历史接口，未完整建模的接口以权限索引标记，实际运行可用性和鉴权以服务端实现为准。健康检查与指标路径不在外部 HTTPRoute 中；可经内部 API Service 访问。

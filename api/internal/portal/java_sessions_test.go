@@ -144,6 +144,8 @@ func (lab *javaRuntimeLab) exec(w http.ResponseWriter, r *http.Request) {
 		out = "JAVA_PID 123\n"
 	case slices.Contains(args, "jvm") && lab.agent:
 		out = "JVM lab sample <script>window.badOutput = true</script>\nRUNTIME\n INPUT-ARGUMENTS   -Dsample=discard-this-value\n\n\x1b[1mTHREAD\x1b[0m\n COUNT   12\n PEAK-COUNT   20\n"
+	case slices.Contains(args, "thread -n 12") && lab.agent:
+		out = "thread console fixture"
 	case slices.Contains(args, "memory") && lab.agent:
 		out = "heap console fixture"
 	case slices.Contains(args, "heapdump --live /tmp/lab-test.hprof") && lab.agent:
@@ -667,7 +669,25 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	if output := request(http.MethodPost, path+"/console", `{"command":"memory"}`, origin, http.StatusOK); !bytes.Contains(output, []byte("heap console fixture")) {
 		t.Fatalf("incorrect console output: %s", output)
 	}
-	request(http.MethodPost, path+"/console", `{"command":"heapdump /tmp/disallowed.hprof"}`, origin, http.StatusBadRequest)
+	consolePolicy := path + "/console-policy"
+	if resp := request(http.MethodGet, heaps, "", origin, 200); !bytes.Contains(resp, []byte(`"blacklist":[]`)) || !bytes.Contains(resp, []byte(`"canEditConsolePolicy":true`)) {
+		t.Fatalf("default console policy: %s", resp)
+	}
+	request(http.MethodPost, path+"/console", `{"command":"thread -n 12"}`, origin, 200)
+	request(http.MethodPost, path+"/console", `{"command":"thread -n 12; stop"}`, origin, 400)
+	request(http.MethodPost, consolePolicy, `{"blacklist":[],"whitelist":["ALL"],"revision":0}`, origin, 400)
+	request(http.MethodPost, consolePolicy, `{"blacklist":["ALL"],"whitelist":[],"revision":0}`, origin, 200)
+	request(http.MethodPost, consolePolicy, `{"blacklist":[],"whitelist":[],"revision":0}`, origin, 409)
+	if resp := request(http.MethodPost, path+"/console", `{"command":"memory"}`, origin, 403); !bytes.Contains(resp, []byte("CONSOLE_COMMAND_DENIED")) {
+		t.Fatalf("denial: %s", resp)
+	}
+	request(http.MethodPost, consolePolicy, `{"blacklist":["ALL","THREAD"],"whitelist":["thread"],"revision":1}`, origin, 200)
+	if resp := request(http.MethodPost, path+"/console", `{"command":"thread -n 12"}`, origin, 200); !bytes.Contains(resp, []byte("thread console fixture")) || !bytes.Contains(resp, []byte("whitelist")) {
+		t.Fatalf("whitelist: %s", resp)
+	}
+	request(http.MethodPost, path+"/console", `{"command":"heapdump /tmp/disallowed.hprof"}`, origin, 403)
+	request(http.MethodPost, consolePolicy, `{"blacklist":[],"whitelist":[],"revision":2}`, origin, 200)
+	request(http.MethodPost, path+"/console", `{"command":"memory"}`, origin, 200)
 	persisted, err := store.GetJavaRuntimeSession(ctx, s.ID, "local:admin")
 	if err != nil || !persisted.Authenticated || persisted.Executor == nil || persisted.Executor.Revision != 5 || persisted.Executor.Subject != "system:serviceaccount:diagnostics:runtime" {
 		t.Fatalf("expected pinned console executor: %v, %v", persisted.Executor, err)
@@ -828,6 +848,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(http.MethodGet, javaSessionsPath+"/"+otherSession.ID, "", origin, http.StatusNotFound)
+	request(http.MethodPost, javaSessionsPath+"/"+otherSession.ID+"/console-policy", `{"blacklist":[],"whitelist":[],"revision":0}`, origin, http.StatusNotFound)
 	request(http.MethodGet, javaSessionsPath+"/"+otherSession.ID+"/evidence", "", origin, http.StatusNotFound)
 	request(http.MethodPost, javaSessionsPath+"/"+otherSession.ID+"/investigate", investigationBody, origin, http.StatusNotFound)
 	request(http.MethodPost, javaSessionsPath+"/"+otherSession.ID+"/cancel", "", origin, http.StatusNotFound)
@@ -849,6 +870,10 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	const operations = "/api/v1/diagnostics/java/operations?cluster=local&namespace=orders"
 	var operationHistory struct {
 		Items []javaOperation `json:"items"`
+	}
+	consoleAudit := request(http.MethodGet, operations+"&action="+url.QueryEscape("执行控制窗口命令"), "", origin, http.StatusOK)
+	if !bytes.Contains(consoleAudit, []byte(`"result":"拒绝"`)) || !bytes.Contains(consoleAudit, []byte(`"command":"thread"`)) || bytes.Contains(consoleAudit, []byte("disallowed.hprof")) {
+		t.Fatalf("expected redacted console audit: %s", consoleAudit)
 	}
 	response := request(http.MethodGet, operations+"&action="+url.QueryEscape("执行命令"), "", origin, http.StatusOK)
 	if err := json.Unmarshal(response, &operationHistory); err != nil || !slices.ContainsFunc(operationHistory.Items, func(item javaOperation) bool {

@@ -356,6 +356,10 @@ func Open(path string) (*Store, error) {
         );
         CREATE TABLE IF NOT EXISTS java_session_ttl_version (id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
         INSERT OR IGNORE INTO java_session_ttl_version(id,revision) VALUES(1,0);
+        CREATE TABLE IF NOT EXISTS java_console_policies (
+            cluster TEXT NOT NULL, namespace TEXT NOT NULL, blacklist TEXT NOT NULL, whitelist TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK(revision > 0), PRIMARY KEY(cluster,namespace)
+        );
         CREATE TABLE IF NOT EXISTS java_heap_paths (
             cluster TEXT NOT NULL, namespace TEXT NOT NULL, path TEXT NOT NULL, revision INTEGER NOT NULL,
             PRIMARY KEY(cluster,namespace)

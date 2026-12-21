@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 499aa6e4 e14900dd fca7a090 cfa00571 cf99c661 996e1ed0 473d8a3f 99a23f81
+// Contract source SHA-256 groups: 36e101a5 67d1d936 27d559e6 42df2213 8e9bde5a f6155df0 e7c0b121 c127ef0a
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -65,6 +65,14 @@ export interface JavaHeapList {
   "canCreate": boolean;
   "canDownload": boolean;
   "canConsole": boolean;
+  "canEditConsolePolicy": boolean;
+  "consolePolicy": JavaConsolePolicy;
+}
+
+export interface JavaConsolePolicy {
+  "blacklist": Array<string>;
+  "whitelist": Array<string>;
+  "revision": number;
 }
 
 export interface JavaConsoleInput {
@@ -72,6 +80,7 @@ export interface JavaConsoleInput {
 }
 
 export interface JavaConsoleOutput {
+  "decision": "default" | "whitelist";
   "output": string;
 }
 
@@ -1817,6 +1826,11 @@ export interface CreateJavaHeapParams {
   "body": JavaHeapCreate;
 }
 
+export interface SaveJavaConsolePolicyParams {
+  "id": string;
+  "body": JavaConsolePolicy;
+}
+
 export interface RunJavaConsoleParams {
   "id": string;
   "body": JavaConsoleInput;
@@ -2649,6 +2663,13 @@ export class KubeAIOpsApiClient {
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
     return this.request<JavaHeap>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async saveJavaConsolePolicy(params: SaveJavaConsolePolicyParams): Promise<JavaConsolePolicy> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/console-policy`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<JavaConsolePolicy>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
   async runJavaConsole(params: RunJavaConsoleParams): Promise<JavaConsoleOutput> {

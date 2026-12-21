@@ -1,11 +1,10 @@
+import { bindJavaConsole } from "./java-console.ts";
 import { javaRuntimePaths } from "../../domain/diagnostic-routes.ts";
 import type { JavaHeapList } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 
 const heapPath = /^\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.hprof$/;
-const commands = ["jvm", "memory", "dashboard -n 1", "thread -n 3"];
 const errors: Record<string, string> = {
-  INVALID_COMMAND: "此命令或参数未获放行。heapdump 请使用「快照」入口。",
   INVALID_HEAP_REQUEST: "请输入带 .hprof 文件名的容器内绝对路径并确认。",
   INVALID_HEAP_PATH: "请输入带 .hprof 文件名的容器内绝对路径。",
   HEAP_PATH_UNAVAILABLE: "输出目录不可访问或文件已存在，请检查路径或更换文件名。",
@@ -53,18 +52,6 @@ export function renderHeapWorkspace(): string {
         </div>
       </form>
     </dialog>
-  </section>
-  <section class="panel java-session-card" data-java-console hidden>
-    <details><summary>Arthas 控制窗口</summary>
-      <p class="muted" data-console-status role="status"></p>
-      <form data-console-form>
-        <label>Arthas 命令<input name="command" maxlength="128" list="java-console-examples" autocomplete="off" required disabled></label>
-        <datalist id="java-console-examples">${commands.map(command => `<option value="${command}"></option>`).join("")}</datalist>
-        <div class="java-row-actions"><button class="button" type="submit" disabled>执行命令</button>
-          <button type="button" class="button secondary" data-console-cancel hidden>停止等待</button></div>
-      </form>
-      <pre class="java-console-output" data-console-output tabindex="0" hidden></pre>
-    </details>
   </section>`;
 }
 
@@ -72,7 +59,7 @@ export async function bindHeapWorkspace(root: HTMLElement, id: string): Promise<
   const heap = root.querySelector<HTMLElement>("[data-java-heap]");
   const consolePanel = root.querySelector<HTMLElement>("[data-java-console]");
   if (!heap || !consolePanel) return;
-  const { apiClient, createOverviewClient, resolveApiBaseUrl } = await import("../../api/client.ts");
+  const { apiClient, resolveApiBaseUrl } = await import("../../api/client.ts");
   const dialog = heap.querySelector<HTMLDialogElement>("[data-heap-dialog]");
   const form = heap.querySelector<HTMLFormElement>("[data-heap-form]");
   const formPath = form?.querySelector<HTMLInputElement>("[name=path]");
@@ -88,17 +75,10 @@ export async function bindHeapWorkspace(root: HTMLElement, id: string): Promise<
   const commandPreview = heap.querySelector<HTMLElement>("[data-heap-command]");
   const status = heap.querySelector<HTMLElement>("[data-heap-notice]");
   const formStatus = form?.querySelector<HTMLElement>("[data-heap-form-status]");
-  const consoleForm = consolePanel.querySelector<HTMLFormElement>("[data-console-form]");
-  const consoleInput = consoleForm?.querySelector<HTMLInputElement>("[name=command]");
-  const consoleSubmit = consoleForm?.querySelector<HTMLButtonElement>("[type=submit]");
-  const consoleCancel = consoleForm?.querySelector<HTMLButtonElement>("[data-console-cancel]");
-  const consoleStatus = consolePanel.querySelector<HTMLElement>("[data-console-status]");
-  const consoleOutput = consolePanel.querySelector<HTMLElement>("[data-console-output]");
   if (!dialog || !form || !formPath || !mode || !close || !submit || !open || !rail || !list || !count ||
-      !policy || !target || !commandPreview || !status || !formStatus || !consoleForm || !consoleInput ||
-      !consoleSubmit || !consoleCancel || !consoleStatus || !consoleOutput) return;
+      !policy || !target || !commandPreview || !status || !formStatus) return;
+  const consoleUI = bindJavaConsole(consolePanel, id, () => void refresh());
   let latest: JavaHeapList | undefined;
-  let request: AbortController | undefined;
   let saving = false;
   let timer: number | undefined;
   let sequence = 0;
@@ -106,11 +86,7 @@ export async function bindHeapWorkspace(root: HTMLElement, id: string): Promise<
   const sync = () => {
     const collecting = latest?.items.some(item => item.state === "collecting");
     open.disabled = !latest?.canCreate || Boolean(collecting) || saving;
-    consoleInput.disabled = consoleSubmit.disabled = !latest?.canConsole || Boolean(collecting) || Boolean(request);
-    consoleCancel.hidden = !request;
-    consoleStatus.textContent = collecting ? "正在生成 JVM 堆快照。" : latest?.canConsole
-      ? "可执行 jvm、memory、dashboard -n 1 和 thread -n 3。"
-      : "需要活动会话及当前范围的控制窗口执行权限。";
+    consoleUI.sync(latest);
   };
 
   const refresh = async () => {
@@ -139,6 +115,7 @@ export async function bindHeapWorkspace(root: HTMLElement, id: string): Promise<
     } catch (error) {
       if (!heap.isConnected || current !== sequence) return;
       latest = undefined;
+      consolePanel.hidden = false;
       status.textContent = errorText(error);
     } finally {
       if (heap.isConnected && current === sequence) {
@@ -180,30 +157,11 @@ export async function bindHeapWorkspace(root: HTMLElement, id: string): Promise<
       saving = submit.disabled = close.disabled = false;
     }
   });
-  consoleCancel.addEventListener("click", () => request?.abort());
-  consoleForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (request || !latest?.canConsole) return;
-    const command = consoleInput.value.trim();
-    request = new AbortController();
-    const { signal } = request;
-    sync();
-    consoleOutput.hidden = false;
-    consoleOutput.textContent = `arthas> ${command}\n执行中…`;
-    try {
-      const { output } = await createOverviewClient(signal).runJavaConsole({ id, body: { command } });
-      consoleOutput.textContent = `arthas> ${command}\n${output}`;
-    } catch (error) {
-      consoleOutput.textContent = `arthas> ${command}\n${signal.aborted ? "已停止等待输出。" : errorText(error)}`;
-    } finally {
-      request = undefined;
-      sync();
-    }
-  });
   try {
     const { session } = await apiClient.getJavaRuntimeSessionStatus({ id });
     const { cluster, namespace, pod, container } = session.target;
     policy.href = `${javaRuntimePaths.policy}?${new URLSearchParams({ cluster, namespace, tab: "heap" })}`;
+    consoleUI.target(cluster, namespace, pod, container);
     target.textContent = `${cluster} / ${namespace} · ${pod} / ${container}`;
   } catch {
     // The session view already reports status failures.

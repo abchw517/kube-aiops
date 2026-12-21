@@ -20,6 +20,7 @@ const (
 )
 
 type Config struct {
+	APIDocsEnabled      bool
 	HTTPAddr            string
 	ReadyTimeout        time.Duration
 	KubernetesAPIURL    string
@@ -37,7 +38,17 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("parse SECURITY_MODE: %w", err)
 	}
 
+	docsEnabled := true
+	switch strings.ToLower(getenv("API_DOCS_ENABLED", "true")) {
+	case "true":
+	case "false":
+		docsEnabled = false
+	default:
+		return Config{}, fmt.Errorf("API_DOCS_ENABLED must be true or false")
+	}
+
 	cfg := Config{
+		APIDocsEnabled:      docsEnabled,
 		HTTPAddr:            getenv("HTTP_ADDR", defaultHTTPAddr),
 		KubernetesAPIURL:    strings.TrimRight(os.Getenv("KUBERNETES_API_URL"), "/"),
 		KubernetesTokenFile: getenv("KUBERNETES_BEARER_TOKEN_FILE", defaultSATokenFile),
