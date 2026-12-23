@@ -11,6 +11,7 @@ import (
 var document []byte
 
 const (
+	APIDocsRead              = "system.apidox.read"
 	CatalogRead              = "system.catalog.read"
 	FindingRead              = "diagnosis.finding.read"
 	JavaImageGlobalPublish   = "diagnosis.java-runtime.image.global.publish"

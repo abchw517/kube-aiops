@@ -149,11 +149,10 @@ jobs:
           ready_code="$(curl --silent --output /tmp/readyz.json --write-out '%{http_code}' http://127.0.0.1:18080/readyz)"
           test "${ready_code}" = "503"
 
-          curl --fail --silent --show-error http://127.0.0.1:18080/apidox >/tmp/apidox.html
-          grep -q 'API 接口文档' /tmp/apidox.html
-          curl --fail --silent --show-error http://127.0.0.1:18080/apidox/openapi.json >/tmp/openapi.json
-          python3 -c 'import json; assert json.load(open("/tmp/openapi.json"))["openapi"].startswith("3.")'
-          curl --fail --silent --show-error http://127.0.0.1:18080/apidox/catalog.json >/tmp/catalog.json
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/apidox)" = "303"
+          for path in openapi.yaml openapi.json catalog.json explorer.js explorer.css; do
+            test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:18080/apidox/${path}")" = "401"
+          done
 
           docker rm --force "${container}"
           docker run --detach --name "${container}" --env SECURITY_MODE=development --env API_DOCS_ENABLED=false --publish 127.0.0.1:18080:8080 "${image}"

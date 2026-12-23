@@ -111,6 +111,7 @@ const catalogs = {
   "business-lines": [{ id: "yunfan", name: "云帆" }, { id: "platform", name: "平台" }],
 };
 
+const policyVersions = [];
 let javaConsolePolicy = { blacklist: [], whitelist: [], revision: 0 };
 let javaHeapPath = { path: "/tmp/dump.hprof", revision: 0 };
 let javaHeap;
@@ -350,11 +351,14 @@ async function javaRuntime(request, response, url) {
       consolePolicy: javaConsolePolicy, canEditConsolePolicy: allowed,
     });
   }
+  if (path === `sessions/${javaSessionID}/console-policy` && request.method === "GET") return json(response, 200, {items:policyVersions});
   if (path === `sessions/${javaSessionID}/console-policy` && request.method === "POST") {
     if (javaRuntimeMode !== "write") return json(response, 403, {});
     const body = await readIncidentBody(request);
     if (body.revision !== javaConsolePolicy.revision) return json(response, 409, {error:{code:"JAVA_RUNTIME_POLICY_CHANGED"}});
-    javaConsolePolicy = { ...body, revision: body.revision + 1 };
+    if (!body.reason?.trim()) return json(response,400,{});
+    javaConsolePolicy = { blacklist: body.blacklist, whitelist: body.whitelist, revision: body.revision + 1 };
+    policyVersions.unshift({...javaConsolePolicy,actor:"local:admin",reason:body.reason,changedAt:new Date().toISOString()});
     return json(response, 200, javaConsolePolicy);
   }
   if (path === `sessions/${javaSessionID}/console` && request.method === "POST") {

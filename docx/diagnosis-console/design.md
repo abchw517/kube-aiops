@@ -766,11 +766,13 @@ JVM 实例的 Pod 标签过滤使用单条 key=value 等值条件，在 Kubernet
 
 ## JVM 堆快照与 Arthas 控制窗口
 
+历史沿用会话读取授权。GET `/api/v1/diagnostics/java/sessions/{id}/console-policy` 按修订号倒序分页，每页 20 条，可用 `before` 和 `search` 续查。编辑与回滚共用 POST。回滚仅传当前修订、来源修订 `sourceRevision` 和原因，服务端从同一集群及命名空间取快照。当前策略与不可覆盖的历史记录在同一 SQLite 事务中写入。升级只迁移原有生效版本，未知的修改人和时间留空。
+
 [交互原型](java-runtime-heap.html)覆盖会话采集、路径设置、下载、控制窗口和审计。快照文件写入目标 JVM 容器，平台持久化状态与文件身份，文件字节经活动调试容器流式传输。会话结束后保留历史记录，下载在会话有效期间完成。服务端重新核对 Pod、容器、进程启动时间、文件指纹和 HPROF 文件头。
 
 权限和审计沿用当前业务线及命名空间绑定。快照内容不进入 AI 证据。下载最长 5 分钟，API HTTPRoute 配置 310 秒请求及 305 秒后端时限。
 
-DC-P42 · [控制窗口](java-runtime-heap.html)按会话真实目标的集群与命名空间共享策略，独立于结构化模板、AI 和快照流程。读取会话快照列表时返回 consolePolicy 与 canEditConsolePolicy。POST /api/v1/diagnostics/java/sessions/{id}/console-policy 需要 diagnosis.java-runtime.console.policy.manage，提交 blacklist、whitelist、revision。首次修订为 0，冲突返回 409。执行仍需 diagnosis.java-runtime.console.execute。服务端持有会话执行锁后重读策略，读取失败暂停执行。操作记录保存命令名和结果，省略可能含敏感信息的参数。
+DC-P42 · [控制窗口](java-runtime-heap.html)按会话真实目标的集群与命名空间共享策略，独立于结构化模板、AI 和快照流程。读取会话快照列表时返回 consolePolicy 与 canEditConsolePolicy。POST /api/v1/diagnostics/java/sessions/{id}/console-policy 需要 diagnosis.java-runtime.console.policy.manage，提交 blacklist、whitelist、revision 和 reason。首次修订为 0，冲突返回 409。执行仍需 diagnosis.java-runtime.console.execute。服务端持有会话执行锁后重读策略，读取失败暂停执行。操作记录保存命令名和结果，省略可能含敏感信息的参数。
 
 升级影响：原有执行权限可调用超出原四条范围的命令，包括可能改变目标 JVM 状态的命令。上线前复核授权。需要收紧范围时将黑名单设为 ALL，再按需加入白名单。命令名策略不会限制同一命令的参数或表达式，也不改变原有执行超时及输出上限。
 

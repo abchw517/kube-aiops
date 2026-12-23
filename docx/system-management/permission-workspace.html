@@ -1031,6 +1031,9 @@ tbody tr:hover { background: var(--surface-soft); }
   .login-overview::after { display: none; }
   .portal-signed-out, .login-overview { background: Canvas; }
 }
+.portal-actions .portal-docs {display:inline-flex;align-items:center;gap:6px;padding:6px;color:inherit;white-space:nowrap}
+@media (max-width: 1100px) { .portal-actions .portal-docs span {display:none} }
+@media (max-width: 360px) { .topbar-inner:has(.portal-docs) .brand-name {display:none} }
 
 /* Keep the list viewport independent of the number of roles and permissions. */
 .identity-panel:has(.access-workspace-tabs, [data-pc-root]) {
@@ -1319,6 +1322,7 @@ tbody tr:hover { background: var(--surface-soft); }
     if (path === javaRuntimePath) return new URLSearchParams(search).has("namespace") ? "instances" : "overview";
     return Object.keys(javaRuntimePaths).find((view) => javaRuntimePaths[view] === path);
   }
+  var incidentRcaPath = "#/diagnostics/rca";
   var diagnosticListPaths = {
     findings: "#/findings",
     overview: "#/diagnostics",
@@ -1351,8 +1355,20 @@ tbody tr:hover { background: var(--surface-soft); }
     "ai.mcp-server": { "id": "ai.mcp-server", "label": "MCP 服务端", "order": 3, "parentId": "group.ai.services", "route": "#/ai/mcp/server" },
     "ai.skills": { "id": "ai.skills", "label": "AI 技能", "order": 1, "parentId": "group.ai.capabilities", "route": "#/ai/skills" },
     "group.system.identity": { "id": "group.system.identity", "label": "身份与访问", "order": 1, "parentId": "system", "route": null },
-    "group.system.audit": { "id": "group.system.audit", "label": "审计", "order": 2, "parentId": "system", "route": null },
-    "diagnosis.incidents": { "id": "diagnosis.incidents", "label": "故障事件", "order": 2, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics/events" },
+    "group.system.audit": { "id": "group.system.audit", "label": "通知与审计", "order": 2, "parentId": "system", "route": null },
+    "resource.tools": { "id": "resource.tools", "label": "工具接入", "order": 4, "parentId": "group.resources.catalog", "route": "#/resources/tools" },
+    "resource.storage": { "id": "resource.storage", "label": "存储与迁移", "order": 5, "parentId": "group.resources.catalog", "route": "#/resources/storage" },
+    "knowledge.import": { "id": "knowledge.import", "label": "文档导入", "order": 3, "parentId": "group.knowledge.workspace", "route": "#/wiki/import" },
+    "knowledge.sync": { "id": "knowledge.sync", "label": "Wiki 同步", "order": 4, "parentId": "group.knowledge.workspace", "route": "#/wiki/sync" },
+    "ai.agent": { "id": "ai.agent", "label": "运维 Agent", "order": 2, "parentId": "group.ai.capabilities", "route": "#/ai/agent" },
+    "ai.cli": { "id": "ai.cli", "label": "CLI 命令", "order": 3, "parentId": "group.ai.capabilities", "route": "#/ai/cli" },
+    "ai.bot": { "id": "ai.bot", "label": "企微机器人", "order": 4, "parentId": "group.ai.capabilities", "route": "#/ai/bot" },
+    "group.system.platform": { "id": "group.system.platform", "label": "平台治理", "order": 3, "parentId": "system", "route": null },
+    "system.channels": { "id": "system.channels", "label": "通知渠道", "order": 1, "parentId": "group.system.audit", "route": "#/admin/notification-channels" },
+    "system.deliveries": { "id": "system.deliveries", "label": "投递与签收", "order": 2, "parentId": "group.system.audit", "route": "#/admin/deliveries" },
+    "system.health": { "id": "system.health", "label": "平台健康", "order": 1, "parentId": "group.system.platform", "route": "#/admin/health" },
+    "diagnosis.alerts": { "id": "diagnosis.alerts", "label": "告警中心", "order": 2, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics/alerts" },
+    "diagnosis.incidents": { "id": "diagnosis.incidents", "label": "故障事件", "order": 3, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics/events" },
     "diagnosis.policy": { "id": "diagnosis.policy", "label": "诊断策略", "order": 1, "parentId": "group.diagnosis.settings", "route": "#/diagnostics/policies" },
     "resource.clusters": { "id": "resource.clusters", "label": "Kubernetes 集群管理", "order": 1, "parentId": "group.resources.cluster", "route": "#/resources/clusters" },
     "resource.environments": { "id": "resource.environments", "label": "环境管理", "order": 1, "parentId": "group.resources.catalog", "route": "#/resources/environments" },
@@ -1361,12 +1377,12 @@ tbody tr:hover { background: var(--surface-soft); }
     "system.users": { "id": "system.users", "label": "用户管理", "order": 2, "parentId": "group.system.identity", "route": "#/admin/users" },
     "system.access": { "id": "system.access", "label": "权限管理", "order": 3, "parentId": "group.system.identity", "route": "#/admin/access" },
     "system.ldap": { "id": "system.ldap", "label": "认证配置", "order": 1, "parentId": "group.system.identity", "route": "#/admin/ldap" },
-    "system.audit": { "id": "system.audit", "label": "操作审计", "order": 1, "parentId": "group.system.audit", "route": "#/admin/operations" },
+    "system.audit": { "id": "system.audit", "label": "操作审计", "order": 3, "parentId": "group.system.audit", "route": "#/admin/operations" },
     "knowledge.search": { "id": "knowledge.search", "label": "知识检索", "order": 1, "parentId": "group.knowledge.workspace", "route": "#/wiki" },
     "knowledge.detail": { "id": "knowledge.detail", "label": "知识详情", "order": 1, "parentId": "knowledge.search", "route": null },
     "knowledge.manage": { "id": "knowledge.manage", "label": "知识治理", "order": 2, "parentId": "group.knowledge.workspace", "route": "#/wiki/governance" },
-    "diagnosis.incidents.rca": { "id": "diagnosis.incidents.rca", "label": "AI 根因分析", "order": 1, "parentId": "diagnosis.incidents", "route": null },
-    "diagnosis.incidents.topology": { "id": "diagnosis.incidents.topology", "label": "关联拓扑", "order": 2, "parentId": "diagnosis.incidents", "route": null },
+    "diagnosis.incidents.rca": { "id": "diagnosis.incidents.rca", "label": "事件 RCA", "order": 4, "parentId": "group.diagnosis.workspace", "route": incidentRcaPath },
+    "diagnosis.incidents.topology": { "id": "diagnosis.incidents.topology", "label": "关联拓扑", "order": 5, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics/topology" },
     "diagnosis.incidents.evidence": { "id": "diagnosis.incidents.evidence", "label": "关联证据", "order": 3, "parentId": "diagnosis.incidents", "route": null },
     "diagnosis.overview": { "id": "diagnosis.overview", "label": "诊断总览", "order": 1, "parentId": "group.diagnosis.workspace", "route": "#/diagnostics" },
     "diagnosis.java-runtime": { "id": "diagnosis.java-runtime", "label": "运行总览", "order": 1, "parentId": "group.diagnosis.java-runtime", "route": javaRuntimePaths.overview },
@@ -1383,6 +1399,7 @@ tbody tr:hover { background: var(--surface-soft); }
     "diagnosis.java-image-global": { "id": "diagnosis.java-image-global", "label": "Arthas 镜像 · 全局默认", "order": 4, "parentId": "diagnosis.java-policy", "route": null },
     "diagnosis.finding-detail": { "id": "diagnosis.finding-detail", "label": "历史诊断", "order": 1, "parentId": "diagnosis.overview", "route": null },
     "resource.ownership": { "id": "resource.ownership", "label": "命名空间归属", "order": 1, "parentId": "resource.clusters", "route": null },
+    "system.apidox": { "id": "system.apidox", "label": "API 接口文档", "order": 5, "parentId": "group.system.identity", "route": null },
     "system.catalog": { "id": "system.catalog", "label": "权限目录", "order": 1, "parentId": "system.access", "route": "#/admin/access/catalog" },
     "system.password": { "id": "system.password", "label": "修改密码", "order": 4, "parentId": "group.system.identity", "route": "#/admin/password" }
   };
@@ -1422,6 +1439,7 @@ tbody tr:hover { background: var(--surface-soft); }
     "binding": "system.access",
     "ldap": "system.ldap",
     "catalog": "system.access",
+    "apidox": "system.apidox",
     "audit": "system.audit",
     "retention": "system.audit"
   };
@@ -1472,6 +1490,8 @@ tbody tr:hover { background: var(--surface-soft); }
   var modules = { diagnosis: "diagnostics", resources: "resources", knowledge: "wiki", ai: "ai", system: "admin" };
   function currentPage(path, state) {
     if (state.mustChangePassword) return ["system.password", "system.password"];
+    const directory = ["resource.tools", "resource.storage", "knowledge.import", "knowledge.sync", "ai.agent", "ai.cli", "ai.bot", "system.channels", "system.deliveries", "system.health"].find((id) => portalPages[id]?.route === path);
+    if (directory) return [directory, directory];
     if (path === "#/ai" || path === "#/ai/skills" || path === "#/ai/mcp" || path === "#/ai/mcp/client" || path === "#/ai/mcp/server") {
       const page2 = path.endsWith("/skills") ? "ai.skills" : path.endsWith("/server") ? "ai.mcp-server" : path.includes("/mcp") ? "ai.mcp-client" : "ai.configuration";
       return [page2, page2];
@@ -1492,6 +1512,9 @@ tbody tr:hover { background: var(--surface-soft); }
       if (/^#\/wiki\/(?:governance|draft|manage)(?:\/|$)/.test(path)) return ["knowledge.manage", "knowledge.manage"];
       return [path === "#/wiki" ? "knowledge.search" : "knowledge.detail", "knowledge.search"];
     }
+    if (path === "#/diagnostics/alerts") return ["diagnosis.alerts", "diagnosis.alerts"];
+    if (path === "#/diagnostics/topology") return ["diagnosis.incidents.topology", "diagnosis.incidents.topology"];
+    if (path === portalPages["diagnosis.incidents.rca"]?.route) return ["diagnosis.incidents.rca", "diagnosis.incidents.rca"];
     if (path === portalPages["diagnosis.policy"]?.route) return ["diagnosis.policy", "diagnosis.policy"];
     switch (javaRuntimeView(state.hash)) {
       case "overview":
@@ -1511,7 +1534,7 @@ tbody tr:hover { background: var(--surface-soft); }
     }
     if (/^#\/diagnostics\/(?:events|incidents)\/[^/]+/.test(path)) {
       const page2 = path.endsWith("/topology") ? "diagnosis.incidents.topology" : path.endsWith("/rca") ? "diagnosis.incidents.rca" : "diagnosis.incident-detail";
-      return [page2, "diagnosis.incidents"];
+      return [page2, page2 === "diagnosis.incidents.rca" || page2 === "diagnosis.incidents.topology" && new URLSearchParams(state.hash.split("?")[1]).get("from") === "topology" ? page2 : "diagnosis.incidents"];
     }
     if (path.startsWith("#/findings/")) return ["diagnosis.finding-detail", "diagnosis.overview"];
     if (path === "#/diagnostics/webhook-alerts") return ["diagnosis.overview", "diagnosis.overview"];
@@ -1530,15 +1553,21 @@ tbody tr:hover { background: var(--surface-soft); }
     const allowed = [
       "diagnosis.overview",
       "diagnosis.incidents",
+      ...state.resourceAccess.datasources ? ["diagnosis.alerts"] : [],
+      ...state.incidentsAvailable ? ["diagnosis.incidents.rca"] : [],
+      ...state.incidentsAvailable && (state.identityAdmin || state.incidentRead && state.incidentTopology) ? ["diagnosis.incidents.topology"] : [],
       ...state.javaRuntimeRead ? ["diagnosis.java-runtime", "diagnosis.java-instances", "diagnosis.java-tasks", "diagnosis.java-policy", ...state.identityAdmin ? ["diagnosis.java-rules"] : [], ...state.javaRuntimeAudit ? ["diagnosis.java-operations"] : []] : [],
       ...state.diagnosticPolicies ? ["diagnosis.policy"] : [],
       ...Object.entries(resourcePageIds).filter(([key]) => state.resourceAccess[key]).map(([, id]) => id),
       ...!state.demoMode ? ["knowledge.search"] : [],
       ...state.wikiGovernance ? ["knowledge.manage"] : [],
+      ...state.identityAdmin || state.wikiImport ? ["knowledge.import"] : [],
+      ...state.identityAdmin || state.wikiSync ? ["knowledge.sync"] : [],
       ...state.identityAdmin ? ["system.ldap", "system.users", "system.access"] : state.permissionCatalog ? ["system.catalog"] : [],
-      ...state.identityAdmin && !state.demoMode ? ["ai.configuration", "ai.mcp-client", "ai.mcp-server", "ai.skills"] : [],
+      ...state.identityAdmin && !state.demoMode ? ["ai.configuration", "ai.mcp-client", "ai.mcp-server", "ai.skills", "ai.agent", "ai.cli", "ai.bot", "resource.tools", "resource.storage", "system.channels", "system.health"] : [],
       ...state.canChangePassword ? ["system.password"] : [],
-      ...state.auditRead ? ["system.audit"] : []
+      ...state.auditRead ? ["system.audit"] : [],
+      ...state.incidentsAvailable && (state.identityAdmin || state.incidentRead) && !state.demoMode ? ["system.deliveries"] : []
     ].map((id) => pageTrail(id, registry)).filter((trail) => trail.length > 0).sort(comparePageTrails);
     const groups2 = /* @__PURE__ */ new Map();
     for (const trail of allowed) {
@@ -1591,7 +1620,9 @@ tbody tr:hover { background: var(--surface-soft); }
   };
   var pageIcons = {
     "diagnosis.overview": "grid",
+    "diagnosis.alerts": "alert",
     "diagnosis.incidents": "alert",
+    "diagnosis.incidents.rca": "spark",
     "diagnosis.policy": "tune",
     "diagnosis.java-runtime": "pulse",
     "diagnosis.java-instances": "cpu",
@@ -1652,6 +1683,7 @@ tbody tr:hover { background: var(--surface-soft); }
       </a>
       ${isRestricted ? "" : `<nav class="workspace-nav" aria-label="模块导航">${modules3.map(({ href, label, active }) => `<a href="${escapeHtml(href)}"${active ? ' aria-current="location"' : ""}>${escapeHtml(label)}</a>`).join("")}</nav>`}
       <div class="portal-actions">
+        ${state.apiDocsRead && !isRestricted ? `<a class="portal-docs" href="/apidox" target="_blank" rel="noopener" aria-label="API 接口文档" title="在新窗口打开 API 接口文档">${portalIcon("book")}<span>API 文档</span></a>` : ""}
         ${showSidebar ? tools() : ""}
         ${state.canChangePassword && !state.identityAdmin && !isRestricted && module !== "admin" ? '<a class="button secondary" href="#/admin/password">修改密码</a>' : ""}
         ${state.showLogout && !state.signedOut ? '<button class="button secondary" type="button" data-action="logout">退出登录</button>' : ""}
@@ -1828,6 +1860,7 @@ tbody tr:hover { background: var(--surface-soft); }
         input?.reportValidity();
         return;
       }
+      cancel(form2);
       change(1, value);
     });
     root2.addEventListener("keydown", (event) => {
@@ -3670,6 +3703,16 @@ tbody tr:hover { background: var(--surface-soft); }
           },
           {
             action: "U",
+            code: "diagnosis.rca.review",
+            label: "评审候选并记录处置结果",
+            method: "PATCH",
+            path: "/api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/workflow",
+            risk: "中",
+            rule: "需读取事件、证据和任务；回填另需更新故障权限",
+            status: "新增路由"
+          },
+          {
+            action: "U",
             code: "diagnosis.rca.save",
             label: "保存分析结论",
             method: "PATCH",
@@ -4984,6 +5027,26 @@ tbody tr:hover { background: var(--surface-soft); }
         ]
       },
       {
+        key: "apidox",
+        module: "system",
+        toolkit: "身份与角色",
+        name: "API 接口文档",
+        scope: "平台全局",
+        desc: "查看文档并下载接口契约，不授予业务接口调用权限",
+        points: [
+          {
+            action: "R",
+            code: "system.apidox.read",
+            label: "查看 API 文档",
+            method: "GET",
+            path: "/apidox",
+            risk: "常规",
+            rule: "有效 Web 会话，含契约、目录和静态资源",
+            status: "现有路由"
+          }
+        ]
+      },
+      {
         key: "catalog",
         module: "system",
         toolkit: "身份与角色",
@@ -5318,6 +5381,16 @@ tbody tr:hover { background: var(--surface-soft); }
             label: "执行 Arthas 控制窗口命令",
             method: "POST",
             path: "/api/v1/diagnostics/java/sessions/{id}/console",
+            risk: "敏感",
+            rule: "授权集群与命名空间",
+            status: "新增路由"
+          },
+          {
+            action: "U",
+            code: "diagnosis.java-runtime.console.policy.manage",
+            label: "管理 Arthas 命令策略",
+            method: "POST",
+            path: "/api/v1/diagnostics/java/sessions/{id}/console-policy",
             risk: "敏感",
             rule: "授权集群与命名空间",
             status: "新增路由"

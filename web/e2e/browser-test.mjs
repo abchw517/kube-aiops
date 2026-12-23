@@ -2796,6 +2796,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click("[data-wizard-next]");
   await assertDOM(cdp, 'document.querySelector("[data-session-template]")?.value === "thread.top"', "Workbench did not retain first template");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await click("[data-pane='1']");
   await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "Workbench overflows at 390 px");
   await run(`(() => {
     const form = document.querySelector("[data-command-form]");
@@ -2813,6 +2814,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
     "Workbench did not show the saved snapshot summary and select only the newest snapshot");
   await click("[data-result-tab='output']");
   await assertText(cdp, text => text.includes("JVM fixture · 42 threads"), "Raw output tab did not show the executed result");
+  await click("[data-pane='3']");
   await click("[data-session-action='evidence']");
   await assertDOM(cdp, `document.querySelector("[data-evidence-id='snapshot-2']")?.checked === true &&
     document.querySelector("[data-evidence-id='snapshot-1']")?.checked === false &&
@@ -2829,6 +2831,7 @@ async function assertJavaRuntimeWorkspace(cdp) {
   })()`, "Evidence export included an unselected snapshot or raw output");
   await click("[data-session-action='investigate']");
   await assertText(cdp, text => text.includes("所选快照包含 42 个线程"), "Investigation did not submit only the selected snapshot");
+  await click("[data-pane='2']");
   await assertDOM(cdp, 'document.querySelector("[data-heap-open]")?.disabled === false', "Authorized heap snapshot button did not become available");
   await click("[data-heap-open]");
   await assertText(cdp, text => text.includes("heapdump --live /tmp/dump.hprof"), "Heap command preview lost the default path");
@@ -2840,29 +2843,40 @@ async function assertJavaRuntimeWorkspace(cdp) {
     form.requestSubmit();
   })()`);
   await assertDOM(cdp, 'document.querySelector("[data-heap-files] a[download]")?.download === "browser.hprof"', "Ready heap did not expose its download link");
-  await assertDOM(cdp, 'document.querySelector("[data-java-console] details")?.open && !document.querySelector("#jc-run").disabled', "Console did not open with an empty policy");
+  await click("[data-pane='0']");
+  await assertDOM(cdp, 'document.querySelector("[data-java-console]")?.hidden === false && !document.querySelector("#jc-run").disabled', "Console did not open with an empty policy");
   await run(`(() => {
     const form = document.querySelector("[data-console-form]");
     form.elements.command.value = "memory";
     form.requestSubmit();
   })()`);
   await assertText(cdp, text => text.includes("Arthas memory fixture"), "Arthas console did not show output");
+  await click("#jc-edit");
   await click("#jc-all");
   await assertDOM(cdp, '!document.querySelector("#jc-run").disabled && document.querySelector("#jc-preview").textContent.includes("全部禁止")', "Draft affected execution");
+  await run('document.querySelector("#jc-note").value = "浏览器回归"');
   await click("#jc-save");
+  await click("#jc-commit");
   await assertDOM(cdp, 'document.querySelector("#jc-run").disabled && document.querySelector("#jc-summary").textContent.includes("全部禁止")', "ALL did not block memory");
+  await click("#jc-edit");
   await run(`(() => {
     const input = document.querySelector("#jc-white");
     input.value = "memory,thread";
     input.dispatchEvent(new Event("input"));
   })()`);
+  await run('document.querySelector("#jc-note").value = "浏览器回归"');
   await click("#jc-save");
+  await click("#jc-commit");
   await assertDOM(cdp, '!document.querySelector("#jc-run").disabled && document.querySelector("#jc-decision").textContent.includes("白名单")', "Whitelist did not override ALL");
   await click("#jc-historyTab");
   await click("#jc-out button");
+  await click("#jc-edit");
   await click("#jc-reset");
+  await run('document.querySelector("#jc-note").value = "浏览器回归"');
   await click("#jc-save");
+  await click("#jc-commit");
   await assertDOM(cdp, 'document.querySelector("#jc-summary").textContent.includes("全部放行")', "Default policy did not reset");
+  await click("[data-pane='2']");
   await click("[data-heap-policy]");
   await assertDOM(cdp, 'document.querySelector("[data-heap-path-editor] [name=path]")?.value === "/tmp/dump.hprof"', "Policy did not open scoped heap path tab");
   await run(`(() => {

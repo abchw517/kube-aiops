@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/abchw517/kube-aiops/api/internal/identitystore"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/authorization"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
@@ -42,7 +43,7 @@ func TestJavaRuntimeScopeGrantsFollowOwnershipAndDoNotReactivate(t *testing.T) {
 	previous.Business = "previous"
 	payments := platform
 	payments.Business = "payments"
-	grants := []interfaceGrant{{catalog.JavaRuntimeRead, previous}, {catalog.JavaSessionCreate, platform}, {catalog.JavaSessionCommand, payments}}
+	grants := []interfaceGrant{{catalog.JavaRuntimeRead, previous}, {catalog.JavaSessionCreate, platform}, {catalog.JavaConsoleExecute, platform}, {catalog.JavaSessionCommand, payments}}
 	if err := admin.validateInterfaceGrants(ctx, grants); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +67,34 @@ func TestJavaRuntimeScopeGrantsFollowOwnershipAndDoNotReactivate(t *testing.T) {
 		}
 	}
 	check("dev", "apps", catalog.JavaSessionCreate, "stable-a")
+	check("dev", "apps", catalog.JavaConsoleExecute, "stable-a")
+	check("dev", "apps", catalog.JavaConsolePolicyManage)
+	checkDocs := func(want bool) {
+		t.Helper()
+		ok, err := admin.AuthorizeOperation(ctx, actor, catalog.APIDocsRead, "", authorization.GlobalScope(), false)
+		if err != nil || ok != want {
+			t.Fatalf("docs permission=%v want=%v err=%v", ok, want, err)
+		}
+	}
+	checkDocs(false)
+	changeGrants := func(g []interfaceGrant) {
+		t.Helper()
+		if err := admin.editPlatform(ctx, func(state *platformState, _ *sql.Tx) error {
+			role := state.Roles["operator"]
+			role.Grants = g
+			state.Roles[role.ID] = role
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changeGrants([]interfaceGrant{{catalog.JavaRuntimeRead, platform}, {catalog.JavaConsolePolicyManage, platform}, {Code: catalog.APIDocsRead}})
+	checkDocs(true)
+	check("dev", "apps", catalog.JavaConsolePolicyManage, "stable-a")
+	check("other", "apps", catalog.JavaConsolePolicyManage)
+	check("dev", "apps", catalog.JavaConsoleExecute)
+	changeGrants(grants)
+	checkDocs(false)
 	check("dev", "apps", catalog.JavaSessionCommand)
 	check("other", "apps", catalog.JavaRuntimeRead)
 	check("dev", "kube-system", catalog.JavaRuntimeRead)

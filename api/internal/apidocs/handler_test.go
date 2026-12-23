@@ -20,7 +20,7 @@ func TestAPIDocsServingAndDisable(t *testing.T) {
 	})
 	paths := []string{"/apidox", "/apidox/", "/apidox/openapi.yaml", "/apidox/openapi.json", "/apidox/catalog.json", "/apidox/explorer.css", "/apidox/explorer.js"}
 	for _, enabled := range []bool{true, false} {
-		handler, err := Wrap(next, enabled)
+		handler, err := Wrap(next, enabled, func(*http.Request) int { return http.StatusOK })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestAPIDocsServingAndDisable(t *testing.T) {
 }
 
 func TestAPIDocsContractMatchesSource(t *testing.T) {
-	handler, err := Wrap(http.NotFoundHandler(), true)
+	handler, err := Wrap(http.NotFoundHandler(), true, func(*http.Request) int { return http.StatusOK })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,5 +105,30 @@ func TestAPIDocsContractMatchesSource(t *testing.T) {
 	var catalog struct{ Rows []json.RawMessage }
 	if err := json.Unmarshal(get("/apidox/catalog.json").Body.Bytes(), &catalog); err != nil || len(catalog.Rows) == 0 {
 		t.Fatalf("invalid catalog: %v", err)
+	}
+}
+
+func TestDocsGuardEveryAsset(t *testing.T) {
+	for _, status := range []int{401, 403} {
+		h, err := Wrap(http.NotFoundHandler(), true, func(*http.Request) int { return status })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/apidox", "/apidox/", "/apidox/openapi.yaml", "/apidox/openapi.json", "/apidox/catalog.json", "/apidox/explorer.css", "/apidox/explorer.js"} {
+			for _, method := range []string{"GET", "HEAD"} {
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequest(method, path+"?returnTo=other", nil))
+				want := status
+				if method == "GET" && status == 401 && (path == "/apidox" || path == "/apidox/") {
+					want = 303
+					if rec.Header().Get("Location") != "/?returnTo=apidox" {
+						t.Fatal(rec.Header())
+					}
+				}
+				if rec.Code != want || rec.Header().Get("Cache-Control") != "no-store" || strings.Contains(rec.Body.String(), "OpenAPI") {
+					t.Fatalf("%s %s: %d", method, path, rec.Code)
+				}
+			}
+		}
 	}
 }

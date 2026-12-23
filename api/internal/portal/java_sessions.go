@@ -79,6 +79,7 @@ func registerJavaSessionRoutes(mux *http.ServeMux, admin *permissions.Admin, ses
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/heap-snapshots", api.withSession(api.heapSnapshots))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/heap-snapshots", withRuntime(api.startHeap))
 	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/heap-snapshots/{snapshot}/download", withRuntime(api.downloadHeap))
+	mux.HandleFunc("GET /api/v1/diagnostics/java/sessions/{id}/console-policy", api.withSession(api.consoleVersions))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/console-policy", api.withSession(api.saveConsolePolicy))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/console", withRuntime(api.console))
 	mux.HandleFunc("POST /api/v1/diagnostics/java/sessions/{id}/cancel", withRuntime(api.end(false)))

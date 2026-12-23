@@ -224,3 +224,6 @@
   .login-overview::after { display: none; }
   .portal-signed-out, .login-overview { background: Canvas; }
 }
+.portal-actions .portal-docs {display:inline-flex;align-items:center;gap:6px;padding:6px;color:inherit;white-space:nowrap}
+@media (max-width: 1100px) { .portal-actions .portal-docs span {display:none} }
+@media (max-width: 360px) { .topbar-inner:has(.portal-docs) .brand-name {display:none} }

@@ -1,4 +1,4 @@
-import type { JavaConsolePolicy, JavaHeapList } from "../../api/generated.ts";
+import type { JavaConsoleVersion, JavaConsoleChange, JavaConsolePolicy, JavaHeapList } from "../../api/generated.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import { consoleDecision, parseConsoleNames, describePolicy } from "./java-console-rules.ts";
 
@@ -23,14 +23,12 @@ const icon = (name: keyof typeof paths) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
 export function renderJavaConsole(): string {
   return `<section data-java-console hidden>
-<details open>
-<summary class="windowTitle">Arthas 控制窗口</summary>
-<div class="ctx">${icon("cube")}<span class="pod" id="jc-target"></span><span class="pill" id="jc-session"></span><button id="jc-jump" class="btn">${icon("shield")}命令策略</button></div>
+<button id="jc-jump" class="btn">${icon("shield")}命令策略</button>
 <div class="grid">
 <div class="left">
 <section class="card command" id="jc-control">
 <div class="between"><div class="row title">${icon("terminal")}<h2>Arthas 命令</h2></div><div class="pill" id="jc-decision" role="status"></div></div>
-<form id="jc-form" data-console-form><div class="prompt">${icon("chevron")}<input id="jc-cmd" name="command" maxlength="2048" aria-label="Arthas 命令" value="memory" placeholder="输入 Arthas 命令及参数" autocomplete="off" spellcheck="false"><button class="btn primary" id="jc-run" type="submit" disabled>${icon("play")}执行命令</button></div></form>
+<form id="jc-form" data-console-form><div class="prompt">${icon("chevron")}<input id="jc-cmd" name="command" maxlength="2048" aria-label="Arthas 命令" value="dashboard -n 1" placeholder="输入 Arthas 命令及参数" autocomplete="off" spellcheck="false"><button class="btn primary" id="jc-run" type="submit" disabled>${icon("play")}执行命令</button></div></form>
 <div class="quick row" id="jc-quick"></div>
 <p id="jc-availability" class="desc" role="status"></p><div class="feedback" id="jc-reason" hidden></div>
 </section>
@@ -43,9 +41,20 @@ export function renderJavaConsole(): string {
 <div class="outfoot between"><span class="row" id="jc-status"></span><span><button class="link ok" type="button" id="jc-abort" hidden>停止等待</button></span></div>
 </section>
 </div>
-<aside id="jc-policy" class="card policy" aria-label="命令策略">
-<div class="between"><div class="row title">${icon("shield")}<h2>命令策略</h2></div><button class="link" id="jc-reset">${icon("reset")}恢复默认</button></div>
-<p id="jc-scope" class="tagline"></p><div id="jc-summary" class="summary" role="status"></div>
+<aside id="jc-policy">
+<section class="card policy">
+<div class="between"><div class="row title">${icon("shield")}<h2>命令策略</h2></div><button class="link" id="jc-edit" hidden>编辑策略</button></div>
+<div id="jc-summary" class="summary" role="status"></div>
+<p id="jc-scope" class="tagline"></p><div id="jc-live"></div>
+<p class="note">按命令名匹配所有参数，白名单优先于黑名单和 ALL。</p>
+</section>
+<section class="card policy">
+<div class="between"><div class="row title">${icon("reset")}<h2>策略变更</h2></div><button class="link" id="jc-versions">版本历史 ›</button></div>
+<div id="jc-recent"></div>
+</section></aside></div>
+<dialog id="jc-editor" aria-label="编辑命令策略" class="policy drawer">
+<div class="between"><h2>编辑命令策略</h2><button class="link" id="jc-reset">${icon("reset")}恢复默认</button></div>
+<div id="jc-editScope" class="summary"></div>
 <div class="between"><div class="row label red">${icon("ban")}<h3>黑名单</h3><span id="jc-blackNum" class="num">0</span></div><label class="check"><input type="checkbox" id="jc-all">禁止全部 (ALL)</label></div>
 <p class="desc">禁止执行名单中的命令。</p>
 <div class="tags" id="jc-blackTags"><input id="jc-black" aria-label="添加黑名单命令" placeholder="输入命令名，如 trace" autocomplete="off" spellcheck="false"><button class="tiny" id="jc-blackAdd" aria-label="添加到黑名单" title="添加到黑名单">${icon("plus")}</button></div>
@@ -57,11 +66,23 @@ export function renderJavaConsole(): string {
 <p id="jc-whiteError" class="error" role="alert" hidden></p>
 </div>
 <div class="note">${icon("info")}<span>仅匹配命令名，适用于所有参数。按回车添加，多条命令可用逗号分隔。</span></div>
-<div class="preview" id="jc-preview" aria-live="polite" hidden></div>
-<p class="error" id="jc-saveError" role="alert" hidden></p><div class="actions row"><button class="btn" id="jc-cancel" disabled>取消修改</button><button class="btn primary" id="jc-save" disabled>保存策略</button></div>
-</aside>
-</div>
-</details><div id="jc-toast" hidden role="status"></div></section>`;
+<label>草稿试算<input id="jc-trial" class="field" placeholder="输入命令及参数，不会执行"></label>
+<div class="preview" id="jc-preview" aria-live="polite"></div>
+<label>变更原因（必填）<textarea class="field" id="jc-note" maxlength="160" rows="3" placeholder="说明变更目的或关联工单"></textarea></label>
+<p class="error" id="jc-saveError" role="alert" hidden></p><div class="actions row"><button class="btn" id="jc-cancel">取消</button><button class="btn primary" id="jc-save" disabled>保存策略</button></div>
+</dialog>
+<dialog id="jc-archive" class="policy drawer" aria-label="版本历史">
+<div class="between"><h2>版本历史</h2><button id="jc-close" class="link">关闭</button></div>
+<p class="tagline" id="jc-historyScope"></p>
+<input class="field" id="jc-filter" type="search" maxlength="160" placeholder="搜索修改人、命令、版本或变更原因">
+<div id="jc-rows"></div><button class="link" id="jc-more" hidden>加载更多</button>
+</dialog>
+<dialog id="jc-confirm" class="policy" aria-labelledby="jc-heading">
+<h2 id="jc-heading"></h2><div id="jc-diff"></div>
+<label id="jc-rollbackLabel">回滚原因（必填）<textarea class="field" id="jc-rollbackNote" maxlength="160" rows="2"></textarea></label>
+<p class="error" id="jc-conflict" role="alert"></p>
+<div class="actions row"><button id="jc-back" class="btn">返回</button><button id="jc-commit" class="btn primary">确认保存</button></div>
+</dialog><div id="jc-toast" hidden role="status"></div></section>`;
 }
 
 // Keep unknown Arthas versions and extra sections intact as plain text.
@@ -172,11 +193,14 @@ export function bindJavaConsole(root: HTMLElement, id: string, refresh: () => vo
       button(`${side}Add`).disabled = !editable || saving || !raw.trim() || !!error;
       if (!error) next[field] = [...new Set([...draft[field], ...items])];
     }
-    const changed = sides.some((side) => {
+    const changed = differs(next);
+    return { next, invalid, changed, dirty: typing || changed || invalid || draft.revision !== saved.revision };
+  }
+  function differs(next: JavaConsolePolicy) {
+    return sides.some((side) => {
       const field = side === "black" ? "blacklist" : "whitelist";
       return next[field].length !== saved[field].length || next[field].some((key) => !saved[field].includes(key));
     });
-    return { next, invalid, changed, dirty: typing || changed || invalid || draft.revision !== saved.revision };
   }
   function update() {
     const d = consoleDecision(cmd.value, saved);
@@ -207,24 +231,33 @@ export function bindJavaConsole(root: HTMLElement, id: string, refresh: () => vo
     const live = describePolicy(saved);
     el("summary").className = `summary ${live.tone}`;
     el("summary").innerHTML = ready
-      ? `<div class="row"><span class="dot"></span><strong>当前生效 · ${live.name}</strong></div><p>${live.detail}</p>`
+      ? `<div class="row"><span class="dot"></span><strong>v${saved.revision} · ${live.name}</strong></div><p>${live.detail}</p>`
       : "无法读取命令策略，已暂停执行。";
-    const { next, invalid, changed, dirty } = readDraft();
+    button("edit").hidden = !editable;
+    button("versions").disabled = !ready;
+    if (ready && loadedRevision !== saved.revision) {
+      loadedRevision = saved.revision;
+      el("live").innerHTML = listMarkup(saved);
+      void versions(true);
+      if (archive.open && !saving) void versions();
+    }
+    const { next, invalid, changed } = readDraft();
     const lock = !editable || saving;
     button("save").disabled = lock || stale || invalid || !changed;
     button("save").textContent = saving ? "保存中…" : "保存策略";
-    button("cancel").disabled = saving || !dirty;
+    button("cancel").disabled = saving;
     button("reset").disabled =
-      lock || (!draft.blacklist.length && !draft.whitelist.length && !input("black").value && !input("white").value);
+      lock ||
+      stale ||
+      (!draft.blacklist.length && !draft.whitelist.length && !input("black").value && !input("white").value);
     all.disabled = lock;
     all.checked = draft.blacklist.includes("ALL");
     for (const side of sides) input(side).disabled = lock;
     for (const b of root.querySelectorAll<HTMLButtonElement>(".token button")) b.disabled = lock;
     const preview = el("preview");
-    preview.hidden = !dirty;
-    if (!dirty) return;
+    if (!editor.open) return;
     const after = describePolicy(next),
-      test = consoleDecision(cmd.value, next);
+      test = consoleDecision(input("trial").value, next);
     const conflicts = next.whitelist.filter((key) => next.blacklist.includes(key));
     preview.innerHTML = invalid
       ? "修改尚未生效，请检查名单格式。"
@@ -303,33 +336,170 @@ export function bindJavaConsole(root: HTMLElement, id: string, refresh: () => vo
     if (all.checked) draft.blacklist.unshift("ALL");
     tags();
   };
-  button("reset").onclick = () => {
-    loadDraft(empty(saved.revision));
-    toast(button("save").disabled ? "已恢复默认" : "请保存策略以恢复默认放行");
-  };
-  button("cancel").onclick = () => {
-    loadDraft(saved);
-    toast("已取消修改");
-  };
-  button("save").onclick = async () => {
-    if (button("save").disabled) return;
-    const { next } = readDraft();
-    saving = true;
-    update();
+  const editor = el<HTMLDialogElement>("editor");
+  const archive = el<HTMLDialogElement>("archive");
+  const confirmDialog = el<HTMLDialogElement>("confirm");
+  const reason = el<HTMLTextAreaElement>("note");
+  const rollbackNote = el<HTMLTextAreaElement>("rollbackNote");
+  const scope = () => el("scope").textContent ?? "";
+  let before: number | undefined;
+  let historyRequest = 0;
+  let recentRequest = 0;
+  let loadedRevision = -1;
+  const actor = (v: JavaConsoleVersion) => v.actor || (v.revision === 0 ? "系统" : "修改人未知");
+  const when = (v: JavaConsoleVersion) =>
+    v.changedAt
+      ? new Date(v.changedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })
+      : "时间未记录";
+  function listMarkup(p: JavaConsolePolicy) {
+    return sides
+      .map((side) => {
+        const names = side === "black" ? p.blacklist : p.whitelist;
+        return `<div class="jc-list ${side}"><b>${side === "black" ? "黑名单" : "白名单"} · ${names.length}</b>
+        <div>${names.map((n) => `<code>${h(n)}</code>`).join("") || "未配置"}</div></div>`;
+      })
+      .join("");
+  }
+  function entry(v: JavaConsoleVersion) {
+    const row = document.createElement("button");
+    row.className = "jc-entry";
+    const source = v.sourceRevision !== undefined ? `回滚自 v${v.sourceRevision} · ` : "";
+    row.innerHTML = `<span><b>v${v.revision} ${v.revision === saved.revision ? "当前生效" : ""}</b><small>${h(when(v))}</small></span>
+      <span>${h(actor(v))} · ${source}${h(v.reason)}</span>`;
+    row.onclick = () => compare(v);
+    return row;
+  }
+  async function versions(recent = false, more = false) {
+    const target = el(recent ? "recent" : "rows");
+    const seq = recent ? ++recentRequest : ++historyRequest;
+    const valid = () => root.isConnected && seq === (recent ? recentRequest : historyRequest);
+    if (!more) target.textContent = "正在读取版本…";
+    if (!recent) button("more").hidden = true;
     try {
       const { apiClient } = await import("../../api/client.ts");
-      const result = await apiClient.saveJavaConsolePolicy({ id, body: next });
-      if (result.revision >= saved.revision) saved = result;
-      loadDraft(saved);
-      toast("命令策略已保存");
-      if (root.clientWidth <= 850) el("control").scrollIntoView({ block: "start" });
-    } catch (err) {
-      message("saveError", errorText(err));
-    } finally {
-      saving = false;
-      update();
-      refresh();
+      const page = await apiClient.listJavaConsoleVersions({
+        id,
+        search: recent ? undefined : input("filter").value.trim(),
+        before: more ? before : undefined,
+      });
+      if (!valid()) return;
+      if (!more) target.replaceChildren();
+      if (!page.items.length && !more) target.textContent = recent ? "暂无策略变更。" : "未找到版本记录。";
+      for (const v of recent ? page.items.slice(0, 3) : page.items) target.append(entry(v));
+      if (!recent) {
+        before = page.before;
+        button("more").hidden = before === undefined;
+      }
+    } catch {
+      if (valid()) target.textContent = "版本读取失败，请重新打开版本历史。";
+      if (recent && valid()) loadedRevision = -1;
     }
+  }
+  button("versions").onclick = () => {
+    input("filter").value = "";
+    el("historyScope").textContent = `${scope()} · 北京时间`;
+    archive.showModal();
+    void versions();
+  };
+  button("more").onclick = () => void versions(false, true);
+  button("close").onclick = () => archive.close();
+  let searchTimer: number | undefined;
+  input("filter").oninput = () => {
+    historyRequest++;
+    button("more").hidden = true;
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => void versions(), 200);
+  };
+  button("edit").onclick = () => {
+    if (!editable) return;
+    loadDraft(saved);
+    reason.value = "";
+    input("trial").value = cmd.value;
+    el("editScope").textContent = `${scope()} · 当前 v${saved.revision}。保存后影响此命名空间内的所有会话。`;
+    editor.showModal();
+    update();
+  };
+  input("trial").oninput = update;
+  reason.oninput = () => {
+    if (!stale) message("saveError", "");
+  };
+  button("reset").onclick = () => {
+    if (editable && !stale) loadDraft(empty(draft.revision));
+  };
+  function cancelEditor() {
+    if (saving || ((readDraft().dirty || reason.value.trim()) && !window.confirm("放弃未保存的策略修改和变更原因？")))
+      return;
+    editor.close();
+    loadDraft(saved);
+  }
+  editor.oncancel = (e) => {
+    e.preventDefault();
+    cancelEditor();
+  };
+  button("cancel").onclick = cancelEditor;
+  button("back").onclick = () => confirmDialog.close();
+  confirmDialog.oncancel = (e) => {
+    if (saving) e.preventDefault();
+  };
+  function compare(version?: JavaConsoleVersion) {
+    const next = version ?? readDraft().next;
+    const base = saved.revision;
+    const different = differs(next);
+    const writable = editable && different && (!version || version.revision < base);
+    el("heading").textContent = version ? `版本对比 · v${version.revision}` : "确认策略变更";
+    el("diff").innerHTML = `<p class="tagline">${h(scope())}</p>
+      <div class="jc-compare"><section><b>当前 v${base}</b>${listMarkup(saved)}</section>
+      <section><b>${version ? `查看 v${version.revision}` : `待生效 v${base + 1}`}</b>${listMarkup(next)}</section></div>
+      <p>${version ? h(`${actor(version)} · ${when(version)} · ${version.reason}`) : h(reason.value.trim())}</p>
+      <div class="summary">${describePolicy(next).detail} ${writable ? `确认后将生成 v${base + 1}，立即生效。` : !different ? "与当前名单一致。" : "当前仅可查看。"}</div>`;
+    el("rollbackLabel").hidden = !version || !writable;
+    rollbackNote.value = "";
+    const commit = button("commit");
+    commit.hidden = !writable;
+    commit.textContent = version ? "确认回滚" : "确认保存";
+    message("conflict", "");
+    commit.onclick = async () => {
+      if (saving || !editable || !writable || base !== saved.revision) {
+        message("conflict", "策略或权限已变化，请重新打开核对。");
+        return;
+      }
+      const note = (version ? rollbackNote : reason).value.trim();
+      if (!note) {
+        message("conflict", "请填写变更原因。");
+        return;
+      }
+      const body: JavaConsoleChange = version
+        ? { revision: base, sourceRevision: version.revision, reason: note }
+        : { ...next, reason: note };
+      saving = commit.disabled = button("back").disabled = true;
+      update();
+      try {
+        const { apiClient } = await import("../../api/client.ts");
+        const result = await apiClient.saveJavaConsolePolicy({ id, body });
+        if (result.revision >= saved.revision) saved = result;
+        confirmDialog.close();
+        archive.close();
+        editor.close();
+        loadDraft(saved);
+        toast(`策略已生效 · v${result.revision}`);
+      } catch (err) {
+        message("conflict", errorText(err));
+      } finally {
+        saving = commit.disabled = button("back").disabled = false;
+        update();
+        refresh();
+      }
+    };
+    confirmDialog.showModal();
+  }
+  button("save").onclick = () => {
+    if (button("save").disabled) return;
+    if (!reason.value.trim()) {
+      message("saveError", "请填写变更原因。");
+      reason.focus();
+      return;
+    }
+    compare();
   };
 
   function render() {
@@ -447,8 +617,7 @@ export function bindJavaConsole(root: HTMLElement, id: string, refresh: () => vo
   render();
   update();
   return {
-    target(cluster: string, namespace: string, pod: string, container: string) {
-      el("target").textContent = [cluster, namespace, pod, container].join(" / ");
+    target(cluster: string, namespace: string) {
       el("scope").textContent = `适用范围 · ${cluster} / ${namespace}`;
     },
     sync(data?: JavaHeapList) {
@@ -456,8 +625,20 @@ export function bindJavaConsole(root: HTMLElement, id: string, refresh: () => vo
       ready = !!data?.consolePolicy;
       available = ready && !!data?.canConsole && !collecting;
       editable = ready && !!data?.canEditConsolePolicy;
-      el("session").textContent = available ? "会话已连接" : collecting ? "正在生成快照" : "当前不可执行";
-      el("session").className = `pill${available ? "" : " neutral"}`;
+      if (!ready || (!editable && (editor.open || (confirmDialog.open && !button("commit").hidden)))) {
+        confirmDialog.close();
+        editor.close();
+        archive.close();
+      }
+      if (!ready) {
+        recentRequest++;
+        historyRequest++;
+        loadedRevision = -1;
+        el("live").replaceChildren();
+        el("recent").replaceChildren();
+        el("rows").replaceChildren();
+      }
+
       message(
         "availability",
         !ready
@@ -472,15 +653,15 @@ export function bindJavaConsole(root: HTMLElement, id: string, refresh: () => vo
       );
       const policy = data?.consolePolicy;
       if (policy && policy.revision > saved.revision) {
-        const wasDirty = readDraft().dirty;
+        const editing = editor.open;
         saved = policy;
-        if (!wasDirty || !editable) loadDraft(saved);
+        if (!editing || !editable) loadDraft(saved);
         else {
           stale = true;
           message("saveError", "其他人已更新策略。请取消修改以加载最新名单，再重新编辑。");
         }
       }
-      if (!editable && ready) loadDraft(saved);
+      if (!editable && ready && readDraft().dirty) loadDraft(saved);
       update();
       if (historyOpen) render();
     },

@@ -119,6 +119,7 @@ func Run() {
 				logger.Error("load managed cluster directory failed", "error", err)
 				os.Exit(1)
 			}
+			managed.apiDocsEnabled = cfg.APIDocsEnabled
 			managed.javaRuntimeClientConfig = kubernetes.Config{
 				APIURL: cfg.KubernetesAPIURL, CAFile: cfg.KubernetesCAFile, TokenFile: cfg.KubernetesTokenFile,
 			}
@@ -183,7 +184,7 @@ func Run() {
 	if managed != nil || os.Getenv("HOLMES_BINDINGS_FILE") != "" {
 		writeTimeout = max(writeTimeout, 55*time.Second)
 	}
-	handler, err = apidocs.Wrap(handler, cfg.APIDocsEnabled)
+	handler, err = apidocs.Wrap(handler, cfg.APIDocsEnabled, docsAccess(bundle))
 	if err != nil {
 		logger.Error("API documentation setup failed", "error", err)
 		os.Exit(1)

@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"github.com/abchw517/kube-aiops/api/internal/security"
 	"net/http"
 
 	"github.com/abchw517/kube-aiops/api/internal/permissions"
@@ -67,5 +68,29 @@ func canEnterAdmin(a *permissions.Admin, r *http.Request, p identity.Principal, 
 		return allow(adminReadCode(r, resource), global, true)
 	default:
 		return allow(adminReadCode(r, resource), global, false)
+	}
+}
+
+func canReadDocs(a *permissions.Admin, r *http.Request, p identity.Principal) bool {
+	allowed, err := a.AuthorizeOperation(r.Context(), p, catalog.APIDocsRead, "", authorization.GlobalScope(), false)
+	return err == nil && allowed
+}
+
+// Documentation only accepts the same revocable cookie as the Web console.
+func docsAccess(bundle security.Bundle) func(*http.Request) int {
+	sessions, _ := bundle.Authenticator.(*identity.Sessions)
+	admin, _ := bundle.Authorizer.(*permissions.Admin)
+	return func(r *http.Request) int {
+		if sessions == nil {
+			return http.StatusUnauthorized
+		}
+		p, err := sessions.Authenticate(r.Context(), r)
+		if err != nil {
+			return http.StatusUnauthorized
+		}
+		if admin == nil || !canReadDocs(admin, r, p) {
+			return http.StatusForbidden
+		}
+		return http.StatusOK
 	}
 }

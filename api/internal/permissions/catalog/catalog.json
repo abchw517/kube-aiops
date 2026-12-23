@@ -1377,6 +1377,26 @@
       ]
     },
     {
+      "key": "apidox",
+      "module": "system",
+      "toolkit": "身份与角色",
+      "name": "API 接口文档",
+      "scope": "平台全局",
+      "desc": "查看文档并下载接口契约，不授予业务接口调用权限",
+      "points": [
+        {
+          "action": "R",
+          "code": "system.apidox.read",
+          "label": "查看 API 文档",
+          "method": "GET",
+          "path": "/apidox",
+          "risk": "常规",
+          "rule": "有效 Web 会话，含契约、目录和静态资源",
+          "status": "现有路由"
+        }
+      ]
+    },
+    {
       "key": "catalog",
       "module": "system",
       "toolkit": "身份与角色",

@@ -31,7 +31,7 @@ type asset struct {
 
 // Wrap claims only /apidox and its descendants, including when disabled.
 // This prevents disabled documentation from falling through to another handler.
-func Wrap(next http.Handler, enabled bool) (http.Handler, error) {
+func Wrap(next http.Handler, enabled bool, access func(*http.Request) int) (http.Handler, error) {
 	var assets map[string]asset
 	if enabled {
 		var contract map[string]any
@@ -75,6 +75,24 @@ func Wrap(next http.Handler, enabled bool) (http.Handler, error) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		status := http.StatusUnauthorized
+		if access != nil {
+			status = access(r)
+		}
+		if status != http.StatusOK {
+			if status == http.StatusUnauthorized && r.Method == http.MethodGet && (r.URL.Path == "/apidox" || r.URL.Path == "/apidox/") {
+				http.Redirect(w, r, "/?returnTo=apidox", http.StatusSeeOther)
+				return
+			}
+			if status == http.StatusForbidden && r.Method == http.MethodGet && (r.URL.Path == "/apidox" || r.URL.Path == "/apidox/") {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>暂无访问权限</title><main><h1>403 · 暂无访问权限</h1><p>请先完成首次密码修改，或联系平台管理员授予 API 文档查看权限。</p><a href="/">返回控制台</a></main></html>`))
+				return
+			}
+			http.Error(w, http.StatusText(status), status)
 			return
 		}
 		if isCatalog {

@@ -416,3 +416,7 @@ MCP 双端交付见 [PR #138](https://github.com/abchw517/kube-aiops/pull/138)�
 新增目录读 API、权限查询缓存、共享分页、现有签收和审计。CLI 仅生成安全引用的命令，机器人端支持绑定私聊。
 
 状态接口增加故障读取、拓扑读取及知识工具能力。CLI 命令生成器限制来源和参数字符集，拒绝无效日历日期与时区。
+
+## 命令策略与 API 文档授权
+
+权限点在 `catalog.json` 注册，前端 `page-registry.ts` 映射到系统管理。复用 `AuthorizeOperation` 与 `JavaRuntimeBusinesses`。角色授权原型和权限目录使用同一份定义。

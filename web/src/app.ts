@@ -48,6 +48,7 @@ const demoMode = document.querySelector('meta[name="kube-aiops-demo"][content="t
 export class PortalApp {
   private readonly root: HTMLElement;
   private renderGeneration = 0;
+  private apiDocsRead = false;
   private identityAdmin = false;
   private permissionCatalog = false;
   private auditRead = false;
@@ -136,6 +137,7 @@ export class PortalApp {
     const generation = ++this.renderGeneration;
     this.canUseAssistant = false;
     this.overviewRequest?.abort();
+    this.apiDocsRead = false;
     this.identityAdmin = false;
     this.wikiAccess = undefined;
     this.wikiSync = this.wikiImport = false;
@@ -208,6 +210,11 @@ export class PortalApp {
           policyWrite: status.diagnosticPolicyWrite === true,
         };
         this.mustChangePassword = status.mustChangePassword === true;
+        this.apiDocsRead = status.apiDocsRead === true;
+        if (response.ok && !this.mustChangePassword && new URLSearchParams(location.search).get("returnTo") === "apidox") {
+          window.location.replace("/apidox");
+          return;
+        }
         this.canChangePassword = status.canChangePassword === true;
         this.superAdministrator = status.superAdministrator === true;
       } catch {
@@ -621,6 +628,7 @@ export class PortalApp {
     const mainFocused = active instanceof HTMLElement && active.id === "portal-content" && this.root.contains(active);
     this.root.innerHTML = renderPortalShell(content, {
       hash: window.location.hash,
+      apiDocsRead: this.apiDocsRead,
       demoMode,
       identityAdmin: this.identityAdmin, permissionCatalog: this.permissionCatalog, auditRead: this.auditRead,
       resourceAccess: this.resourceAccess,
@@ -661,7 +669,8 @@ export class PortalApp {
     this.showLogout = false;
     this.identityAdmin = false;
     this.mustChangePassword = false;
-    this.renderShell(authenticationRequiredState("会话已过期，请重新登录后查看认证配置。"), true);
+    const docs = new URLSearchParams(location.search).get("returnTo") === "apidox";
+    this.renderShell(authenticationRequiredState(docs ? "登录后将继续访问 API 文档并校验查看权限。" : "会话已过期，请重新登录后查看认证配置。"), true);
     this.root.querySelector<HTMLElement>("#login-heading")?.focus();
   }
 
@@ -748,6 +757,11 @@ export class PortalApp {
       });
       if (response.status !== 204) throw new Error("logout failed");
       clearJavaRuntimeQuery();
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("portal-session");
+        channel.postMessage("logout");
+        channel.close();
+      }
       this.catalogFilters.clear();
       this.showLogout = false;
       this.identityAdmin = false;
