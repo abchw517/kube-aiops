@@ -21,6 +21,8 @@ import (
 )
 
 type providerModel struct {
+	Keys            []modelKey   `json:"keys,omitempty"`
+	Price           string       `json:"price,omitempty"`
 	ID              string       `json:"id"`
 	Name            string       `json:"name"`
 	Provider        string       `json:"provider"`
@@ -35,6 +37,7 @@ type providerModel struct {
 }
 
 type modelRegistry struct {
+	Gateway   gatewayConfig   `json:"gateway"`
 	DefaultID string          `json:"defaultId"`
 	Items     []providerModel `json:"items"`
 }
@@ -186,6 +189,7 @@ func serveModelRegistry(w http.ResponseWriter, r *http.Request, keyPath string) 
 		}
 		for i := range view {
 			view[i].Secret = nil
+			view[i].Keys = nil
 		}
 		adminhttp.WriteJSON(w, map[string]any{"version": entry.Version, "items": view, "defaultId": entry.Data.DefaultID})
 	case http.MethodPost:
@@ -214,6 +218,16 @@ func serveModelRegistry(w http.ResponseWriter, r *http.Request, keyPath string) 
 		}
 		switch input.Action {
 		case "export":
+			if entry.Data.Gateway.Enabled {
+				base := gatewayBase()
+				if base == "" || gatewayTokens()[current.Alias] == "" {
+					http.Error(w, "请先为该别名配置网关地址和独立服务令牌", 409)
+					return
+				}
+				variant := map[string]any{"model": "openai/" + current.Alias, "api_base": base, "api_key": "envRef:PORTAL_GATEWAY_" + strings.ToUpper(strings.TrimPrefix(current.Alias, "portal-model-"))}
+				adminhttp.WriteJSON(w, map[string]any{"modelList": map[string]any{current.Alias: variant}, "additionalEnvVars": []any{map[string]any{"name": strings.TrimPrefix(variant["api_key"].(string), "envRef:"), "valueFrom": map[string]any{"secretKeyRef": map[string]string{"name": current.Alias, "key": "gateway-token"}}}}})
+				return
+			}
 			if !approvedModelBase(current.BaseURL) {
 				http.Error(w, "Base URL 未在部署允许名单中", 409)
 				return
@@ -261,19 +275,20 @@ func serveModelRegistry(w http.ResponseWriter, r *http.Request, keyPath string) 
 				writeAIError(w, err)
 				return
 			}
-			if used || current.ID == entry.Data.DefaultID {
+			if used || current.ID == entry.Data.DefaultID || entry.Data.Gateway.uses(current.ID) {
 				http.Error(w, "请先解除此模型的范围、回滚或默认引用", 409)
 				return
 			}
 			entry.Data.Items = slices.Delete(entry.Data.Items, index, index+1)
 		case "test", "save":
 			if input.Action == "test" {
-				keyring, err := modelCredentialCipher(keyPath, false)
-				if err != nil {
-					http.Error(w, "模型凭据不可用", 503)
+				entry.Data.initGateway()
+				keys := gatewayStats.candidates(&entry.Data.Items[index], entry.Data.Gateway.Weighted, false)
+				if len(keys) == 0 {
+					http.Error(w, "没有可用密钥，请在密钥池测试恢复", 409)
 					return
 				}
-				key, err := keyring.Open(nil, nil, current.Secret, current.associatedData())
+				key, err := keyBytes(keyPath, current, keys[0])
 				if err != nil {
 					http.Error(w, "模型凭据不可用", 503)
 					return
@@ -283,6 +298,10 @@ func serveModelRegistry(w http.ResponseWriter, r *http.Request, keyPath string) 
 					return
 				}
 				adminhttp.WriteJSON(w, map[string]bool{"tested": true})
+				return
+			}
+			if index >= 0 && (entry.Data.Gateway.uses(current.ID) || len(current.Keys) > 1 || entry.Data.Gateway.Enabled) && (!current.sameConnection(input.Model) || input.APIKey != "") {
+				http.Error(w, "该连接已关联路由、网关或密钥池。请在密钥池轮换凭据，变更上游请新建连接", 409)
 				return
 			}
 			model, status, err := prepareProviderModel(ctx, workspace, entry.Data.Items, current, input.Model, input.APIKey, keyPath)
@@ -310,8 +329,16 @@ func serveModelRegistry(w http.ResponseWriter, r *http.Request, keyPath string) 
 	}
 }
 
+func (m providerModel) sameConnection(draft providerModel) bool {
+	base, ok := modelBase(draft.BaseURL)
+	return ok && m.BaseURL == base && m.Model == strings.TrimSpace(draft.Model) && m.Provider == draft.Provider && m.Scope == draft.Scope && m.MaxTokens == draft.MaxTokens && m.ReasoningEffort == draft.ReasoningEffort
+}
 func prepareProviderModel(ctx context.Context, workspace *holmes.Workspace, models []providerModel, current, draft providerModel, apiKey, keyPath string) (providerModel, int, error) {
 	draft.ID, draft.Alias, draft.CheckedAt, draft.Secret = current.ID, current.Alias, nil, nil
+	draft.Keys = nil
+	if draft.Price != "" && !regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,6})?$`).MatchString(draft.Price) {
+		return draft, 400, fmt.Errorf("参考输入价格式无效")
+	}
 	draft.Name = strings.TrimSpace(draft.Name)
 	draft.Model = strings.TrimSpace(draft.Model)
 	base, ok := modelBase(draft.BaseURL)
@@ -339,10 +366,10 @@ func prepareProviderModel(ctx context.Context, workspace *holmes.Workspace, mode
 		return draft, 409, fmt.Errorf("目标 Holmes 范围已变更，请刷新后重试")
 	}
 	if current.ID != "" {
-		same := current.BaseURL == draft.BaseURL && current.Model == draft.Model && current.Provider == draft.Provider &&
-			current.Scope == draft.Scope && current.MaxTokens == draft.MaxTokens && current.ReasoningEffort == draft.ReasoningEffort
+		same := current.sameConnection(draft)
 		if same && apiKey == "" {
 			current.Name = draft.Name
+			current.Price = draft.Price
 			return current, 200, nil
 		}
 		used, err := modelReferenced(ctx, workspace, current.Alias)

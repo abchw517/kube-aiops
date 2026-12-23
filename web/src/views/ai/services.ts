@@ -1,6 +1,8 @@
+import {bindGateway,loadGateway,overview,policies,gatewaySettings,tabs,type Gateway} from "./gateway.ts";
+import {pageRows} from "./list.ts";
 import { apiClient } from "../../api/client.ts";
 import { escapeHtml as h } from "../../components/html.ts";
-import { aiDialogMarkup, aiServicesEndpoint, dialogFooter, icon, options, pill, scopeDetails, searchMatches, stat, updateWorkspaceQuery } from "./workspace.ts";
+import { required, aiDialogMarkup, aiServicesEndpoint, dialogFooter, icon, options, pill, scopeDetails, searchMatches, stat, updateWorkspaceQuery } from "./workspace.ts";
 
 import { bindModelRegistry, modelRegistryMarkup, registryEndpoint, type ModelRegistry } from "./model-registry.ts";
 
@@ -16,7 +18,7 @@ type Settings = { name: string; provider: string; fast: string; accurate: string
 type Connection = { scope: Scope; desired: Settings; effective: Settings; effectiveVersion: number; previous?: Settings; publishedAt?: string };
 export type Entry<T> = { id: string; version: number; data: T };
 type ServiceStatus = { status: "configured" | "unconfigured" | "invalid"; models: Model[]; connections?: Entry<Connection>[];
-  registry?: ModelRegistry;
+  registry?: ModelRegistry; gateway?:Gateway;
   wikiMode?: string;
   pilot?: { address?: string; status: "ready" | "unreachable" | "invalid" } };
 export type BindingFeedback = { message: string; query: string; focusScope?: Scope; action: "edit" | "more" };
@@ -68,10 +70,11 @@ function pending(entry?: Entry<Connection>): boolean {
 }
 
 export async function loadAIServices() {
-  const [data, registry] = await Promise.all([
-    requestAI<ServiceStatus>(endpoint), requestAI<ModelRegistry>(registryEndpoint).catch(() => undefined),
+  const [data, registry, gateway] = await Promise.all([
+    requestAI<ServiceStatus>(endpoint), requestAI<ModelRegistry>(registryEndpoint).catch(() => undefined),loadGateway(),
   ]);
   if (registry && Array.isArray(registry.items) && Number.isInteger(registry.version)) data.registry = registry;
+  if(gateway && registry?.version===gateway.version)data.gateway=gateway;
   const [zabbix, observability, webhooks] = await Promise.all([
     data.models.some(model => model.source === "zabbix") ? apiClient.listZabbixSources().catch(() => undefined) : undefined,
     data.models.some(model => model.source === "alertmanager") ? apiClient.listObservabilitySources().catch(() => undefined) : undefined,
@@ -91,10 +94,11 @@ export async function loadAIServices() {
     return { model, entry, name, live, index, pending: pending(entry) };
   });
   const waiting = rows.filter(row => row.pending);
-  const layout = `<div class="portal-ai-page ai-workspace">
+  const layout = `<div class="portal-ai-page ai-workspace ai-config">
     <div class="page-head row between"><div><h1>AI 服务配置</h1><p class="subtitle">查看 HolmesGPT 服务状态，管理数据范围和生效模型。</p></div>
-      <div class="actions"><a class="btn" href="#/ai/mcp/client">MCP 客户端</a><a class="btn" href="#/ai/mcp/server">MCP 服务端</a><button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div></div>
-    <section class="hero" aria-label="HolmesGPT 服务状态">
+      <div class="actions" data-service-panel="bindings"><button class="btn" data-ai-architecture>调用链路</button><button class="btn primary" type="button" data-ai-bind>＋ 新增范围绑定</button></div></div>
+    ${tabs()}
+    <div data-service-panel="bindings"><section class="hero" aria-label="HolmesGPT 服务状态">
       <div class="row hero-head">${icon("✦")}<div><div class="row"><h2>HolmesGPT 服务</h2>${pill(pilotStatus ?? "待检查", data.pilot?.status === "ready" ? "good" : "bad")}</div>
       <p class="muted"><code>${h(data.pilot?.address ?? "")}</code></p></div></div>
       <div class="end"><div class="inline-stats">${stat(rows.length, "已绑定范围")}${stat(rows.filter(row => row.live && !row.live.disabled).length, "已发布档位")}${stat(waiting.length, "待发布草稿")}</div>
@@ -102,12 +106,12 @@ export async function loadAIServices() {
     </section>
     ${data.status === "invalid" ? '<p role="alert">部分绑定配置读取失败，请检查 API 日志或部署配置。</p>' : ""}
     <p class="binding-toast" role="status" data-ai-binding-notice hidden></p>
-    ${modelRegistryMarkup(data.registry, data.models)}
+
     <div class="workspace binding-workspace">
       <section class="panel" aria-label="范围与模型">
-        <div class="row between panel-head"><h2>范围与模型</h2><small data-ai-count>${rows.length} 个范围</small></div>
-        <div class="filters"><input class="search" type="search" data-ai-search aria-label="搜索绑定" placeholder="搜索数据源、集群或业务"><select data-ai-environment aria-label="环境"><option value="">全部环境</option>${options(environments.map(name => [name, name]))}</select></div>
-        ${rows.map(({model, entry, name, live, index, pending: draft}) => `<article class="item" data-ai-binding-index="${index}" data-ai-model-row="${h(model.environmentId)}" data-ai-search-text="${h([name, scopeText(model), model.service].join(" "))}">
+        <div class="row between panel-head"><h2>范围与模型</h2><button class="btn quiet small" data-draft-only aria-pressed="false">仅看待发布</button><small data-ai-count>${rows.length} 个范围</small></div>
+        <div class="filters"><input class="search" type="search" data-ai-search aria-label="搜索绑定" placeholder="搜索数据源、集群或业务"><select data-ai-environment aria-label="环境"><option value="">全部环境</option>${options(environments.map(name => [name, name]))}</select><select data-source-filter aria-label="绑定类型"><option value="">全部类型</option>${options(Object.entries(sources))}</select></div>
+        ${rows.map(({model, entry, name, live, index, pending: draft}) => `<article class="item" data-draft="${draft}" data-source="${h(model.source)}" data-ai-binding-index="${index}" data-ai-model-row="${h(model.environmentId)}" data-ai-search-text="${h([name, scopeText(model), model.service].join(" "))}">
           ${icon(model.source === "zabbix" ? "Z" : model.source === "alertmanager" ? "A" : "H", model.source === "alertmanager" ? "sand" : "")}
           <div><h3>${h(name)}</h3><small>${h(sources[model.source] ?? model.source)} · ${model.managed ? "Portal 绑定" : "部署绑定"}</small>
           <div class="chips"><span class="scope-chip">${h(scopeSummary(model))}</span>${live?.disabled ? pill("已暂停","warn") : live ? pill("已发布","good") : pill("使用默认模型")}${draft ? pill("有待发布草稿","warn") : ""}</div>
@@ -121,17 +125,23 @@ export async function loadAIServices() {
               <div class="binding-menu">${draft ? `<button class="btn quiet small" type="button" data-ai-publish="${index}">发布档位</button>` : ""}
                 <button class="btn quiet small" type="button" data-ai-delete-binding="${index}">删除绑定</button></div>
             </details>` : draft ? `<button class="btn primary small" type="button" data-ai-publish="${index}">发布</button>` : ""}</div></article>`).join("")}
-        <div class="empty" data-ai-empty ${rows.length ? "hidden" : ""}>${rows.length ? '当前筛选下没有范围绑定。<div class="actions"><button class="btn small" type="button" data-ai-clear>清除筛选</button></div>' : "从「新增范围绑定」选择已接入的数据源，或指定集群和命名空间。"}</div>
+        <div data-list-pager="bindings"></div><div class="empty" data-ai-empty ${rows.length ? "hidden" : ""}>${rows.length ? '当前筛选下没有范围绑定。<div class="actions"><button class="btn small" type="button" data-ai-clear>清除筛选</button></div>' : "从「新增范围绑定」选择已接入的数据源，或指定集群和命名空间。"}</div>
       </section>
       <aside class="stack" aria-label="配置操作">
         <section class="panel"><div class="side-title">${icon("↑","sand")}<h2>待发布配置</h2></div>
           ${waiting.length ? waiting.map(({index, entry, name}) => `<button class="release" type="button" data-ai-publish="${index}"><b>${h(entry?.data.desired.name || name)}</b><small>草稿 v${entry?.version} · 查看发布差异</small></button>`).join("") : '<p class="side-note">暂无待发布的草稿。</p>'}
         </section>
+        <section class="panel service-links"><h2>关联服务</h2><button class="btn quiet" data-service-open="models">第三方模型接入 · ${data.registry?.items.length??"—"}</button><a href="#/ai/mcp/client">MCP 客户端</a><a href="#/ai/mcp/server">MCP 服务端</a><a href="#/ai/skills">AI 技能</a></section>
         <section class="panel"><div class="side-title">${icon("⌁","lilac")}<h2>模型档位</h2></div>
           <p class="side-note"><b>快速模型</b>用于知识问答。<br><b>深度模型</b>用于告警调查和事件 RCA。</p>
-          <button class="btn small" type="button" data-ai-architecture>查看调用链路</button></section>
+          <button class="btn small" type="button" data-service-open="routes">查看路由策略</button></section>
       </aside>
-    </div>${aiDialogMarkup}
+    </div></div>
+    <div class="stack" data-service-panel="models gateway" hidden>${overview(data.gateway)}</div>
+    <div data-service-panel="models" hidden>${modelRegistryMarkup(data.registry,data.models,data.gateway)}</div>
+    <div data-service-panel="models routes" hidden>${policies(data.gateway)}</div>
+    <div data-service-panel="gateway" hidden>${gatewaySettings(data.gateway)}</div>
+    ${aiDialogMarkup}
   </div>`;
   return { html: layout, data };
 }
@@ -158,7 +168,7 @@ function openEditor(dialog: HTMLDialogElement, data: ServiceStatus, reload: () =
   const initial = connectionFor(data, selected);
   const settings = initial?.data.desired;
   const alias = selected.model;
-  const preferred = data.registry?.items.find(model => model.id === data.registry?.defaultId)?.alias;
+  const preferred = data.registry?.items.find(model => model.id === data.registry?.defaultId && JSON.stringify(scopeOf(model.scope))===JSON.stringify(scopeOf(selected)))?.alias;
   aiDialog(dialog, initial ? "编辑模型档位" : "配置模型档位", `<form class="ai-form">
     <div class="dialog-body">${scopeDetails([["绑定范围",scopeSummary(selected)],["生效版本",initial?.data.effectiveVersion ? `v${initial.data.effectiveVersion}` : "绑定默认模型"]])}
     <fieldset class="group"><legend>模型档位</legend>
@@ -325,15 +335,55 @@ function bindRangeMenu(menu: HTMLDetailsElement) {
   }, true);
 }
 
+function showFlow(dialog:HTMLDialogElement, data:ServiceStatus) {
+  if(!data.models.length) {
+    aiDialog(dialog,"模型调用链路",'<div class="dialog-body">请先新增范围绑定。</div>');
+    return;
+  }
+  aiDialog(dialog,"模型调用链路",`<div class="dialog-body ai-form"><label>绑定范围<select data-flow-scope>${options(data.models.map((m,i)=>[String(i),scopeText(m)]))}</select></label>
+    <div data-flow-summary></div><p class="binding-note">按配置展示候选路径。实际调用还会检查身份、工具授权、手册权限和 Holmes 部署。网关策略仅约束已切换到网关的流量。</p>
+    <div class="actions"><a class="btn" href="#/ai/mcp/client" data-ai-dismiss>MCP 客户端</a><a class="btn" href="#/ai/skills" data-ai-dismiss>AI 技能</a><button class="btn" data-flow-rules>智能路由</button></div></div>`);
+  const select=required<HTMLSelectElement>(dialog,"[data-flow-scope]");
+  const summary=required(dialog,"[data-flow-summary]");
+  required(dialog,"[data-flow-rules]").onclick=()=>{dialog.close();document.querySelector<HTMLButtonElement>('[data-service-tab="routes"]')?.click()};
+  let skills:string[]|undefined,clients:string[]|undefined;
+  let skillEntries:Entry<{name:string;status:string;scope:Scope}>[]|undefined;
+  type Range=Pick<Scope,"environmentId"|"businessId">;
+  type Client=Range & {scopes?:Range[];name:string;target?:string;origin?:string;disabled?:boolean;confirmed?:boolean};
+  let connectors:Entry<Client>[]|undefined;
+  let loading=true;
+  const draw=()=>{
+    const m=data.models[Number(select.value)];
+    if(!m)return;
+    const entry=connectionFor(data,m)?.data;
+    const live=entry?.effectiveVersion?entry.effective:undefined;
+    const isolated=m.source==="java-runtime";
+    const alias=live?.disabled?"已暂停":live?`快速 · ${live.fast} / 深度 · ${live.accurate}`:`绑定默认 · ${m.model}`;
+    skills=skillEntries?.filter(({data:x})=>x.status==="enabled"&&JSON.stringify(scopeOf(x.scope))===JSON.stringify(scopeOf(m))).map(x=>x.data.name);
+    clients=connectors?.filter(({data:x})=>!x.disabled&&(x.origin||x.target)&&(x.scopes??[x]).some(s=>s.environmentId===m.environmentId&&s.businessId===m.businessId)).map(({data:x})=>`${x.name}（${x.origin==="builtin"?"内置":x.confirmed?"已人工确认":"待部署"}）`);
+    const list=(items?:string[])=>loading?"读取中…":items?items.join("、")||"无匹配项":"读取失败";
+    summary.innerHTML=scopeDetails([["请求来源",scopeText(m)],["HolmesGPT",m.service||"由部署指定"],["生效模型",alias],
+    ["同范围技能",isolated||m.source==="wiki"?"此类型不注入技能":list(skills)],
+    ["环境与业务匹配的 MCP",isolated?"Java 证据隔离":list(clients)],
+    ["网关配置",!data.gateway?"无法读取":data.gateway.config.enabled?"已开启，敏感请求执行 P1":"未开启"]]);
+  };
+  select.onchange=draw;draw();
+  void Promise.all([
+    requestAI<{skills:typeof skillEntries}>(skillsEndpoint).catch(()=>undefined),
+    requestAI<{items:typeof connectors}>("/api/v1/admin/ai-connectors").catch(()=>undefined),
+  ]).then(([s,c])=>{skillEntries=s?.skills;connectors=c?.items;loading=false;draw()});
+}
+
+
 export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: ReloadServices, hash = "", notice?: BindingFeedback): void {
   const dialog = root.querySelector<HTMLDialogElement>("[data-ai-dialog]");
   if (!dialog) return;
   bindModelRegistry(root, dialog, data.registry, data.models, reload);
   root.querySelector("[data-ai-refresh]")?.addEventListener("click", () => reload());
-  root.querySelector("[data-ai-architecture]")?.addEventListener("click", () => aiDialog(dialog,
-    "HolmesGPT 部署与调用路径", "<p>Web Portal → Go API → 范围绑定的 HolmesGPT 服务 → 已部署的模型提供商。</p><p>发布后，新请求按绑定使用对应档位。第三方模型连接可在 Portal 测试，Holmes 模型定义和凭据由目标实例的部署流程应用。</p>"));
+  root.querySelector("[data-ai-architecture]")?.addEventListener("click", () => showFlow(dialog,data));
   root.querySelector("[data-ai-bind]")?.addEventListener("click", () => void openBinding(dialog, reload, data.wikiMode));
   const params = new URLSearchParams(hash.split("?")[1]);
+  bindGateway(root,dialog,data.gateway,reload,params);
   const source = params.get("bindSource");
   const sourceId = params.get("sourceId");
   if (source && alertSources.includes(source) && sourceId) {
@@ -356,15 +406,24 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
   const filter = root.querySelector<HTMLSelectElement>("[data-ai-environment]");
   const search = root.querySelector<HTMLInputElement>("[data-ai-search]");
   const rows = [...root.querySelectorAll<HTMLElement>("[data-ai-model-row]")];
+  const pager=pageRows(root,"bindings",rows);
+  const sourceFilter=root.querySelector<HTMLSelectElement>("[data-source-filter]");
+  const drafts=root.querySelector<HTMLButtonElement>("[data-draft-only]");
+  const focusScope=notice?.focusScope;
+  let focusRow=focusScope?rows[data.models.findIndex(m=>JSON.stringify(scopeOf(m))===JSON.stringify(scopeOf(focusScope)))]:undefined;
   const update = () => {
-    for (const row of rows) row.hidden = Boolean(filter?.value && row.dataset.aiModelRow !== filter.value) ||
+    for (const row of rows) row.hidden = !!(sourceFilter?.value && row.dataset.source!==sourceFilter.value) || (drafts?.ariaPressed==="true"&&row.dataset.draft!=="true") || Boolean(filter?.value && row.dataset.aiModelRow !== filter.value) ||
       !searchMatches(search?.value ?? "", row.dataset.aiSearchText);
-    const count = rows.filter(row => !row.hidden).length;
+    const matched=rows.filter(row=>!row.hidden);
+    const count=matched.length;
+    pager(matched,focusRow);focusRow=undefined;
     const label = root.querySelector("[data-ai-count]");
     const empty = root.querySelector<HTMLElement>("[data-ai-empty]");
     if (label) label.textContent = `${count} 个范围`;
     if (empty) empty.hidden = count > 0;
   };
+  sourceFilter?.addEventListener("change",update);
+  if(drafts) drafts.onclick=()=>{drafts.ariaPressed=String(drafts.ariaPressed!=="true");drafts.textContent=drafts.ariaPressed==="true"?"查看全部":"仅看待发布";update()};
   if (filter) {
     const initial = params.get("environment") ?? "";
     if (initial && !Array.from(filter.options).some(option => option.value === initial)) {
@@ -378,7 +437,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
   }
   search?.addEventListener("input", update);
   root.querySelector("[data-ai-clear]")?.addEventListener("click", () => {
-    if (filter) filter.value = "";
+    if (filter) filter.value = ""; if(sourceFilter)sourceFilter.value="";if(drafts){drafts.ariaPressed="false";drafts.textContent="仅看待发布"}
     updateWorkspaceQuery("environment", "");
     if (search) { search.value = ""; search.focus(); }
     update();

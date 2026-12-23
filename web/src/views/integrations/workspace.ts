@@ -1,3 +1,4 @@
+import {pageRows} from "../ai/list.ts";
 import { apiClient } from "../../api/client.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import { datasourcesPath } from "../../domain/resource-routes.ts";
@@ -100,6 +101,7 @@ function mcpRanges(data: Connector) {
 	return (data.scopes ?? [data]).map(mcpRangeLabel).join("、");
 }
 type Connector = {
+ confirmed?:boolean;
 	origin?: "builtin" | "external";
 	scopes?: MCPRange[];
 	builtin?: string;
@@ -234,16 +236,18 @@ export async function loadIntegration(
 			actions: directoryButton("编辑草稿", "evidence-entry", "button secondary", id),
 		}));
 	const directoryRows = mode === "webhooks" ? webhookRows : holmesRows;
-	const configured = (config?.items ?? [])
-		.filter((x) => Boolean(x.data.target || x.data.origin))
+	const clients=(config?.items??[]).filter(x=>x.data.target||x.data.origin);
+ const builtin=clients.filter(x=>x.data.origin==="builtin").length;
+ const pending=clients.filter(x=>x.data.origin!=="builtin"&&!x.data.confirmed);
+ const configured = clients
 		.map(({ id, version, data }) =>
-				`<article class="item mcp-client-row"><span class="icon">M</span><div><h3>${h(data.name)}</h3>
+				`<article class="item mcp-client-row" data-origin="${data.origin==="builtin"?"builtin":"external"}" data-runtime="${h(data.runtime)}" data-tools="${h(data.tools?.join(" "))}" data-pending="${!data.confirmed&&data.origin!=="builtin"}"><span class="icon">M</span><div><h3>${h(data.name)}</h3>
 				<small>${h(mcpRanges(data))} · ${h(data.runtime)}</small>
 				${
 					data.origin === "builtin"
 						? `<div class="chips">${pill("Holmes 内置", "good")}</div>`
 						: `<code>${h(data.endpoint ?? config?.targets.find((target) => target.id === data.target)?.url ?? "目标已移除")}</code>
-				<div class="chips">${pill(data.transport === "sse" ? "Legacy SSE" : "Streamable HTTP")}${pill(data.disabled ? `待部署 · 停用 v${version}` : `待部署 · 启用 v${version}`, "warn")}</div>`
+				<div class="chips">${pill(data.transport === "sse" ? "Legacy SSE" : "Streamable HTTP")}${pill(data.confirmed ? `已确认 · ${data.disabled?"停用":"启用"}` : data.disabled ? `待部署 · 停用 v${version}` : `待部署 · 启用 v${version}`, data.confirmed?"good":"warn")}</div>`
 				}</div>
 				<div class="actions">${button(data.origin === "builtin" ? "查看数据源" : `${data.tools?.length ?? 0} 项工具`, "mcp-detail", "small", id)}
 				${button("编辑", "mcp-entry", "small", id)}${
@@ -294,9 +298,12 @@ export async function loadIntegration(
 				])}</select></label>
        <label>搜索<input type="search" data-int-filter="search" placeholder="标题或服务"></label></div>
        ${stats?.truncated ? '<p class="feedback">记录达到查询上限，当前统计仅覆盖返回的数据。</p>' : ""}<div data-int-stats></div></section>`
-				: `<section class="panel"><h2>外部服务连接</h2>
+				: `<section class="hero"><div class="hero-head row"><span class="icon">⇄</span><div><h2>Holmes 工具接入</h2><small>客户端 · 实例级隔离</small></div></div><div class="inline-stats">${stat(builtin,"内置引用")}${stat(clients.length-builtin,"第三方连接")}${stat(pending.length,"待部署")}</div></section>
+ <div class="workspace"><section class="panel"><div class="row between panel-head"><h2>客户端连接</h2><div class="tabs">${["全部","内置数据源","第三方 MCP","待部署"].map((t,i)=>`<button type="button" data-client-filter="${i}" aria-pressed="${!i}">${t}</button>`).join("")}</div></div>
+ <div class="filters"><input type="search" data-client-search placeholder="搜索连接、范围或工具" aria-label="搜索连接"><select data-client-runtime aria-label="目标实例"><option value="">全部实例</option>${options([...new Set(clients.map(x=>x.data.runtime).filter((x):x is string=>!!x))].map(v=>[v,v]))}</select></div>
       ${configured || '<p class="empty">尚未保存连接。</p>'}
-      <small>选择已就绪的 Holmes 内置数据源，或配置第三方 MCP。实例级配置需应用到相应的隔离 Holmes 实例。</small></section>`;
+      <p class="empty" data-client-empty hidden>没有符合筛选条件的连接。</p><div data-list-pager="clients"></div></section>
+ <aside class="stack"><section class="panel"><h2>待部署配置</h2>${pending.map(x=>`<button class="release" data-int-action="mcp-detail" data-id="${h(x.id)}"><b>${h(x.data.name)}</b><small>${h(x.data.runtime)} · v${x.version} · 查看配置</small></button>`).join("")||'<p class="side-note">没有待部署连接</p>'}</section><section class="panel"><h2>部署边界</h2><p class="side-note">内置数据源复用运行时配置。外部连接需应用到目标实例，并在详情中确认版本。确认仅记录人工操作，不表示运行时探测通过。</p><a href="#/ai">查看范围绑定</a></section></aside></div>`;
 	const providerCatalog = mode === "holmes"
 		? `<div class="ai-workspace"><details class="panel int-catalog"><summary>接入目录 · HolmesGPT 0.48.0</summary><div class="filters int-filters">
       <label>搜索<input type="search" data-int-query placeholder="产品或能力"></label><label>类别<select data-int-category>${options([["", "全部类别"], ...groups.map((x) => [x, x] as [string, string]), ["扩展", "扩展"]])}</select></label>
@@ -388,6 +395,21 @@ export function bindIntegration(
 	const dialog = shell?.querySelector<HTMLDialogElement>("[data-ai-dialog]");
 	if (!shell || !dialog) return;
 	bindIntegrationDirectory(shell, view.directoryRows);
+ if(view.mode==="mcp"){
+ const rows=[...shell.querySelectorAll<HTMLElement>(".mcp-client-row")];
+ const page=pageRows(shell,"clients",rows);
+ const tabs=[...shell.querySelectorAll<HTMLButtonElement>("[data-client-filter]")];
+ const query=shell.querySelector<HTMLInputElement>("[data-client-search]");
+ const runtime=shell.querySelector<HTMLSelectElement>("[data-client-runtime]");
+ let active=0;
+ function filter(){
+ const matched=rows.filter(r=>(!active||[true,r.dataset.origin==="builtin",r.dataset.origin==="external",r.dataset.pending==="true"][active])&&(!runtime?.value||runtime.value===r.dataset.runtime)&&[r.textContent,r.dataset.tools].join(" ").toLowerCase().includes(query?.value.trim().toLowerCase()||""));
+ for(const [i,b] of tabs.entries()) b.ariaPressed=String(i===active);
+ page(matched);shell?.querySelector("[data-client-empty]")?.toggleAttribute("hidden",!!matched.length||!rows.length)
+ }
+ for(const [i,b] of tabs.entries())b.onclick=()=>{active=i;filter()};
+ query?.addEventListener("input",filter);runtime?.addEventListener("change",filter);filter();
+ }
 	const panel = shell.querySelector<HTMLElement>("[data-int-catalog]");
 	const drawCatalog = () => {
 		if (!panel) return;
@@ -921,7 +943,8 @@ function openClientOperation(
 			`<div class="dialog-body">${scope}
 			<p>授权工具：${h(data.tools?.join("、") || "无")}</p>
 			<div class="actions"><button type="button" class="btn" data-client-test>测试工具发现</button><button type="button" class="btn" data-client-export>查看部署配置</button></div>
-			<label data-client-config hidden>Holmes 配置<textarea rows="10" readonly></textarea></label><p role="status" class="feedback"></p></div>`,
+			<label data-client-config hidden>Holmes 配置<textarea rows="10" readonly></textarea></label>
+ <div data-deployed hidden><label class="check"><input type="checkbox" data-ack>已在目标 Holmes 应用此版本配置</label><button type="button" class="btn primary" data-confirm-deployment>确认已部署</button></div><p role="status" class="feedback"></p></div>`,
 		);
 		const status = dialog.querySelector('[role="status"]');
 		const test = dialog.querySelector<HTMLButtonElement>("[data-client-test]");
@@ -929,6 +952,11 @@ function openClientOperation(
 			"[data-client-export]",
 		);
 		const label = dialog.querySelector<HTMLElement>("[data-client-config]");
+ const ack=dialog.querySelector<HTMLButtonElement>("[data-confirm-deployment]");
+ if(ack&&status)ack.onclick=()=>void showResult(ack,status,async()=>{
+ if(!dialog.querySelector<HTMLInputElement>("[data-ack]")?.checked)throw new Error("请先确认目标已应用配置");
+ await write("confirm-mcp",true);dialog.close();reload();
+ });
 		const textarea = label?.querySelector("textarea");
 		if (test && status)
 			test.onclick = () =>
@@ -942,7 +970,7 @@ function openClientOperation(
 					const result = await write("read-mcp");
 					textarea.value = JSON.stringify(result.config, null, 2);
 					label.hidden = false;
-					status.textContent = "部署配置已生成。";
+					status.textContent = "部署配置已生成。";if(!data.confirmed)dialog.querySelector("[data-deployed]")?.removeAttribute("hidden");
 				});
 		return;
 	}

@@ -1,6 +1,6 @@
 import { escapeHtml as h } from "../../components/html.ts";
 import { aiDialog, requestAI, showResult } from "./services.ts";
-import { aiDialogMarkup, dialogFooter, pill } from "./workspace.ts";
+import { required, aiDialogMarkup, dialogFooter, pill, options,stat } from "./workspace.ts";
 
 const endpoint = "/api/v1/admin/mcp-server";
 type Tool = { name: string; description: string };
@@ -20,16 +20,16 @@ export async function loadMCPServer() {
       <a class="btn" href="#/ai/mcp/client">MCP 客户端</a></div>
     <section class="hero"><div><h2>kube-aiops 平台工具</h2><div class="chips">${pill(data.enabled ? "已启用" : "已停用", data.enabled ? "good" : "warn")}
     ${pill("Streamable HTTP")}${pill(`${data.enabled ? data.tools.length : 0} 项开放工具`)}</div></div>
-    <div class="actions">${action("test", "测试连接")}${action("toggle", data.enabled ? "停用服务" : "启用服务", "primary")}</div></section>
-    <section class="panel mcp-section"><div class="row between"><h2>接入地址</h2>${pill("Bearer 令牌","good")}</div>
+    <div class="end"><div class="inline-stats">${stat(data.enabled?data.tools.length:0,"开放工具")}${stat(data.grants.length,"访问令牌")}${stat(data.version,"配置版本")}</div><div class="actions">${action("test", "测试连接")}${action("toggle", data.enabled ? "停用服务" : "启用服务", "primary")}</div></div></section>
+    <div class="workspace"><div class="stack"><section class="panel mcp-section"><div class="row between"><h2>接入地址</h2>${pill("Bearer 令牌","good")}</div>
       <div class="row between mcp-url"><code>${h(url)}</code>${action("copy-url", "复制地址")}</div>
       <details><summary>连接参数示例</summary><div class="mcp-section">
         <div class="row between"><p class="muted">将令牌占位符替换为已签发的访问令牌。</p>${action("copy-config", "复制配置")}</div>
         <pre class="mcp-config">${h(config(url))}</pre></div></details></section>
-    <div class="mcp-server-grid">
+    <div class="stack">
     <section class="panel mcp-section"><div class="row between"><h2>开放工具</h2>${pill(`配置版本 v${data.version}`)}</div>
       <p class="muted">勾选后先预览新增和收回的工具，再确认发布。</p>
-      <form class="ai-form" data-mcp-publish>${data.catalogue.map(tool => {
+      <form class="ai-form tool-checks" data-mcp-publish>${data.catalogue.map(tool => {
         const selected = data.tools.includes(tool.name);
         return `<label class="mcp-tool-row"><input name="tools" type="checkbox" value="${h(tool.name)}"${selected ? " checked" : ""}>
           <span><strong>${h(tool.name)}</strong><br><small>${h(tool.description)}</small></span>
@@ -40,8 +40,9 @@ export async function loadMCPServer() {
       </form></section>
     <section class="panel mcp-section"><div class="row between"><h2>访问令牌</h2>${action("issue", "签发令牌")}</div>
       <p class="muted">每个令牌限定环境、业务、工具和有效期。签发后只显示一次。</p>
-      ${data.grants.map(grant => `<div class="row between"><div><h3>${h(grant.name)}${grant.actor ? ` · 执行账号 ${h(grant.actor)}` : ""}</h3><small>${h(grant.environmentId)} / ${h(grant.businessId)} · ${grant.tools.length} 项工具 · ${h(new Date(grant.expiresAt).toLocaleDateString("zh-CN"))} 到期</small></div>
-        ${action(`revoke:${h(grant.id)}`, "撤销令牌")}</div>`).join("") || '<p class="empty">暂无访问令牌。</p>'}</section></div>${aiDialogMarkup}</div>`;
+      ${data.grants.map(grant => `<div class="row between"><div><h3>${h(grant.name)}${grant.actor ? ` · 执行账号 ${h(grant.actor)}` : ""}</h3><small>${h(grant.environmentId)} / ${h(grant.businessId)} · ${h(grant.tools.join("、"))} · ${h(new Date(grant.expiresAt).toLocaleDateString("zh-CN"))} 到期</small></div>
+        ${action(`revoke:${h(grant.id)}`, "撤销令牌")}</div>`).join("") || '<p class="empty">暂无访问令牌。</p>'}</section></div></div><aside class="stack"><section class="panel"><h2>授权边界</h2><p class="side-note">令牌范围、授权工具和已发布工具需同时匹配。撤销令牌后立即失效。</p></section><section class="panel"><h2>告警调查</h2><p class="side-note">investigate_alert 需要非管理员执行账号，执行时复核权限。</p></section>
+ <section class="panel"><h2>接入验证</h2><p class="side-note">核对当前令牌和开放工具的交集，不发起实际调查。</p><button class="btn small" data-check-grant>模拟工具调用</button></section></aside></div>${aiDialogMarkup}</div>`;
   return { html, data, url };
 }
 
@@ -56,6 +57,19 @@ export function bindMCPServer(root: HTMLElement, page: Awaited<ReturnType<typeof
   const { data, url } = page;
   const write = <T>(body: Record<string, unknown>) => requestAI<T>(endpoint, { ...body, version: data.version });
 
+  root.querySelector("[data-check-grant]")?.addEventListener("click",()=>{
+  if(!data.grants.length){aiDialog(dialog,"模拟工具调用",'<div class="dialog-body">请先签发令牌。</div>');return}
+  aiDialog(dialog,"模拟工具调用",`<form class="ai-form"><div class="dialog-body"><label>令牌<select name="id">${options(data.grants.map((g,i)=>[String(i),g.name]))}</select></label><label>目标环境<input name="env" required></label><label>业务<input name="biz" required></label><label>调用工具<select name="tool">${options(data.catalogue.map(t=>[t.name,t.name]))}</select></label><p class="feedback" role="status"></p></div>${dialogFooter('<button class="btn primary">校验权限</button>')}</form>`);
+  const f=required<HTMLFormElement>(dialog,"form");
+  const selector=required<HTMLSelectElement>(f,"[name=id]");
+  const result=required(f,"[role=status]");
+  const fill=()=>{const grant=data.grants[Number(selector.value)];if(!grant)return;
+   required<HTMLInputElement>(f,"[name=env]").value=grant.environmentId;
+   required<HTMLInputElement>(f,"[name=biz]").value=grant.businessId;};
+  selector.onchange=fill;fill();f.oninput=()=>{result.textContent=""};
+  f.onsubmit=e=>{e.preventDefault();const values=new FormData(f);const grant=data.grants[Number(selector.value)];const tool=String(values.get("tool"));
+  result.textContent=!data.enabled?"服务已停用":!grant||!(Date.parse(grant.expiresAt)>Date.now())?"令牌已失效":grant.businessId!==values.get("biz")||grant.environmentId!==values.get("env")?"拒绝访问 · 超出授权范围":!grant.tools.includes(tool)||!data.tools.includes(tool)?"工具未授权或未发布":tool==="investigate_alert"&&!grant.actor?"调查未绑定账号":"静态授权匹配，实际调用时仍须鉴权。";};
+  });
   const toolForm = root.querySelector<HTMLFormElement>("[data-mcp-publish]");
   const delta = () => {
     const tools = toolForm ? new FormData(toolForm).getAll("tools").map(String) : [];
