@@ -152,6 +152,9 @@ try {
 
     await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
       text => text.includes("AI 服务配置") && text.includes("accurate-model"), "AI service configuration did not show the configured mapping");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-ai-architecture]").click()'});
+    await assertDOM(cdp,'document.querySelector("[data-flow-summary]")?.textContent.includes("accurate-model") && !document.querySelector("[data-flow-summary]").textContent.includes("读取中")',"Service flow did not resolve the live model");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-ai-close]").click()'});
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       document.querySelector("[data-ai-bind]").click();
       const source = document.querySelector(".ai-binding-form [name=source]");
@@ -162,6 +165,7 @@ try {
       "Shared Wiki transport was not shown in the binding dialog");
     await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-binding-cancel]").click()'});
     await cdp.send("Runtime.evaluate", {expression: `(() => {
+      document.querySelector('[data-service-tab="models"]').click();
       document.querySelector("[data-model-new]").click();
       const form = document.querySelector("[data-model-create]");
       form.elements.name.value = "第三方诊断模型";
@@ -175,7 +179,17 @@ try {
     await assertDOM(cdp, 'document.querySelector("[data-model-export] textarea")?.value.includes("envRef:PORTAL_MODEL_FIXTURE")',
       "Model deployment fragment did not reference a Secret");
     await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-ai-close]").click(); document.querySelector("[data-model-action=verify]").click()'});
-    await assertText(cdp, text => text.includes("已回读别名"), "Runtime verification did not refresh the model connection");
+    await assertDOM(cdp, 'document.querySelector("[data-registry-row][data-status=verified]")?.textContent.includes("已回读别名")', "Runtime verification did not refresh the model connection");
+    await assertDOM(cdp, 'document.querySelector("[data-gw=pool]")?.getBoundingClientRect().width>0', "Model tab was not restored after verification");
+    await cdp.send("Runtime.evaluate",{expression: `document.querySelector('[data-gw="pool"]').click()`});
+    await assertDOM(cdp,'document.querySelector("dialog[open]")?.textContent.includes("初始密钥")', "Credential pool unavailable");
+    await cdp.send("Runtime.evaluate",{expression: `document.querySelector("[data-ai-close]").click();document.querySelector('[data-service-tab="routes"]').click(); document.querySelector('[data-gw="simulate"]').click();document.querySelector("dialog[open] form").requestSubmit()`});
+    await assertDOM(cdp,'document.querySelector("[data-result]")?.textContent.includes("拦截")',"Route preview omitted the sensitive-data block");
+    await cdp.send("Runtime.evaluate",{expression: `document.querySelector("[data-ai-close]").click();document.querySelector('[data-gw="new"]').click()`});
+    await assertDOM(cdp, 'document.querySelector("dialog[open] [name=primary]")?.value==="test-model" && document.querySelector("dialog[open] [name=backup]")?.value===""',"Default routing selection lost the current scope");
+    await cdp.send("Runtime.evaluate",{expression: `document.querySelector("[data-ai-close]").click();document.querySelector('[data-service-tab="gateway"]').click();document.querySelector('[data-gw="probe"]').click()`});
+    await assertDOM(cdp,'document.querySelector("dialog[open]")?.textContent.includes("请先配置网关地址")',"Unconfigured gateway gave a misleading health result");
+    await cdp.send("Runtime.evaluate",{expression: `document.querySelector("[data-ai-close]").click()`});
     await assertPage(cdp,"http://127.0.0.1:4173/#/ai/mcp/client",
       text => text.includes("MCP 客户端") && text.includes("Grafana MCP") && text.includes("1 项工具"), "MCP client listing did not render");
     await cdp.send("Runtime.evaluate", {expression:`(() => {
@@ -206,6 +220,13 @@ try {
       document.querySelector("dialog[open]").textContent.includes("staging / ops")`, "Third-party deployment preview lost its tool or ranges");
     await cdp.send("Runtime.evaluate", {expression:'document.querySelector("dialog[open] [data-ai-close]").click()'});
 
+    await assertDOM(cdp, '!!document.querySelector(".release[data-id=stage-custom]")', "MCP deployment queue missing");
+    await cdp.send("Runtime.evaluate",{expression:`document.querySelector(".release[data-id=stage-custom]").click();document.querySelector("[data-client-export]").click()`});
+    await assertDOM(cdp,'document.querySelector("[data-deployed]")?.hidden===false',"Deployment preview did not enable manual confirmation");
+    await cdp.send("Runtime.evaluate",{expression:`document.querySelector("[data-confirm-deployment]").click()`});
+    await assertDOM(cdp,'document.querySelector("dialog[open] [role=status]")?.textContent.includes("请先确认")',"MCP acknowledgement required no confirmation");
+    await cdp.send("Runtime.evaluate",{expression:`document.querySelector("[data-ack]").click();document.querySelector("[data-confirm-deployment]").click()`});
+    await assertText(cdp,t=>t.includes("已确认 · 启用"),"MCP deployment acknowledgement did not persist");
     await assertPage(cdp,"http://127.0.0.1:4173/#/ai/mcp/server",
       text => text.includes("MCP 服务端") && text.includes("开放工具") && text.includes("已停用"), "MCP server settings did not render");
     await cdp.send("Runtime.evaluate", {expression: `(() => {
@@ -230,7 +251,17 @@ try {
     })()`});
     await assertDOM(cdp, `document.querySelector('dialog[open] textarea')?.value === 'test-only-operator-token'`, "Scoped investigation grant did not include the operator");
     await cdp.send("Runtime.evaluate", {expression:'document.querySelector("dialog[open] [data-ai-close]").click()'});
-    await assertPage(cdp,"http://127.0.0.1:4173/#/ai", text => text.includes("第三方诊断模型"), "AI model configuration did not survive MCP navigation");
+    await assertPage(cdp,"http://127.0.0.1:4173/#/ai/mcp/server",t=>t.includes("执行账号 operator"),"Issued MCP grant not listed");
+    await cdp.send("Runtime.evaluate",{expression:`(() => {
+      document.querySelector("[data-check-grant]").click();
+      const f=document.querySelector("dialog[open] form");
+      f.elements.env.value="other";
+      f.requestSubmit();
+    })()`});
+    await assertDOM(cdp,'document.querySelector("dialog[open] [role=status]")?.textContent.includes("超出授权范围")',"MCP preview allowed a different environment");
+    await cdp.send("Runtime.evaluate",{expression:`document.querySelector("[data-ai-close]").click()`});
+    await assertPage(cdp,"http://127.0.0.1:4173/#/ai?tab=models", text => text.includes("第三方诊断模型"), "AI model configuration did not survive MCP navigation");
+    await cdp.send("Runtime.evaluate",{expression: `document.querySelector('[data-service-tab="bindings"]').click()`});
 
     await cdp.send("Runtime.evaluate", {expression: `(() => {
       const input = document.querySelector("[data-ai-search]");
@@ -268,7 +299,14 @@ try {
       form.requestSubmit();
     })()`});
     await assertText(cdp, text => text.includes("待审核") && text.includes("镜像检查"), "Skill was not submitted for review");
-    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-skill-view]").click()'});
+    await cdp.send("Runtime.evaluate",{expression: `(() => {
+      document.querySelector("[data-skill-preview]").click();
+      const f=document.querySelector("dialog[open] form");
+      f.elements.text.value="镜像检查";
+      f.requestSubmit();
+    })()`});
+    await assertDOM(cdp,'document.querySelector("dialog[open] [role=status]")?.textContent.includes("未命中")',"Unreviewed skill appeared in the match preview");
+    await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-ai-close]").click();document.querySelector("[data-skill-view]").click()'});
     await assertText(cdp, text => text.includes("等待另一位管理员审核"), "Skill review did not require a second administrator");
     await cdp.send("Runtime.evaluate", {expression: 'document.querySelector("[data-ai-close]").click()'});
 
@@ -2578,32 +2616,30 @@ async function assertAIIntegrationPrototypes(cdp) {
   const ai = new URL("../../docx/system-management/ai-service-workspace.html", import.meta.url);
   await assertPage(cdp, ai.href, text => text.includes("第三方模型接入"), "AI services prototype did not load");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
-    document.querySelector('[data-action="model-new"]').click();
-    const form = document.querySelector('dialog[open] form');
-    form.elements.key.value = "demo-key";
-    form.elements.effort.value = "high";
-    form.elements.maxTokens.value = "256";
-    document.querySelector("#submit").click();
-    document.querySelector('[data-action="model-export"]').click();
+    document.querySelector('.subnav [onclick="go(0)"]').click();
+    document.querySelector('[onclick="modelEdit()"]').click();
+    for(const [id,v] of Object.entries({mn:"演练模型",mid:"fixture-model",alias:"portal-model-1",effort:"高",tokens:"256"})){
+      document.getElementById(id).value=v;
+    }
+    document.querySelector('dialog[open] form').requestSubmit();
   })()` });
   await assertDOM(cdp, `(() => {
-    const value = document.querySelector('dialog[open] textarea')?.value;
-    const model = value && JSON.parse(value).modelList["portal-model-1"];
-    return Boolean(model && model.api_key.startsWith("envRef:") && !value.includes("demo-key") &&
-      model.reasoning_effort === "high" && model.max_tokens === 256);
-  })()`, "Model prototype lost its advanced options or safe Helm export");
-
+    const value=document.getElementById("snippet")?.textContent;
+    const model=value&&JSON.parse(value).modelList["portal-model-1"];
+    return model?.api_key.startsWith("envRef:")&&model.reasoning_effort==="high"&&model.max_tokens===256;
+  })()`, "Model prototype lost advanced options or safe Helm export");
   ai.hash = "mcp-client";
-  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("#cancel").click()' });
+  await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("dialog").close()' });
   await assertPage(cdp, ai.href, text => text.includes("MCP 客户端") && text.includes("Grafana 观测工具"), "MCP client prototype did not load");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
-    document.querySelector('[data-action="mcp-detail"]').click();
-    document.querySelector('[data-action="mcp-client-test"]').click();
-    document.querySelector('[data-action="mcp-client-config"]').click();
+    document.querySelector('[onclick="clientDetail(2)"]').click();
+    document.querySelector('[onclick="clientProbe(2)"]').click();
+    if(!document.querySelector("#discoverResult").textContent.includes("通过"))throw new Error("probe");
+    document.querySelector('dialog [onclick="clientConfig(2)"]').click();
   })()` });
   await assertDOM(cdp, `(() => {
-    const value = document.querySelector('#mcp-client-config textarea')?.value;
-    return Boolean(value && JSON.parse(value).mcp_servers["portal-grafana"].allowed_tools.includes("get_dashboard"));
+    const value = document.querySelector('dialog #cfg')?.textContent;
+    return Boolean(value && JSON.parse(value).mcp_servers["portal-2"].allowed_tools.includes("get_dashboard"));
   })()`, "MCP client detail lost its configuration export");
 
   const webhook = new URL("../../docx/resource-management/integration-workspace.html#alerts", import.meta.url);

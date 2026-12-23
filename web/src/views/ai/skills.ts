@@ -1,6 +1,7 @@
+import {pageRows} from "./list.ts";
 import { escapeHtml as h } from "../../components/html.ts";
 import { aiDialog, endpoint, requestAI, scopeOf, scopeSummary, scopeText, showResult, skillsEndpoint, type Entry, type Scope } from "./services.ts";
-import { aiDialogMarkup, dialogFooter, icon, options, pill, scopeDetails, searchMatches, stat, updateWorkspaceQuery } from "./workspace.ts";
+import { required, aiDialogMarkup, dialogFooter, icon, options, pill, scopeDetails, searchMatches, stat, updateWorkspaceQuery } from "./workspace.ts";
 
 type Skill = {
   scope: Scope; name: string; applies: string; keyword: string; body: string;
@@ -35,20 +36,20 @@ export async function loadAISkills() {
     <section class="hero" aria-label="技能审核状态"><div class="row hero-head">${icon("✧","lilac")}<div><h2>技能审核</h2>
     <p class="muted">另一位管理员审核通过后，技能才会在对应范围内生效。</p></div></div>
     <div class="end"><div class="inline-stats">${stat(data.skills.length,"全部技能")}${stat(review.length,"待审核")}${stat(data.skills.filter(entry => entry.data.status === "enabled").length,"已启用")}</div>
-    <div class="actions"><button class="btn small" type="button" data-review-filter>查看待审核</button></div></div></section>
+    <div class="actions"><button class="btn small" type="button" data-skill-preview>匹配演练</button><button class="btn small" type="button" data-review-filter>查看待审核</button></div></div></section>
     <div class="workspace"><section class="panel" aria-label="技能列表">
       <div class="row between panel-head"><h2>技能列表</h2><small data-skill-count>${data.skills.length} 项</small></div>
       <div class="tabs" aria-label="技能状态">${[["","全部"],...Object.entries(labels)].map(([key,label]) =>
         `<button type="button" aria-pressed="${!key}" data-skill-filter="${key}">${label}</button>`).join("")}</div>
       <div class="filters"><input class="search" type="search" data-skill-search aria-label="搜索技能" placeholder="搜索名称、关键词或范围">
         <select data-skill-scope aria-label="技能范围"><option value="">全部范围</option>${options(scopes.map((scope,index) => [String(index),scopeText(scope)]))}</select></div>
-      ${rows}<div class="empty" data-skill-empty ${rows ? "hidden" : ""}>没有符合条件的技能。<div class="actions"><button class="btn small" type="button" data-skill-clear>清除筛选</button></div></div>
+      ${rows}<div data-list-pager="skills"></div><div class="empty" data-skill-empty ${rows ? "hidden" : ""}>没有符合条件的技能。<div class="actions"><button class="btn small" type="button" data-skill-clear>清除筛选</button></div></div>
       ${scopes.length ? "" : '<p>添加非 Wiki 的 Holmes 范围绑定后可提交技能。 <a href="#/ai">查看绑定范围</a></p>'}</section>
       <aside class="stack" aria-label="技能操作">
       <section class="panel"><div class="side-title">${icon("✓","sand")}<h2>待我审核</h2></div>
         ${mine.length ? mine.map(entry => `<button class="release" type="button" data-skill-view="${data.skills.indexOf(entry)}"><b>${h(entry.data.name)}</b><small>${h(entry.data.author)}提交 · ${h(scopeSummary(entry.data.scope))}</small></button>`).join("") : '<p class="side-note">当前身份没有待审核项。</p>'}</section>
       <section class="panel"><div class="side-title">${icon("⌁")}<h2>技能何时生效</h2></div>
-        <p class="side-note">绑定范围与关键词匹配时，深度调查会引用已启用的技能。也可在 Finding 会话中按名称请求使用。</p>
+        <p class="side-note">绑定范围与关键词匹配时，深度调查会引用已启用的技能。每次最多引用 3 项。知识问答和 Java 证据调查不引用技能。</p>
         <a href="#/ai">查看绑定范围</a></section></aside>
     </div>${aiDialogMarkup}</div>` };
 }
@@ -142,6 +143,15 @@ export function bindAISkills(root: HTMLElement, data: SkillData, scopes: Scope[]
   const scopeSelect = root.querySelector<HTMLSelectElement>("[data-skill-scope]");
   const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-skill-filter]")];
   const rows = [...root.querySelectorAll<HTMLElement>("[data-skill-row]")];
+  const pager=pageRows(root,"skills",rows);
+  root.querySelector("[data-skill-preview]")?.addEventListener("click",()=>{
+   aiDialog(dialog,"技能匹配演练",`<form class="ai-form"><div class="dialog-body"><label>诊断范围<select name="scope" required>${options(scopes.map((s,i)=>[String(i),scopeText(s)]))}</select></label><label>诊断问题<textarea rows="4" name="text" required></textarea></label><label class="check"><input type="checkbox" name="background">无用户会话的后台任务</label><p class="binding-note">仅预览范围与关键词命中情况，不发送输入内容。实际调用还会核验手册版本和阅读权限。</p><p class="feedback" role="status"></p></div>${dialogFooter('<button class="btn primary">开始匹配</button>')}</form>`);
+   const form=required<HTMLFormElement>(dialog,"form");
+   form.onsubmit=e=>{e.preventDefault();const d=new FormData(form);const s=scopes[Number(d.get("scope"))];if(!s)return;
+    const matches=data.skills.filter(({data:x})=>x.status==="enabled"&&s.source!=="java-runtime"&&JSON.stringify(scopeOf(s))===JSON.stringify(scopeOf(x.scope))&&(!x.manualId||!d.has("background"))&&(String(d.get("text")).toLowerCase().includes((x.keyword??"").toLowerCase())||String(d.get("text")).toLowerCase().includes(x.name.toLowerCase()))).slice(0,3);
+    required(form,"[role=status]").textContent=matches.length?matches.map(x=>x.data.name).join("、"):"未命中可用技能";
+   };
+  });
   const query = new URLSearchParams(window.location.hash.split("?", 2)[1]);
   const requestedStatus = query.get("status") ?? "";
   let status = Object.hasOwn(labels,requestedStatus) ? requestedStatus : "";
@@ -155,7 +165,7 @@ export function bindAISkills(root: HTMLElement, data: SkillData, scopes: Scope[]
         Boolean(chosen && JSON.stringify(scopeOf(chosen)) !== JSON.stringify(scope)) ||
         !searchMatches(search?.value ?? "", skill.name, skill.keyword, scopeText(scope));
     }
-    const count = rows.filter(row => !row.hidden).length;
+    const matches=rows.filter(row => !row.hidden);const count=matches.length;pager(matches);
     root.querySelector("[data-skill-empty]")?.toggleAttribute("hidden", count > 0);
     const label = root.querySelector("[data-skill-count]");
     if (label) label.textContent = `${count} 项`;

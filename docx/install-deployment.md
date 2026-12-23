@@ -882,7 +882,7 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 
 ### 第三方模型接入与档位
 
-该入口的代码基线是 `60bc554`（[PR #139](https://github.com/abchw517/kube-aiops/pull/139)）。上线时同时更新 Portal API 与 Web 镜像，核对 Deployment 对应的镜像版本和 rollout 状态。模型卡位于「AI 服务配置」的 Holmes 状态卡下。先建立目标范围绑定，再打开「测试并接入」。完成提供商测试、Holmes 部署和别名回读后，在「范围与模型」发布档位。
+该入口的代码基线是 `60bc554`（[PR #139](https://github.com/abchw517/kube-aiops/pull/139)）。上线时同时更新 Portal API 与 Web 镜像，核对 Deployment 对应的镜像版本和 rollout 状态。模型列表位于「AI 服务配置 → 第三方模型接入」。先建立目标范围绑定，再打开「测试并接入」。完成提供商测试、Holmes 部署和别名回读后，在「范围与模型」发布档位。
 
 
 1. 在 Portal API Deployment 设置 `HOLMES_MODEL_ALLOWED_BASE_URLS`，以逗号分隔允许的 HTTPS Base URL。例如 `https://api.deepseek.com,https://open.bigmodel.cn/api/paas/v4`。按实际网络策略允许 Portal API 及目标 Holmes 连接这些地址。Portal API 的测试请求不会跟随重定向。
@@ -890,6 +890,27 @@ Web 镜像为 NGINX 设置 `TZ=Asia/Shanghai` 并包含时区数据。更新 Web
 3. 从模型连接打开「部署配置」，将 `modelList` 与 `additionalEnvVars` 片段合并到目标 Holmes 的 Helm values，保留已有条目。按片段内的 Secret 名称和键，在目标 Holmes 命名空间配置相同的 API Key，再沿用该实例的 Helm 发布流程。
 4. 回到 Portal 点击「检查 Holmes」。回读成功后，在目标范围配置快、深两个档位，保存草稿并确认发布。若目标实例尚未加载该别名，发布失败，原有档位继续运行。
 5. 在「范围与模型」检查生效别名。如需撤回本次变更，使用「回滚」预览并发布上一次生效的组合。删除 Portal 连接后，目标 Helm 配置仍由其部署流程维护，移除时须核对共享实例上的其他范围。
+
+<a id="model-gateway"></a>
+
+### 可选内部模型网关
+
+默认关闭。原有 Holmes 直连不经过此网关，也不参与网关统计、路由、缓存或密钥轮询。先备份当前 Helm values、Secret、SQLite 及同目录凭据加密文件，保留直连回退版本。以下设置应用于 Portal API，各副本应一致。
+
+| 配置 | 用途 |
+| --- | --- |
+| `HOLMES_GATEWAY_BASE_URL` | 内部 HTTPS 入口，例如 `https://portal-api.example.internal/api/v1/model-gateway/v1`。域名应受信任，仅允许受控的 Holmes 和 API 测活流量访问。不要把它再登记为上游。 |
+| `HOLMES_GATEWAY_TOKENS` | 从 Secret 注入 JSON 对象，键为已登记的完整别名，每个值使用独立随机服务令牌，至少 32 个字符，无空白。任意重复或无效令牌会使配置失效。 |
+| `HOLMES_MODEL_ALLOWED_BASE_URLS` | 提供商和向量服务的 HTTPS Base URL 精确清单，逗号分隔。 |
+| `HOLMES_GATEWAY_PRIVATE_BASE_URLS` | 上述清单中经运维确认的内网地址。配合 DNS、TLS 与网络出站策略限制实际可达范围。 |
+| `HOLMES_GATEWAY_PUBLIC_ALIASES` | 可将普通请求交给外部模型的入口别名，英文逗号分隔，不加空格。默认留空，所有流量执行 P1。 |
+| `HOLMES_GATEWAY_EMBEDDING_BASE`、`HOLMES_GATEWAY_EMBEDDING_MODEL`、`HOLMES_GATEWAY_EMBEDDING_TOKEN` | 可选。前两项指定内网向量服务和模型，网关追加 `/embeddings`。需要认证时用 Secret 提供最后一项。 |
+
+1. 在第三方模型接入页建立连接。按登记别名注入令牌，在网关设置启用后导出新 Helm 片段。将对应服务令牌写入目标命名空间同名 Secret 的 `gateway-token` 键。不要将提供商 API Key 用作服务令牌。导出只生成引用。使用共享 Holmes 时，禁止其他租户任意指定别名或透传自定义请求头。
+2. 应用配置并回读别名。按精确范围配置 P1 内网模型，必要时增加 P2–P999 主备规则，先演练再发布档位。未选内网目标时 P1 直接拦截。Java 证据、非普通分级和匹配敏感特征的内容强制走 P1。规则检测只能识别部分敏感特征，不能替代上游脱敏。可信调用方可用 `X-Data-Classification: sensitive` 强制内网。
+3. 对已生效入口执行网关测活，会消耗少量推理额度。核对业务实际流量计数、服务端日志与网络策略。回读别名只能证明别名已加载，无法证明请求已切换到网关。每实例最多 16 个并发推理，单请求预算 42 秒。401、403、429 使当前提供商密钥暂时退出轮询。主模型异常可按规则切换一次，流已输出后禁止重放。
+4. 语义缓存只用于普通非流式 Wiki 问答，跳过工具及结构化输出。可信适配层须清除外部同名头并写入 `X-Holmes-Subject`、`X-Holmes-ACL-Version`、`X-Holmes-Knowledge-Version`。缺少任一标识或向量服务不可用时直接推理。范围、模型、配置版本及上下文参与隔离。缓存最多 128 项，有效期 5 分钟。缓存、冷却、轮询和统计均为进程内状态，重启后重置。
+5. 回退先在 Holmes 恢复原直连版本和对应 Secret，核对档位和调用路径后再关闭网关并回收令牌。敏感范围只允许回到已验证的内网直连，否则保持暂停。停用网关会拒绝仍经网关的请求。
 
 ### MCP 目标登记
 

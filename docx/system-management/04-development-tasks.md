@@ -370,6 +370,18 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 
 ## AI 服务管理
 
+<a id="ai-gateway-101"></a>
+
+### SM-T101 · 工作区迭代
+
+- Web 复用 `views/ai`、`views/integrations/workspace.ts` 和公共分页。网关缺失时保留绑定与模型维护能力。浏览器覆盖页签恢复、回读、密钥池、路由及匹配演练。
+- API 在 `api/internal/portal` 扩展注册表、范围校验和 MCP 版本确认。`ai_gateway*.go` 分离管理、推理及内存缓存，复用工作区、凭据加密、审计和出站清单。
+- 交付前运行 Go 测试、网关竞态检查、Web 检查、浏览器 E2E 和原型打包。上线由部署侧注入令牌，先演练再小范围切换，按安装文档验证和回退。
+
+[设计](design.md#ai-gateway-101) → [需求](00-prd.md#ai-gateway-101) → [SM-P101](01-pages.md#ai-gateway-101) → [SM-F101](02-features.md#ai-gateway-101) → [SM-US101](03-user-stories.md#ai-gateway-101) → [SM-T101](04-development-tasks.md#ai-gateway-101) → [SM-UT101](05-unit-test-cases.md#ai-gateway-101)
+
+### 接入与档位管理
+
 MCP 双端交付见 [PR #138](https://github.com/abchw517/kube-aiops/pull/138)，第三方模型和档位见 [PR #139](https://github.com/abchw517/kube-aiops/pull/139)。API、Web 需基于同一包含相应功能的版本部署。现场记录实际提供商、目标 Holmes 配置版本、别名回读和回滚结果。
 
 **SM-T92 → SM-US92**。在 `ai_connectors.go` 补齐客户端生命周期并继续部署侧授权，在 `mcp_server.go` 提供平台发布、令牌与 Streamable HTTP，在 `mcp_summary.go` 复用诊断数据并投影脱敏摘要。Portal 提供双端导航，保留旧 `#/ai/mcp` 到客户端的入口。

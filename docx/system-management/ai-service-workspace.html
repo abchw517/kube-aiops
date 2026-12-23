@@ -1,1194 +1,581 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>范围与模型 · kube-aiops 交互原型</title>
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'">
+<title>AI 服务工作区 · kube-aiops 交互原型</title>
 <style>
+/* Portal 语义色。交互蓝与成功、告警、危险状态分开。 */
 :root {
+  --ink: #202c41;
+  --muted: #596a82;
+  --surface: #fff;
+  --surface-soft: #f5f7fb;
+  --surface-raised: #f8faff;
+  --field-bg: #fff;
+  --bg: #eff4fa;
+  --line: #e5ebf3;
+  --control-line: #ccd6e4;
+  --brand-blue: #087df5;
+  --accent: #066acb;
+  --accent-hover: #055bb5;
+  --accent-soft: #e3f3ff;
+  --accent-line: #9bcfff;
+  --focus: #237cd2;
+  --teal: #087e77;
+  --red: #bc3544;
+  --critical-surface: #fff0f1;
+  --critical-ink: #bf3148;
+  --warning-surface: #fff4df;
+  --warning-ink: #975b04;
+  --info-surface: #eaf4ff;
+  --info-ink: #1264aa;
+  --ai-surface: #eef1ff;
+  --ai-ink: #4b50b4;
+  --text-body: .875rem;
+  --text-control: .875rem;
+  --text-label: .8125rem;
+  --text-meta: .75rem;
+  --text-title: 1.25rem;
+  --control-radius: 4px;
+  --section-radius: 6px;
+  --panel-radius: 6px;
+  --dialog-radius: 8px;
+  --pill-radius: 4px;
+  --panel-shadow: 0 1px 4px rgb(40 70 110 / 4%);
+  --dialog-shadow: 0 16px 52px rgb(19 44 77 / 19%);
+  --backdrop: rgb(12 30 56 / 40%);
+  --topbar-height: 62px;
+  --workspace-gap: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-synthesis: none;
   color-scheme: light;
-  --ink:#203a37; --muted:#516963; --line:#e1ebe5; --white:#fffdf9;
-  --green:#246657; --mist:#e7f3eb; --sand:#f7edda; --violet:#f1edf9;
-  --shadow:0 18px 48px -36px #294b3c60;
-  font:15px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  color:var(--ink); background:#f1f5ef;
+  color: var(--ink);
+  background: var(--bg);
+  scroll-padding-block-start: calc(var(--topbar-height) + 12px);
 }
-* { box-sizing:border-box; }
-[hidden] { display:none !important; }
-body { margin:0; }
-button,input,select,textarea { font:inherit; color:inherit; }
-button,a { -webkit-tap-highlight-color:transparent; }
-button { cursor:pointer; }
-button:disabled { opacity:.48; cursor:default; }
-a { color:var(--green); }
-:focus-visible { outline:3px solid #588f7f; outline-offset:3px; }
-.top { background:#fffdf9; border-bottom:1px solid var(--line); }
-.top-inner { max-width:1360px; margin:auto; padding:15px clamp(16px,4vw,46px); display:flex; align-items:center; gap:34px; }
-.brand { display:flex; align-items:center; gap:10px; white-space:nowrap; font-weight:750; letter-spacing:-.025em; font-size:18px; }
-.brand-mark,.icon { display:grid; place-items:center; flex:none; }
-.brand-mark { width:38px; height:38px; border-radius:14px; background:#286458; color:white; font-size:17px; box-shadow:0 5px 14px #28645830; }
-.top nav { display:flex; gap:5px; flex-wrap:wrap; }
-.top nav a { text-decoration:none; border-radius:999px; padding:9px 15px; color:var(--muted); font-weight:600; white-space:nowrap; }
-.top nav a[aria-current] { color:#235c4e; background:var(--mist); }
-.person { margin-left:auto; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
-.person select { max-width:156px; }
-main { max-width:1360px; margin:auto; padding:33px clamp(16px,4vw,46px) 42px; }
-h1,h2,h3,p,dl,dd { margin:0; }
-h1 { font-size:clamp(29px,4vw,38px); letter-spacing:-.04em; line-height:1.2; }
-h2 { font-size:20px; letter-spacing:-.02em; }
-h3 { font-size:16px; overflow-wrap:anywhere; }
-p, dd { overflow-wrap:anywhere; }
-.subtitle,.muted,small { color:var(--muted); }
-.subtitle { margin-top:8px; }
-.page-head { margin-bottom:22px; }
-.row,.actions,.chips { display:flex; gap:9px; align-items:center; flex-wrap:wrap; }
-.between { justify-content:space-between; }
-.btn { display:inline-flex; justify-content:center; align-items:center; gap:6px; min-height:42px; padding:8px 15px; border:1px solid #d9e6de; background:#fff; border-radius:999px; color:var(--ink); text-decoration:none; white-space:nowrap; font-weight:650; }
-.btn:hover:enabled,.btn[href]:hover { background:#f0f6ef; }
-.btn.primary { background:var(--green); border-color:var(--green); color:#fff; }
-.btn.primary:hover:enabled { background:#1e5549; }
-.btn.quiet { background:transparent; border-color:transparent; }
-.btn.small { min-height:36px; padding:6px 11px; font-size:13px; }
-.pill,.scope-chip { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 10px; font-size:12px; font-weight:650; background:#edf2ef; color:#48635a; }
-.pill::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50%; }
-.pill.good { background:#dff0e6; color:#225c49; }
-.pill.warn { background:var(--sand); color:#82511d; }
-.pill.bad { background:#fae9e4; color:#963f30; }
-.scope-chip { font-weight:500; background:#f0f5f1; max-width:100%; overflow-wrap:anywhere; }
-.hero { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:center; gap:24px; isolation:isolate; position:relative; overflow:hidden; padding:24px 27px; border-radius:29px; border:1px solid #dceae0; background:radial-gradient(ellipse at 91% -20%,#d9ece3 3%,transparent 66%),linear-gradient(110deg,#f4f8e9,#eef7f1 58%,#f4f6e9); box-shadow:var(--shadow); margin-bottom:22px; }
-.hero::after { content:""; pointer-events:none; position:absolute; z-index:-1; width:340px; height:260px; top:-150px; right:-100px; border:1px solid #6e9e8a34; border-radius:49% 51% 62% 38%; box-shadow:0 0 0 23px #e7f3e854,0 0 0 44px #6e9e8a14; transform:rotate(-20deg); }
-.hero-head { align-items:flex-start; flex-wrap:nowrap; gap:14px; }
-.icon { width:42px; height:42px; border-radius:15px; background:var(--mist); color:#23624f; font-size:18px; font-weight:650; }
-.icon.lilac { background:var(--violet); color:#645582; }
-.icon.sand { background:var(--sand); color:#82511d; }
-.hero h2 { margin-bottom:5px; }
-.hero .end { justify-self:end; max-width:100%; }
-.inline-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
-.stat { padding:8px 13px; border-radius:16px; background:#ffffffad; min-width:0; }
-.stat strong { display:block; font-size:24px; line-height:1.05; font-variant-numeric:tabular-nums; }
-.stat small { font-size:12px; white-space:nowrap; }
-.workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(225px,290px); gap:19px; align-items:start; }
-.panel { background:var(--white); border:1px solid var(--line); border-radius:25px; padding:19px 21px; box-shadow:var(--shadow); min-width:0; }
-.panel-head { margin-bottom:13px; }
-.stack { display:grid; gap:14px; }
-.filters { display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
-.filters input { flex:1 1 160px; min-width:100px; }
-.filters select { max-width:100%; }
-input,select,textarea { min-height:39px; border:1px solid #d4e2da; border-radius:12px; padding:7px 10px; background:#fcfdfa; max-width:100%; min-width:0; }
-input[type="checkbox"] { width:auto; min-height:0; accent-color:var(--green); }
-input:focus,select:focus,textarea:focus { border-color:#568572; }
-textarea { resize:vertical; }
-.search { padding-left:13px; }
-.item { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:13px; padding:15px 0; border-top:1px solid #edf1ee; }
-.item .actions { justify-content:flex-end; align-self:center; }
-.item h3 { line-height:1.4; margin-bottom:4px; }
-.item .chips { gap:6px; margin-top:5px; }
-.models { margin-top:7px; display:flex; gap:6px 14px; flex-wrap:wrap; color:var(--muted); font-size:13px; }
-.models b { color:var(--ink); font-weight:600; overflow-wrap:anywhere; }
-.side-title { display:flex; gap:10px; align-items:center; margin-bottom:10px; }
-.side-title h2 { font-size:17px; }
-.side-title .icon { width:31px; height:31px; border-radius:11px; font-size:15px; }
-.side-note { margin:8px 0 12px; color:var(--muted); font-size:14px; }
-.release { display:grid; width:100%; gap:4px; background:#faf8f1; border:1px solid #efe8d7; border-radius:15px; text-align:left; padding:11px 12px; margin:8px 0; }
-.release b { overflow-wrap:anywhere; }
-.release:hover { background:#f7efda; }
-.meta { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:7px; font-size:13px; color:var(--muted); margin-top:10px; }
-.empty { padding:26px 9px; text-align:center; border-top:1px solid var(--line); color:var(--muted); }
-.empty .actions { justify-content:center; margin-top:10px; }
-.tabs { display:flex; flex-wrap:wrap; gap:5px; margin:0 0 12px; }
-.tabs button { border:none; background:#f1f5f2; border-radius:999px; padding:7px 11px; min-height:38px; font-weight:650; color:var(--muted); }
-.tabs button[aria-pressed="true"] { background:#dceee4; color:#225a4b; }
-dialog { border:1px solid var(--line); border-radius:28px; padding:0; background:#fffefa; color:var(--ink); width:min(680px,calc(100% - 24px)); max-height:calc(100dvh - 24px); box-shadow:0 36px 100px #21413748; }
-dialog::backdrop { background:#243d37a0; }
-dialog form { display:grid; grid-template-columns:minmax(0,1fr); }
-.dialog-head,.dialog-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:16px 21px; background:#fffefa; position:sticky; z-index:1; }
-.dialog-head { top:0; border-bottom:1px solid var(--line); }
-.dialog-foot { bottom:0; border-top:1px solid var(--line); justify-content:flex-end; }
-.dialog-body { display:grid; gap:13px; padding:17px 21px; min-width:0; }
-.dialog-body label { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; font-weight:650; min-width:0; }
-.dialog-body label > :is(input,select,textarea) { font-weight:400; width:100%; text-overflow:ellipsis; }
-.dialog-body label.check { display:flex; align-items:center; }
-.dialog-body label.check input { width:auto; }
-.grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.group { display:grid; grid-template-columns:minmax(0,1fr); gap:11px; padding:13px 15px; border:1px solid var(--line); border-radius:18px; background:#fff; margin:0; min-width:0; }
-.group legend { padding:0 6px; font-weight:700; }
-.scope { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:4px 13px; color:var(--muted); padding:9px 12px; border-radius:13px; background:#f4f8f4; font-size:13px; }
-.scope dd { color:var(--ink); }
-.discovery { align-items:end; grid-template-columns:minmax(0,1fr) auto; }
-.feedback { border-radius:12px; padding:9px 11px; background:#e7f3ed; color:#225a4b; margin:0 21px 13px; }
-.feedback:empty { display:none; }
-.feedback[data-tone="bad"] { background:#faeae4; color:#873728; }
-.preview { margin:0; padding:14px; background:#f2f6f3; border-radius:14px; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; }
-code { overflow-wrap:anywhere; }
-.toast { position:fixed; bottom:20px; right:20px; z-index:3; border-radius:16px; padding:12px 16px; background:#275e51; color:white; box-shadow:0 10px 40px #21413744; max-width:calc(100% - 40px); }
-.footnote { margin-top:20px; font-size:13px; color:var(--muted); }
-.footnote summary { cursor:pointer; }
-@media (max-width:960px) { .workspace { grid-template-columns:minmax(0,1fr); } .workspace aside.stack { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media (max-width:660px) {
-  .top-inner { gap:10px 16px; flex-wrap:wrap; } .top nav { order:3; width:100%; }
-  main { padding-top:21px; } .hero { grid-template-columns:minmax(0,1fr); gap:12px; padding:18px; border-radius:23px; }
-  .hero .end { justify-self:stretch; } .workspace aside.stack { grid-template-columns:minmax(0,1fr); }
-  .panel { padding:15px; border-radius:20px; } .page-head { align-items:flex-start; gap:13px; }
-  .item { grid-template-columns:auto minmax(0,1fr); gap:8px 11px; } .item .actions { grid-column:2; justify-content:flex-start; }
-  .grid-2 { grid-template-columns:minmax(0,1fr); } .discovery .btn { justify-self:start; } .dialog-body,.dialog-head,.dialog-foot { padding-inline:14px; }
-  .dialog-head h2 { font-size:18px; } .dialog-head .btn { min-height:36px; padding:5px 11px; }
+@media (max-width: 1400px) {
+  :root { --workspace-gap: 14px; --topbar-height: 56px; }
+}
+@media (max-width: 680px) {
+  :root { --workspace-gap: 12px; --topbar-height: 52px; }
+}
+@media (min-width: 1650px) {
+  :root { --workspace-gap: 20px; }
 }
 
-.workspace { grid-template-columns:minmax(0,1fr) minmax(218px,258px); }
-#binding-items .item { grid-template-columns:auto minmax(0,1fr) auto; }
-.binding-actions { gap:7px; }
-.binding-actions .binding-edit { background:#eaf3ec; border-color:#d8e9df; color:#245a4d; }
-.binding-actions .binding-edit:hover:enabled { background:#deeee4; }
-.binding-more { position:relative; }
-.binding-more summary { cursor:pointer; list-style:none; min-width:38px; padding-inline:8px; }
-.binding-more summary::-webkit-details-marker { display:none; }
-.binding-more[open] summary { background:#eaf3ec; }
-.binding-menu { position:absolute; top:calc(100% + 7px); right:0; z-index:4; min-width:144px; padding:5px; border-radius:15px; border:1px solid var(--line); background:#fffefa; box-shadow:0 12px 26px #25413823; }
-.binding-menu .btn { display:flex; width:100%; justify-content:flex-start; padding-inline:12px; border-radius:10px; }
-.binding-menu [data-action="delete-binding"] { color:#973c30; }
-.binding-menu [data-action="delete-binding"]:hover { background:#f9ebe5; }
-.binding-context { background:#edf5ee; border-radius:17px; padding:14px 16px; }
-.binding-context h3 { margin-bottom:7px; }
-.binding-context .scope { background:none; padding:0; }
-.binding-note { border-radius:13px; background:#f2f6f2; color:#486358; padding:10px 12px; font-size:13px; }
-.binding-impact { background:#fbede7; color:#77382d; border-radius:16px; padding:13px 15px; }
-.binding-impact ul { margin:5px 0 0; padding-inline-start:19px; }
-.binding-impact li + li { margin-top:4px; }
-.btn.danger { background:#a43d30; border-color:#a43d30; color:#fff; }
-.btn.danger:hover:enabled { background:#893125; }
-@media(max-width:1070px) {
-  .workspace { grid-template-columns:minmax(0,1fr); }
-  .workspace aside.stack { grid-template-columns:repeat(2,minmax(0,1fr)); }
-}
-@media(max-width:680px) {
-  #binding-items .item { grid-template-columns:auto minmax(0,1fr); }
-  #binding-items .binding-actions { grid-column:1/-1; justify-content:flex-start; padding-top:4px; }
-  .binding-actions .btn { min-height:40px; }
-  .workspace aside.stack { grid-template-columns:minmax(0,1fr); }
-}
- .model-demo-panel { margin-bottom: 18px; }
-.model-demo-item { grid-template-columns:minmax(0,1fr) minmax(0,auto); overflow-wrap:anywhere; }
-@media (max-width:660px) {
-  .model-demo-item { grid-template-columns:minmax(0,1fr); }
-  .model-demo-item .actions { justify-content:flex-start; flex-wrap:wrap; }
-}
+*{box-sizing:border-box}body{margin:0;font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums;--side:208px;--green:#078262;--orange:#b56810;--gap:16px;--muted:#61728b;--accent:#096bd6;--line:#e2e9f2;background:#f2f6fb}
+h1,h2,h3,p{margin:0}h1{font-size:21px;letter-spacing:.2px}h2{font-size:16px}h3{font-size:14px}small,.sub{color:var(--muted);font-size:12px;font-weight:400}small{display:block;margin-top:4px}svg{vertical-align:middle;flex:none;pointer-events:none}button,select,input,textarea{font:inherit;color:inherit;border:1px solid var(--control-line);border-radius:6px;background:white;min-width:0;min-height:35px;padding:6px 11px;max-width:100%;font-size:13px}button,select,summary{cursor:pointer}button,.row,.actions,.tag,.nav,.center{display:flex;align-items:center;gap:8px}button{justify-content:center;white-space:nowrap;font-weight:500;line-height:1.4;transition:background .15s,border-color .15s}button:hover:enabled{border-color:#8ab9ec;background:#f0f7ff;color:var(--accent)}button:disabled{opacity:.48;cursor:not-allowed}.primary{background:var(--accent);border-color:var(--accent);color:white}.primary:hover:enabled{background:#005bbc;color:white}.danger{color:var(--red)}.solidred{background:var(--red);color:#fff;border-color:var(--red)}.link,.plain,.icon{border:0;background:none;padding:0;min-height:28px;color:var(--accent)}.plain,.icon{color:var(--muted)}.icon{width:30px;flex:none}.link:hover:enabled,.plain:hover:enabled{background:none;text-decoration:underline}.link:disabled{color:var(--muted)}input:focus,select:focus,textarea:focus,button:focus-visible,summary:focus-visible{outline:2px solid #91c2ff;outline-offset:1px}input[type=checkbox],input[type=radio]{accent-color:var(--accent);min-height:auto;width:16px;height:16px;margin:0;flex:none}input[type=range]{accent-color:var(--accent);padding:0}.row,.actions{flex-wrap:wrap}.between{justify-content:space-between}.actions{gap:10px}.center{justify-content:center}.grow{flex:1}.gap{gap:14px}.muted{color:var(--muted)}.green{color:var(--green)}.blue{color:var(--accent)}.orange{color:var(--orange)}.mono,code,pre{font-family:Consolas,'SFMono-Regular',monospace}code{font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:15px;background:#f2f6fb;border-radius:7px;font-size:12px;line-height:1.8}
+header{height:var(--topbar-height);position:sticky;top:0;z-index:6;background:#212432;color:#fff;display:flex;align-items:center;padding:0 20px;gap:12px}.brand{width:calc(var(--side) - 32px);font-size:18px;font-weight:700;letter-spacing:-.4px;flex:none}.brand i,.avatar,.micon,.ico{display:grid;place-items:center;flex:none}.brand i{width:32px;height:32px;border-radius:8px;background:linear-gradient(145deg,#39d5ee,#077af2 72%)}header button,header select{border:0;background:none;color:#e8eefa;font-size:14px;border-radius:0}header button:hover:enabled{color:white;background:#ffffff13}header nav{height:100%;display:flex;gap:8px}header nav button{height:100%;padding:3px 17px 0;border-bottom:3px solid transparent}header nav .active{background:#233957;border-color:#39acff;color:#fff}.account{margin-left:auto;gap:12px}.avatar{width:28px;height:28px;color:#cff2ff;background:#345474;border:1px solid #567ba2;border-radius:50%;font-size:12px}.account button{font-size:13px;padding:4px 6px}.vline{height:17px;width:1px;background:#ffffff38}.demo{background:#ffffff0e;color:#c8d5ea;font-size:12px;border:1px solid #ffffff2b;border-radius:5px;padding:2px 9px}
+aside{position:fixed;left:0;top:var(--topbar-height);height:calc(100dvh - var(--topbar-height));width:var(--side);background:white;border-right:1px solid var(--line);z-index:5;display:flex;flex-direction:column;overflow:auto;padding-bottom:12px}.sidehead{min-height:60px;padding:0 14px 0 19px}.nav{background:none;border:0;border-radius:0;width:100%;border-left:3px solid transparent;justify-content:flex-start;gap:11px;padding:11px 12px 11px 17px;color:#425570;font-size:14px;font-weight:400}.nav.sel{color:var(--accent);font-weight:600;background:#e7f3ff;border-color:#087df5}.group{padding:12px 19px 8px;color:var(--muted);font-size:12px}.separator{border-top:1px solid var(--line);margin:14px 17px 4px}.foot{margin-top:auto;padding-top:32px}.foot .nav{font-size:13px;color:#536680}
+main{margin-left:var(--side);padding:0 22px 35px;max-width:1960px}.fold aside{display:none}.fold main{margin-left:0}.fold .expand{display:flex}.expand{display:none}.heading{min-height:78px;padding:15px 0}.heading .sub{font-size:13px}.heading .row:first-child{gap:13px}.panel{border:1px solid var(--line);border-radius:9px;background:white;box-shadow:0 2px 5px #243f6e04;min-width:0}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap);margin-bottom:var(--gap)}.stat{padding:15px 18px;position:relative;overflow:hidden;display:block;text-align:left;white-space:normal;isolation:isolate}.stat .row{font-size:13px;color:#53647d;font-weight:500}.ico{width:27px;height:27px;border-radius:7px;background:var(--tint);color:var(--tone)}.stat strong{font:650 28px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;display:flex;align-items:center;gap:8px;margin:8px 0 2px;color:var(--ink)}.stat strong em{font-size:20px;font-style:normal;color:#53647d;font-weight:500}.stat strong .live{font-size:22px;line-height:35px;color:var(--green)}.stat small{margin:0}.spark{position:absolute;right:5%;width:38%;height:43px;bottom:32px;z-index:-1}.dot{display:inline-block;border-radius:50%;width:6px;height:6px;background:currentColor;flex:none}.pulse{width:9px;height:9px;color:#0aad86;box-shadow:0 0 0 4px #12bb9020;margin:0 3px}
+.section{margin-bottom:var(--gap)}.bar{padding:15px 19px;gap:10px}.count{font-size:12px;color:#596e89;background:#edf2f8;border-radius:5px;padding:2px 7px;font-weight:500}.search{position:relative;display:flex;align-items:center;min-width:0}.search svg{position:absolute;left:11px;color:#75859a}.search input{padding-left:34px;width:218px}.search input::placeholder{color:#8593a9}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;white-space:nowrap}th{background:#f6f8fc;font-size:12px;color:#546780;font-weight:500;padding:11px 10px;border-block:1px solid #eaf0f6}td{padding:14px 10px;border-bottom:1px solid #edf1f6}th:first-child,td:first-child{padding-left:20px}th:last-child,td:last-child{padding-right:18px}tbody tr:hover{background:#fafcff}td .row{flex-wrap:nowrap}.name{color:#1e3049;font-size:14px;font-weight:600;min-height:0;white-space:normal;overflow-wrap:anywhere;text-align:left;max-width:230px;justify-content:flex-start}.micon{width:36px;height:36px;border-radius:10px;background:#eff5ff;color:#256cf5}.micon.purple{background:#f1efff;color:#6755ed}.micon.cyan{background:#e3f7f7;color:#038b96}.tag{display:inline-flex;vertical-align:middle;background:#e9f3ff;color:#1266bc;padding:3px 8px;border-radius:5px;font-size:12px;font-weight:500;gap:5px;white-space:nowrap;line-height:1.5}.ok{background:#e6f7ef;color:#087957}.warn{color:#9b5808;background:#fff3dd}.gray{background:#f0f3f7;color:#53647d}.violet{background:#f0eeff;color:#6553c8}.bad{background:#ffedef;color:#b13346}.mini{font-size:11px;padding:1px 5px}.keys{color:#263d5b;gap:5px}.ops{gap:15px}.ops .icon{width:25px}.latency{font-size:14px;font-weight:550}.price{font-size:13px}.lower{padding:11px 19px;min-height:50px;font-size:12px;color:var(--muted)}.lower button{font-size:12px}.lower code{font-size:12px;color:#475d79}.lower .row{gap:6px}.softline{height:14px;width:1px;background:#dbe3ee;margin:0 7px}.pager button{min-height:27px;padding:3px 8px}.pager select{min-height:27px;font-size:12px;padding:2px 5px}.pager .now{border-color:#9ec9fa;color:var(--accent);background:#edf5ff}
+.routebox{padding:0 19px 16px;display:grid;gap:10px}.rule{padding:13px 16px;border:1px solid var(--line);border-radius:8px;position:relative}.rule.special{background:linear-gradient(105deg,#f2fbf8,#fcfefd 72%);border-color:#cfeae2}.rule .title{font-size:14px;gap:10px}.chain{display:flex;align-items:center;flex-wrap:wrap;gap:11px;margin-top:11px;color:#677a94;font-size:12px}.node{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:white;color:#334964;border-radius:5px;border:1px solid #dae3ee;font-size:13px;font-weight:500;overflow-wrap:anywhere}.node.blue{color:#1b63c3;border-color:#ccdef6;background:#f0f6ff}.node.stop{color:#ae4a27;background:#fff7f2;border-color:#f8ddcc}.switch{width:33px;height:19px;min-height:0;border-radius:16px;background:#b8c5d4;position:relative;padding:0;border:0}.switch:after{position:absolute;content:'';left:3px;top:3px;width:13px;height:13px;background:#fff;border-radius:50%}.switch.on,.switch.on:hover:enabled{background:#12a57e}.switch.on:after{left:17px}.switch:not(.on):hover:enabled{background:#8da3bd}.note{padding:12px 14px;background:#eff6ff;color:#315b88;border-radius:7px;font-size:13px;line-height:1.7;overflow-wrap:anywhere}.note.ok{background:#edf9f4;color:#17684d}.note.warn{background:#fff7e8;color:#89530d}.note.bad{background:#fff2f2;color:#a82f3f}.empty{padding:36px;text-align:center;color:var(--muted)}.empty button{margin:15px auto 0}
+dialog{background:#fff;width:min(590px,100%);max-width:100%;height:100dvh;max-height:100dvh;margin:0 0 0 auto;border:0;padding:0;color:var(--ink);box-shadow:var(--dialog-shadow)}dialog[open]{display:flex;flex-direction:column;animation:slide .16s ease-out}dialog::backdrop{background:rgba(22,36,61,.37)}@keyframes slide{from{transform:translateX(20px);opacity:.7}}dialog form{display:flex;flex:1;flex-direction:column;min-height:0}.dhead,footer{padding:19px 23px;border-bottom:1px solid var(--line);flex:none}.dhead h2{font-size:18px}.dcontent{padding:21px 24px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:18px}.dcontent>*{flex:none}footer{border-bottom:0;border-top:1px solid var(--line);padding-block:15px;justify-content:flex-end}.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.wide{grid-column:1/-1}.field{display:flex;flex-direction:column;font-size:13px;font-weight:550;gap:6px;min-width:0}.field>*{width:100%;font-weight:400}.field input,.field select{height:38px}.field small{margin-top:0}.stack{display:grid;gap:12px}.box{padding:15px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}.box .grid{margin-top:12px}.box p{font-size:13px;color:var(--muted);line-height:1.75}.box h3{margin-bottom:4px}summary{font-size:14px;font-weight:600}details[open]>summary{margin-bottom:12px}.kv{display:grid;grid-template-columns:105px 1fr;gap:12px;font-size:13px}.kv>div:nth-child(odd){color:var(--muted)}.kv>div{overflow-wrap:anywhere}.divider{border-top:1px solid var(--line)}.lineitem{padding:14px 0;border-bottom:1px solid var(--line)}.lineitem:first-child{padding-top:0}.lineitem:last-child{border:none;padding-bottom:0}.choices button{width:100%;justify-content:space-between;padding:12px 14px;white-space:normal;text-align:left}.steps{display:grid;gap:0}.step{display:flex;align-items:flex-start;gap:12px;padding-bottom:20px;position:relative}.step:not(:last-child):before{content:'';position:absolute;top:24px;bottom:0;left:12px;border-left:1px dashed #b5cce6}.step>span{width:25px;height:25px;border-radius:50%;background:#eaf3ff;color:var(--accent);display:grid;place-items:center;font-size:12px;flex:none}.step:last-child{padding-bottom:0}.step .desc{font-size:13px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}.err{color:#ac3447;background:#fff0f0;font-size:13px;padding:10px 16px}.err:empty,[hidden]{display:none!important}#pop{position:fixed;z-index:9;background:white;border-radius:8px;box-shadow:0 9px 30px #18365926;padding:5px;border:1px solid var(--line);min-width:155px;max-height:80vh;overflow:auto}#pop button{width:100%;border:none;justify-content:flex-start}#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#192c45;color:white;padding:10px 19px;box-shadow:var(--dialog-shadow);z-index:22;border-radius:8px;font-size:13px;max-width:92%;width:max-content}.shade{display:none}.hidewide{display:none}
+@media(min-width:1600px){body{--side:222px;--gap:20px}td{padding-block:17px}main{padding-inline:26px}.stat{padding:19px 22px}table,th{font-size:14px}.name{font-size:15px}.rule{padding:16px 20px}}
+@media(max-width:1390px){body{--side:184px;--gap:14px}main{padding-inline:16px}td,th{padding-inline:7px}.ops{gap:10px}.stat{padding:13px 14px}.spark{width:32%}.bar{padding:14px 16px}.name{max-width:175px}.micon{width:32px;height:32px}.price{font-size:12px}.rule .chain{gap:8px}.account{gap:6px}}
+@media(max-width:1210px){.heading .sub,.account .vline,header .layout,.rule .hint{display:none}header nav button{padding-inline:12px}.search input{width:190px}body{--side:170px}.ops{gap:8px}td:first-child,th:first-child{padding-left:13px}td:last-child,th:last-child{padding-right:10px}th,td{padding-inline:6px}.spark{width:29%}.micon{display:none}.lower .softline,.lower .endpoint{display:none}.bar .actions{gap:6px}.bar .actions>*{font-size:12px}}
+@media(max-width:1080px){body{--side:205px}aside{display:none}.expand{display:flex}.fold aside{display:flex}.fold .shade{display:block;position:fixed;inset:0;background:#0c233457;z-index:4}main{margin:0}.brand{width:auto}header .demo{display:none}header nav{gap:0}.heading{min-height:67px}.account button{padding-inline:3px}}
+@media(max-width:870px){header nav{display:none}.stats{grid-template-columns:1fr 1fr;gap:10px}.spark{width:40%}.hidewide{display:inline-flex}.bar .actions{flex:1;justify-content:flex-end}.lower .endpoint{display:flex}.heading{gap:10px}.heading .actions{gap:6px}.rule .chain{gap:7px}.rule .chain svg{width:14px}.hint,.bar .caption{display:none}main{padding-inline:12px}.bar{padding:13px}.routebox{padding:0 12px 12px}.rule{padding:12px}.tag{font-size:11px}.ops{gap:12px}table,tbody{display:block}thead{display:none}tbody{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 10px}tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;padding:12px;gap:10px}td{border:0;padding:0!important;white-space:normal;font-size:12px}td:first-child,td:last-child{grid-column:1/-1}td:last-child{border-top:1px solid var(--line);padding-top:6px!important}td:before{content:attr(data-l);font-size:11px;display:block;color:var(--muted);margin-bottom:3px}.micon{display:grid}.name{max-width:none}.ops .icon{margin-left:auto}.bar .actions.searchbar{width:100%;justify-content:start;flex:auto}.search{flex:1}.search input{width:100%}.lower{padding:9px 12px;border-top:1px solid var(--line)}.price{font-size:13px}.stat strong{font-size:25px}}
+@media(max-width:600px){header{padding-inline:10px;gap:7px}.brand{font-size:16px}.brand i{width:27px;height:27px}.account{gap:3px}.account .avatar{display:none}.heading{padding:13px 0}.heading .actions{justify-content:space-between;width:100%}.heading select{flex:1;max-width:43%}h1{font-size:19px}button,select,input{padding:6px 9px;font-size:12px}.stat{padding:11px}.stat .row{font-size:12px;gap:5px}.stat .ico{width:22px;height:22px}.ico svg{width:15px}.stat small{font-size:11px}.spark{width:27%;height:31px;bottom:32px;right:8%}.stat strong{font-size:23px;line-height:32px;margin:5px 0 0;gap:5px}.stat strong em,.stat strong .live{font-size:18px}.stats{gap:8px}.routebox .rule .row{gap:7px}.rule .title{width:100%}.rule .chain{display:grid;grid-template-columns:48px minmax(0,1fr);gap:7px}.chain>svg{display:none}.node{font-size:12px;max-width:100%;width:fit-content}.bar .actions{flex:none}.searchbar .search{width:100%;flex:auto}.searchbar select{flex:1}.searchbar button{flex:1}.bar h2{font-size:15px}.bar .actions button{padding:6px 8px}.lower .row{gap:4px}.lower .endpoint{display:none}.dhead,.dcontent,footer{padding:15px}.dcontent{gap:14px}.grid{grid-template-columns:1fr}.kv{grid-template-columns:85px 1fr}tbody{grid-template-columns:1fr}.heading .actions button svg{display:none}.heading .actions button:last-child svg{display:block}.pager select{max-width:83px}.rule .actions{width:100%;justify-content:flex-end}.rule .title{font-size:13px}.dhead h2{font-size:17px}.stat:nth-child(2) .spark{display:none}.hidephone{display:none}.box{padding:12px}}
+button.cache svg{color:#d68207} .rule.special .title>svg{color:var(--green)}.chain .node{max-width:100%} .dhead h2{overflow-wrap:anywhere;min-width:0;flex:1}.name{word-break:break-word}dialog h2,dialog b,.choices button{overflow-wrap:anywhere}
+@media(max-width:600px){.heading .actions{gap:5px}.bar .actions{gap:5px}.searchbar button{font-size:11px}.heading .actions>button{padding-inline:8px}.rule .chain{grid-template-columns:43px minmax(0,1fr)}.account:before{content:'交互原型';padding:3px 7px;font-size:11px;color:#c8d5ea;border:1px solid #ffffff25;border-radius:5px;margin-right:6px}}
+@media(prefers-reduced-motion:reduce){dialog[open]{animation:none}}
+/* AI 服务工作区 */
+body{--side:204px;background:#f2f5fa}
+.nav{min-height:44px}.nav .count{margin-left:auto}.nav.sel .count{background:white;color:var(--accent)}
+.group{letter-spacing:.06em}.foot{padding-top:20px}
+.heading{min-height:74px}.heading .actions{gap:9px}.heading .sub{font-size:12px}
+.subnav{display:flex;border-bottom:1px solid #dce4ef;margin:-2px 0 17px;gap:26px;overflow:auto;scrollbar-width:none}
+.subnav button{border:0;border-bottom:3px solid transparent;background:transparent;color:#556982;border-radius:0;min-height:41px;padding:0 1px 10px;font-size:14px;gap:7px}
+.subnav button.sel{border-color:#167af0;color:#096bce;font-weight:650}.subnav button:hover{background:none}
+.service{padding:20px 22px;position:relative;background:linear-gradient(110deg,#f7fbff 0%,#fff 54%,#f2f7ff);display:flex;align-items:center;gap:25px;border-color:#d9e6f6;overflow:hidden}
+.service .stamp{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;flex:none;background:linear-gradient(145deg,#48aaff,#2766dc);box-shadow:inset 0 2px #ffffff55,0 6px 14px #4183de24;color:white}
+.service .brandline{display:flex;gap:14px;align-items:center;min-width:0;flex:1}
+.service h2{font-size:18px}.service small{margin:5px 0 0}
+.service .met{display:flex;align-items:center;gap:clamp(18px,3vw,60px)}.met button{display:grid;padding:0 3px;background:none;gap:3px;min-width:64px;border:0;text-align:left}.met strong{font-size:26px;font-family:Arial;font-weight:650;line-height:1.25}
+.service .actions{border-left:1px solid #dae5f3;padding-left:24px;gap:15px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,25%);gap:var(--gap);align-items:start}.rail{display:grid;gap:var(--gap);min-width:0}
+.pad{padding:16px 18px}.tight{gap:8px}.rack{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.rTitle h2{display:flex;align-items:center;gap:8px;font-size:15px}
+.jump{display:flex;justify-content:space-between;align-items:center;width:100%;border:none;border-bottom:1px solid #ebf0f6;padding:12px 0;border-radius:0;white-space:normal;text-align:left;font-size:13px;font-weight:550;gap:6px}
+.jump:last-child{border-bottom:none;padding-bottom:2px}.jump small{margin-top:3px}.jump:first-child{padding-top:0}.jump>div{min-width:0;overflow-wrap:anywhere}
+.jump .arrow{margin-left:auto;color:#8b9bb0}
+.pending{background:#fffbf3;border-radius:7px;padding:10px 12px!important;border:1px solid #fae7c5}.pending+.pending{margin-top:8px}
+.pending small{color:#90601f}.sicon{display:grid;width:36px;height:36px;place-items:center;background:#eaf3ff;color:#156bd1;border-radius:9px;flex:none}.sicon.a1{background:#efeefe;color:#6653cb}.sicon.a2{background:#fff2e4;color:#c4751d}.sicon.a3{background:#e5f7f3;color:#098776}.sicon.a4{background:#fbeff4;color:#c8487f}
+.rTitle .sicon,.jump .sicon{width:29px;height:29px;border-radius:7px}.fbar{padding:0 17px 14px}.fbar .search{flex:1;min-width:160px}.fbar .search input{width:100%}.fbar select{max-width:220px}
+.srow{border-top:1px solid #e9eef5;padding:16px 18px;display:grid;gap:9px}.srow:hover{background:#fcfdff}
+.srow .titlebox{display:flex;align-items:center;gap:11px;min-width:0;flex:1}.titlebox>div,.srow b,.srow .desc{min-width:0;overflow-wrap:anywhere}.titlebox small{margin-top:3px}.titlebox b,.titlebox .name{font-size:14px;max-width:none;overflow-wrap:anywhere}
+.srow .row{gap:9px}.srow .actions{gap:13px}.compact{font-size:12px;min-height:30px;padding:4px 10px}.srow .meta{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding-left:47px;font-size:12px;color:#65758b}.meta b{font-size:13px;font-weight:500;color:#263e5f;margin-left:4px}
+.hintbox{padding:12px;background:#f5f8fc;border-radius:7px;display:grid;gap:7px;font-size:13px}.hintbox div{overflow-wrap:anywhere}.hintbox small{margin:0}.filters{display:flex;align-items:center;gap:5px;background:#f1f4f9;padding:3px;border-radius:7px;flex-wrap:wrap}.filters button{border:none;background:transparent;color:#61728b;font-size:12px;min-height:29px;padding:5px 10px}.filters button.sel{background:white;color:var(--accent);box-shadow:0 1px 4px #1c3e6f18}
+.section>.bar{min-height:61px}.rTitle small{margin:0}.dcontent input[type=file]{height:auto}.dcontent textarea{width:100%;resize:vertical;line-height:1.75}.checkline{display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer;overflow-wrap:anywhere}.checkline small{margin:1px 0 0}.checkline>span{min-width:0}
+.checkgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.checkgrid .checkline{padding:10px 12px;border:1px solid var(--line);border-radius:7px}.checkgrid label:has(input:checked){border-color:#b3d3ff;background:#f4f9ff}.dcontent .checkgrid{grid-template-columns:1fr}.dcontent .field select:disabled,select:disabled,input:disabled,textarea:disabled{background:#f3f6fa;color:#53677d;cursor:default}
+.srow .meta code,.endpoint-box code{overflow-wrap:anywhere;white-space:normal}.endpoint-box{background:#f4f7fc;border-radius:6px;padding:8px 12px}.checkgrid .tag{margin-left:auto}.desc{font-size:13px;color:var(--muted);line-height:1.65}.badgeNum{font-size:11px;min-width:19px;border-radius:5px;background:#fff2dd;color:#a9680d;text-align:center;padding:1px 5px;margin-left:auto}.foot .nav{min-height:36px}.stack,.hintbox,.box,.field,.srow,.srow .row,.grid>*{min-width:0}.stack,.hintbox,.srow{grid-template-columns:minmax(0,1fr)}.dcontent .stack{overflow-wrap:anywhere}.steps .step>div{min-width:0}.step b{overflow-wrap:anywhere}
+.kv{grid-template-columns:96px minmax(0,1fr)}.service .tag{font-size:12px}.goLine{border-left:2px solid #d2e2f7;margin-left:11px;padding-left:18px;display:grid;gap:16px}.goLine div{position:relative}.goLine div:before{content:'';width:8px;height:8px;border:3px solid #e4f0ff;background:#3b8de5;position:absolute;border-radius:50%;left:-26px;top:4px}.goLine b{font-size:13px}.goLine small{margin-top:2px}
+@media(min-width:1550px){body{--side:220px}.service{padding:24px 25px}.srow{padding:19px 22px}.split{grid-template-columns:minmax(0,1fr) minmax(315px,24%)}}
+@media(max-width:1350px){body{--side:184px}.service{gap:19px;padding:17px}.service .actions{gap:10px;padding-left:14px}.service .met{gap:18px}.srow .meta{padding-left:0}.split{grid-template-columns:minmax(0,1fr) 253px}.pad{padding:15px}.srow .actions{gap:10px}.srow{padding:14px 16px}.service .stamp{width:45px;height:45px}.srow .row{gap:7px}}
+@media(max-width:1190px){.split{grid-template-columns:minmax(0,1fr)}.rail{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}.service .met{gap:11px}.service .actions{padding-left:11px}.service h2{font-size:16px}}
+@media(max-width:915px){.service{flex-wrap:wrap;gap:14px}.service .met{order:3;width:100%;justify-content:space-around;padding-top:12px;border-top:1px solid #dce5f1}.service .actions{border:0;padding:0}.service .met strong{font-size:22px}.service .brandline{min-width:250px}.subnav{gap:18px}.subnav button{font-size:13px}.checkgrid{grid-template-columns:1fr}.srow>.row>.titlebox{flex:auto;width:100%}.srow .actions{gap:12px}.heading .actions{gap:6px}.srow .meta{gap:7px 12px}}
+@media(max-width:600px){.subnav{gap:0;justify-content:space-between;margin-bottom:12px}.subnav button{font-size:12px;min-height:32px;gap:3px}.subnav svg{display:none}.heading .actions{justify-content:flex-start}.heading .actions .primary{margin-left:auto}.service{padding:14px}.service .actions{width:100%;justify-content:space-between;order:4}.service .actions button{font-size:12px}.service .stamp{width:39px;height:39px}.service .brandline{gap:10px}.service .row{gap:6px}.service small{font-size:11px}.srow{padding:13px}.srow .actions{gap:9px}.srow .actions button{font-size:12px}.srow .titlebox{gap:8px}.srow .sicon{width:32px;height:32px}.srow .meta{gap:4px 11px}.srow .meta b{font-size:12px}.fbar{padding:0 12px 12px}.fbar .search{min-width:100%}.fbar select{flex:1;max-width:100%}.rack{grid-template-columns:1fr}.rail{grid-template-columns:1fr}.filters{gap:0}.filters button{padding:4px 8px}.smallhide{display:none}.srow .row{gap:5px}.service .met button{min-width:0}.pad{padding:14px}.heading .actions:empty{display:none}.srow .actions .danger{margin-left:auto}.srow .tag{white-space:normal}.dcontent .kv{grid-template-columns:78px minmax(0,1fr)}.dcontent .field select{max-width:100%}.heading .actions select{max-width:40%}}
 
-.mcp-server-flow { display:grid; gap:18px; }
-.mcp-server-flow .hero { margin:0; }
-.mcp-server-flow .hero .actions { justify-content:flex-end; }
-.mcp-access { display:grid; gap:13px; }
-.mcp-address { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:10px 13px; border:1px solid var(--line); border-radius:16px; background:#f5f9f3; }
-.mcp-address code { min-width:0; overflow-wrap:anywhere; }
-.mcp-access details { border-top:1px solid var(--line); padding-top:10px; }
-.mcp-access summary { width:fit-content; cursor:pointer; padding:6px 0; font-weight:650; }
-.mcp-access summary:focus-visible, .mcp-tool-row input:focus-visible { outline:2px solid #357763; outline-offset:3px; }
-.mcp-config-body { display:grid; gap:8px; margin-top:6px; }
-.mcp-config-body .actions { justify-content:space-between; }
-.mcp-demo-code { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:12px; background:#eff5ed; }
-.mcp-admin-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:18px; align-items:start; }
-.mcp-tools-form { display:grid; gap:11px; margin-top:13px; }
-.mcp-tool-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:11px; padding:11px 12px; border:1px solid var(--line); border-radius:15px; background:#fffefa; cursor:pointer; }
-.mcp-tool-row:hover { background:#f7faf5; }
-.mcp-tool-row input { width:17px; height:17px; margin:3px 0 0; }
-.mcp-tool-row code { display:block; font-weight:700; overflow-wrap:anywhere; }
-.mcp-tool-row small { display:block; color:var(--muted); margin-top:4px; }
-.mcp-tool-status { justify-self:start; }
-.mcp-review-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-top:11px; border-top:1px solid var(--line); }
-.mcp-review-bar .btn:disabled { opacity:.55; cursor:default; }
-.mcp-token-row { padding:9px 0; border-top:1px solid var(--line); margin-top:9px; }
-.mcp-token-row b { overflow-wrap:anywhere; }
-.mcp-scope-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:7px 12px; }
-.mcp-scope-options label { padding:4px 0; min-height:34px; }
-.mcp-diff { margin:4px 0 0; padding-left:20px; overflow-wrap:anywhere; }
-@media (max-width:800px) {
-  .mcp-admin-grid { grid-template-columns:minmax(0,1fr); }
-  .mcp-server-flow .hero .actions { justify-content:flex-start; }
-}
-@media (max-width:480px) {
-  .mcp-tool-row { grid-template-columns:auto minmax(0,1fr); }
-  .mcp-tool-status { grid-column:2; }
-}
-
-</style>
-</head>
-<body>
-<header class="top"><div class="top-inner">
-  <div class="brand"><span class="brand-mark" aria-hidden="true">K</span>kube-aiops</div>
-  <nav aria-label="AI 服务"><a href="#configuration">AI 服务配置</a><a href="#mcp-client">MCP 客户端</a><a href="#mcp-server">MCP 服务端</a><a href="#skills">AI 技能</a></nav>
-  <label class="person">演示身份 <select id="actor"><option value="林晓">林晓 · 管理员</option><option value="周宁">周宁 · 管理员</option></select></label>
-</div></header>
-<main id="page"></main>
-<dialog id="modal" aria-labelledby="dialog-title">
-  <form id="form">
-    <header class="dialog-head"><h2 id="dialog-title"></h2><button class="btn quiet" id="close" type="button">关闭</button></header>
-    <div class="dialog-body" id="fields"></div>
-    <p id="feedback" class="feedback" role="status"></p>
-    <footer class="dialog-foot"><button type="button" class="btn" id="cancel">取消</button><button type="submit" class="btn primary" id="submit"></button></footer>
-  </form>
-</dialog>
-<div id="toast" class="toast" role="status" hidden></div>
+</style></head>
+<body><header id="head"></header><div class="shade" onclick="fold()"></div><aside id="side"></aside><main id="main"></main>
+<div id="pop" hidden></div><div id="toast" role="status" hidden></div>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
 <script>
-const $ = (selector, root = document) => root.querySelector(selector);
-const page = $("#page"), modal = $("#modal"), form = $("#form"), fields = $("#fields"), submit = $("#submit");
-const envNames = { prod:"生产", dev:"研发", stage:"预发布", test:"测试" };
-const kindNames = { zabbix:"Zabbix 告警", alertmanager:"Alertmanager 告警", webhook:"Webhook 告警",  incident:"故障根因分析", wiki:"知识问答" };
-const skillLabels = { review:"待审核", enabled:"已启用", disabled:"已停用" };
-const aliases = ["fast-model","accurate-model","accurate-backup"];
-const endpoint = "http://holmes-pilot-holmes.holmes-pilot.svc";
-const sources = [
-  {id:"wh-pay-018",name:"支付告警 Webhook",kind:"webhook",env:"prod",business:"支付"},
-  { id:"zbx-prod", raw:"VULS37GACIR2MXC32GOMUXK7ZABBIXPRODUCTIONGLOBAL", name:"生产-全局-zabbix监控", kind:"zabbix", env:"prod", business:"kemai" },
-  { id:"am-prod", raw:"am-prod-gateway", name:"生产网关告警", kind:"alertmanager", env:"prod", business:"基础平台", cluster:"prod-sh-01" },
-  { id:"am-stage", raw:"am-stage-apps", name:"预发布应用告警", kind:"alertmanager", env:"stage", business:"应用平台", cluster:"stage-sh-01" },
-  { id:"zbx-test", raw:"zbx-test", name:"测试环境 Zabbix", kind:"zabbix", env:"test", business:"质量平台" },
-];
-const manuals = [
-  {id:"gateway", title:"网关 5xx 排障手册", version:3, body:"# 网关 5xx 排障\n\n- 核对网关与上游的 5xx 变化。\n- 对照 xDS NACK、后端端点和发布记录。\n- 写明缺失证据和下一步验证。"},
-  {id:"memory", title:"主机内存压力排障手册", version:2, body:"# 主机内存压力\n\n- 查看 PSI、swap 和主要进程的内存趋势。\n- 对齐告警发生时间和负载变化。"},
-];
-const state = {
-  actor:"林晓", service:"ready", discovery:"ok", env:"", bindingQuery:"", skillQuery:"", skillStatus:"", skillScope:"",
-  modelConnections: [], defaultConnection: "", nextModel: 1, wikiEndpoint: "ready", registryAvailable: true,
-  records:[
-    {...sources[0], key:"a", ns:"", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
-    {key:"b", name:"故障根因分析", kind:"incident", env:"dev", business:"kemai", cluster:"local", ns:"dev-bae", model:"accurate-model", live:{name:"故障根因分析",provider:"智谱 AI",fast:"accurate-model",accurate:"accurate-model",paused:false}, draft:null, version:3, liveVersion:3},
-    {key:"d", name:"知识问答", kind:"wiki", raw:"published-excerpts", model:"accurate-model", live:null, draft:null, version:0, liveVersion:0},
-  ],
-  skills:[
-    {id:"s1",name:"网关 5xx 快速取证",scope:"b",origin:"手册转化",manual:"网关 5xx 排障手册 · v3",status:"review",author:"周宁",keyword:"5xx",body:manuals[0].body,version:1},
-    {id:"s2",name:"主机内存压力检查",scope:"a",origin:"Markdown 上传",status:"enabled",author:"林晓",reviewer:"周宁",keyword:"内存",body:manuals[1].body,version:2},
-    {id:"s3",name:"历史网关日志检查",scope:"c",origin:"Markdown 上传",status:"disabled",author:"周宁",keyword:"日志",body:"# 历史网关日志检查\n\n- 按告警时间核对已授权日志。",version:3},
-  ],
-};
-const esc = (value = "") => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-const opt = (value, name, selected) => `<option value="${esc(value)}"${value === selected ? " selected" : ""}>${esc(name)}</option>`;
-const button = (action, label, type = "", id = "") => `<button type="button" class="btn ${type}" data-action="${action}" data-id="${esc(id)}">${label}</button>`;
-const pill = (name, tone = "") => `<span class="pill ${tone}">${esc(name)}</span>`;
-const scopeText = row => [envNames[row?.env],row?.business,row?.cluster,row?.ns].filter(Boolean).join(" / ") || (row?.kind === "wiki" ? "published-excerpts" : row ? "全局" : "绑定已删除");
-const icon = (mark, type = "") => `<span class="icon ${type}" aria-hidden="true">${mark}</span>`;
-const matched = (query, ...cells) => cells.join(" ").toLowerCase().includes(query.trim().toLowerCase());
-const byKey = key => state.records.find(row => row.key === key);
-let toastTimer, controls, dialogCycle = 0;
-function notify(message) {
-  const toast = $("#toast");
-  toast.textContent = message; toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 3600);
-}
-function feedback(message = "", tone = "") {
-  $("#feedback").textContent = message; $("#feedback").dataset.tone = tone;
-}
-function openDialog(title, html, label, onSubmit) {
-  dialogCycle++;
-  controls?.abort();
-  fields.oninput = null;
-  fields.onchange = null;
-  $("#dialog-title").textContent = title;
-  fields.innerHTML = html; feedback();
-  submit.className = "btn primary";
-  submit.hidden = !onSubmit; submit.disabled = false; submit.textContent = label || "";
-  $("#cancel").textContent = onSubmit ? "取消" : "返回";
-  form.onsubmit = event => { event.preventDefault(); onSubmit?.(new FormData(form)); };
-  if (!modal.open) modal.showModal();
-}
-for (const id of ["close","cancel"]) $(`#${id}`).onclick = () => modal.close();
-modal.addEventListener("close", () => { dialogCycle++; });
-submit.addEventListener("click", event => {
-  event.preventDefault();
-  if (form.reportValidity()) form.dispatchEvent(new SubmitEvent("submit", {bubbles:true,cancelable:true,submitter:submit}));
-});
-form.addEventListener("keydown", event => {
-  if (event.key === "Enter" && event.target.matches('input:not([type="checkbox"]):not([type="file"])') && !submit.hidden && !submit.disabled) {
-    event.preventDefault();
-    submit.click();
-  }
-});
-$("#actor").onchange = event => { state.actor = event.target.value; render(); };
 
-const providerExamples = { DeepSeek:"https://api.deepseek.com", "智谱 AI":"https://open.bigmodel.cn/api/paas/v4" };
-function modelPanel() {
-  if (!state.registryAvailable) return '<section class="panel model-demo-panel"><h2>模型连接</h2><p class="muted">当前无法读取模型连接。</p></section>';
-  return `<section class="panel model-demo-panel" aria-label="第三方模型接入"><div class="row between">
-    <div><h2>第三方模型接入</h2><p class="muted">测试提供商连接，再部署到 Holmes 并回读别名。</p></div>
-    ${state.records.length ? button("model-new","测试并接入","primary") : ""}</div>
-    ${state.records.length ? "" : '<p class="binding-note">新增范围绑定后，可选择对应的 Holmes 服务。</p>'}
-    ${state.modelConnections.map(model => `<article class="item model-demo-item" data-model-alias="${esc(model.alias)}"><div>
-      <h3>${esc(model.name)} ${model.alias === state.defaultConnection ? pill("默认","good") : ""}</h3>
-      <small>${esc(model.provider)} · ${esc(byKey(model.scope) ? scopeText(byKey(model.scope)) : "范围已移除")}</small>
-      <p><code>${esc(model.model)}</code> · ${esc(model.base)}</p>
-      ${model.ready ? pill("已回读别名","good") : pill("待部署","warn")} <small>${esc(model.alias)}</small></div><div class="actions">
-      ${button("model-test","测试连接","small",model.alias)}${button("model-export","部署配置","small",model.alias)}
-      ${button("model-verify","检查 Holmes","small",model.alias)}${model.alias !== state.defaultConnection ? button("model-default","设为默认","small",model.alias) : ""}
-      ${button("model-edit","编辑","small",model.alias)}${button("model-delete","删除","small",model.alias)}</div></article>`).join("") || '<p class="empty">暂无第三方模型连接。</p>'}
-  </section>`;
+const $=id=>document.getElementById(id),el=(id,html)=>$(id).innerHTML=html,esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const paths={
+cube:'M12 2 2.5 7.3v9.5L12 22l9.5-5.2V7.3L12 2ZM3 7.5l9 5 9-5m-9 5V22M7 5l10 5.3',
+gear:'m9 3 1-1h4l1 3 3 1 2-1 2 4-2 2v3l2 2-2 4-3-1-2 1-1 2h-4l-1-3-3-1-2 1-2-4 2-2v-3L2 8l2-3 3 1 2-1ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+shield:'M12 2 3.5 5.5v6c0 5 4 8.5 8.5 10.5 5-2 8.5-6 8.5-10.5v-6ZM8.5 12l2.4 2.5 5-5',
+bolt:'M13.5 2 4 14h7l-.5 8L20 10h-7Z',plus:'M12 5v14M5 12h14',search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
+close:'M5 5l14 14M19 5 5 19',copy:'M8 8h13v13H8ZM4 16H3V3h13v1',down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',left:'m15 6-6 6 6 6',arrow:'M3 12h18m-6-6 6 6-6 6',
+pulse:'M2 12h5l3-9 4 18 3-9h5',menu:'M3 5h18M3 12h18M3 19h18',side:'M3 4h18v16H3ZM9 4v16',play:'M5 3v18l15-9Z',
+edit:'M4 16 17 3l4 4L8 20l-5 1 1-5ZM14 6l4 4M13 21h8',
+key:'M21 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0ZM11 12l-9 9m3-3 3 3m0-6 3 3M16 7h.5',
+route:'M7 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm15 14a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM7 5h10a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h10',
+book:'M4 4a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0 0 4h14M4 4v16M9 7h7M9 11h5',
+server:'M3 3h18v7H3ZM3 14h18v7H3ZM7 6.5h.5M7 17.5h.5M11 6.5h6M11 17.5h6',
+pie:'M10 3a9 9 0 1 0 11 11H10ZM14 2v8h8a9 9 0 0 0-8-8Z',
+stack:'m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5',clock:'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2',
+cloud:'M7 18a5 5 0 0 1-.7-10A7 7 0 0 1 20 10a4 4 0 0 1-1 8H7Z',
+lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
+link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+refresh:'M20 4v6h-6M4 20v-6h6m10-4A8.3 8.3 0 0 0 5 7m-1 7a8.3 8.3 0 0 0 15 3',
+spark:'M10 3c.7 6 2.7 8 8 9-5.3 1-7.3 3-8 9-.7-6-2.7-8-8-9 5.3-1 7.3-3 8-9ZM19 2v6m-3-3h6m-2 11v5m-2.5-2.5h5',
+check:'m4 12 5 5L20 6',more:'M5 12h.1M12 12h.1M19 12h.1',trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'
 }
-function scopeAliases(row) {
-  return [...aliases,...state.modelConnections.filter(model => model.scope === row.key && model.deployed).map(model => model.alias)];
+const I=(k,n=17)=>k?`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k=='more'?3.3:1.75}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`:''
+const btn=(label,fn,ic='',cls='',dis=false)=>`<button type="button" class="${cls}" onclick="${fn}" ${dis?'disabled':''}>${I(ic,16)}${label}</button>`,ib=(title,ic,fn,cls='icon',dis=false)=>`<button type="button" class="${cls}" title="${title}" aria-label="${title}" onclick="${fn}" ${dis?'disabled':''}>${I(ic,18)}</button>`,tag=(label,cls='',dot=false)=>`<span class="tag ${cls}">${dot?'<i class="dot"></i>':''}${label}</span>`,opts=(items,val)=>items.map(i=>{let [a,b]=Array.isArray(i)?i:[i,i];return `<option value="${esc(a)}" ${String(a)==String(val)?'selected':''}>${esc(b)}</option>`}).join(''),field=(label,control,wide=false,hint='')=>`<label class="field ${wide?'wide':''}">${label}${control}${hint?'<small>'+hint+'</small>':''}</label>`,input=(id,v='',extra='')=>`<input id="${id}" value="${esc(v)}" ${extra}>`,sel=(id,list,v,change='')=>`<select id="${id}" onchange="${change}">${opts(list,v)}</select>`,note=(s,c='')=>`<div class="note ${c}">${s}</div>`,kv=list=>`<div class="kv">${list.map(([k,v])=>`<div>${k}</div><div>${v}</div>`).join('')}</div>`,steps=ls=>`<div class="steps">${ls.map(([k,v],i)=>`<div class="step"><span>${i+1}</span><div><b>${k}</b><div class="desc">${v}</div></div></div>`).join('')}</div>`
+const scopes=[{name:'故障根因分析',short:'事件 RCA',path:'生产 / 交易中心 / prod-east / orders',src:'incident · orders',fast:2,deep:1,v:3,prev:{fast:1,deep:2,off:false},local:3,req:1256,dlp:286,save:0.0},{name:'知识问答',short:'知识问答',path:'生产 / 交易中心 / 运维知识库',src:'wiki · ops',fast:4,deep:4,v:2,local:0,req:586,dlp:62,save:21.6}]
+const providers=['智谱 AI','DeepSeek','OpenAI 兼容'],urls=['https://open.bigmodel.cn/api/paas/v4','https://api.deepseek.com','https://vllm.intra.example/v1'],endpoint='/v1/chat/completions'
+function key(i){return {name:'Key '+String(i+1).padStart(2,'0'),mask:'•••• '+(0xb732+i*533+seq++*73).toString(16).slice(-4),w:i?1:2,state:1}}
+let seq=1,uid=5,rid=4
+let models=[['glm-5.2','智谱 GLM','glm-5.2',0,0,3,680,'0.012','深度推理'],['deepseek-reasoner','DeepSeek R1','deepseek-reasoner',1,0,2,540,'0.004','推理备用'],['qwen2.5-72b-vllm','通义千问','Qwen2.5-72B-Instruct',2,0,2,420,'0.000','敏感日志'],['glm-4-flash','智谱 Flash','glm-4-flash',0,1,5,190,'0.001','文档摘要']].map(([alias,name,model,p,s,count,ms,price,scene],i)=>({id:i+1,alias,name,model,p,s,keys:Array.from({length:count},(_,j)=>key(j)),ms,price,scene,local:p==2,base:urls[p],verified:true,effort:i===0?'高':'提供商默认',tokens:4096}))
+models[3].keys[4].state=2
+let rules=[{id:2,name:'事件根因分析',s:0,rank:2,primary:-2,backup:2,on:true},{id:3,name:'知识库快速问答',s:1,rank:3,primary:-1,backup:0,on:true}]
+let view=1,scope=-1,query='',filter='',page=1,size=5,preferred=1,admin=true,cache=true,threshold=.95,bal='加权轮询',cool=60,logs=[],toastTimer,detailsOpen=false
+const m=id=>[...models,...nativeModels].find(x=>x.id==id),active=x=>x.keys.filter(k=>k.state==1),ready=x=>x&&x.verified&&active(x).length&&!x.failed,selected=x=>scope<0||x.s==scope,alias=id=>m(id)?.alias||'未配置',label=id=>esc(alias(id)),scList=()=>scopes.map((s,i)=>[i,s.name+' · '+s.src]),current=()=>Math.max(scope,0),routeId=(v,s)=>v==-1?scopes[s].fast:v==-2?scopes[s].deep:v,val=id=>$(id).value.trim()
+function log(action,detail){logs.unshift([actor,new Date().toLocaleTimeString('zh-CN',{hour12:false}),action,detail])}
+function toast(txt){clearTimeout(toastTimer);let t=$('toast');($('dlg').open?$('dlg'):document.body).append(t);t.textContent=txt;t.hidden=false;toastTimer=setTimeout(()=>t.hidden=true,3100)}
+function closeD(){let t=$('toast');document.body.append(t);t.hidden=true;$('dlg').close();$('dlg').replaceChildren()}
+function drawer(title,html,submit='',fn=null,extra='',cancel='取消'){
+closeD();el('dlg',`<form id="form"><div class="dhead row between"><h2 id="dt">${title}</h2>${ib('关闭','close','closeD()')}</div><div class="dcontent">${html}</div><div class="err" role="alert" id="err"></div><footer class="actions">${extra}${btn(submit?cancel:'关闭','closeD()')}${submit?`<button class="primary" type="submit">${submit}</button>`:''}</footer></form>`)
+$('form').onsubmit=e=>{e.preventDefault();el('err','');if(fn)fn()};$('dlg').showModal()
 }
-function modelInUse(alias) {
-  return state.records.some(row => row.model === alias || [row.live,row.draft,row.previous].some(tier => [tier?.fast,tier?.accurate].includes(alias)));
+$('dlg').oncancel=e=>{e.preventDefault();closeD()}
+function fail(s){$('err').textContent=s}
+function done(msg,detail=''){log(msg,detail);closeD();render();toast(msg)}
+function fold(){document.body.classList.toggle('fold')}
+function setScope(s){scope=+s;filter=query='';page=1;render()}
+function shell(){
+el('head',`${ib('展开导航','menu','fold()','expand')}<div class="brand row"><i>${I('cube',24)}</i>kube-aiops</div><nav>${['诊断控制台','运维知识库','资源管理','AI 服务','系统管理'].map((x,i)=>btn(x,i==3?'go(1)':'related('+i+')','',i==3?'active':'')).join('')}</nav><div class="account row"><span class="demo">交互原型</span>${btn('嵌入布局','fold()','side','layout')}<i class="vline"></i>${btn(`<span class="avatar">${actor=='admin'?'AD':admin?'OP':'RO'}</span>${actor}${I('down',14)}`,'roleDialog()')}</div>`)
+sideNav()
 }
-function showModelConnection(current) {
-  openDialog(current ? "编辑模型连接" : "第三方模型接入",`<div class="grid-2">
-    <label>提供商<select name="provider">${["DeepSeek","智谱 AI","OpenAI 兼容"].map(name=>opt(name,name,current?.provider ?? "DeepSeek")).join("")}</select></label>
-    <label>模型名称<input name="name" value="${esc(current?.name ?? "第三方诊断模型")}" required maxlength="120"></label>
-    <label>模型 ID<input name="model" value="${esc(current?.model ?? "diagnosis-demo")}" required maxlength="200"></label>
-    <label>Base URL<input name="base" type="url" value="${esc(current?.base ?? providerExamples.DeepSeek)}" required></label>
-    <label>API Key<input name="key" type="password" autocomplete="new-password" placeholder="${current ? "留空保留原凭据" : "演示值 demo-key"}" ${current ? "" : "required"}></label>
-    <label>目标 Holmes 范围<select name="scope" required>${state.records.map(row => opt(row.key,row.name,current?.scope)).join("")}</select></label>
-  </div><details><summary>高级参数</summary><div class="grid-2">
-    <label>推理强度<select name="effort">${[["","提供商默认"],["low","低"],["medium","中"],["high","高"]].map(([id,label])=>opt(id,label,current?.effort ?? "")).join("")}</select></label>
-    <label>最大输出 tokens<input name="maxTokens" type="number" min="1" max="999999" value="${current?.maxTokens ?? ""}" placeholder="提供商默认"></label>
-  </div></details>${current ? '<p class="binding-note">档位已引用的连接可修改名称。更换配置时先新建连接，再发布新的档位。</p>' : ""}`,
-  current ? "保存配置" : "测试并接入",values => {
-    const name=String(values.get("name")).trim(), base=String(values.get("base")).trim().replace(/\/+$/,"");
-    const key=values.get("key");
-    let url;
-    try {url=new URL(base);} catch {feedback("请填写有效的 HTTPS Base URL。","bad");return;}
-    if (url.protocol!=="https:" || url.username || url.password || url.search || url.hash || url.pathname.endsWith("/chat/completions")) {
-      feedback("请填写允许名单内的 HTTPS Base URL。","bad");return;
-    }
-    if (!name || state.modelConnections.some(item=>item!==current && item.name===name)) {feedback("请填写未使用的模型名称。","bad");return;}
-    const config={provider:values.get("provider"),model:String(values.get("model")).trim(),base,scope:values.get("scope"),effort:values.get("effort"),maxTokens:Number(values.get("maxTokens"))||undefined};
-    if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(config.model)) {feedback("请核对模型 ID。","bad");return;}
-    const same=current && Object.entries(config).every(([field,value])=>current[field]===value);
-    if (same && !key) current.name=name;
-    else {
-      if (current && modelInUse(current.alias)) {feedback("此模型已被范围引用，请新建连接并发布新的档位。","bad");return;}
-      if ((!current || current.base!==base || key) && key !== "demo-key") {feedback("模拟鉴权失败，请输入 demo-key。","bad");return;}
-      const alias = "portal-model-"+state.nextModel++;
-      if (current && state.defaultConnection===current.alias) state.defaultConnection=alias;
-      const next={...config,name,alias,ready:false,deployed:false};
-      if (current) Object.assign(current,next);
-      else state.modelConnections.push(next);
-    }
-    modal.close();render();notify(same&&!key?"已保存模型名称":"测试通过。请打开部署配置。");
-  });
-  form.elements.provider.onchange=()=>{
-    const base=form.elements.base;
-    if (!base.value || Object.values(providerExamples).includes(base.value)) base.value=providerExamples[form.elements.provider.value] || "";
-  };
+function spark(i){
+let color=['#10ae88','#2c86ef','#7666e9','#ef9338'][i],a=[[12,15,13,21,16,17,27,22,28,24,31,31,27,35],[6,8,15,11,18,15,23,28,22,26,23,32,28,36],[7,10,18,14,23,12,17,26,19,24,33,24,29,37],[7,16,9,21,16,18,27,15,22,19,30,21,35,29]][i]
+let d=a.map((y,j)=>(j?'L':'M')+(j*8)+' '+(43-y)).join(' ')
+return `<svg class="spark" viewBox="0 0 104 44" preserveAspectRatio="none"><defs><linearGradient id="g${i}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".24"/><stop offset="1" stop-color="${color}" stop-opacity=".01"/></linearGradient></defs><path d="${d}L104 44H0Z" fill="url(#g${i})"/><path d="${d}" stroke="${color}" stroke-width="1.9" fill="none" stroke-linejoin="round"/></svg>`
 }
-function modelConfiguration(model) {
-  const credential="PORTAL_MODEL_"+model.alias.replace("portal-model-","");
-  const config={model:"openai/"+model.model,api_base:model.base,api_key:"envRef:"+credential};
-  if (model.effort) config.reasoning_effort=model.effort;
-  if (model.maxTokens) config.max_tokens=model.maxTokens;
-  return JSON.stringify({modelList:{[model.alias]:config},additionalEnvVars:[{name:credential,valueFrom:{secretKeyRef:{name:model.alias,key:"api-key"}}}]},null,2);
+function stats(){
+const xs=models.filter(selected),ks=xs.flatMap(x=>x.keys),ss=scopes.filter((x,i)=>scope<0||i==scope),sum=k=>ss.reduce((v,x)=>v+x[k],0)
+return `<div class="stats">${[
+['pulse','网关运行状态','<i class="dot pulse"></i><span class="live">运行中</span>','OpenAI 兼容协议','#078564','#e3f8f0','gatewayTest()'],
+['stack','接入模型 / 密钥池',xs.length+' <em>/</em> '+ks.length,ks.filter(k=>k.state==1).length+' 个密钥可用 · '+bal,'#1471e3','#e8f2ff','poolSummary()'],
+['pie','累计推理请求',sum('req').toLocaleString('en-US'),'缓存节省 '+sum('save').toFixed(1)+' M Tokens','#7153de','#f0edff','metric(0)'],
+['shield','DLP 脱敏与拦截',sum('dlp'),'敏感请求外发 0 次','#c67013','#fff2df','metric(1)']
+].map(([ic,t,v,d,c,b,fn],i)=>`<button class="stat panel" onclick="${fn}"><span class="row"><i class="ico" style="--tone:${c};--tint:${b}">${I(ic,18)}</i>${t}</span><strong>${v}</strong><small>${d}</small>${spark(i)}</button>`).join('')}</div>`
 }
-function handleModelAction(action,model) {
-  const context=`<dl class="scope">${detailRows([["模型连接",model.name],["Holmes 别名",model.alias]])}</dl>`;
-  if (action==="model-edit") showModelConnection(model);
-  else if (action==="model-test") {
-    openDialog("测试模型连接",context);
-    feedback("提供商推理测试通过（模拟）。","good");
-  } else if (action==="model-export") {
-    openDialog("部署模型配置",context+`<p>将配置合并到目标 Holmes 的 Helm values，在 Secret 中单独配置 API Key。</p>
-      <label>Helm 配置（JSON）<textarea readonly rows="12">${esc(modelConfiguration(model))}</textarea></label>`,"模拟完成部署",()=>{
-      model.deployed=true;modal.close();notify("已模拟部署，请检查 Holmes");
-    });
-  } else if (action==="model-verify" || action==="model-default") {
-    const verify=action==="model-verify";
-    const update=()=>{
-      if (!model.deployed || state.service!=="ready" || state.discovery!=="ok" || !byKey(model.scope)) {
-        feedback("目标 Holmes 尚未返回此模型别名，请部署配置后重试。","bad");return;
-      }
-      if (verify) model.ready=true;
-      else state.defaultConnection=model.alias;
-      modal.close();render();notify(verify?"Holmes 已回读模型别名":"已设为档位编辑的快捷选项");
-    };
-    openDialog(verify?"检查 Holmes 模型":"设置默认连接",context+(verify?"":"<p>默认连接用于编辑时快捷填入，已发布档位继续按生效版本运行。</p>"),verify?"重新检查":"确认设置",update);
-    if (verify) update();
-  } else if (action==="model-delete") {
-    openDialog("删除模型连接",context+"<p>此操作删除 Portal 的连接记录。目标 Holmes 的模型配置由 Helm 部署流程维护。</p>","确认删除",()=>{
-      if (model.alias===state.defaultConnection || modelInUse(model.alias)) {
-        feedback("请先解除此模型的范围、回滚或默认引用。","bad");return;
-      }
-      state.modelConnections=state.modelConnections.filter(item=>item!==model);
-      modal.close();render();notify("已删除模型连接");
-    });
-  }
+function logo(x){
+let path=x.p===0?'<path d="M2 4h20l-4 5H9l-4 5H0l6-8H2Zm20 6-7 10H2l4-5h7l4-5z" fill="currentColor"/>':x.p===1?'<path fill="currentColor" d="M1 7q5-2 11 4 3 1 6-3-1-4 2-5l1 3 3-1q0 5-4 6-4 13-15 6Q1 14 1 7Z"/><path fill="white" d="M4 10q5 2 9 6-7 1-9-6"/><circle cx="15" cy="13" r="1" fill="white"/>':'<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path  d="m12 2 5 8h-4L9 17H3l9-15Z"/><path d="m21 17-10 .1 2-3.5-4-7L12 2Z"/><path d="m3 17 5-8 2 3.5h8l3 4.5Z"/></g>'
+return `<span class="micon ${x.local?'purple':x.p==2?'cyan':''}">${x.p==2&&!x.local?I('cube',22):`<svg width="25" height="25" viewBox="0 0 24 24">${path}</svg>`}</span>`
 }
-function configuration() {
-  const waiting = state.records.filter(row => row.draft);
-  const visible = state.records.filter(row => (!state.env || state.env === row.env)
-    && matched(state.bindingQuery,row.name,kindNames[row.kind],scopeText(row)));
-  return `<div class="page-head row between">
-    <div><h1>AI 服务配置</h1><p class="subtitle">查看 HolmesGPT 服务状态，管理数据范围和生效模型。 <small>交互原型 · 模拟数据</small></p></div>
-    ${button("bind","＋ 新增范围绑定","primary")}
-  </div>
-  <section class="hero" aria-label="HolmesGPT 服务状态">
-    <div class="row hero-head">${icon("✦")}
-      <div><div class="row"><h2>HolmesGPT 服务</h2>${state.service === "ready" ? pill("服务已就绪","good") : pill("服务不可达","bad")}</div>
-      <p class="muted"><code>${endpoint}</code></p></div>
-    </div>
-    <div class="end"><div class="inline-stats">
-      <div class="stat"><strong>${state.records.length}</strong><small>已绑定范围</small></div>
-      <div class="stat"><strong>${state.records.filter(row => row.live && !row.live.paused).length}</strong><small>已发布档位</small></div>
-      <div class="stat"><strong>${waiting.length}</strong><small>待发布草稿</small></div>
-    </div><div class="actions">${button("recheck","检查服务","small")}${button("service-details","服务详情","quiet small")}</div></div>
-  </section>
-  ${modelPanel()}
-  <div class="workspace">
-    <section class="panel" aria-label="范围与模型">
-      <div class="row between panel-head"><h2>范围与模型</h2><small data-binding-count>${visible.length} 个范围</small></div>
-      <div class="filters"><input class="search" id="binding-search" type="search" aria-label="搜索绑定" placeholder="搜索数据源、集群或业务" value="${esc(state.bindingQuery)}">
-        <select id="env" aria-label="环境"><option value="">全部环境</option>${Object.entries(envNames).map(([id,label]) => opt(id,label,state.env)).join("")}</select></div>
-      <div id="binding-items">${bindingRows(visible)}</div>
-    </section>
-    <aside class="stack" aria-label="配置操作">
-      <section class="panel"><div class="side-title">${icon("↑","sand")}<h2>待发布配置</h2></div>
-      ${waiting.length ? waiting.map(row => `<button type="button" class="release" data-action="publish" data-id="${esc(row.key)}"><b>${esc(row.draft.name)}</b><small>草稿 v${row.version} · 查看发布差异</small></button>`).join("") : '<p class="side-note">暂无待发布的草稿。</p>'}</section>
-      <section class="panel"><div class="side-title">${icon("⌁","lilac")}<h2>模型档位</h2></div>
-      <p class="side-note"><b>快速模型</b>用于知识问答。<br><b>深度模型</b>用于告警调查和事件 RCA。</p>
-      ${button("architecture","查看调用链路","small")}</section>
-    </aside>
-  </div>`;
+function state(x){return !active(x).length||x.failed?'不可用':!x.verified?'待部署':x.keys.some(k=>k.state===2)?'部分限流':'健康'}
+function status(x){let t=state(x);return tag(t,t=='健康'?'ok':t=='不可用'?'bad':'warn',true)}
+function table(){
+let xs=models.filter(x=>selected(x)&&(!filter||state(x)==filter)&&[x.name,x.alias,x.model,x.scene,providers[x.p],scopes[x.s].name,x.local?'内网':'公网',scopes[x.s].short].join(' ').toLowerCase().includes(query.toLowerCase()))
+let pages=Math.max(1,Math.ceil(xs.length/size));page=Math.min(pages,page)
+let rows=xs.slice((page-1)*size,page*size).map(x=>`<tr>
+<td><div class="row" style="gap:11px">${logo(x)}<div><div class="row">${btn(esc(x.alias),'detail('+x.id+')','','link name')}${x.id==preferred?tag('默认','mini'):''}</div><small>${x.local?'私有化 vLLM':providers[x.p]} · ${x.local?'内网':'公网'}</small></div></div></td>
+<td data-l="范围 / 应用场景">${scopes[x.s].short}<small>${esc(x.scene)}</small></td>
+<td data-l="密钥池">${btn(I('key',14)+' '+active(x).length+' / '+x.keys.length,'pool('+x.id+')','','link keys')}</td>
+<td data-l="状态">${status(x)}<small>${x.verified?'已回读别名':'待回读别名'}</small></td>
+<td data-l="首字延迟"><span class="latency">${x.ms?x.ms+' <span class="sub">ms</span>':'—'}</span></td>
+<td data-l="参考单价"><span class="price">${x.price!==''?'¥'+x.price:'—'}</span></td>
+<td><div class="row ops">${btn('测通','test('+x.id+')','','link',!admin)}${btn('密钥','pool('+x.id+')','','link')}${ib('更多操作 · '+esc(x.alias),'more','more(this,'+x.id+')')}</div></td></tr>`).join('')
+el('list',`${xs.length?`<div class="tablewrap"><table><thead><tr>${['模型别名 / 提供商','绑定范围 / 场景','可用密钥','连接状态','首字延迟 (TTFT)','参考价 / 1K','操作'].map(v=>'<th>'+v+'</th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">未找到匹配的模型${btn('清空筛选','setScope(-1)','','link')}</div>`}
+<div class="row between lower"><div class="row endpoint">${I('link',14)} 网关端点 <code>${endpoint}</code>${ib('复制端点','copy','copyText(endpoint)')}</div>
+<div class="row pager">共 ${xs.length} 条 ${sel('ps',[5,10,15,20].map(n=>[n,n+' 条 / 页']),size,'size=+this.value;page=1;table()')}${ib('上一页','left','page--;table()','',page<=1)}<button class="now" disabled>${page}</button>${ib('下一页','right','page++;table()','',page>=pages)}</div></div>`)
 }
-function visibleBindings() {
-  return state.records.filter(row => (!state.env || state.env === row.env)
-    && matched(state.bindingQuery,row.name,kindNames[row.kind],scopeText(row)));
-}
-function bindingRows(rows) {
-  if (!rows.length) return '<div class="empty">当前筛选下没有范围绑定。<div class="actions">' + button("clear-bindings","清除筛选","small") + "</div></div>";
-  return rows.map(row => `<article class="item" data-range="${esc(row.key)}">${icon(row.kind === "alertmanager" ? "A" : row.kind === "zabbix" ? "Z" : "H",row.kind === "alertmanager" ? "sand" : "")}
-    <div><h3>${esc(row.live?.name || row.name)}</h3><small>${esc(kindNames[row.kind])} · Portal 绑定</small>
-    <div class="chips"><span class="scope-chip">${esc(scopeText(row))}</span>${row.live?.paused ? pill("已暂停","warn") : row.live ? pill("已发布","good") : pill("使用默认模型")}${row.draft ? pill("有待发布草稿","warn") : ""}</div>
-    <div class="models">${row.live && !row.live.paused ? `<span>快速 <b>${esc(row.live.fast)}</b></span><span>深度 <b>${esc(row.live.accurate)}</b></span>` : row.live?.paused ? "" : `<span>绑定模型 <b>${esc(row.model)}</b></span>`}${row.liveVersion ? `<span>生效 v${row.liveVersion}</span>` : ""}</div></div>
-    <div class="actions binding-actions" role="group" aria-label="${esc(row.name)}的操作">
-      ${button("probe",row.live ? "测试档位" : "测试","small",row.key)}${button("edit",row.live || row.draft ? "编辑档位" : "配置档位","small",row.key)}${row.previous ? button("rollback","回滚","small",row.key) : ""}
-      ${button("edit-binding","修改绑定","binding-edit small",row.key)}
-      <details class="binding-more"><summary class="btn quiet small" aria-label="${esc(row.name)}的更多操作" title="更多操作"><span aria-hidden="true">•••</span></summary>
-        <div class="binding-menu">${row.draft ? button("publish","发布档位","quiet small",row.key) : ""}
-          ${button("delete-binding","删除绑定","quiet small",row.key)}</div>
-      </details>
-    </div></article>`).join("");
-}
+function registry(){return `<section class="panel section"><div class="bar row between"><div class="row"><h2>模型连接</h2><span class="count">${models.filter(selected).length}</span></div><div class="actions searchbar"><label class="search">${I('search',16)}<input type="search" placeholder="搜索模型、提供商或场景" aria-label="搜索模型" value="${esc(query)}" oninput="query=this.value.trim();page=1;table()"></label>${sel('state',[['','全部状态'],'健康','部分限流','待部署','不可用'],filter,'filter=this.value;page=1;table()')}${btn('语义缓存 '+(cache?'· 开启 '+threshold.toFixed(2):'· 关闭'),'settingsD()','bolt',cache?'cache':'')}</div></div><div id="list"></div></section>`}
 
-function skillsPage() {
-  const review = state.skills.filter(skill => skill.status === "review");
-  const enabled = state.skills.filter(skill => skill.status === "enabled");
-  return `<div class="page-head row between">
-    <div><h1>AI 技能</h1><p class="subtitle">把可复用的排障步骤交给 Holmes，在匹配范围的诊断中引用。</p></div>
-    <div class="actions">${button("manual","从手册转化")}${button("upload","＋ 上传技能","primary")}</div>
-  </div>
-  <section class="hero" aria-label="技能审核状态">
-    <div class="row hero-head">${icon("✧","lilac")}<div><h2>技能审核</h2>
-      <p class="muted">另一位管理员审核通过后，技能才会在对应范围内生效。</p></div>
-    </div>
-    <div class="end"><div class="inline-stats">
-      <div class="stat"><strong>${state.skills.length}</strong><small>全部技能</small></div>
-      <div class="stat"><strong>${review.length}</strong><small>待审核</small></div>
-      <div class="stat"><strong>${enabled.length}</strong><small>已启用</small></div></div>
-      <div class="actions">${button("filter-review","查看待审核","small")}</div>
-    </div>
-  </section>
-  <div class="workspace">
-    <section class="panel" aria-label="技能列表">
-      <div class="row between panel-head"><h2>技能列表</h2><small data-skill-count>${visibleSkills().length} 项</small></div>
-      <div class="tabs" aria-label="技能状态">${[["","全部"],...Object.entries(skillLabels)].map(([id,name]) =>
-        `<button type="button" aria-pressed="${state.skillStatus === id}" data-action="skill-filter" data-id="${id}">${name}</button>`).join("")}</div>
-      <div class="filters"><input class="search" type="search" id="skill-search" aria-label="搜索技能" placeholder="搜索名称、关键词或范围" value="${esc(state.skillQuery)}">
-      <select id="skill-scope" aria-label="技能范围"><option value="">全部范围</option>${state.records.filter(row => row.kind !== "wiki").map(row => opt(row.key,row.name,state.skillScope)).join("")}</select></div>
-      <div id="skill-items">${skillRows()}</div>
-    </section>
-    <aside class="stack" aria-label="技能操作">
-      <section class="panel"><div class="side-title">${icon("✓","sand")}<h2>待我审核</h2></div>
-      ${review.filter(skill => skill.author !== state.actor).map(skill => `<button type="button" class="release" data-action="skill-view" data-id="${esc(skill.id)}"><b>${esc(skill.name)}</b><small>${esc(skill.author)}提交 · ${esc(scopeText(byKey(skill.scope)))}</small></button>`).join("") || '<p class="side-note">当前身份没有待审核项。</p>'}</section>
-      <section class="panel"><div class="side-title">${icon("⌁")}<h2>技能何时生效</h2></div><p class="side-note">绑定范围与关键词匹配时，深度调查会引用已启用的技能。也可在 Finding 会话中按名称请求使用。</p>
-      <a href="#configuration">查看绑定范围</a></section>
-    </aside>
-  </div>`;
-}
-function visibleSkills() {
-  return state.skills.filter(skill => (!state.skillStatus || skill.status === state.skillStatus)
-    && (!state.skillScope || skill.scope === state.skillScope)
-    && matched(state.skillQuery,skill.name,skill.keyword,skill.origin,scopeText(byKey(skill.scope))));
-}
-function skillRows() {
-  const skills = visibleSkills();
-  if (!skills.length) return '<div class="empty">没有符合条件的技能。<div class="actions">' + button("clear-skills","清除筛选","small") + "</div></div>";
-  return skills.map(skill => `<article class="item">${icon(skill.origin === "手册转化" ? "≡" : "✧","lilac")}
-    <div><h3>${esc(skill.name)}</h3><small>${esc(skill.origin)} · ${esc(skill.author)}提交 · ${skill.status === "review" ? "草稿" : `v${skill.version}`}</small>
-    <div class="chips">${pill(skillLabels[skill.status],skill.status === "review" ? "warn" : skill.status === "enabled" ? "good" : "")}
-    <span class="scope-chip">${esc(scopeText(byKey(skill.scope)))}</span></div>
-    ${skill.keyword ? `<div class="models">匹配关键词 <b>${esc(skill.keyword)}</b></div>` : ""}</div>
-    <div class="actions">${button("skill-view",skill.status === "review" && skill.author !== state.actor ? "审核技能" : "查看详情",skill.status === "review" && skill.author !== state.actor ? "primary small" : "small",skill.id)}</div></article>`).join("");
-}
-function render() {
-  const views = {"#skills":skillsPage,"#mcp-client":mcpDemoClientPage,"#mcp-server":mcpDemoServerPage};
-  const requested = window.__fullPortalAITab ? "#" + window.__fullPortalAITab : location.hash;
-  const active = Object.hasOwn(views,requested) ? requested : "#configuration";
-  document.querySelectorAll(".top nav a").forEach(link => {
-    if (link.hash === active) link.setAttribute("aria-current","page");
-    else link.removeAttribute("aria-current");
-  });
-  page.innerHTML = (views[active] ?? configuration)() + `<details class="footnote"><summary>演示说明与实现依据</summary>
-    <p>交互使用模拟数据，刷新后恢复初始状态。</p>
-    <p>现有流程见 <a href="https://github.com/abchw517/kube-aiops/blob/main/web/src/views/ai/services.ts" target="_blank" rel="noopener">服务配置</a>、<a href="https://github.com/abchw517/kube-aiops/blob/main/web/src/views/ai/skills.ts" target="_blank" rel="noopener">技能管理</a>。</p>
-    ${button("scenarios","切换服务演示状态","small")}</details>`;
-  if (active === "#mcp-server") {
-    const details = $("#mcp-params");
-    details.ontoggle = () => { mcpDemo.paramsOpen=details.open; };
-    mcpDemoUpdateDraft();
-  }
-}
 
-function showBinding() {
-  openDialog("新增范围绑定", `
-    <fieldset class="group"><legend>数据范围</legend>
-      <label>绑定类型<select name="kind">${Object.entries(kindNames).map(([id,label]) => opt(id,label,"zabbix")).join("")}</select></label>
-      <div class="stack" id="scope-fields"></div>
-    </fieldset>
-    <fieldset class="group"><legend>Holmes 模型</legend><div class="grid-2 discovery">
-      <label>模型别名<select name="model" disabled><option value="">等待读取</option></select></label>
-      ${button("discover","发现模型")}
-    </div></fieldset>`, "保存并启用绑定", values => {
-    const kind = values.get("kind");
-    const source = sources.find(item => item.id === values.get("source"));
-    const model = values.get("model");
-    if (!model) return;
-    const ns = String(values.get("ns") || "").trim();
-    const cluster = String(values.get("cluster") || "").trim();
-    const info = source || {
-      kind, id:kind === "wiki" ? "published-excerpts" : cluster, name:kindNames[kind],
-      env:String(values.get("env") || ""), business:String(values.get("business") || ""), cluster,
-    };
-    if (state.records.some(row => row.kind === kind && row.id === info.id && row.env === info.env &&
-      row.business === info.business && row.ns === ns)) {
-      feedback("该范围已有绑定，可在列表中编辑模型档位。","bad"); return;
-    }
-    state.records.push({...info,key:crypto.randomUUID?.() || String(Date.now()),ns,model,live:null,draft:null,version:0,liveVersion:0});
-    state.env = info.env || ""; state.bindingQuery = "";
-    modal.close(); render(); notify("范围绑定已启用");
-  });
-  const type = form.elements.kind;
-  const model = form.elements.model;
-  function updateSave() { submit.disabled = model.disabled || !model.value || !form.checkValidity(); }
-  function updateRange() {
-    const kind = type.value;
-    const target = $("#scope-fields");
-    if (kind === "zabbix" || kind === "alertmanager" || kind === "webhook") {
-      target.innerHTML = `<label>数据源<select name="source" required><option value="">选择已接入的数据源</option>
-        ${sources.filter(row => row.kind === kind).map(row => opt(row.id,row.name)).join("")}</select></label>
-        <dl id="scope-summary" class="scope" hidden></dl>
-        ${kind === "alertmanager" ? '<label>告警命名空间<input name="ns" placeholder="告警没有 namespace 时留空"></label>' : ""}`;
-      const source = form.elements.source, summary = $("#scope-summary");
-      source.onchange = () => {
-        const row = sources.find(recent => recent.id === source.value);
-        summary.hidden = !row;
-        summary.innerHTML = row ? detailRows([["环境",envNames[row.env]],["业务",row.business],["集群",row.cluster],["数据源 ID",row.raw]]) : "";
-        updateSave();
-      };
-    } else if (kind === "wiki") {
-      target.innerHTML = '<p class="muted">知识问答使用共享 Holmes（holmes-pilot）。发现并选择模型别名。</p>';
-    } else {
-      target.innerHTML = `<div class="grid-2"><label>集群 ID<input name="cluster" required maxlength="128"></label><label>命名空间<input name="ns" maxlength="128"></label></div>
-      ${kind === "incident" ? `<div class="grid-2"><label>环境 ID<input name="env" maxlength="128"></label><label>业务 ID<input name="business" maxlength="128"></label></div>` : ""}`;
-    }
-    model.replaceChildren(new Option("等待读取",""));
-    model.disabled = true; feedback(); updateSave();
-  }
-  type.onchange = updateRange;
-  fields.oninput = updateSave;
-  fields.onchange = updateSave;
-  fields.addEventListener("click", async function discover(event) {
-    const trigger = event.target.closest('[data-action="discover"]');
-    if (!trigger) return;
-    const cycle = dialogCycle, kind = type.value;
-    trigger.disabled = true; model.disabled = true; updateSave(); feedback("正在读取模型别名…");
-    await new Promise(resolve => setTimeout(resolve,350));
-    if (!modal.open || cycle !== dialogCycle) return;
-    trigger.disabled = false;
-    if (kind !== type.value) return;
-    if (kind === "wiki" && state.wikiEndpoint !== "ready") {
-      feedback("共享 Holmes 的 Wiki 专用入口不可用。请核对 holmes-pilot 镜像版本、服务鉴权和 Wiki 能力状态。","bad"); return;
-    }
-    if (state.service !== "ready" || state.discovery !== "ok") {
-      const message = {
-        auth:"模型接口鉴权失败（HTTP 401）。请核对 Holmes 服务访问凭据，再点击发现模型。",
-        empty:"Holmes 当前未返回模型别名。请检查部署中的 modelList 后重试。",
-        once:"模型发现超时。数据范围已保留，可直接重试。",
-      }[state.discovery];
-      feedback(state.service !== "ready" ? "Portal API 无法连接 Holmes 服务。请检查服务地址与网络后重试。" : message,"bad");
-      if (state.discovery === "once") state.discovery = "ok";
-      return;
-    }
-    model.replaceChildren(...aliases.map(name => new Option(name,name)));
-    model.value = "accurate-model"; model.disabled = false; updateSave();
-    feedback(`已发现 ${aliases.length} 个模型别名`);
-  }, {signal: dialogSignal()});
-  updateRange();
+function chain(c,p,b,stop=false){return `<div class="chain">当 <span class="node">${c}</span>${I('arrow')}<span>优先用</span><span class="node blue">${I('cube',15)}${p}</span>${I('arrow')}<span>异常时</span><span class="node ${stop?'stop':''}">${I(stop?'lock':'route',14)}${b}</span></div>`}
+function rulePanel(){
+let list=rules.filter(selected).sort((a,b)=>a.rank-b.rank),pr=scopes.filter((s,i)=>scope<0||scope==i).map(s=>s.local).filter(Boolean)
+return `<section class="panel section"><div class="bar row between"><div class="row"><h2>智能路由与容灾</h2><span class="count">${list.length+1}</span><span class="sub caption">按优先级匹配，首条命中生效</span></div><div class="actions">${btn('路由演练','simulate()','play')}${btn('新增规则','ruleEdit()','plus','primary',!admin)}</div></div>
+<div class="routebox"><article class="rule special"><div class="row between"><div class="title row">${I('shield',19)}<b>敏感数据不出网</b>${tag('P1','ok')}${tag('强制执行','ok')}</div><div class="actions">${btn('查看策略','guard()','','link')}${I('lock',15)}</div></div>${chain('涉密数据 / 含密钥',pr.length==1?label(pr[0])+(scope<0?' · 仅'+scopes[m(pr[0]).s].short:' · 内网'):pr.length?'同范围内网模型':'无内网模型','直接拦截',true)}<small>仅允许使用同一范围内已核验的内网模型。未配置或不可用时拦截，禁止转发到公网。</small></article>
+${list.map(r=>`<article class="rule"><div class="row between"><div class="title row">${I('route',18)}<b>${esc(r.name)}</b>${tag('P'+r.rank,'gray')}${tag(r.on?'已启用':'已停用',r.on?'ok':'gray',true)}</div><div class="actions">${btn('演练','simulate('+r.s+',false)','','link')}${btn('编辑','ruleEdit('+r.id+')','','link',!admin)}<button class="switch ${r.on?'on':''}" aria-label="切换规则状态" role="switch" aria-checked="${r.on}" onclick="toggleRule(${r.id})" ${admin?'':'disabled'}></button></div></div>${chain(scopes[r.s].short+' · 普通数据',label(routeId(r.primary,r.s))+(r.primary<0?(r.primary==-2?' · 深度':' · 快速'):''),r.backup?label(r.backup):'直接拦截',!r.backup)}</article>`).join('')}</div></section>`}
+function more(b,id){let p=$('pop');if(!p.hidden&&p.dataset.id==id){p.hidden=true;return}
+p.dataset.id=id;el('pop',['连接详情','编辑连接','部署配置','检查 Holmes','设为默认','删除连接'].map((t,i)=>btn(t,['detail','modelEdit','deploy','checkD','setDefault','removeModel'][i]+'('+id+')',['cube','edit','server','pulse','check','trash'][i],i==5?'danger':'',i>0&&(!admin||i==4&&id==preferred))).join(''))
+p.hidden=false;let r=b.getBoundingClientRect();p.style.left=Math.max(4,r.right-p.offsetWidth)+'px';p.style.top=(r.bottom+p.offsetHeight>innerHeight?r.top-p.offsetHeight:r.bottom)+'px'}
+document.addEventListener('click',e=>{if(!e.target.closest('[onclick^="more("]'))$('pop').hidden=true})
+window.addEventListener('scroll',()=>$('pop').hidden=true);document.addEventListener('keydown',e=>{if(e.key==='Escape')$('pop').hidden=true})
+async function copyText(txt){try{await navigator.clipboard.writeText(txt);toast('已复制到剪贴板')}catch{let a=document.createElement('textarea');a.value=txt;($('dlg').open?$('dlg'):document.body).append(a);a.select();let ok=document.execCommand('copy');a.remove();toast(ok?'已复制到剪贴板':'请选中文字手动复制')}}
+function modelOptions(s,local=false){return [...models,...nativeModels].filter(x=>x.s==s&&x.verified&&(!local||x.local)).map(x=>[x.id,x.alias+(ready(x)?'':'（不可用）')])}
+function refs(id){let a=[];scopes.forEach(s=>{if([s.def,s.fast,s.deep,s.draft?.fast,s.draft?.deep].includes(id))a.push(s.short+'档位');if(s.local==id)a.push('敏感数据策略')});if(rules.some(r=>r.primary==id||r.backup==id))a.push('路由规则');return a}
+function detail(id){
+let x=m(id)
+drawer('模型连接详情',`<div class="row">${logo(x)}<h2>${label(id)}</h2>${status(x)}</div>`+kv([['名称',esc(x.name)],['模型 ID',esc(x.model)],['提供商',providers[x.p]],['Base URL',esc(x.base)],['出网边界',x.local?'已登记内网端点':'公网服务'],['目标范围',scopes[x.s].name+' · '+scopes[x.s].path],['推理强度',x.effort],['最大输出',x.tokens||'提供商默认'],['参考输入价',x.price===''?'未设置':'¥'+x.price+' / 1K Tokens（演示）'],['配置引用',refs(id).join('、')||'无'],['Holmes 状态',x.verified?'已回读别名':'待部署']])+note('默认连接仅供编辑快速档位时快捷填入。切换默认连接不会改变已发布的档位。')+`<div class="actions">${btn('密钥池','pool('+id+')','key')}${btn('测试连接','test('+id+')','pulse','',!admin)}${btn('部署配置','deploy('+id+')','server','',!admin)}${btn('检查 Holmes','checkD('+id+')','','',!admin)}</div>`,'',null,btn('编辑连接','modelEdit('+id+')','edit','primary',!admin))}
+function modelEdit(id){
+let x=m(id)||{p:0,s:current(),base:urls[0],effort:'提供商默认'},locked=id&&refs(id).length
+drawer(id?'编辑模型连接':'接入第三方模型',note('离线演示仅使用虚拟凭据。测试通过后仍需部署到目标 Holmes 并回读别名。')+`<div class="grid">
+${field('提供商',sel('provider',providers.map((v,i)=>[i,v]),x.p,"$('base').value=urls[+this.value]"))}
+${field('模型名称',input('mn',x.name,'required maxlength="40" placeholder="例如 生产诊断"'))}
+${field('模型 ID',input('mid',x.model,'required maxlength="120" placeholder="例如 glm-5.2"'))}
+${field('Holmes 别名',input('alias',x.alias,'required maxlength="45" placeholder="例如 orders-rca" '+(id?'readonly':'')))}
+${field('Base URL',input('base',x.base,'type="url" required'),true,'演示内网仅认可 https://vllm.intra.example/v1，其他地址按公网处理。')}
+${field('目标 Holmes 范围',sel('target',scList(),x.s))}
+${field('应用场景',input('scene',x.scene,'placeholder="例如 告警分析" maxlength="30"'))}
+${field('API Key',sel('fake',id?['保留现有密钥池','模拟鉴权失败']:['生成演示密钥','模拟鉴权失败']),true,'原型不接收真实 API Key。')}
+</div><details class="box"><summary>高级参数与参考价格</summary><div class="grid">${field('推理强度',sel('effort',['提供商默认','低','中','高'],x.effort))}${field('最大输出 Tokens',input('tokens',x.tokens,'type="number" min="1" max="999999"'))}${field('参考输入价（元 / 1K Tokens）',input('price',x.price,'type="number" min="0" step="0.000001"'))}</div></details>`+(locked?note('此连接正在被引用，部署参数已锁定。切换上游请新增连接再迁移引用。','warn'):''),'测试并保存',()=>{
+let a=val('alias'),base=val('base').replace(/\/+$/,'')
+if(!val('mn')||!val('mid')||!/^[-a-zA-Z0-9_.]+$/.test(a))return fail('填写模型名称和 ID，别名仅允许字母、数字、点、下划线及短横线。')
+if([...models,...nativeModels].some(y=>y.alias===a&&y.id!=id))return fail('别名已存在，请更换。')
+let u;try{u=new URL(base)}catch{return fail('请填写有效网址。')}
+if(u.protocol!='https:'||u.username||u.password||u.search||u.hash)return fail('请使用不含凭据、参数或片段的 HTTPS 地址。')
+if(val('fake')==='模拟鉴权失败')return fail('模拟测试失败 · HTTP 401，原配置保持不变。请切换演示凭据。')
+let y={...x,id:id||uid++,name:val('mn'),alias:a,model:val('mid'),p:+val('provider'),base,local:base===urls[2],s:+val('target'),price:val('price'),tokens:val('tokens'),effort:val('effort'),scene:val('scene')||'通用推理',keys:x.keys||[key(0)],ms:x.ms||320}
+if(y.local&&y.p!==2)return fail('内网演示端点请选择 OpenAI 兼容。')
+let changed=!id||['model','base','s','p','effort','tokens'].some(k=>String(x[k])!==String(y[k]))
+if(locked&&changed)return fail('部署参数正在被引用，请新增连接并迁移引用。')
+if(!active(y).length)return fail('没有可用密钥，请先在密钥池中启用。')
+y.verified=!changed&&!!x.verified;y.applied=!changed&&x.applied
+if(id)Object.assign(x,y);else models.unshift(y)
+scope=scope<0?-1:y.s;page=1;query=filter='';log('测试并保存模型',a);render();deploy(y.id,true)
+})
+if(locked)for(let k of ['provider','base','mid','target','effort','tokens'])$(k).disabled=true
 }
-function dialogSignal() {
-  controls = new AbortController();
-  return controls.signal;
+function deploy(id,saved=false){
+let x=m(id);drawer('部署配置',note((saved?'模拟推理测试通过，连接已保存。':'')+'配置仅展示字段映射，不含真实密钥，不能直接用于生产部署。','ok')+steps([['准备 Secret 引用','提供商密钥由网关托管，Holmes 仅引用内部网关凭据。'],['更新目标 Holmes',scopes[x.s].name+' · '+scopes[x.s].path],['回读别名','部署后检查 '+label(id)+'，通过后才可用于档位和路由。']])+`<div><div class="row between"><h3>Helm 配置示意</h3>${btn('复制片段',"copyText($('snippet').textContent)",'copy','link')}</div><pre id="snippet">${esc(JSON.stringify({modelList:{[x.alias]:{model:x.alias,api_base:'https://gateway.intra.example/v1',api_key:'envRef:GATEWAY_TOKEN_REF',reasoning_effort:({'高':'high','中':'medium','低':'low'})[x.effort],max_tokens:Number(x.tokens)||undefined}}},null,2))}</pre></div>`,'模拟已部署，检查别名',()=>{x.applied=true;checkD(id)})
 }
-function detailRows(pairs) {
-  return pairs.filter(([,value]) => value).map(([name,value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("");
+function checkD(id){let x=m(id),ok=healthy&&(x.applied||x.verified)
+drawer('检查 Holmes 模型',kv([['目标范围',scopes[x.s].name],['Holmes 别名',label(id)]])+note(ok?'模拟回读成功，已发现该别名。确认后更新连接状态。':!healthy?'共享 Holmes 不可达，请先检查服务。':'目标 Holmes 尚未加载此别名。请先完成部署。',ok?'ok':'warn'),ok?'确认回读':healthy?'查看部署配置':'',()=>{if(!healthy)return fail('共享 Holmes 不可达，请先检查服务。');if(!ok)return deploy(id);if(!healthy)return fail("Holmes 不可达，回读未完成。");x.verified=true;done('已回读 Holmes 别名',x.alias)})}
+function setDefault(id){drawer('设置默认连接',note('将 '+label(id)+' 设为默认。仅用于同范围快速档位的快捷填入，已发布的模型保持不变。'),'设为默认',()=>{preferred=id;done('已设置默认连接',alias(id))})}
+function removeModel(id){let a=refs(id);drawer('删除模型连接',note(a.length?'仍被以下配置引用，请先迁移或移除引用。'+a.join('、'):'将删除 '+label(id)+' 的 Portal 记录及演示密钥。Holmes 已部署配置需在部署侧单独清理。','warn'),a.length?'':'确认删除',()=>{let n=alias(id);models=models.filter(x=>x.id!=id);if(preferred==id)preferred=0;done('已删除连接',n)})}
+function test(id){let x=m(id),ok=active(x).length>0;log('模拟连接测试',x.alias+(ok?' · 通过':' · 无可用密钥'))
+drawer('测试模型连接',note(ok?'模拟推理成功 · HTTP 200':'无可用密钥，本次请求已停止。',ok?'ok':'bad')+kv([['模型',label(id)],['范围',scopes[x.s].name],['测试方式','固定短提示，不携带业务证据'],['可用密钥',active(x).length+' / '+x.keys.length],['首字延迟',ok?x.ms+' ms':'—'],['Holmes 别名',x.verified?'已回读':'待部署']])+note('测试演示提供商连通性，不改变 Holmes 的部署状态。'),'再次测试',()=>test(id),btn('查看密钥','pool('+id+')','key'))}
+
+
+function poolSummary(){drawer('密钥池概览',note('按模型隔离密钥。限流或停用的密钥不参与分配。')+`<div class="choices stack">${models.filter(selected).map(x=>btn(label(x.id)+'<span>'+active(x).length+' / '+x.keys.length+' 可用　'+I('right',14)+'</span>','pool('+x.id+')')).join('')}</div>`)}
+function pool(id){
+let x=m(id),ks=x.keys,total=active(x).reduce((t,k)=>t+k.w,0)
+drawer('密钥池 · '+label(id),`<div class="row between"><b>${active(x).length} / ${ks.length} 可用</b>${btn('添加密钥','keyEdit('+id+')','plus','primary',!admin)}</div>`+note(bal+' · 遇到 429 暂时剔除，冷却 '+cool+' 秒后探测。原型可手动模拟恢复。')+`<div>${ks.map((k,i)=>`<div class="lineitem"><div class="row between"><b>${esc(k.name)}　<code>${k.mask}</code></b>${tag(['已停用','可用','限流冷却'][k.state],['gray','ok','warn'][k.state],true)}</div><div class="row between"><small>权重 ${k.w} · 预计分配 ${k.state==1?(100*(bal=='加权轮询'?k.w/total:1/active(x).length)).toFixed(1):0}%</small><div class="actions">${btn('编辑','keyEdit('+id+','+i+')','','link',!admin)}${k.state==1?btn('模拟限流','keyState('+id+','+i+',2)','','link',!admin):''}${btn(k.state==1?'停用':k.state==2?'探测恢复':'启用','keyState('+id+','+i+','+(k.state==1?0:1)+')','','link',!admin)}</div></div></div>`).join('')}</div>`+(!total?note('所有密钥均不可用。请演练路由，检查备用模型或拦截行为。','warn'):''),'',null,btn('路由演练','simulate('+x.s+','+(x.local?'true':'false')+')','play'))
 }
-function bindingContext(row) {
-  return `<div class="binding-context"><h3>${esc(row.name)}</h3><dl class="scope">${detailRows([
-    ["绑定类型",kindNames[row.kind]],["数据范围",scopeText(row)],["默认模型",row.model]
-  ])}</dl></div>`;
+function keyEdit(id,i){let x=m(id),k=x.keys[i],fresh=!k
+drawer(fresh?'添加演示密钥':'编辑密钥',field('密钥名称',input('kn',k?.name||'Key '+String(x.keys.length+1).padStart(2,'0'),'maxlength="30" required'))+field('分配权重',input('kw',k?.w||1,'type="number" min="1" max="100" required'))+note('仅记录虚拟指纹，不录入或展示真实凭据。')+(fresh?'':'<label class="row"><input type="checkbox" id="rotate">轮换为新演示密钥</label>'),'保存',()=>{
+if(!val('kn')||x.keys.some(a=>a!=k&&a.name==val('kn')))return fail('请输入不重复的密钥名称。')
+if(fresh){k=key(x.keys.length);x.keys.push(k)}else if($('rotate').checked){k.mask=key(i).mask;k.state=1}
+k.name=val('kn');k.w=+val('kw');log('更新密钥池',x.alias+' · '+k.name);render();pool(id)
+},btn('返回密钥池','pool('+id+')'))}
+function keyState(id,i,state){let x=m(id),k=x.keys[i];function run(){k.state=state;log(['停用','恢复','模拟限流'][state]+'密钥',x.alias+' · '+k.name);render();pool(id)}
+if(!state&&active(x).length==1)drawer('停用最后一个可用密钥',note('当前模型将不可用，关联请求可能切换到备用模型或被拦截。','warn'),'确认停用',run);else run()}
+function guard(){drawer('P1 · 敏感数据不出网',note('强制策略优先于所有普通路由。含密钥或涉密数据跳过语义缓存，只允许同范围内已登记、已回读的内网模型。不可用时直接拦截。','ok')+scopes.map((s,i)=>field(s.name+' · '+esc(s.src),sel('local'+i,[[0,'拦截全部敏感请求'],...modelOptions(i,true)],s.local),true,s.path)).join('')+note('原型用预设内网端点模拟核验。正式实现需要在服务端核验出网边界、执行权限与脱敏策略。','warn'),admin?'保存内网目标':'',()=>{scopes.forEach((s,i)=>s.local=+val('local'+i));done('已更新内网目标')},btn('演练敏感请求','simulate()','play'))
+if(!admin)scopes.forEach((s,i)=>$('local'+i).disabled=true)}
+function ordered(i){return rules.filter(r=>r.s==i&&r.on).sort((a,b)=>a.rank-b.rank)}
+function toggleRule(id){let r=rules.find(v=>v.id==id);if(!r.on&&r.backup&&routeId(r.primary,r.s)==r.backup)return toast('首选与备用相同，请先编辑规则');r.on=!r.on;done(r.on?'已启用规则':'已停用规则',r.name)}
+function ruleEdit(id){let r=rules.find(v=>v.id==id)||{s:current(),rank:Math.max(1,...rules.map(a=>a.rank))+1,on:true}
+drawer(id?'编辑路由规则':'新增路由规则',note('普通数据按优先级从小到大匹配。敏感数据始终由 P1 处理。')+`<div class="grid">${field('规则名称',input('rn',r.name,'required maxlength="36" placeholder="例如 诊断优先使用内网"'))}${field('优先级（2–999）',input('rank',r.rank,'type="number" required min="2" max="999"'))}${field('当 · 请求来自',sel('rs',scList(),r.s,'ruleFields()'),true)}<div id="rfields" class="wide stack"></div></div><label class="row"><input id="on" type="checkbox" ${r.on?'checked':''}>启用此规则</label><div id="conflict"></div>`,'保存规则',()=>{
+let a={id:id||rid++,s:+val('rs'),name:val('rn'),rank:+val('rank'),primary:+val('pri'),backup:+val('bak'),on:$('on').checked}
+if(!a.name||rules.some(v=>v.rank===a.rank&&v.id!==id))return fail('请填写规则名称并使用未占用的优先级。')
+if(routeId(a.primary,a.s)===a.backup)return fail('首选和备用不能相同。')
+if(id)Object.assign(r,a);else rules.push(a);if(scope>=0)scope=a.s;done('已保存路由规则',a.name)
+},id?btn('删除规则','removeRule('+id+')','trash','danger'):'');ruleFields(r);$('rank').oninput=conflicts;function conflicts(){let a=ordered(+val('rs')).find(v=>v.id!=id&&v.rank<+val('rank'));el('conflict',a?note('P'+a.rank+'「'+esc(a.name)+'」会优先命中同一范围。可调整优先级或停用前序规则。','warn'):'')};$('rs').onchange=()=>{ruleFields();conflicts()};conflicts()}
+function ruleFields(r={}){let s=+val('rs'),ls=modelOptions(s);el('rfields',field('用 · 首选模型',sel('pri',[[-2,'跟随深度档位 · '+alias(scopes[s].deep)],[-1,'跟随快速档位 · '+alias(scopes[s].fast)],...ls],r.primary||(scopes[s].kind=='wiki'?-1:-2)))+field('超时、429 或 5xx 时',sel('bak',[[0,'直接拦截'],...ls],r.backup||0),false,'同一模型的可用密钥耗尽后，最多切换一次。'))}
+function removeRule(id){drawer('删除路由规则',note('删除后按下一条匹配规则或生效档位处理。','warn'),'确认删除',()=>{rules=rules.filter(r=>r.id!=id);done('已删除路由规则','规则 '+id)})}
+
+
+function simulate(i=current(),sensitive=true){
+drawer('路由演练',note('仅推演当前配置，不发送请求，不计入用量。')+`<div class="grid">${field('请求范围',sel('ss',scList(),i,'trace()'))}${field('数据级别',sel('secret',['普通数据','涉密 / 含密钥'],sensitive?'涉密 / 含密钥':'普通数据','trace()'))}${field('模拟上游状态',sel('error',['正常','主模型限流 429','主模型超时','全部模型故障'],'正常','trace()'))}${field('同权限缓存相似度',input('sim',0,'type="number" min="0" max="1" step="0.01" required oninput="trace()"'))}</div><div id="trace" class="stack"></div>`,'重新演练',trace);trace()}
+function trace(){
+let i=+val('ss'),s=scopes[i],priv=$('secret').selectedIndex==1,err=$('error').selectedIndex,r=priv?null:ordered(i)[0],p=priv?s.local:r?routeId(r.primary,i):s.kind=='wiki'?s.fast:s.deep,b=r?.backup||0
+let a=[['匹配范围',s.name+' · '+esc(s.path)]],output=(v,c='ok')=>el('trace',note('<b>'+v+'</b>',c)+steps(a))
+$('sim').disabled=priv||!cache||s.kind!='wiki'
+if(!healthy||s.kind=="java-runtime"&&!isolated()){a.push(["服务检查失败","服务不可达或 Java 证据未隔离。"]);return output("拦截 · 禁止调用","bad")}if(s.off){a.push(['已暂停','当前绑定已暂停，停止调用。']);return output('拦截 · 范围已暂停','bad')}
+a.push([priv?'P1 · 敏感数据不出网':r?'P'+r.rank+' · '+esc(r.name):'未命中自定义规则',priv?'绕过缓存，仅检查同范围内网模型。':r?'命中首条已启用规则。':s.v?'按生效档位选择模型。':'使用绑定默认模型。'])
+if(!priv){
+let hit=cache&&s.kind=='wiki'&&+val('sim')>=threshold&&+val('sim')<=1
+a.push(['语义缓存',s.kind!='wiki'?'实时诊断需要最新证据，跳过缓存。':!cache?'已关闭':hit?'同权限与知识版本下达到阈值 '+threshold:'相似度未达到 '+threshold+'，继续请求。'])
+if(hit)return output('命中缓存 · 无需请求上游')
 }
-function focusBindingAction(key, selector) {
-  const row = [...document.querySelectorAll("[data-range]")].find(item => item.dataset.range === key);
-  ((row && $(selector,row)) || $("#binding-search"))?.focus();
+let x=m(p)
+if(!x||x.s!==i||priv&&!x.local){a.push(['校验失败','没有符合范围与出网限制的模型。']);return output('拦截 · 不允许跨范围或转公网','bad')}
+a.push(['首选 · '+label(p),err?val('error')+'，本次视为首选模型不可用。':ready(x)?active(x).length+' 个可用密钥参与'+bal+'。':'模型或密钥不可用。'])
+if(!err&&ready(x))return output('使用 '+label(p)+(x.local?' · 内网':' · 公网'))
+if(priv||!b){a.push(['停止请求',priv?'禁止向公网降级，敏感数据未外发。':'没有配置备用模型。']);return output('拦截 · 不再重试','bad')}
+let backup=m(b),ok=err!==3&&ready(backup)&&backup.s===i&&p!=b
+a.push(['备用 · '+label(b),ok?'同范围备用模型可用，执行一次切换。':'备用模型不可用，停止请求。']);output(ok?'切换至 '+label(b):'拦截 · 备用模型不可用',ok?'ok':'bad')
 }
-function showBindingEdit(row) {
-  openDialog("修改范围绑定", `
-    ${bindingContext(row)}
-    <label>默认模型<select name="model" required>${scopeAliases(row).map(name => opt(name,name,row.model)).join("")}</select></label>
-    <p class="binding-note">${row.live?.paused ? "此范围已暂停 Holmes 调用。保存默认模型后，暂停状态仍然生效。"
-      : row.live ? `已发布的 v${row.liveVersion} 继续使用各档位指定的模型。要调整当前生效模型，请使用「编辑档位」。`
-      : "保存后，此范围的后续默认调用将使用所选模型。"}${row.kind === "wiki" ? " 此范围使用共享 Holmes（holmes-pilot）。" : ""}</p>
-  `, "保存修改", values => {
-    const model = values.get("model");
-    if (model === row.model || !scopeAliases(row).includes(model)) return;
-    row.model = model;
-    modal.close();
-    render();
-    focusBindingAction(row.key,'[data-action="edit-binding"]');
-    notify(`已更新「${row.name}」的默认模型`);
-  });
-  const model = $('select[name="model"]',fields);
-  submit.disabled = true;
-  model.onchange = () => { submit.disabled = model.value === row.model; };
-  model.focus();
+function gatewayTest(){
+let xs=models.filter(selected),n=xs.filter(ready).length
+drawer('网关连通性测活',note('模拟网关可达 · '+n+' / '+xs.length+' 个模型可用于推理。测试不访问真实服务。',n===xs.length?'ok':'warn')+kv([['内部端点','<code>'+endpoint+'</code>'],['协议','OpenAI 兼容 · HTTP 200'],['Holmes',healthy?'holmes-pilot · 已就绪':'holmes-pilot · 不可达']])+`<div>${xs.map(x=>`<div class="lineitem row between"><b>${label(x.id)}</b>${status(x)}<span class="muted">${ready(x)?x.ms+' ms':'未就绪'}</span></div>`).join('')}</div>`+note('TTFT 为模拟首个输出 Token 的等待时间。密钥部分限流时仍可使用剩余密钥。'),'重新测活',()=>{gatewayTest();toast('已更新模拟结果')},btn('路由演练','simulate()','play'))}
+function settingsD(){drawer('网关与语义缓存',note('网关全局设置 · 适用于所有绑定范围。')+`<label class="row"><input type="checkbox" id="cache" ${cache?'checked':''} onchange="$('threshold').disabled=!this.checked">启用语义缓存</label>`+field('相似度阈值',input('threshold',threshold,'type="number" min="0.80" max="1" step="0.01" required '+(cache?'':'disabled')),true,'取值 0.80–1.00。只复用同一范围、权限、模型和知识版本的普通问答。')+note('敏感请求和实时 RCA 跳过缓存。缓存命中不绕过授权检查。','ok')+field('密钥选择',sel('bal',['加权轮询','均匀轮询'],bal))+field('限流冷却时间（秒）',input('cool',cool,'type="number" min="1" max="3600" required')),admin?'保存配置':'',()=>{cache=$('cache').checked;if(cache)threshold=+val('threshold');bal=val('bal');cool=+val('cool');done('已更新网关配置',bal+' · 缓存'+(cache?'阈值 '+threshold:'关闭'))});if(!admin)document.querySelectorAll('#form input,#form select').forEach(x=>x.disabled=true)}
+function gatewayPage(){return stats()+`<section class="panel section"><div class="bar row between"><h2>全局网关配置</h2>${btn('配置网关','settingsD()','gear','primary',!admin)}</div><div class="routebox">${kv([['协议','OpenAI 兼容'],['内部端点','<div class="row"><code>'+endpoint+'</code>'+ib('复制端点','copy','copyText(endpoint)')+'</div>'],['密钥策略',bal+' · 限流后冷却 '+cool+' 秒'],['语义缓存',cache?'已开启 · '+threshold.toFixed(2):'已关闭'],['数据保护','敏感请求仅走同范围内网模型，异常直接拦截。']])}<div class="actions">${btn('查看敏感数据策略','guard()','shield')}${btn('查看密钥池','poolSummary()','key')}${btn('路由演练','simulate()','play')}</div></div></section>`+note('拟新增的网关位于 Holmes 和推理提供商之间。现有连接需在部署侧显式切换并回读验证，才能纳入治理。')}
+function metric(d){drawer(d?'DLP 脱敏与拦截':'推理用量',note('本页累计指标、趋势与价格均为演示数据，演练不会改变统计。')+scopes.map((s,i)=>scope>=0&&i!=scope?'':`<div class="box stack"><h3>${s.name}</h3>${kv(d?[['脱敏处理',s.dlp-(s.kind=='wiki'?62:Math.min(s.dlp,18))+' 次'],['拦截',(s.kind=='wiki'?62:Math.min(s.dlp,18))+' 次'],['敏感外发','0 次']]:[['累计请求',s.req+' 次'],['缓存节省',s.save+' M Tokens']])}</div>`).join(''),'',null,btn(d?'查看策略':'缓存设置',d?'guard()':'settingsD()'))}
+function resetDemo(){drawer('重置演示',note('清除本页临时变更并恢复初始模型、密钥和路由。','warn'),'确认重置',()=>location.reload())}
+const names=['第三方模型接入','范围与模型','智能路由','网关设置','MCP 客户端','MCP 服务端','AI 技能']
+const routes=['#/ai/models','#/ai','#/ai/routes','#/ai/gateway','#/ai/mcp/client','#/ai/mcp/server','#/ai/skills']
+const kinds={'incident':'故障根因分析',wiki:'知识问答',alertmanager:'Alertmanager 告警',zabbix:'Zabbix 告警',webhook:'Webhook 告警','java-runtime':'Java 证据调查'}
+let actor='admin',healthy=true,javaClean=false,env='',kind='',bq='',bp=1,bsize=5,onlyDraft=false,serial=0
+let nativeModels=[]
+const iconBox=(k,a=0)=>`<span class="sicon a${a}">${I(k,18)}</span>`,smallB=(t,f,off=false)=>btn(t,f,'','compact',off),linkB=(t,f,off=false)=>btn(t,f,'','link',off),writeB=(t,f,k='plus')=>btn(t,f,k,'primary',!admin)
+const jump=(t,d,fn,ic='',num=0,c='')=>`<button type="button" class="jump ${c}" onclick="${fn}">${ic?iconBox(ic,num):''}<div>${t}<small>${d}</small></div><span class="arrow">${I('right',15)}</span></button>`
+const card=(k,t,html,num=0)=>`<section class="panel pad"><div class="rTitle"><h2>${iconBox(k,num)}${t}</h2></div>${html}</section>`
+const searchBox=(placeholder,value,fn)=>`<label class="search">${I('search',16)}<input aria-label="${placeholder}" type="search" value="${esc(value)}" placeholder="${placeholder}" oninput="${fn}"></label>`
+const empty=(msg,fn)=>`<div class="empty">${msg}${fn?linkB('清除筛选',fn):''}</div>`,check=(id,t,on,fn='',dis=false,info='')=>`<label class="checkline"><input type="checkbox" id="${id}" ${on?'checked':''} onchange="${fn}" ${dis?'disabled':''}><span>${t}${info?'<small>'+info+'</small>':''}</span></label>`
+const filters=(arr,v,f)=>`<div class="filters">${arr.map((t,i)=>btn(t,f+'('+i+')','',v==i?'sel':'')).join('')}</div>`
+const confirmD=(title,body,cb,action='确认')=>drawer(title,note(body,'warn'),action,cb)
+const hero=(ic,title,stat,desc,metrics,actions)=>`<div class="panel section service"><div class="brandline"><span class="stamp">${I(ic,28)}</span><div><div class="row"><h2>${title}</h2>${stat}</div><small>${desc}</small></div></div><div class="met">${metrics.map(([v,k,f])=>btn('<strong>'+v+'</strong><span class="sub">'+k+'</span>',f)).join('')}</div><div class="actions">${actions}</div></div>`
+function pager(n,p,sz,fn){return `<div class="lower row between"><span>共 ${n} 条</span><div class="pager row">${sel('perPage',[5,10,15,20].map(x=>[x,x+' 条 / 页']),sz,fn+'(1,+this.value)')}${ib('上一页','left',fn+'('+(p-1)+')','',p<=1)}<span>${p} / ${Math.max(1,Math.ceil(n/sz))}</span>${ib('下一页','right',fn+'('+(p+1)+')','',p*sz>=n)}</div></div>`}
+function go(i){closeD();view=i;if(location.hash!==routes[i]){try{history.replaceState(null,'',routes[i])}catch{}}if(innerWidth<=1080)document.body.classList.remove('fold');render();scrollTo(0,0)}
+function sideNav(){
+let nav=(i,k,t,c=0)=>btn(t+(c?'<span class="badgeNum">'+c+'</span>':''),'go('+i+')',k,'nav '+((i==1?view<4:view==i)?'sel':''))
+el('side',`<div class="sidehead row between"><h2>AI 服务</h2>${ib('收起导航','side','fold()')}</div><div class="group">服务管理</div>${nav(1,'cube','AI 服务配置')}${nav(4,'link',names[4])}${nav(5,'server',names[5])}<div class="separator"></div><div class="group">能力管理</div>${nav(6,'spark',names[6],skills.filter(x=>!x.status).length)}<div class="foot">${btn('操作记录','historyD()','clock','nav')}${btn('原型说明','help()','book','nav')}${btn('重置演示','resetDemo()','refresh','nav')}</div>`)
 }
-function showBindingDelete(row) {
-  const related = state.skills.filter(skill => skill.scope === row.key).length;
-  const rows = visibleBindings();
-  const index = rows.indexOf(row);
-  const nextKey = rows[index + 1]?.key || rows[index - 1]?.key;
-  const use = {zabbix:"Zabbix 告警调查",alertmanager:"Alertmanager 告警调查",incident:"故障根因分析",wiki:"知识问答"}[row.kind];
-  openDialog("删除范围绑定？", `
-    ${bindingContext(row)}
-    <div class="binding-impact"><b>删除后的影响</b><ul>
-      <li>此范围的${use}将失去这条 Holmes 绑定。</li>
-      ${row.live ? `<li>此范围的已发布档位 v${row.liveVersion} 将停止生效。</li>` : ""}
-      ${row.draft ? "<li>此范围的待发布草稿也会从配置列表移除。</li>" : ""}
-      ${related ? `<li>${related} 项关联技能将显示「绑定已删除」。</li>` : ""}
-      <li>数据源和已有诊断记录会保留。</li>
-    </ul></div>`, "删除绑定", () => {
-    state.records = state.records.filter(item => item.key !== row.key);
-    modal.close();
-    render();
-    focusBindingAction(nextKey,".binding-more summary");
-    notify(`已删除「${row.name}」的范围绑定`);
-  });
-  submit.className = "btn danger";
-  $("#cancel").focus();
+function render(){
+shell();$('pop').hidden=true
+let actions=view===1?btn('调用链路','architecture()','route')+writeB('新增范围绑定','bindingNew()'):view<4?sel('scope',[[-1,'全部绑定范围'],...scList()],scope,'setScope(this.value)')+btn('网关测活','gatewayTest()','pulse')+(view===0?writeB('接入模型','modelEdit()'):''):view===4?btn('MCP 服务端','go(5)','server')+writeB('新增客户端连接','clientEdit()'):view===5?btn('MCP 客户端','go(4)','link'):btn('从手册转化','skillNew(true)','book','',!admin)+writeB('上传技能','skillNew(false)')
+el('main',`<div class="heading row between"><div class="row"><h1>${view<4?'AI 服务配置':names[view]}</h1><span class="sub">${view<4?'管理 HolmesGPT、模型连接与推理策略':view===4?'为 Holmes 接入数据源和外部工具':view===5?'向外部客户端开放平台工具':'按范围复用排障经验'}</span></div><div class="actions">${actions}</div></div>
+${view<4?'<div class="subnav">'+[1,0,2,3].map(i=>btn(names[i],'go('+i+')',['cube','stack','route','gear'][i],view==i?'sel':'')).join('')+'</div>':''}
+${!admin?'<div class="section">'+note('只读视角 · 仅可查看配置和演练，变更操作已禁用。','warn')+'</div>':''}
+${[()=>stats()+registry()+rulePanel(),bindings,()=>rulePanel()+note('同一范围按优先级匹配，未命中普通规则时使用已发布档位或默认模型。敏感请求禁止转公网。'),gatewayPage,clientPage,serverPage,skillPage][view]()}
+<div class="row between sub" style="margin-top:14px">${btn('原型说明 · 仅模拟数据','help()','book','plain')}${linkB('查看操作记录','historyD()')}</div>`)
+if(!view)table();if(view==1)bindingList();if(view==4)clientList();if(view==6)skillList()
 }
-function showEditor(row) {
-  const available = scopeAliases(row);
-  const draft = row.draft || row.live || {name:row.name,provider:"智谱 AI",fast:row.model,accurate:row.model,paused:false};
-  openDialog(row.live || row.draft ? "编辑模型档位" : "配置模型档位", `
-    <dl class="scope">${detailRows([["绑定范围",scopeText(row)],["生效版本",row.liveVersion ? `v${row.liveVersion}` : "绑定默认模型"]])}</dl>
-    <fieldset class="group"><legend>模型档位</legend>
-      <div class="grid-2"><label>连接名称<input name="name" required maxlength="60" value="${esc(draft.name)}"></label>
-      <label>提供商<select name="provider">${["智谱 AI","vLLM","Ollama","OpenAI","DeepSeek","OpenAI 兼容"].map(name => opt(name,name,draft.provider)).join("")}</select></label></div>
-      <div class="grid-2"><label>快速模型<select name="fast" required>${available.map(name => opt(name,name,draft.fast)).join("")}</select></label>
-      <label>深度模型<select name="accurate" required>${available.map(name => opt(name,name,draft.accurate)).join("")}</select></label></div>
-      <label class="check"><input type="checkbox" name="paused" ${draft.paused ? "checked" : ""}>暂停此范围的 Holmes 调用</label>
-      <small>保存草稿后，可在发布时确认影响范围和模型差异。</small>
-      ${available.includes(state.defaultConnection) ? '<label class="check"><input type="checkbox" name="use-default">用默认模型填入快速档位</label>' : ""}
-    </fieldset>`, "保存草稿", values => {
-    const name = String(values.get("name")).trim();
-    if (!name) { feedback("请填写连接名称。","bad"); return; }
-    row.draft = {name,provider:values.get("provider"),fast:values.has("use-default") ? state.defaultConnection : values.get("fast"),
-      accurate:values.get("accurate"),paused:values.has("paused")};
-    row.version++; modal.close(); render(); notify("草稿已保存，等待发布");
-  });
+const sourceInfo={incident:['route',0],wiki:['book',1],alertmanager:['pulse',2],zabbix:['server',4],webhook:['link',3],'java-runtime':['bolt',2]}
+Object.assign(scopes[0],{kind:'incident',env:'生产',def:1,source:'prod-east',ns:'orders',src:'orders',managed:true,biz:'交易中心',title:'订单服务 RCA',tierName:'订单生产诊断'})
+Object.assign(scopes[1],{kind:'wiki',env:'生产',def:4,src:'运维知识库',source:'wiki',ns:'',managed:true,biz:'交易中心',title:'运维知识问答'})
+function addScope(kind,source,env,biz,ns,title,managed=true,alias='accurate-model'){
+let i=scopes.length,ids=['accurate-model','fast-model','private-qwen'].map((n,j)=>{let id=10000+serial++;nativeModels.push({s:i,id,alias:n,verified:true,local:j==2,keys:[key(0)],ms:260});return id})
+let def=ids[['accurate-model','fast-model','private-qwen'].indexOf(alias)]
+scopes.push({kind,source,env,biz,ns,title,managed,name:kinds[kind],short:kinds[kind],src:[source,ns].filter(Boolean).join(' / '),path:[env,biz,source,ns].filter(Boolean).join(' / '),def,fast:def,deep:def,v:0,local:0,req:0,save:0,dlp:0})
+return i
 }
-function showPublish(row, rollback = false) {
-  const draft = rollback ? row.previous : row.draft;
-  if (!draft) return;
-  openDialog(rollback ? "确认回滚档位" : "确认发布配置", `
-    <dl class="scope">${detailRows([["影响范围",scopeText(row)],["当前生效",row.liveVersion ? `v${row.liveVersion}` : "绑定默认模型"],["待发布",rollback ? "上次生效档位" : `草稿 v${row.version}`]])}</dl>
-    <fieldset class="group"><legend>生效值 → 草稿值</legend>
-      <dl class="scope">${detailRows([["快速模型",`${row.live?.fast || row.model} → ${draft.fast}`],["深度模型",`${row.live?.accurate || row.model} → ${draft.accurate}`],
-        ["调用状态",`${row.live?.paused ? "暂停" : "启用"} → ${draft.paused ? "暂停" : "启用"}`]])}</dl>
-    </fieldset>`, rollback ? "确认回滚" : "确认发布", () => {
-    if (!draft.paused && (state.service !== "ready" || state.discovery !== "ok" || ![draft.fast,draft.accurate].every(alias => scopeAliases(row).includes(alias)))) {
-      feedback("发布校验失败。当前生效版本继续服务，草稿可重试。","bad");
-      if (state.discovery === "once") state.discovery = "ok";
-      return;
-    }
-    row.previous = row.live ?? {name:row.name,provider:draft.provider,fast:row.model,accurate:row.model,paused:false};
-    if (rollback) row.version++;
-    row.live = draft; row.liveVersion = row.version;
-    if (!rollback) row.draft = null;
-    modal.close(); render(); notify(`v${row.liveVersion} 已发布`);
-  });
+addScope('alertmanager','am-prod','生产','交易中心','orders','生产告警中心')
+addScope('zabbix','zbx-core','生产','基础设施','','主机监控',false)
+addScope('webhook','ci-alerts','测试','交易中心','','流水线告警')
+Object.assign(scopes[2],{v:2,fast:10001,draft:{fast:10001,deep:10002,off:false,tierName:'生产告警诊断',provider:'vLLM'}})
+Object.assign(scopes[3],{v:1,fast:10004})
+const drafts=()=>scopes.map((s,i)=>[s,i]).filter(([s])=>s.draft)
+function bindings(){
+return hero('spark','HolmesGPT 服务',tag(healthy?'已就绪':'不可达',healthy?'ok':'bad',true),'holmes-pilot　·　共享实例　·　0.48.0',[[scopes.length,'已绑定范围','clearB()'],[scopes.filter(s=>s.v&&!s.off).length,'已发布档位','publishedList()'],[drafts().length,'待发布草稿','pendingOnly()']],btn('检查服务','probe()','pulse')+linkB('服务详情','serviceInfo()'))+
+`<div class="split"><section class="panel"><div class="row between bar"><div class="row"><h2>范围与模型</h2><span id="bc" class="count"></span></div>${linkB(onlyDraft?'查看全部':'仅看待发布',onlyDraft?'clearB()':'pendingOnly()')}</div>
+<div class="row fbar">${searchBox('搜索数据源、集群或业务',bq,'bq=this.value;turnB(1)')}${sel('be',[['','全部环境'],...new Set(scopes.map(s=>s.env))],env,'env=this.value;turnB(1)')}${sel('bk',[['','全部类型'],...Object.entries(kinds)],kind,'kind=this.value;turnB(1)')}</div><div id="bl"></div></section>
+<div class="rail">${card('clock','待发布配置',drafts().map(([s,i])=>jump(esc(s.draft.tierName||s.title),'现行 '+(s.v?'v'+s.v:'默认模型')+' · 查看差异','publish('+i+')','',0,'pending')).join('')||'<small>暂无待发布配置</small>',2)}
+${card('cube','关联服务',jump('第三方模型接入',models.length+' 个连接 · '+models.filter(ready).length+' 个可用','go(0)','cube')+jump('MCP 客户端',clients.length+' 个接入 · '+clients.filter(c=>c.pending).length+' 个待部署','go(4)','link',3)+jump('MCP 服务端',server.enabled?server.tools.length+' 项工具已开放':'服务已停用','go(5)','server',1)+jump('AI 技能',skills.filter(x=>x.status==1).length+' 项已启用 · '+skills.filter(x=>!x.status).length+' 项待审核','go(6)','spark',2))}
+${card('route','模型调用链路','<div class="goLine"><div><b>匹配数据范围</b><small>来源、业务、集群与命名空间</small></div><div><b>选择生效档位</b><small>知识问答用快速，故障调查用深度</small></div><div><b>路由与安全策略</b><small>敏感数据只允许内网推理</small></div></div><div style="margin-top:10px">'+linkB('演练一次调用','simulate(0,false)')+'</div>',3)}</div></div>`}
+function clearB(){env=kind=bq='';bp=1;onlyDraft=false;render()}
+function pendingOnly(){env=kind=bq='';bp=1;onlyDraft=true;render()}
+function turnB(p,n){bp=p;if(n)bsize=n;bindingList()}
+function bindingList(){
+let ls=scopes.map((s,i)=>[s,i]).filter(([s])=>(!onlyDraft||s.draft)&&(!kind||kind==s.kind)&&(!env||env==s.env)&&[s.name,s.title,s.path,alias(s.fast),alias(s.deep)].join(' ').toLowerCase().includes(bq.trim().toLowerCase()))
+bp=Math.min(bp,Math.max(1,Math.ceil(ls.length/bsize)));el('bc',ls.length)
+el('bl',ls.slice((bp-1)*bsize,bp*bsize).map(([s,i])=>`<article class="srow"><div class="row between"><div class="titlebox">${iconBox(...sourceInfo[s.kind])}<div><div class="row">${btn(esc(s.title),'bindingInfo('+i+')','','link name')}${tag(s.off?'已暂停':s.v?'已发布 v'+s.v:'默认模型',s.off?'warn':s.v?'ok':'gray')}${s.draft?tag('待发布','warn'):''}</div><small>${s.name} · ${s.managed?'Portal 绑定':'部署绑定'}</small></div></div><div class="actions">${linkB('测试','testTier('+i+')')}${linkB(s.v||s.draft?'编辑档位':'配置档位','tier('+i+')',!admin)}${s.draft?linkB('发布','publish('+i+')',!admin):''}${ib('更多 · '+esc(s.title),'more','bindingInfo('+i+')')}</div></div><div class="meta"><span>${esc(s.path)}</span>${s.v?'<span>快速<b>'+label(s.fast)+'</b></span><span>深度<b>'+label(s.deep)+'</b></span>':'<span>默认<b>'+label(s.def)+'</b></span>'}</div></article>`).join('')+(ls.length?pager(ls.length,bp,bsize,'turnB'):empty('没有符合条件的范围绑定','clearB()')))
 }
-function showSkillDraft(mode) {
-  const ranges = state.records.filter(row => row.kind !== "wiki");
-  openDialog(mode === "upload" ? "上传 AI 技能" : "从已发布手册转化", `
-    <fieldset class="group"><legend>来源与使用范围</legend>
-      ${mode === "upload" ? '<label>Markdown 文件<input type="file" name="file" accept=".md,.markdown,text/markdown"></label><small>支持 SKILL.md，最多 12 KiB。也可直接填写正文。</small>' :
-      `<label>搜索已发布手册<input type="search" name="manual-query" placeholder="输入手册名称"></label>
-      <label>已发布手册<select name="manual" required><option value="">选择排障手册</option>${manuals.map(item => opt(item.id,`${item.title} · v${item.version}`)).join("")}</select></label>`}
-      <label>适用范围<select name="scope" required><option value="">选择已绑定范围</option>${ranges.map(row => opt(row.key,`${row.name} · ${scopeText(row)}`,state.skillScope)).join("")}</select></label>
-      ${ranges.length ? "" : '<p>请先在 <a href="#configuration" data-action="close-go">AI 服务配置</a> 添加范围。</p>'}
-    </fieldset>
-    <fieldset class="group"><legend>技能内容</legend>
-      <div class="grid-2"><label>技能名称<input name="name" required maxlength="60"></label>
-      <label>匹配关键词<input name="keyword" maxlength="40" placeholder="留空时匹配整个范围"></label></div>
-      <label>适用说明<input name="applies" maxlength="100"></label>
-      <label>排障步骤<textarea name="body" required rows="6" maxlength="12000"></textarea></label>
-    </fieldset>`, "提交审核", values => {
-    const name = String(values.get("name")).trim(), body = String(values.get("body")).trim();
-    if (!name || !body || new TextEncoder().encode(body).length > 12 * 1024) {
-      feedback("请填写名称与排障步骤，正文最多 12 KiB。","bad"); return;
-    }
-    const manual = manuals.find(item => item.id === values.get("manual"));
-    state.skills.unshift({id:crypto.randomUUID?.() || String(Date.now()),name,body,scope:values.get("scope"),status:"review",version:1,
-      author:state.actor,keyword:String(values.get("keyword")).trim(),applies:values.get("applies"),origin:manual ? "手册转化" : "Markdown 上传",
-      manual:manual ? `${manual.title} · v${manual.version}` : ""});
-    state.skillStatus = "review"; state.skillScope = ""; state.skillQuery = "";
-    modal.close(); render(); notify("已提交审核，由另一位管理员启用");
-  });
-  const cycle = dialogCycle, inputFile = form.elements.file, manualField = form.elements.manual;
-  if (inputFile) inputFile.onchange = async () => {
-    const file = inputFile.files[0];
-    if (!file) return;
-    if (file.size > 12 * 1024 || !/\.(md|markdown)$/i.test(file.name)) {
-      feedback("请选择不超过 12 KiB 的 Markdown 文件。","bad"); inputFile.value = ""; return;
-    }
-    const body = await file.text();
-    if (!modal.open || cycle !== dialogCycle || inputFile.files[0] !== file) return;
-    form.elements.body.value = body;
-    if (!form.elements.name.value) form.elements.name.value = (body.match(/^#\s+(.+)$/m)?.[1] || file.name.replace(/\.[^.]+$/,"")).slice(0,60);
-    feedback("已载入 Markdown，可编辑后提交审核。");
-  };
-  if (manualField) {
-    form.elements["manual-query"].oninput = event => {
-      const selected = manualField.value;
-      const results = manuals.filter(item => matched(event.target.value,item.title));
-      manualField.replaceChildren(new Option(results.length ? "选择排障手册" : "没有匹配手册",""),
-        ...results.map(item => new Option(`${item.title} · v${item.version}`,item.id,false,item.id === selected)));
-    };
-    manualField.onchange = () => {
-      const item = manuals.find(item => item.id === manualField.value);
-      if (!item) return;
-      form.elements.name.value = item.title; form.elements.body.value = item.body;
-      feedback(`已载入已发布手册 v${item.version}，可编辑后送审。`);
-    };
-  }
-}
-function showSkill(skill) {
-  const canReview = skill.status === "review" && skill.author !== state.actor;
-  const canDisable = skill.status === "enabled";
-  openDialog(canReview ? "审核技能" : "技能详情", `
-    <div class="row between"><h3>${esc(skill.name)}</h3>${pill(skillLabels[skill.status],canReview ? "warn" : canDisable ? "good" : "")}</div>
-    <dl class="scope">${detailRows([["适用范围",scopeText(byKey(skill.scope))],["关键词",skill.keyword || "匹配整个范围"],
-      ["来源",skill.manual || skill.origin],["提交人",skill.author],["审核人",skill.reviewer],["适用说明",skill.applies]])}</dl>
-    <fieldset class="group"><legend>排障步骤</legend><pre class="preview">${esc(skill.body)}</pre></fieldset>
-    ${skill.status === "review" && !canReview ? '<p class="muted">此技能由你提交，等待另一位管理员审核。</p>' : ""}
-    ${canDisable ? '<p class="muted">停用后，新调查将停止引用该技能。</p>' : ""}`,
-    canReview ? "审核通过并启用" : canDisable ? "停用技能" : "", canReview || canDisable ? () => {
-      skill.status = canReview ? "enabled" : "disabled";
-      if (canReview) { skill.reviewer = state.actor; skill.version++; }
-      state.skillStatus = skill.status; state.skillQuery = ""; state.skillScope = "";
-      modal.close(); render(); notify(canReview ? "技能已审核并启用" : "技能已停用");
-    } : null);
+function publishedList(){drawer('已发布档位',scopes.map((s,i)=>!s.off&&s.v?jump(esc(s.title)+' · v'+s.v,'快速 '+label(s.fast)+' · 深度 '+label(s.deep),'bindingInfo('+i+')'):'').join('')||note('暂无已发布档位。'))}
+function isolated(){return javaClean&&!clients.some(c=>!c.builtin&&c.runtime==0&&c.live)}
+function probe(){drawer('检查 HolmesGPT 服务',note(healthy?'模拟探测通过 · 服务已就绪，模型目录可读取。':'模拟服务不可达。保留当前绑定和草稿，暂缓发布。',healthy?'ok':'warn')+kv([['服务','holmes-pilot'],['已发现别名',new Set([...models,...nativeModels].filter(x=>x.verified).map(x=>x.alias)).size+' 个'],['Wiki 模式','共享 Holmes'],['Java 证据隔离',isolated()?'校验通过':'未通过 · 查看服务详情']]),'重新检查',probe,btn('服务详情','serviceInfo()'))}
+function serviceInfo(){drawer('HolmesGPT 服务详情',kv([['共享实例','holmes-pilot · 0.48.0'],['内部地址','http://holmes-pilot.aiops.svc:80'],['知识问答','共享 Holmes（pilot）'],['管理方式','实例地址和凭据由部署侧维护。']])+note('Java 证据调查复用共享实例。启用工具集、MCP 连接和 Runbook 数量均须为 0。')+`<div class="box stack"><h3>模拟部署状态</h3>${check('health','共享服务可达',healthy,'',!admin)}${check('clean','运行时未启用工具集和 Runbook',javaClean,'',!admin)}<small>当前已部署的第三方 MCP 连接 ${clients.filter(c=>!c.builtin&&c.runtime==0&&c.live).length} 个。可在 MCP 客户端停用并模拟应用配置。</small></div>`,admin?'应用演示状态':'',()=>{healthy=$('health').checked;javaClean=$('clean').checked;done('已更新演示状态')},btn('MCP 客户端','go(4)'))}
+function staticFlow(){drawer('模型调用链路',steps([['Portal → Go API','核验身份与来源，精确匹配环境、业务、集群和命名空间。'],['API → HolmesGPT','选择已发布档位或绑定默认别名。仅引用同范围且已启用的技能和授权工具。'],['HolmesGPT → 模型网关（拟新增）','执行敏感数据限制、路由、缓存与密钥选择。内网目标故障时禁止向公网降级。'],['推理结果 → 诊断记录','保留模型、范围、路由与用量。凭据不会出现在记录中。']])+note('MCP 服务端供外部客户端调用平台工具。MCP 客户端供 Holmes 读取外部证据。两者分别管理权限。'),'',null,btn('路由演练','simulate(0,false)','play','primary'))}
+
+
+const catalog={alertmanager:[['am-prod','生产','交易中心'],['am-test','测试','支付中心']],zabbix:[['zbx-core','生产','基础设施'],['zbx-pay','生产','支付中心']],webhook:[['ci-alerts','测试','交易中心'],['pay-hook','生产','支付中心']],incident:[['prod-east','生产','交易中心'],['prod-west','生产','支付中心'],['test-east','测试','交易中心']],'java-runtime':[['prod-east','生产','交易中心'],['prod-west','生产','支付中心']],wiki:[['wiki','生产','交易中心']]}
+function bindingNew(){
+drawer('新增范围绑定',`<div class="stack"><h3>数据范围</h3>${field('绑定类型',sel('sourceKind',Object.entries(kinds),'alertmanager','bindFields()'))}<div id="bf" class="stack"></div></div><div class="divider"></div><div class="row between"><h3>Holmes 模型</h3>${btn('发现模型','discoverBinding()','search')}</div><div id="bd"></div>`,'保存绑定',()=>{
+let k=val('sourceKind'),[source,e,b]=catalog[k][+val('src')],ns=$('ns')?val('ns'):''
+if(!healthy||!$('bmodel'))return fail('请先发现模型并选择别名。')
+if(ns&&!/^[a-z0-9][a-z0-9-]{0,62}$/.test(ns))return fail('请输入有效的命名空间。')
+if(k=='java-runtime'&&!isolated())return fail('共享 Holmes 尚未通过 Java 证据隔离检查。请在服务详情核对工具集、MCP 连接和 Runbook。')
+if(scopes.some(s=>s.kind==k&&s.source==source&&s.ns==ns))return fail('此精确范围已绑定，请选择其他来源或修改现有默认模型。')
+let title=val('btitle')||kinds[k]+' · '+(ns||source)
+addScope(k,source,e,b,ns,title,true,val('bmodel'));kind=k;env=bq='';onlyDraft=false;bp=Math.ceil(scopes.filter(s=>s.kind===k).length/bsize)
+done('已新增范围绑定',title)
+});bindFields()}
+function bindFields(){
+let k=val('sourceKind')
+el('bf',field(k=='wiki'?'知识问答服务':k=='incident'||k=='java-runtime'?'目标集群':'已启用数据源',sel('src',catalog[k].map(([n,e,b],i)=>[i,k=='wiki'?'共享 Holmes · 已发布知识':n+' · '+e+' / '+b]),0,'bindReset()'))+(k=='java-runtime'?field('命名空间',sel('ns',['orders','payment','default'],'orders','bindReset()'))+note(isolated()?'Java 证据隔离检查通过。':'共享 Holmes 未通过 Java 隔离检查。可以发现别名，保存时将拦截。',isolated()?'ok':'warn'):['incident','alertmanager'].includes(k)?field('命名空间',input('ns','','placeholder="无命名空间时留空" oninput="bindReset()"')):'')+field('显示名称',input('btitle','','placeholder="留空按来源生成" maxlength="40"')))
+bindReset()}
+function bindReset(){el('bd',note('先从目标 Holmes 发现可用别名。'));el('err','')}
+function discoverBinding(){if(!healthy)return fail('服务不可达，无法发现模型。');el('err','');el('bd',field('模型别名',sel('bmodel',['accurate-model','fast-model','private-qwen'],val('sourceKind')=='wiki'?'fast-model':'accurate-model'),true,'已发现 3 个部署侧别名，仅在对应绑定范围使用。'))}
+function bindingInfo(i){let s=scopes[i]
+drawer('范围绑定详情',kv([['名称',esc(s.title)],['类型',s.name],['归属',esc(s.path)],['配置来源',s.managed?'Portal 绑定':'部署侧维护'],['绑定默认',label(s.def)],['生效档位',s.off?'已暂停':s.v?'v'+s.v+' · 快速 '+label(s.fast)+' / 深度 '+label(s.deep):'使用绑定默认模型'],['连接名称',esc(s.tierName||s.title)],['提供商',s.provider||'OpenAI 兼容'],['关联技能',skills.filter(x=>x.s==i&&x.status==1).length+' 条已启用']])+`<div class="actions">${btn('测试档位','testTier('+i+')','pulse')}${btn('编辑档位','tier('+i+')','edit','',!admin)}${btn('回滚','publish('+i+',true)','clock','',!admin||!s.prev)}${s.draft?writeB('发布档位','publish('+i+')','check'):''}${btn('路由演练','simulate('+i+',false)','play')}${btn('调用链路','architecture('+i+')','route')}</div>`+(s.managed?`<div class="divider"></div><div class="row between">${btn('修改默认模型','bindingDefault('+i+')','edit','',!admin)}${btn('删除绑定','deleteBinding('+i+')','trash','danger',!admin)}</div>`:note('部署侧绑定的默认模型和移除操作由部署配置管理。')))}
+function bindingDefault(i){let s=scopes[i];drawer('修改绑定默认模型',note('仅影响未发布档位的请求。已有档位与草稿保持原值。')+field(esc(s.title),sel('bdef',modelOptions(i),s.def)),'保存',()=>{let id=+val('bdef');if(!healthy||!ready(m(id)))return fail('所选别名不可用。');s.def=id;if(!s.v)s.fast=s.deep=id;done('已修改默认模型',s.title)})}
+function deleteBinding(i){
+let s=scopes[i],block=models.some(x=>x.s===i)||rules.some(r=>r.s===i)
+drawer('删除范围绑定',kv([['绑定名称',esc(s.title)],['数据范围',esc(s.path)]])+note(block?'存在模型连接或路由引用，请先迁移引用。':'删除时一并撤销档位和草稿。关联技能保留历史记录，停止匹配。','warn'),block?'':'确认删除',()=>{
+scopes.splice(i,1);nativeModels=nativeModels.filter(x=>x.s!=i)
+for(let a of [...models,...nativeModels,...rules,...skills]){if(a.s===i)a.s=-1;else if(a.s>i)a.s--}
+scope=-1;skillScope=-1;bp=1;env=kind=bq='';done('已删除绑定',s.title)
+})}
+function testTier(i){let s=scopes[i],ok=healthy&&!s.off&&ready(m(s.fast))&&ready(m(s.deep))&&(s.kind!='java-runtime'||isolated())
+drawer('测试档位',note(ok?'模拟检查通过 · Holmes 已加载当前别名。':s.off?'当前范围已暂停。':'检查失败，请核对共享服务、隔离状态及模型连接。',ok?'ok':'warn')+kv([['范围',esc(s.path)],['快速模型',label(s.fast)],['深度模型',label(s.deep)],['生效版本',s.v?'v'+s.v:'绑定默认模型']]),'再次测试',()=>testTier(i),btn('路由演练','simulate('+i+',false)','play'))}
+function tier(i){
+let s=scopes[i],a=s.draft||s,ls=modelOptions(i)
+drawer(s.v?'编辑模型档位':'配置模型档位',note(esc(s.title)+' · '+esc(s.path))+`<div class="grid">${field('连接名称',input('tn',a.tierName||s.title,'required maxlength="60"'))}${field('提供商',sel('tp',['vLLM','Ollama','OpenAI','DeepSeek','智谱 AI','OpenAI 兼容'],a.provider||'OpenAI 兼容'))}${field('快速模型',sel('fast',ls,a.fast))}${field('深度模型',sel('deep',ls,a.deep))}</div><div class="actions">${btn('发现模型','tierDiscover('+i+')','search')}${btn('用默认连接填入快速档位',"$('fast').value=preferred",'bolt','',!ls.some(l=>l[0]==preferred))}</div><div id="tdesc"></div>${check('off','暂停该范围的模型调用',a.off)}`+note('只显示同一精确范围下已发现的别名。草稿发布前不影响现行版本。'),'保存草稿',()=>{if(!val('tn'))return fail('请输入名称');s.draft={tierName:val('tn'),provider:val('tp'),fast:+val('fast'),deep:+val('deep'),off:$('off').checked};done('已保存档位草稿',s.title)})}
+function tierDiscover(i){el('tdesc',healthy?note('发现 '+modelOptions(i).length+' 个别名 · '+modelOptions(i).map(x=>esc(x[1])).join('、'),'ok'):note('服务不可达，保留原配置。','bad'))}
+function publish(i,back=false){let s=scopes[i],a=back?s.prev:s.draft,act=back?'回滚':'发布'
+drawer(act+'模型档位',kv([['目标范围',esc(s.title)],['版本',(s.v?'v'+s.v:'默认')+' → v'+(s.v+1)],['连接名称',esc(a.tierName||s.title)],['提供商',a.provider||'OpenAI 兼容'],['快速',label(s.fast)+' → '+label(a.fast)],['深度',label(s.deep)+' → '+label(a.deep)],['状态',a.off?'暂停':'启用']])+note('校验失败将保留现行版本。'+(back?'回滚会清除当前草稿。':'')),admin?'确认'+act:'',()=>{
+if(!a.off&&(!healthy||s.kind=='java-runtime'&&!isolated()||[a.fast,a.deep].some(id=>!ready(m(id))||m(id).s!=i)))return fail('服务、别名或隔离校验未通过，现行版本未改变。')
+if(!a.off&&rules.some(r=>r.s==i&&r.on&&r.backup&&(r.primary==-2?a.deep:r.primary==-1?a.fast:r.primary)==r.backup))return fail('新档位与路由备用模型相同。请先调整路由。')
+s.prev={fast:s.fast,deep:s.deep,off:!!s.off,tierName:s.tierName||s.title,provider:s.provider||'OpenAI 兼容'};Object.assign(s,a);s.v++;delete s.draft;done('已'+act+'模型档位',s.title+' v'+s.v)})}
+
+
+const ranges=['生产 / 交易中心','生产 / 基础设施','测试 / 交易中心','生产 / 支付中心']
+const runtimes=[{n:'holmes-pilot',r:[0,1],sources:['Prometheus','VictoriaLogs','Kubernetes','Alertmanager']},{n:'holmes-test',r:[2],sources:['Prometheus','Kubernetes']},{n:'holmes-payment',r:[3],sources:['VictoriaLogs','Zabbix']}]
+const remoteTools=['list_dashboards','get_dashboard','query_metrics','search_logs']
+let clients=[{builtin:true,name:'Prometheus',runtime:0,rs:[0,1]},{builtin:true,name:'VictoriaLogs',runtime:0,rs:[0]},{builtin:false,name:'Grafana 观测工具',runtime:0,rs:[0,1],url:'https://grafana-mcp.example.com/mcp',trans:'Streamable HTTP',auth:'Bearer',token:'HOLMES_MCP_TOKEN_GRAFANA',tools:remoteTools.slice(0,2),pending:false,live:true,on:true,v:2},{builtin:false,name:'日志检索 MCP',runtime:1,rs:[2],url:'https://logs.example.com/mcp',trans:'Legacy SSE',auth:'Bearer',token:'HOLMES_MCP_TOKEN_LOGS',tools:['search_logs'],pending:true,on:true,live:false,v:1}]
+let ct=0,cq='',cr=-1,cp=1,cs=5
+const picked=(prefix,arr)=>arr.filter((t,i)=>$(prefix+i)?.checked)
+const cstatus=c=>c.builtin?tag('已引用','ok',true):c.pending?tag('待部署','warn',true):tag(c.live?'已启用':'已停用',c.live?'ok':'gray',true)
+const rnames=c=>c.rs.map(v=>ranges[v]).join('、')
+function clientPage(){return hero('link','Holmes 工具接入',tag('客户端'),'Holmes 读取已授权的数据源与外部工具',[[clients.filter(c=>c.builtin).length,'内置引用','clientFilter(1)'],[clients.filter(c=>!c.builtin).length,'第三方连接','clientFilter(2)'],[clients.filter(c=>c.pending).length,'待部署','clientFilter(3)']],btn('查看实例','runtimeInfo()','server'))+`<div class="split"><div class="panel"><div class="bar row between"><h2>客户端连接</h2>${filters(['全部','内置数据源','第三方 MCP','待部署'],ct,'clientFilter')}</div><div class="row fbar">${searchBox('搜索连接名称、工具或范围',cq,'cq=this.value;turnC(1)')}${sel('cr',[[-1,'全部实例'],...runtimes.map((r,i)=>[i,r.n])],cr,'cr=+this.value;turnC(1)')}</div><div id="cl"></div></div><div class="rail">${card('clock','待部署配置',clients.map((c,i)=>c.pending?jump(esc(c.name),'v'+c.v+' · '+(c.on?'启用或更新':'停用'),'clientConfig('+i+')','',0,'pending'):'').join('')||'<small>所有变更均已应用</small>',2)}${card('stack','接入方式',jump('选用内置数据源','引用实例就绪的数据源','clientEdit()','link',3)+jump('接入第三方 MCP','握手、发现并授权只读工具','clientEdit(-1,true)','server',1))}${card('shield','部署边界','<p class="desc">第三方连接采用实例级配置，选定范围需与实例登记范围一致。保存后需在部署侧应用。</p>',3)}</div></div>`}
+function clientFilter(i){ct=i;cr=-1;cq='';cp=1;render()}
+function turnC(p,n){cp=p;if(n)cs=n;clientList()}
+function clientList(){
+let ls=clients.map((c,i)=>[c,i]).filter(([c])=>(!ct||[true,c.builtin,!c.builtin,c.pending][ct])&&(cr==-1||cr==c.runtime)&&[c.name,c.tools,rnames(c)].join(' ').toLowerCase().includes(cq.toLowerCase()))
+cp=Math.min(cp,Math.max(1,Math.ceil(ls.length/cs)))
+el('cl',ls.slice((cp-1)*cs,cp*cs).map(([c,i])=>`<div class="srow"><div class="row between"><div class="titlebox">${iconBox(c.builtin?'stack':'link',c.builtin?3:0)}<div><div class="row"><b>${esc(c.name)}</b>${cstatus(c)}</div><small>${runtimes[c.runtime].n} · ${c.builtin?'Holmes 内置':c.trans+' · '+c.tools.length+' 项工具'}</small></div></div><div class="actions">${linkB('详情','clientDetail('+i+')')}${linkB('编辑','clientEdit('+i+')',!admin)}${c.builtin?'':linkB(c.on?'停用':'启用','clientToggle('+i+')',!admin)+linkB('配置','clientConfig('+i+')')}${ib(c.builtin?'移除引用':'删除连接','trash','clientRemove('+i+')','icon danger',!admin)}</div></div><div class="meta">${rnames(c)} ${c.pending?tag('当前'+(c.live?'运行中':'未启用')+' → '+(c.on?'启用':'停用'),'gray'):''}</div></div>`).join('')+(ls.length?pager(ls.length,cp,cs,'turnC'):empty('没有匹配的连接','clientFilter(0)')))}
+function runtimeInfo(){drawer('Holmes 实例目录',runtimes.map((r,i)=>`<div class="box stack"><div class="row between"><h3>${r.n}</h3>${tag(i||healthy?'已就绪':'不可达',i||healthy?'ok':'bad')}</div>${kv([['隔离范围',r.r.map(n=>ranges[n]).join('、')],['内置数据源',r.sources.join('、')],['外部连接',clients.filter(c=>!c.builtin&&c.runtime==i&&c.live).length+' 个已启用']])}</div>`).join(''))}
+function clientEdit(i=-1,external=false){
+let c=clients[i],ext=c?!c.builtin:external
+drawer(c?'编辑客户端连接':'新增客户端连接',field('数据源类型',sel('corigin',['Holmes 内置数据源','第三方 MCP Server'],ext?'第三方 MCP Server':'Holmes 内置数据源','clientEdit(-1,this.selectedIndex===1)'))+field('目标 Holmes',sel('crt',runtimes.map((r,j)=>[j,r.n]),c?.runtime||0,'clientFields()'))+'<div id="cfields" class="stack"></div>'+(ext?`<div class="row between"><h3>第三方连接参数</h3>${linkB('填入登记示例','presetClient()')}</div><div class="grid" id="extform">${field('连接名称',input('cname',c?.name,'required maxlength="80"'))}${field('传输方式',sel('ctr',['Streamable HTTP','Legacy SSE'],c?.trans))}${field('服务地址',input('curl',c?.url,'required type="url" placeholder="https://mcp.example.com/mcp"'),true)}${field('认证方式',sel('cauth',['Bearer','无需认证'],c?.auth,'authChange()'))}${field('凭据环境变量',input('ctoken',c?.token||'HOLMES_MCP_TOKEN_OPS'))}</div>${btn('测试并发现工具','discoverTools('+i+')','search')}<div class="stack" id="found"></div>`+note('仅模拟工具发现，未向地址发送请求。范围、地址或认证变更后需要重新发现。'):'') ,ext?'保存并生成配置':'保存引用',()=>{
+let rt=+val('crt'),r=runtimes[rt],rs=r.r.filter(n=>$('range'+n).checked)
+if(!rs.length)return fail('至少选择一个适用范围。')
+if(!rt&&!healthy)return fail('目标实例不可达。')
+let x={runtime:rt,rs,builtin:!ext,name:ext?val('cname'):val('builtin')}
+if(!x.name||clients.some((z,j)=>i!=j&&z.runtime==rt&&z.name==x.name))return fail('名称为空或该实例已存在同名连接。')
+if(ext){
+if(rs.length!==r.r.length)return fail('生成配置前，请选择实例登记的全部隔离范围。')
+let tools=picked('tool',remoteTools);if(!tools.length)return fail('请先测试并勾选至少一项只读工具。')
+Object.assign(x,{tools,trans:val('ctr'),auth:val('cauth'),token:val('cauth')=='Bearer'?val('ctoken'):'',url:val('curl'),on:c?.on??true,live:c?.live||false,appliedTools:c?.appliedTools||c?.tools||[],pending:true,v:(c?.v||0)+1})}
+if(c)clients[i]=x;else{i=clients.length;clients.push(x)}
+ct=0;cr=-1;cq='';cp=Math.ceil((i+1)/cs);done(ext?'已生成待部署配置':'已更新数据源引用',x.name);if(ext)clientConfig(i)
+})
+$('corigin').disabled=$('crt').disabled=!!c;clientFields(c);if(ext){authChange();$('extform').oninput=clearTools;if(c)discoverTools(i)}}
+function clearTools(){if($('found'))el('found','');el('err','')}
+function authChange(){$('ctoken').disabled=val('cauth')!='Bearer';clearTools()}
+function clientFields(c){let r=runtimes[+val('crt')];el('cfields','<h3>适用范围</h3>'+r.r.map(n=>check('range'+n,ranges[n],!c||c.rs.includes(n),'clearTools()')).join('')+($('corigin').selectedIndex?'':field('已就绪的数据源',sel('builtin',r.sources,c?.name))));if(c?.builtin)$('builtin').disabled=true;clearTools()}
+function presetClient(){$('cname').value='Grafana 仪表盘';$('curl').value='https://grafana-mcp.example.com/mcp';$('ctoken').value='HOLMES_MCP_TOKEN_GRAFANA';$('cauth').value='Bearer';authChange()}
+function discoverTools(i){clearTools();let u;try{u=new URL(val('curl'))}catch{return fail('请填写有效服务地址。')}
+if(u.protocol!='https:'||u.search||u.hash||u.username||u.password)return fail('演示仅接受无内嵌凭据和查询参数的 HTTPS 地址。')
+if(val('cauth')=='Bearer'&&!/^HOLMES_MCP_TOKEN_[A-Z0-9_]{1,64}$/.test(val('ctoken')))return fail('请填写 HOLMES_MCP_TOKEN_ 开头的环境变量名。')
+if(!+val('crt')&&!healthy)return fail('实例不可达，发现失败。')
+el('found',note('模拟握手成功 · 发现 4 项只读工具','ok')+remoteTools.map((t,j)=>check('tool'+j,t,clients[i]?.tools.includes(t)??(j==0))).join(''))}
+function clientDetail(i){let c=clients[i]
+drawer('客户端连接详情',kv([['连接',esc(c.name)],['实例',runtimes[c.runtime].n],['适用范围',rnames(c)],['状态',cstatus(c)],...c.builtin?[]:[['地址',esc(c.url)],['认证',esc(c.token||'无需认证')],['授权工具',c.tools.join('、')],['实际运行',c.live?'启用':'停用'],['生效工具',c.live?(c.appliedTools||c.tools).join('、'):'无']]])+(c.builtin?note('仅引用目标 Holmes 已就绪的数据源。移除引用不删除原始数据源。'):`<div class="actions">${btn('测试工具发现','clientProbe('+i+')','pulse')}${btn('查看部署配置','clientConfig('+i+')','book')}</div><div id="discoverResult"></div>`),'',null,btn('编辑','clientEdit('+i+')','edit','primary',!admin))}
+function clientProbe(i){let c=clients[i];el('discoverResult',!c.runtime&&!healthy?note('实例不可达','warn'):note('模拟握手通过 · '+c.tools.length+' 项授权工具可发现。部署状态保持不变。','ok'))}
+function clientConfig(i){let c=clients[i],txt=JSON.stringify({runtime:runtimes[c.runtime].n,version:c.v,mcp_servers:{['portal-'+i]:{enabled:c.on,...c.on?{url:c.url,transport:c.trans,tokenEnv:c.token||undefined,allowed_tools:c.tools}:{}}}},null,2)
+drawer('MCP 部署配置 · v'+c.v,note((c.pending?'待部署':'已应用')+' · '+runtimes[c.runtime].n+' · '+(c.on?'启用':'停用')+'。仅展示字段映射。')+kv([['适用范围',rnames(c)],['运行状态',c.live?'已启用':'未启用']])+`<pre id="cfg">${esc(txt)}</pre>`+(c.pending?check('ack','已在目标 Holmes 应用上述配置（模拟）',false,'',!admin):''),c.pending&&admin?'确认应用':'',()=>{if(!$('ack').checked)return fail('请先确认已应用配置。');if(!c.runtime&&!healthy)return fail('目标不可达，无法核验。');c.live=c.on;c.appliedTools=[...c.tools];c.pending=false;done('已确认 MCP 部署',c.name)},btn('复制配置',"copyText($('cfg').textContent)",'copy'))}
+function clientToggle(i){let c=clients[i];confirmD((c.on?'停用':'启用')+'客户端连接','将为 '+esc(c.name)+' 生成新的部署配置。目标 Holmes 应用后才改变实际运行状态。',()=>{c.on=!c.on;c.v++;c.pending=true;done('已生成待部署配置',c.name);clientConfig(i)})}
+function clientRemove(i){let c=clients[i];if(!c.builtin&&(c.on||c.pending||c.live))return drawer('删除客户端连接',note('请先停用连接，并确认目标 Holmes 已应用停用配置。','warn'),'',null,btn(c.on?'停用连接':'查看配置',(c.on?'clientToggle':'clientConfig')+'('+i+')'))
+confirmD(c.builtin?'移除数据源引用':'删除客户端连接','确认移除 '+esc(c.name)+'？原始数据源保持不变。',()=>{clients.splice(i,1);done('已移除客户端记录',c.name)})}
+
+
+const toolNames=['list_incidents','list_alerts','get_incident_summary','investigate_alert'],toolDesc=['列出授权范围内的故障事件','读取 Webhook 告警摘要','按事件 ID 查询诊断摘要','创建或复用故障事件，消耗模型资源']
+const server={enabled:true,v:3,tools:[0,1,2],draft:[0,1,2],url:'https://aiops.example.com/api/v1/mcp'}
+let grants=[{name:'值班助手',range:0,tools:[0,2],actor:'',expiry:'2027-01-15'}]
+const serverConfig=JSON.stringify({url:server.url,transport:'streamable-http',headers:{Authorization:'Bearer <MCP_ACCESS_TOKEN>'}},null,2)
+const diff=()=>[server.draft.filter(n=>!server.tools.includes(n)),server.tools.filter(n=>!server.draft.includes(n))]
+function serverPage(){
+let [a,b]=diff()
+return hero('server','kube-aiops 平台工具',tag(server.enabled?'已启用':'已停用',server.enabled?'ok':'warn',true),'Streamable HTTP　·　Bearer 令牌',[[server.enabled?server.tools.length:0,'开放工具',"jumpTo('tools')"],[grants.length,'访问令牌',"jumpTo('grants')"],['v'+server.v,'配置版本','serverPreview()']],btn('测试连接','serverTest()','pulse')+btn(server.enabled?'停用服务':'启用服务','serverSwitch()','',server.enabled?'danger':'primary',!admin))+
+`<div class="split"><div><section class="panel section pad stack"><div class="row between"><h2>接入地址</h2>${linkB('复制地址','copyText(server.url)')}</div><div class="endpoint-box"><code>${server.url}</code></div><details id="params"><summary>连接参数示例</summary><pre>${esc(serverConfig)}</pre>${btn('复制配置','copyText(serverConfig)','copy','compact')}</details></section>
+<section id="tools" class="panel pad stack section"><div class="row between"><h2>开放工具</h2>${tag('配置版本 v'+server.v,'gray')}</div><div class="checkgrid">${toolNames.map((t,i)=>`<label class="checkline"><input type="checkbox" id="st${i}" ${server.draft.includes(i)?'checked':''} onchange="serverPick(${i})" ${admin?'':'disabled'}><span><b>${t}</b><small>${toolDesc[i]}</small></span>${a.includes(i)?tag('待开放','warn'):b.includes(i)?tag('待收回','warn'):server.tools.includes(i)?tag('已发布','ok'):tag('未开放','gray')}</label>`).join('')}</div>
+<div class="row between"><span class="sub">${a.length+b.length?'待发布 · 新增 '+a.length+' 项，收回 '+b.length+' 项':'暂无待发布变更'}</span><div class="actions">${linkB('撤销更改','server.draft=[...server.tools];render()',!admin||!(a.length+b.length))}${btn('预览并发布','serverPreview()','','primary',!admin||!(a.length+b.length))}</div></div></section>
+<section class="panel section" id="grants"><div class="row between bar"><h2>访问令牌</h2>${writeB('签发令牌','issue()')}</div>
+${grants.map((g,i)=>`<div class="srow"><div class="row between"><div class="titlebox">${iconBox('key',2)}<div><b>${esc(g.name)}</b><small>${ranges[g.range]} · ${g.expiry} 到期</small></div></div><div class="actions">${linkB('授权详情','grantInfo('+i+')')}${btn('撤销令牌','revoke('+i+')','','compact danger',!admin)}</div></div><div class="meta">${g.tools.map(n=>tag(toolNames[n],server.tools.includes(n)&&server.enabled?'':'gray')).join('')}</div></div>`).join('')||empty('暂无访问令牌')}</section></div>
+<div class="rail">${card('shield','授权边界','<p class="desc">仅当服务启用，令牌范围、授权工具和当前发布工具同时匹配时才允许调用。令牌只在签发时展示一次。</p>',3)}${card('bolt','告警调查','<p class="desc">investigate_alert 会创建或复用故障事件并调用模型。签发时需绑定非管理员执行账号。</p>',2)}${card('route','接入验证',jump('模拟工具调用','检查令牌与工具权限','tryGrant()','play'))}</div></div>`}
+function jumpTo(id){$(id).scrollIntoView({block:'center',behavior:'smooth'})}
+function serverPick(i){let open=$('params').open;server.draft=toolNames.map((_,i)=>i).filter(n=>$('st'+n).checked);render();$('params').open=open}
+function serverTest(){drawer('MCP 服务端连接测试',note(server.enabled?'模拟握手成功 · 已开放 '+server.tools.length+' 项工具。':'服务已停用，拒绝连接。',server.enabled?'ok':'warn')+kv([['地址',server.url],['传输协议','Streamable HTTP'],['认证','Bearer 令牌']]),'再次测试',serverTest)}
+function serverSwitch(){confirmD(server.enabled?'停用服务':'启用服务',server.enabled?'停用后所有令牌将暂时无法访问，保留发布配置。':'启用后，现有令牌在授权范围内恢复访问。',()=>{server.enabled=!server.enabled;server.v++;done(server.enabled?'已启用 MCP 服务':'已停用 MCP 服务')})}
+function serverPreview(){let [a,b]=diff(),fmt=ls=>ls.map(n=>toolNames[n]).join('、')||'无'
+drawer('开放工具变更预览',kv([['当前版本','v'+server.v],['新增工具',fmt(a)],['收回工具',fmt(b)],['发布后',fmt(server.draft)],['受影响令牌',grants.filter(g=>g.tools.some(n=>b.includes(n))).length+' 个']])+note('新开放的工具不会自动加入已有令牌的授权范围。收回工具后，所有令牌停止使用该工具。'),admin&&a.length+b.length?'确认发布':'',()=>{server.tools=[...server.draft];server.v++;done('已发布 MCP 工具','v'+server.v)})}
+function issue(){
+if(!server.tools.length)return drawer('签发令牌',note('请先发布至少一项工具。','warn'))
+drawer('签发访问令牌',field('令牌名称',input('gn','','required maxlength="64" placeholder="例如 企业微信值班助手"'))+`<div class="grid">${field('环境 / 业务',sel('gr',ranges.map((r,i)=>[i,r]),0))}${field('有效天数（1–90 天）',input('days',7,'required type="number" min="1" max="90"'))}</div><h3>授权工具</h3>${server.tools.map(n=>check('gt'+n,toolNames[n],false,n===3?"$('executor').hidden=!this.checked":'',false,toolDesc[n])).join('')}<div id="executor" hidden>${field('调查执行账号',sel('ga',[['','请选择非管理员账号'],'oncall-ops','sre-operator']),true,'执行时还需核验账号权限。')}</div>`,'签发',()=>{
+let tools=server.tools.filter(n=>$('gt'+n).checked)
+if(!val('gn')||!tools.length)return fail('请填写名称并选择授权工具。')
+if(tools.includes(3)&&!val('ga'))return fail('告警调查需要非管理员执行账号。')
+let g={name:val('gn'),tools,range:+val('gr'),actor:tools.includes(3)?val('ga'):'',expiry:new Date(Date.now()+86400000*Number(val('days'))).toLocaleDateString('sv-SE')}
+grants.unshift(g);done('已签发演示令牌',g.name)
+drawer('保存新令牌',note('下方为无效的演示字符串。关闭后不能再次查看。','warn')+`<pre id="demoToken">demo_only_${Date.now().toString(36)}_not_valid</pre>`+btn('复制演示令牌',"copyText($('demoToken').textContent)",'copy'),'',null,btn('验证授权','tryGrant()','play','primary'))
+})}
+function revoke(i){confirmD('撤销访问令牌','确认撤销 '+esc(grants[i].name)+'？原令牌将立即失效。',()=>{let g=grants.splice(i,1)[0];done('已撤销令牌',g.name)})}
+function grantInfo(i){let g=grants[i];drawer('令牌授权详情',kv([['名称',esc(g.name)],['数据范围',ranges[g.range]],['执行账号',g.actor||'无'],['授权工具',g.tools.map(n=>toolNames[n]).join('、')],['到期时间',g.expiry]])+note('已签发的令牌无法回显。'),'',null,btn('模拟调用','tryGrant('+i+')','play'))}
+function tryGrant(i=0){if(!grants.length)return drawer('模拟调用',note('暂无访问令牌。'))
+let g=grants[i];drawer('模拟工具调用',field('令牌',sel('tg',grants.map((v,j)=>[j,v.name]),i,'checkGrant()'))+field('目标范围',sel('tr',ranges.map((v,j)=>[j,v]),g.range,'checkGrant()'))+field('工具',sel('tt',toolNames.map((v,j)=>[j,v]),g.tools[0],'checkGrant()'))+'<div id="grantResult"></div>'+note('只检查演示授权，不创建事件或请求模型。'),'检查权限',checkGrant);checkGrant()}
+function checkGrant(){let g=grants[+val('tg')],t=+val('tt'),why=!server.enabled?'服务已停用':g.expiry<new Date().toLocaleDateString('sv-SE')?'令牌过期':g.range!=val('tr')?'超出数据范围':!server.tools.includes(t)?'工具未发布':!g.tools.includes(t)?'令牌未获授权':t==3&&!g.actor?'未绑定执行账号':'';el('grantResult',note(why?'拒绝访问 · '+why:'范围和工具授权匹配'+(t==3?' · 执行前还需验证 '+esc(g.actor)+' 的权限':''),why?'warn':'ok'))}
+
+
+const manuals=[['Pod 重启与 OOM 排查','核对退出码和容器上次终止原因，再比对工作集峰值、内存限制和节点压力。区分容器 OOM 与节点驱逐。','OOM',4],['网关 503 排查','核验路由状态、EndpointSlice 就绪数量和上游连接失败。对齐最近一次发布并定位异常时间窗。','503',3],['CPU 限流分析','对比容器限流周期、CPU 使用量与节点等待时间，区分配额限制和节点竞争。','CPU',2]]
+let skills=[{name:'订单接口超时排查',s:0,keyword:'超时',author:'ops-lead',status:0,v:1,body:'核对入口延迟和上游超时，再结合订单链路分析慢查询与线程池排队。',applies:'API 延迟突增'},{name:manuals[0][0],s:2,keyword:'OOM',author:'admin',reviewer:'ops-lead',status:1,v:2,body:manuals[0][1],manual:0,applies:'容器反复重启'},{name:'发布后服务异常',s:0,keyword:'',author:'admin',reviewer:'ops-lead',status:1,v:3,body:manuals[1][1],applies:'订单服务发布后异常'},{name:'主机磁盘容量预警',s:3,keyword:'磁盘',author:'ops-lead',reviewer:'admin',status:2,v:3,body:'查看文件系统空间与 inode 使用率，按目录定位增长来源。',applies:'主机磁盘告警'}]
+let sktab=0,skillScope=-1,sq='',sp=1,sz=5
+const skstatus=['待审核','已启用','已停用'],skTag=x=>tag(skstatus[x.status],['warn','ok','gray'][x.status],true),sourceName=x=>x.manual!=null?'手册转化 · v'+manuals[x.manual][3]:'Markdown 上传'
+const usable=()=>scopes.map((s,i)=>[i,s.title+' · '+s.src]).filter(([i])=>scopes[i].kind!='wiki')
+const canReview=x=>admin&&!x.status&&x.author!==actor&&!!scopes[x.s]
+function skillPage(){return hero('spark','技能审核',tag('独立审核','violet'),'技能提交人与审核人必须是不同管理员。',[[skills.length,'全部技能','filterS(0)'],[skills.filter(x=>!x.status).length,'待审核','filterS(1)'],[skills.filter(x=>x.status===1).length,'已启用','filterS(2)']],btn('匹配演练','matchSkills()','play'))+`<div class="split"><div class="panel"><div class="row between bar"><h2>技能列表</h2>${filters(['全部',...skstatus],sktab,'filterS')}</div><div class="row fbar">${searchBox('搜索名称、关键词或范围',sq,'sq=this.value;turnS(1)')}${sel('skillScope',[[-1,'全部范围'],...usable()],skillScope,'skillScope=+this.value;turnS(1)')}</div><div id="skl"></div></div>
+<div class="rail">${card('clock','待我审核',skills.map((x,i)=>canReview(x)?jump(esc(x.name),x.author+' 提交 · 查看内容','skillView('+i+')','',0,'pending'):'').join('')||'<small>没有待你审核的技能</small>',2)}
+${card('shield','生效条件','<p class="desc">只有已启用的技能可参与匹配。范围必须完全一致，关键词留空时匹配整个范围。最多引用 3 项。知识问答不参与。</p>'+jump('查看范围绑定','管理 Holmes 数据范围','go(1)','stack'),3)}
+${card('spark','审核身份','<p class="desc">当前为 '+actor+'。可切换至另一位管理员审核刚提交的技能。</p>'+jump('切换身份','管理员、审核管理员、只读用户','roleDialog()','key',1),1)}</div></div>`}
+function filterS(i){sktab=i;skillScope=-1;sq='';sp=1;render()}
+function turnS(p,n){sp=p;if(n)sz=n;skillList()}
+function skillList(){let ls=skills.map((x,i)=>[x,i]).filter(([x])=>(!sktab||x.status==sktab-1)&&(skillScope<0||x.s===skillScope)&&[x.name,x.keyword,x.author,scopes[x.s]?.path].join(' ').toLowerCase().includes(sq.toLowerCase()))
+sp=Math.min(sp,Math.max(1,Math.ceil(ls.length/sz)))
+el('skl',ls.slice((sp-1)*sz,sp*sz).map(([x,i])=>`<div class="srow"><div class="row between"><div class="titlebox">${iconBox(x.manual!=null?'book':'spark',x.manual!=null?0:1)}<div><div class="row"><b>${esc(x.name)}</b>${skTag(x)}${!scopes[x.s]?tag('绑定已删除','bad'):''}</div><small>${sourceName(x)} · ${x.author} 提交 · ${x.status?'v'+x.v:'草稿'}</small></div></div>${btn(canReview(x)?'审核技能':'查看详情','skillView('+i+')','',canReview(x)?'primary compact':'compact')}</div><div class="meta">${esc(scopes[x.s]?.path||'无可用范围')}　${tag(esc(x.keyword||'范围内全部'),'gray')}</div></div>`).join('')+(ls.length?pager(ls.length,sp,sz,'turnS'):empty('没有匹配的技能','filterS(0)')))}
+function skillNew(manual){
+drawer(manual?'从已发布手册转化':'上传 AI 技能',note('仅用于只读排障参考。提交后需另一位管理员审核启用。请勿录入真实凭据。')+(manual?searchBox('搜索已发布手册','','searchManual(this.value)')+field('选择手册',sel('manual',manuals.map((a,i)=>[i,a[0]+' · v'+a[3]]),0,'pickManual()')):field('Markdown 文件',input('skfile','','type="file" accept=".md,.markdown,text/markdown" onchange="loadMd(this)"'),false,'支持 SKILL.md，最多 12 KiB，也可直接填写正文。'))+
+field('适用范围',sel('skScope',usable(),skillScope>=0?skillScope:0))+`<div class="grid">${field('技能名称',input('skname','','required maxlength="80"'))}${field('匹配关键词',input('skkey','','maxlength="40" placeholder="留空匹配整个范围"'))}</div>`+field('适用说明',input('apply','','maxlength="100" placeholder="选填，描述适用的故障现象"'))+field(manual?'手册内容预览':'技能正文',`<textarea id="body" rows="6" required ${manual?'readonly':''} placeholder="填写排障步骤和判断依据"></textarea>`),'提交审核',()=>{
+if(!val('skname')||!val('body')||!val('skScope'))return fail('请补充技能名称、范围和正文。')
+if(new Blob([val('body')]).size>12288)return fail('正文超过 12 KiB。')
+let x={name:val('skname'),s:+val('skScope'),keyword:val('skkey'),applies:val('apply'),body:val('body'),author:actor,status:0,v:1,manual:manual?+val('manual'):null}
+skills.unshift(x);sktab=1;sq='';sp=1;skillScope=-1;done('技能已提交审核',x.name)
+});if(manual)pickManual()}
+function pickManual(){let a=manuals[val('manual')];$('skname').value=a?.[0]||'';$('body').value=a?.[1]||'';$('skkey').value=a?.[2]||'';$('apply').value=a?.[0]||''}
+function searchManual(v){let ls=manuals.map((a,i)=>[i,a[0]+' · v'+a[3]]).filter(x=>x[1].toLowerCase().includes(v.toLowerCase()));el('manual',ls.length?opts(ls):'<option value="">未找到手册</option>');pickManual()}
+async function loadMd(f){let file=f.files[0];if(!file)return;el('err','');if(!/\.md$|\.markdown$/i.test(file.name)||file.size>12288){f.value='';return fail('请使用不超过 12 KiB 的 Markdown 文件。')}let body=await file.text();if(!f.isConnected)return;$('body').value=body;$('skname').value=body.split('\n')[0].replace(/^#+\s*/,'').slice(0,80)||file.name}
+function skillView(i){let x=skills[i],review=canReview(x),off=admin&&x.status===1
+drawer(review?'审核技能':'技能详情',`<div class="row"><h2>${esc(x.name)}</h2>${skTag(x)}</div>`+kv([['适用范围',esc(scopes[x.s]?.path||'绑定已删除')],['匹配关键词',esc(x.keyword||'整个范围')],['来源',sourceName(x)],['提交人',x.author],['审核人',x.reviewer||'尚未审核'],['适用说明',esc(x.applies)]])+`<pre>${esc(x.body)}</pre>`+(!x.status&&x.author==actor?note('不能审核自己提交的技能。请切换至另一位管理员。','warn'):'')+(review?check('reviewAck','已核对适用范围和排障内容，确认仅供只读参考',false):''),review?'审核通过并启用':off?'停用技能':'',()=>{
+if(review&&!$('reviewAck').checked)return fail('请先确认已核对内容。')
+function save(){x.status=review?1:2;x.v++;if(review)x.reviewer=actor;done(review?'已审核并启用技能':'已停用技能',x.name)}
+if(off)return confirmD('停用技能','后续诊断将不再引用此技能。',save);save()
+},!x.status&&x.author==actor?btn('切换身份','roleDialog()','key'):x.status===1&&scopes[x.s]?btn('匹配演练','matchSkills('+i+')','play'):'')}
+function matchSkills(i){let x=skills[i]||skills.find(x=>x.status===1&&scopes[x.s])
+drawer('技能匹配演练',field('诊断范围',sel('matchScope',usable(),x?.s??0,'matchNow()'))+field('诊断问题',input('matchText',x?.keyword||'订单接口超时','oninput="matchNow()"'))+check('background','无用户会话的后台任务',false,'matchNow()')+'<div class="stack" id="matches"></div>'+note('模拟当前用户具备已发布手册的阅读权限。后台任务跳过手册来源技能。'),'重新匹配',matchNow);matchNow()}
+function matchNow(){let s=+val('matchScope'),q=val('matchText').toLowerCase(),ls=skills.filter(x=>x.s==s&&x.status===1&&q.includes(x.keyword.toLowerCase())&&(!$('background').checked||x.manual==null)).slice(0,3)
+el('matches',!healthy||scopes[s]?.off||scopes[s]?.kind=='java-runtime'&&!isolated()?note('当前范围不可调用。','warn'):note('匹配 '+ls.length+' 项技能 · 深度模型 '+label(scopes[s]?.deep),'ok')+ls.map(x=>`<div class="box"><h3>${esc(x.name)}</h3><p>${esc(x.applies)}</p></div>`).join(''))}
+function historyD(){drawer('操作记录',note('仅保留本次演示中的操作，不记录凭据原文或业务请求。')+(logs.length?'<div>'+logs.map(([who,t,a,b])=>`<div class="lineitem"><div class="row between"><b>${esc(a)}</b><span class="sub">${who} · ${t}</span></div><small>${esc(b)}</small></div>`).join('')+'</div>':empty('本次演示暂无操作记录')))}
+function roleDialog(){drawer('切换演示视角',field('当前角色',sel('role',[['admin','管理员 · admin'],['ops-lead','审核管理员 · ops-lead'],['只读用户','只读用户']],actor))+note('两位管理员可以相互审核技能，禁止自审。只读用户只能查看配置和模拟演练。切换身份会清除未发布的服务端工具勾选。'),'应用',()=>{actor=val('role');admin=actor!='只读用户';server.draft=[...server.tools];closeD();render()})}
+function related(i){let t=['诊断控制台','运维知识库','资源管理','','系统管理'][i];drawer(t+' · AI 服务关联',note(['事件调查、告警和 Java 证据调查使用各自的绑定范围。','可将已发布排障手册转化为技能。知识问答使用快速模型。','绑定范围由环境、业务、来源、集群和命名空间确定。','','管理员可配置 AI 服务。技能需另一位管理员审核。'][i])+note('本文件覆盖 AI 服务的四个页面。其他平台模块只提供关联操作入口。','ok'),'',null,btn(['路由演练','从手册转化','新增范围绑定','','切换视角'][i],['simulate(0,false)','skillNew(true)','bindingNew()','','roleDialog()'][i],'','primary',!admin&&[1,2].includes(i)))}
+function help(){drawer('AI 服务原型说明',note('实现入口为 web/src/views/ai/services.ts、gateway.ts、mcp-server.ts、skills.ts 和 web/src/views/integrations/workspace.ts。所有数据和服务状态均为示例，变更保存在页面内存中，刷新或重置即恢复。没有真实网络请求。')+steps([['AI 服务配置','检查共享 Holmes，管理六类范围绑定和模型档位，比较草稿、发布并回滚。'],['第三方模型接入','模拟测试、部署与回读，再为同一范围选择档位。网关、密钥池、DLP、语义缓存和智能路由为新增设计。'],['MCP 客户端','引用内置数据源或发现第三方工具。编辑、启停后生成配置并确认应用。'],['MCP 服务端','选择平台工具并预览差异，发布后签发受限令牌。模拟权限校验并撤销令牌。'],['AI 技能','上传 Markdown 或转化手册，切换管理员完成独立审核，演练匹配并停用。']])+note('服务地址、模型名称、价格与指标均为演示数据。服务端校验、网络隔离、审计及真实部署需要在项目中实现或联调。','warn'))}
+const legacy={'#mcp-client':4,'#mcp-server':5,'#skills':6,'#models':0}
+if(routes.includes(location.hash))view=routes.indexOf(location.hash)
+else if(legacy[location.hash]!=null)view=legacy[location.hash]
+window.onhashchange=()=>{if(routes.includes(location.hash))go(routes.indexOf(location.hash));else if(legacy[location.hash]!=null)go(legacy[location.hash])}
+
+
+function architecture(i=0){
+drawer('模型调用链路',field('选择业务范围',sel('flowScope',scopes.map((s,j)=>[j,s.title+' · '+s.src]),i,'refreshFlow()'))+field('模拟问题',input('flowQ','订单接口超时，Pod 出现 OOM','oninput="refreshFlow()" maxlength="200"'))+'<div class="stack" id="flowOut"></div>','路由演练',()=>simulate(+val('flowScope'),false),btn('架构说明','staticFlow()','book'))
+refreshFlow()}
+function refreshFlow(){
+let i=+val('flowScope'),s=scopes[i],q=val('flowQ').toLowerCase(),wiki=s.kind=='wiki',java=s.kind=='java-runtime',r=ordered(i)[0],primary=r?routeId(r.primary,i):wiki?s.fast:s.deep
+let tools=clients.filter(c=>c.runtime===0&&(c.live||c.builtin)&&c.rs.some(n=>ranges[n]===s.env+' / '+s.biz)).map(c=>esc(c.name)+(c.builtin?'':' · '+(c.appliedTools||c.tools).join('、')))
+let matched=skills.filter(x=>x.s===i&&x.status===1&&q.includes(x.keyword.toLowerCase())).slice(0,3).map(x=>esc(x.name))
+let blocked=!healthy?'Holmes 服务不可达':s.off?'此范围已暂停':java&&!isolated()?'Java 证据隔离检查未通过':''
+let nodes=[['精确范围 · '+s.name,esc(s.path)],['holmes-pilot · '+(s.v?'生效 v'+s.v:'绑定默认模型'),blocked||((wiki?'快速':'深度')+'档位使用 '+label(wiki?s.fast:s.deep)+(s.draft?'，待发布草稿不参与本次调用。':''))]]
+if(!blocked)nodes.push(['可用证据来源',java?'只允许已收集的 Java 证据。':wiki?'当前用户可读取的已发布知识片段。':tools.join('；')||'未匹配客户端连接，使用请求自带证据。'],['技能匹配',wiki?'知识问答不引用诊断技能。':matched.join('、')||'当前范围没有命中的启用技能。'],['普通数据 · '+(r?'P'+r.rank+' '+esc(r.name):'跟随范围配置'),'首选 '+label(primary)+(r?.backup?'，异常时切换至 '+label(r.backup):'，异常时拦截。')],['敏感数据 · P1',s.local&&ready(m(s.local))?'仅使用内网模型 '+label(s.local)+'，失败时拦截。':'无可用内网模型，直接拦截。'])
+el('flowOut',steps(nodes)+note(blocked?'调用终止 · '+blocked:'按当前配置推演。工具列表表示允许使用的来源，实际调用由调查过程决定。',blocked?'warn':'ok'))
 }
 
-const simpleActions = {
-  bind:showBinding, upload:() => showSkillDraft("upload"), manual:() => showSkillDraft("manual"),
-  probe:row => {
-    openDialog("测试范围连接", `<dl class="scope">${detailRows([["范围",scopeText(row)],["当前绑定模型",row.model]])}</dl>`);
-    const available=scopeAliases(row);
-    if (row.live?.paused) feedback("此范围的 Holmes 调用已暂停。","bad");
-    else if (state.service!=="ready" || state.discovery!=="ok" || (row.kind==="wiki"&&state.wikiEndpoint!=="ready"))
-      feedback("无法读取目标 Holmes 的模型别名。","bad");
-    else if (row.live) {
-      if (![row.live.fast,row.live.accurate].every(alias=>available.includes(alias))) feedback("Holmes 未返回当前档位的模型别名。","bad");
-      else feedback(`Holmes 已加载当前档位 · 快速 ${row.live.fast} · 深度 ${row.live.accurate}`,"good");
-    } else feedback(`服务已就绪 · ${available.length} 个模型`,"good");
-  },
-  edit:showEditor, publish:showPublish,
-  "edit-binding":showBindingEdit, "delete-binding":showBindingDelete,
-  recheck:() => notify(state.service === "ready" ? "Holmes 服务已就绪" : "Holmes 服务不可达，请检查连接"),
-  "service-details":() => openDialog("HolmesGPT 服务详情", `<dl class="scope">${detailRows([["状态",state.service === "ready" ? "已就绪" : "不可达"],
-    ["试点版本","0.48.0"],["服务地址",endpoint],["就绪探测","/readyz"],["模型接口","/api/model"],["推理接口","/api/chat"],
-    ["凭据来源","部署配置"]])}</dl>`),
-  architecture:() => openDialog("Holmes 调用链路", '<ol><li>Portal 根据用户权限核对告警或诊断范围。</li><li>Portal API 按精确范围选择 Holmes 服务与生效模型。</li><li>Holmes 调用部署侧注册的模型，返回分析结果。</li></ol>'),
-  "clear-bindings":() => { state.env = ""; state.bindingQuery = ""; render(); },
-  "clear-skills":() => { state.skillStatus = ""; state.skillQuery = ""; state.skillScope = ""; render(); },
-  "filter-review":() => { state.skillStatus = "review"; state.skillQuery = ""; state.skillScope = ""; render(); },
-  scenarios:() => openDialog("切换演示状态", `<label>服务状态<select name="service">${opt("ready","服务已就绪",state.service)}${opt("offline","服务不可达",state.service)}</select></label>
-    <label>模型发现<select name="discovery">${[["ok","成功"],["once","首次超时，重试成功"],["auth","鉴权失败"],["empty","无可用模型"]].map(([id,name]) => opt(id,name,state.discovery)).join("")}</select></label>
-    <label>Wiki Holmes<select name="wikiEndpoint">${[["ready","共享 Wiki 入口就绪"],["missing","缺少共享 Wiki 入口"]].map(([id,name])=>opt(id,name,state.wikiEndpoint)).join("")}</select></label>
-    <label>第三方模型连接列表<select name="registry">${opt("ready","可读取",state.registryAvailable?"ready":"error")}${opt("error","读取失败",state.registryAvailable?"ready":"error")}</select></label>`,
-    "应用演示状态", values => { state.service = values.get("service"); state.discovery = values.get("discovery");
-      state.wikiEndpoint=values.get("wikiEndpoint");state.registryAvailable=values.get("registry")==="ready"; modal.close(); render(); notify("演示状态已切换"); }),
-};
-page.addEventListener("click", event => {
-  const node = event.target.closest("[data-action]");
-  if (!node) return;
-  const {action,id} = node.dataset;
-  const menu = node.closest(".binding-more");
-  if (menu) { menu.open = false; $("summary",menu).focus(); }
-  if (action === "skill-view") { const skill = state.skills.find(item => item.id === id); if (skill) showSkill(skill); return; }
-  if (action === "skill-filter") { state.skillStatus = id; render(); return; }
-  if (action === "model-new") { showModelConnection(); return; }
-  if (action === "rollback") { const row = byKey(id); if (row) showPublish(row,true); return; }
-  const provider = state.modelConnections.find(model => model.alias === id);
-  if (provider && action.startsWith("model-")) { handleModelAction(action,provider); return; }
-  if (action.startsWith("mcp-")) { mcpDemoAction(action,id); return; }
-  simpleActions[action]?.(byKey(id));
-});
-document.addEventListener("click", event => {
-  document.querySelectorAll(".binding-more[open]").forEach(menu => {
-    if (!menu.contains(event.target)) menu.open = false;
-  });
-});
-page.addEventListener("keydown", event => {
-  const menu = event.target.closest(".binding-more[open]");
-  if (event.key === "Escape" && menu) {
-    event.preventDefault();
-    menu.open = false;
-    $("summary",menu).focus();
-  }
-});
-function filterBindings() {
-  const rows = visibleBindings();
-  $("#binding-items").innerHTML = bindingRows(rows);
-  $("[data-binding-count]").textContent = `${rows.length} 个范围`;
-}
-function filterSkills() {
-  $("#skill-items").innerHTML = skillRows();
-  $("[data-skill-count]").textContent = `${visibleSkills().length} 项`;
-}
-page.addEventListener("input", event => {
-  if (event.target.id === "binding-search") { state.bindingQuery = event.target.value; filterBindings(); }
-  if (event.target.id === "skill-search") { state.skillQuery = event.target.value; filterSkills(); }
-});
-page.addEventListener("change", event => {
-  const tools = $("#mcp-demo-publish");
-  if (tools?.contains(event.target) && event.target.name === "tool") {
-    mcpDemo.draft = new FormData(tools).getAll("tool");
-    mcpDemoUpdateDraft();
-  }
-  if (event.target.id === "env") { state.env = event.target.value; filterBindings(); }
-  if (event.target.id === "skill-scope") { state.skillScope = event.target.value; filterSkills(); }
-});
-modal.addEventListener("click", event => {
-  if (event.target.closest('[data-action="close-go"]')) modal.close();
-});
-const mcpDemo = {
-  clients:[{id:"grafana",name:"Grafana 观测工具",url:"https://grafana-mcp.example.com/mcp",scope:"生产 / 运维",runtime:"holmes-pilot",mode:"streamable-http",auth:"none",tools:["list_dashboards","get_dashboard"],enabled:true}],
-  enabled:false, published:["get_incident_summary"], draft:null, paramsOpen:false, grants:[], version:1,
-};
-const mcpDemoTools = [
-  ["list_incidents","授权范围内的故障事件摘要"],["list_alerts","最近 90 天的 Webhook 告警摘要"],["get_incident_summary","按故障 ID 查阅摘要"],
-];
-const mcpDemoURL = "https://aiops.example.com/api/v1/mcp";
-const mcpDemoConfig = () => JSON.stringify({url:mcpDemoURL,transport:"streamable-http",headers:{Authorization:"Bearer <MCP_ACCESS_TOKEN>"}},null,2);
-const mcpScopeOptions = {"holmes-pilot":["生产 / 运维","生产 / 支付"],"holmes-test":["测试 / 运维"]};
-const clientScopes = entry => entry?.scopes ?? (entry?.scope ? [entry.scope] : []);
-const clientScopeSummary = entry => clientScopes(entry).join("、");
-function mcpDemoClientPage() {
-  return `<div class="page-head row between"><div><h1>MCP 客户端</h1><p class="subtitle">接入外部服务，授权 Holmes Agent 使用只读工具。</p></div>${button("mcp-new","＋ 新增客户端连接","primary")}</div>
-  <section class="panel"><h2>外部服务连接</h2><p class="muted">可选用目标 Holmes 已就绪的内置数据源，或配置第三方 MCP 地址。</p>
-  ${mcpDemo.clients.map(client => `<article class="item model-demo-item"><div><h3>${esc(client.name)}</h3><small>${esc(clientScopeSummary(client))} · ${esc(client.runtime)} · ${client.origin==="builtin"?"Holmes 内置":client.mode==="sse"?"Legacy SSE":"Streamable HTTP"}</small>
-  ${client.origin==="builtin"?pill("使用已启用数据源","good"):`<div class="models"><code>${esc(client.url)}</code></div>${pill(client.enabled?"待部署 · 启用":"待部署 · 停用","warn")}`}</div><div class="actions">
-  ${button("mcp-detail",client.origin==="builtin"?"查看数据源":client.tools.length+" 项工具","small",client.id)}${button("mcp-edit","编辑","small",client.id)}
-  ${client.origin==="builtin"?button("mcp-delete","移除引用","small",client.id):button("mcp-toggle",client.enabled?"停用":"启用","small",client.id)+button("mcp-delete","删除","small",client.id)}</div></article>`).join("") || '<p class="empty">尚未配置外部连接。</p>'}</section>`;
-}
-function mcpDemoDiff() {
-  const selected = mcpDemo.draft ?? mcpDemo.published;
-  return {selected, added:selected.filter(id=>!mcpDemo.published.includes(id)), removed:mcpDemo.published.filter(id=>!selected.includes(id))};
-}
-function mcpDemoToolStatus(id, selected) {
-  const live = mcpDemo.published.includes(id);
-  return selected !== live ? pill(selected ? "待开放" : "待收回","warn") : pill(live ? "已发布" : "未开放",live ? "good" : "");
-}
-function mcpDemoUpdateDraft() {
-  const toolForm = $("#mcp-demo-publish");
-  if (!toolForm) return;
-  const {selected,added,removed} = mcpDemoDiff();
-  toolForm.querySelectorAll("[data-tool-status]").forEach(node=>{
-    const id=node.dataset.toolStatus;
-    node.innerHTML=mcpDemoToolStatus(id,selected.includes(id));
-  });
-  const changed=added.length+removed.length>0;
-  $("#mcp-draft-summary").textContent=changed ? `待发布 · 新增 ${added.length} 项，收回 ${removed.length} 项` : "暂无待发布变更";
-  $("#mcp-draft-badge").hidden=!changed;
-  toolForm.querySelector('[data-action="mcp-publish"]').disabled=!changed;
-  toolForm.querySelector('[data-action="mcp-reset"]').disabled=!changed;
-}
-function mcpDemoServerPage() {
-  const {selected} = mcpDemoDiff();
-  return `<div class="page-head row between"><div><h1>MCP 服务端</h1><p class="subtitle">向外部 MCP 客户端开放 kube-aiops 的只读工具。</p></div><small class="muted">原型演示 · 模拟数据</small></div>
-  <div class="mcp-server-flow">
-    <section class="hero" aria-label="MCP 服务状态"><div><h2>kube-aiops 平台工具</h2><div class="chips">${pill(mcpDemo.enabled?"已启用":"已停用",mcpDemo.enabled?"good":"warn")}${pill("Streamable HTTP")}${pill((mcpDemo.enabled?mcpDemo.published.length:0)+" 项开放工具")}</div></div>
-    <div class="actions">${button("mcp-server-test","测试连接")}${button("mcp-server-toggle",mcpDemo.enabled?"停用服务":"启用服务",mcpDemo.enabled?"":"primary")}</div></section>
-    <section class="panel mcp-access" aria-labelledby="mcp-access-title"><div class="row between"><h2 id="mcp-access-title">接入地址</h2>${pill("Bearer 令牌","good")}</div>
-      <div class="mcp-address"><code>${esc(mcpDemoURL)}</code>${button("mcp-copy-url","复制地址","small")}</div>
-      <details id="mcp-params"${mcpDemo.paramsOpen?" open":""}><summary>连接参数示例</summary><div class="mcp-config-body">
-      <div class="actions"><small>将令牌占位符替换为签发的访问令牌。</small>${button("mcp-copy-config","复制配置","small")}</div>
-      <pre class="mcp-demo-code">${esc(mcpDemoConfig())}</pre></div></details>
-    </section>
-    <div class="mcp-admin-grid">
-      <section class="panel" aria-labelledby="mcp-tools-title"><div class="row between"><h2 id="mcp-tools-title">开放工具</h2>
-      <div class="chips">${pill("配置版本 v"+mcpDemo.version)}<span id="mcp-draft-badge" class="pill warn" hidden>有待发布变更</span></div></div>
-      <p class="muted">勾选要开放的工具。发布后，外部客户端按令牌授权范围访问。</p>
-      <form id="mcp-demo-publish" class="mcp-tools-form">
-      ${mcpDemoTools.map(([id,label])=>`<label class="mcp-tool-row"><input type="checkbox" name="tool" value="${id}" aria-label="${id}"${selected.includes(id)?" checked":""}>
-      <span><code>${id}</code><small>${label}</small></span><span class="mcp-tool-status" data-tool-status="${id}">${mcpDemoToolStatus(id,selected.includes(id))}</span></label>`).join("")}
-      <div class="mcp-review-bar"><small id="mcp-draft-summary" role="status">暂无待发布变更</small>
-      <div class="actions">${button("mcp-reset","撤销更改","quiet small")}${button("mcp-publish","预览并发布","primary small")}</div></div>
-      </form></section>
-      <aside class="panel" aria-labelledby="mcp-grants-title"><div class="row between"><h2 id="mcp-grants-title">访问令牌</h2>${button("mcp-issue","签发令牌","small")}</div>
-      <p class="muted">每个令牌单独限制环境、业务、工具与有效期。</p>
-      ${mcpDemo.grants.map(g => `<div class="row between mcp-token-row"><div><b>${esc(g.name)}</b><br><small>${esc(g.scope)} · ${g.tools.length} 项工具 · ${esc(new Date(g.expires).toLocaleDateString("zh-CN"))} 到期</small></div>${button("mcp-revoke","撤销","small",g.id)}</div>`).join("") || '<p class="empty">暂无访问令牌。</p>'}
-      </aside>
-    </div>
-  </div>`;
-}
-const mcpBuiltInSources = {
-  "holmes-pilot":[["kubernetes","Kubernetes"],["prometheus","Prometheus"]],
-  "holmes-test":[["kubernetes","Kubernetes"],["grafana","Grafana 仪表盘"]],
-};
-function mcpDemoOpenClient(entry) {
-  let tested=null;
-  const instance=entry?.runtime ?? "holmes-pilot";
-  const modes=[["streamable-http","Streamable HTTP"],["sse","Legacy SSE（兼容旧服务）"]];
-  const initialScopes=entry?clientScopes(entry):["生产 / 运维"];
-  openDialog(entry?"编辑客户端连接":"新增客户端连接",`
-    <fieldset class="group"><legend>数据源类型</legend>
-      <label class="check"><input type="radio" name="origin" value="builtin"${!entry||entry.origin==="builtin"?" checked":""}${entry&&entry.origin!=="builtin"?" disabled":""}>Holmes 内置数据源</label>
-      <label class="check"><input type="radio" name="origin" value="external"${entry&&entry.origin!=="builtin"?" checked":""}${entry?.origin==="builtin"?" disabled":""}>第三方 MCP Server</label>
-    </fieldset>
-    <label>目标 Holmes<select name="runtime">${["holmes-pilot","holmes-test"].map(value=>opt(value,value,instance)).join("")}</select></label>
-    <fieldset class="group"><legend>适用范围</legend>
-      <div class="mcp-scope-options" id="mcp-scope-options"></div>
-      <small id="mcp-scope-count" role="status"></small>
-    </fieldset>
-    <fieldset id="mcp-builtin-fields" class="group"><legend>Holmes 内置数据源</legend>
-      <label>已就绪的数据源<select name="source" required></select></label>
-      <small>目录随目标 Holmes 更新。选中后直接使用该实例的现有配置。</small>
-    </fieldset>
-    <fieldset id="mcp-external-fields" class="group stack" hidden><legend>第三方连接参数</legend>
-    ${entry?"":'<details><summary>从已登记目标填入</summary><div class="actions">'+button("mcp-preset","使用 Grafana 示例","small")+'</div></details>'}
-    <label>连接名称<input name="name" value="${esc(entry?.name||"")}" required maxlength="160"></label>
-    <label>MCP 服务地址<input name="url" type="url" required maxlength="512" value="${esc(entry?.url||"")}" placeholder="https://mcp.example.com/mcp"></label>
-    <div class="grid-2">
-      <label>传输方式<select name="mode">${modes.map(([value,label])=>opt(value,label,entry?.mode??"streamable-http")).join("")}</select></label>
-      <label>认证方式<select name="auth">${[["none","无需认证"],["bearer","Bearer · 凭据引用"]].map(([value,label])=>opt(value,label,entry?.auth??"none")).join("")}</select></label>
-    </div>
-    <label id="mcp-secret-ref" hidden>凭据环境变量<input name="tokenEnv" value="${esc(entry?.tokenEnv||"")}" placeholder="HOLMES_MCP_TOKEN_OPS" pattern="HOLMES_MCP_TOKEN_[A-Z0-9_]{1,64}">
-      <small>配置中只引用变量名。使用 Bearer 时填写 HTTPS 地址，令牌由目标实例的 Secret 注入。</small></label>
-    <p class="muted">可填写自建、内网或第三方的 HTTP(S) MCP 端点。stdio 服务可通过远程网关接入。</p>
-    <div class="actions">${button("mcp-discover","测试并发现工具")}</div>
-    <fieldset id="mcp-demo-tools" class="group" hidden><legend>授权只读工具</legend><div class="stack" id="mcp-discovered"></div></fieldset></fieldset>`,
-    "生成待部署配置",values=>{
-      const scopes=values.getAll("scopes");
-      if(!scopes.length){feedback("请至少选择一个适用范围。","bad");return;}
-      if(values.get("origin")==="builtin"){
-        const runtime=String(values.get("runtime"));
-        const selected=mcpBuiltInSources[runtime]?.find(([id])=>id===values.get("source"));
-        if(!selected){feedback("请选择此 Holmes 实例已就绪的数据源。","bad");return;}
-        const [source,name]=selected;
-        const existing=mcpDemo.clients.filter(client=>client!==entry&&client.origin==="builtin"&&client.source===source&&client.runtime===runtime);
-        const overlaps=scopes.filter(scope=>existing.some(client=>clientScopes(client).includes(scope)));
-        if(overlaps.length){
-          feedback("以下范围已选用该数据源："+overlaps.join("、")+"。","bad");return;
-        }
-        const next={id:entry?.id||crypto.randomUUID(),origin:"builtin",source,name,runtime,scopes};
-        if(entry) Object.assign(entry,next); else mcpDemo.clients.push(next);
-        modal.close();render();notify("已选用 Holmes 内置数据源。");return;
-      }
-      const params=clientDemoParams(values);
-      const tools=values.getAll("tool");
-      if (!tested||!params||tested.key!==JSON.stringify(params)||scopes.length!==(mcpScopeOptions[params.runtime]?.length??0)||!tools.length||tools.some(name=>!tested.tools.includes(name))) {
-        feedback("请测试当前连接，并至少选择一项只读工具。","bad");return;
-      }
-      const next={id:entry?.id||crypto.randomUUID(),origin:"external",name:String(values.get("name")).trim(),...params,tools,enabled:entry?.enabled??true};
-      if (!next.name) {feedback("请填写连接名称。","bad");return;}
-      if(entry) Object.assign(entry,next); else mcpDemo.clients.push(next);
-      modal.close();render();mcpDemoClientConfig(next);
-    });
-  const auth=form.elements.auth;
-  const builtin=$("#mcp-builtin-fields"), external=$("#mcp-external-fields");
-  const source=form.elements.source;
-  const discovery=fields.querySelector('[data-action="mcp-discover"]');
-  function isBuiltIn() {return form.elements.origin.value==="builtin" || entry?.origin==="builtin";}
-  function refreshScopes(selected) {
-    const available=mcpScopeOptions[form.elements.runtime.value]??[];
-    $("#mcp-scope-options").innerHTML=available.map(value=>`<label class="check"><input type="checkbox" name="scopes" value="${esc(value)}"${selected.includes(value)?" checked":""}>${esc(value)}</label>`).join("");
-  }
-  function updateExternalSubmit() {
-    submit.disabled=!$("#mcp-discovered input:checked")||
-      new FormData(form).getAll("scopes").length!==(mcpScopeOptions[form.elements.runtime.value]?.length??0);
-  }
-  function refreshSources() {
-    const current=source.value||entry?.source;
-    const entries=mcpBuiltInSources[form.elements.runtime.value]??[];
-    source.innerHTML=opt("","选择数据源")+entries.map(([id,name])=>opt(id,name,current)).join("");
-  }
-  function refreshOrigin() {
-    const native=isBuiltIn();
-    builtin.hidden=builtin.disabled=!native;
-    external.hidden=external.disabled=native;
-    submit.textContent=native?"选用数据源":"生成待部署配置";
-    refreshSources();
-    updateAuth();
-    invalidate();
-  }
-  function updateAuth() {
-    const needsToken=auth.value==="bearer";
-    $("#mcp-secret-ref").hidden=!needsToken;
-    form.elements.tokenEnv.required=needsToken;
-    form.elements.tokenEnv.disabled=!needsToken;
-  }
-  function invalidate() {
-    tested=null;
-    $("#mcp-demo-tools").hidden=true;
-    $("#mcp-discovered").innerHTML="";
-    const scopeCount=fields.querySelectorAll('input[name="scopes"]:checked').length;
-    $("#mcp-scope-count").textContent=scopeCount ? `已选 ${scopeCount} 个范围` : "请至少选择一个范围";
-    discovery.disabled=!scopeCount;
-    submit.disabled=!isBuiltIn()||!scopeCount||!source.value;
-    feedback();
-  }
-  refreshScopes(initialScopes);
-  refreshOrigin();
-  fields.oninput=event=>{
-    const {name}=event.target;
-    if(name==="origin"){refreshOrigin();return;}
-    if(name==="source"){submit.disabled=!source.value||!fields.querySelector('input[name="scopes"]:checked');return;}
-    if(name==="runtime"){refreshScopes(new FormData(form).getAll("scopes"));refreshSources();}
-    if(name==="tool"){updateExternalSubmit();return;}
-    if(name==="auth") updateAuth();
-    if(["url","mode","auth","tokenEnv","runtime","scopes"].includes(name)) invalidate();
-  };
-  fields.querySelector('[data-action="mcp-preset"]')?.addEventListener("click",()=>{
-    if(!form.elements.name.value) form.elements.name.value="Grafana 观测工具";
-    form.elements.url.value="https://grafana-mcp.example.com/mcp";
-    form.elements.mode.value="streamable-http";
-    form.elements.auth.value="none";
-    form.elements.runtime.value="holmes-pilot";
-    refreshScopes(new FormData(form).getAll("scopes"));
-    updateAuth();
-    invalidate();
-  });
-  discovery.onclick=()=>{
-    invalidate();
-    const params=clientDemoParams(new FormData(form));
-    if(!params){feedback("请填写完整的 HTTP(S) MCP 地址及适用的凭据引用。地址请勿包含账号、密码、查询参数或片段。","bad");return;}
-    const url=new URL(params.url);
-    if(url.hostname.startsWith("offline.")){feedback("模拟连接失败。请核对服务地址、协议和目标实例的网络访问。","bad");return;}
-    const tools=url.hostname.includes("grafana")
-      ? ["list_dashboards","get_dashboard"]
-      : ["get_status","list_resources"];
-    tested={key:JSON.stringify(params),tools};
-    $("#mcp-discovered").innerHTML=tools.map(name=>`<label class="check"><input type="checkbox" name="tool" value="${name}"${entry?.url===params.url&&entry?.tools.includes(name)?" checked":""}>${name}</label>`).join("");
-    $("#mcp-demo-tools").hidden=false;
-    updateExternalSubmit();
-    feedback(params.scopes.length!==mcpScopeOptions[params.runtime]?.length
-      ?"发现完成。生成配置前请选择实例登记的全部范围。"
-      :`模拟握手通过 · 发现 ${tools.length} 项只读工具。`,"good");
-  };
-}
-function clientDemoParams(values) {
-  let url;
-  try {url=new URL(String(values.get("url")??"").trim());} catch {return null;}
-  const auth=String(values.get("auth")),tokenEnv=auth==="bearer"?String(values.get("tokenEnv")??"").trim():"";
-  if(!["https:","http:"].includes(url.protocol)||(auth==="bearer"&&url.protocol!=="https:")||!url.hostname||url.username||url.password||url.search||url.hash||
-     (auth==="bearer"&&!/^HOLMES_MCP_TOKEN_[A-Z0-9_]{1,64}$/.test(tokenEnv))) return null;
-  return {url:url.href,mode:String(values.get("mode")),auth,tokenEnv,runtime:String(values.get("runtime")),scopes:values.getAll("scopes")};
-}
-function mcpDemoClientValues(entry) {
-  const config={url:entry.url,mode:entry.mode};
-  if(entry.auth==="bearer") config.headers={Authorization:"Bearer {{ env."+entry.tokenEnv+" }}"};
-  const registration={description:entry.name,enabled:entry.enabled};
-  if(entry.enabled) Object.assign(registration,{config,allowed_tools:entry.tools});
-  return JSON.stringify({mcp_servers:{["portal-"+entry.id]:registration}},null,2);
-}
-function mcpDemoClientConfig(entry) {
-  openDialog("待部署 · MCP 配置",`<p>部署目标 <strong>${esc(entry.runtime)}</strong></p><p>适用范围：${esc(clientScopeSummary(entry))}</p>
-    <label>部署配置<textarea readonly rows="10">${esc(mcpDemoClientValues(entry))}</textarea></label>`);
-}
-function mcpDemoClientDetail(entry) {
-  openDialog("客户端连接详情",`<dl class="scope">${detailRows([["连接",entry.name],["服务地址",entry.url],["传输",entry.mode],["运行时",entry.runtime],["范围",clientScopeSummary(entry)]])}</dl>
-    <p>授权工具：${esc(entry.tools.join("、"))}</p><div class="actions">
-    ${button("mcp-client-test","测试工具发现")}${button("mcp-client-config","查看部署配置")}</div>
-    <label id="mcp-client-config" hidden>Holmes 配置<textarea readonly rows="10"></textarea></label>`);
-  $('[data-action="mcp-client-test"]',fields).onclick=()=>{
-    const unavailable=new URL(entry.url).hostname.startsWith("offline.");
-    feedback(unavailable?"握手失败，请核对目标服务。":`模拟握手通过 · ${entry.tools.length} 项授权工具可用。`,unavailable?"bad":"good");
-  };
-  $('[data-action="mcp-client-config"]',fields).onclick=()=>{
-    const label=$("#mcp-client-config",fields);
-    $("textarea",label).value=mcpDemoClientValues(entry);
-    label.hidden=false;
-    feedback("部署配置已生成。","good");
-  };
-}
-async function mcpDemoCopy(value,label) {
-  try {await navigator.clipboard.writeText(value);notify("已复制。");}
-  catch {
-    openDialog(label,`<label>${label}<textarea readonly rows="6">${esc(value)}</textarea></label>`);
-    fields.querySelector("textarea").select();feedback("已选中内容，请复制。");
-  }
-}
-function mcpDemoAction(action,id) {
-  const entry = mcpDemo.clients.find(client=>client.id===id);
-  if(action==="mcp-new") mcpDemoOpenClient();
-  else if(action==="mcp-edit"&&entry) mcpDemoOpenClient(entry);
-  else if(action==="mcp-detail"&&entry?.origin==="builtin") openDialog("Holmes 内置数据源",`<p><b>${esc(entry.name)}</b></p><p>${esc(entry.runtime)} · ${esc(clientScopeSummary(entry))}</p><p class="muted">使用目标实例已启用的配置。</p>`);
-  else if(action==="mcp-detail"&&entry) mcpDemoClientDetail(entry);
-  else if(action==="mcp-toggle"&&entry) openDialog(entry.enabled?"停用客户端连接":"启用客户端连接","<p>确认后生成新配置，部署到 Holmes 后生效。</p>","生成配置",()=>{entry.enabled=!entry.enabled;modal.close();render();mcpDemoClientConfig(entry);});
-  else if(action==="mcp-delete"&&entry) {
-    if(entry.origin==="builtin"){
-      openDialog("移除内置数据源引用","<p>此操作移除当前范围的选择。</p>","确认移除",()=>{mcpDemo.clients=mcpDemo.clients.filter(item=>item!==entry);modal.close();render();});
-      return;
-    }
-    if(entry.enabled) {openDialog("删除客户端连接","<p>请先停用并部署变更。</p>");return;}
-    openDialog("删除客户端连接",'<label class="check"><input name="applied" type="checkbox" required>已应用停用配置</label>',"确认删除",()=>{mcpDemo.clients=mcpDemo.clients.filter(item=>item!==entry);modal.close();render();});
-  } else if(action==="mcp-server-toggle") openDialog(mcpDemo.enabled?"停用服务":"启用服务","<p>此设置控制外部客户端能否连接。</p>","确认",()=>{mcpDemo.enabled=!mcpDemo.enabled;mcpDemo.version++;modal.close();render();});
-  else if(action==="mcp-reset") {
-    mcpDemo.draft=null;
-    $("#mcp-demo-publish").querySelectorAll("input[name=tool]").forEach(input=>{input.checked=mcpDemo.published.includes(input.value);});
-    mcpDemoUpdateDraft();
-    $("#mcp-demo-publish").querySelector("input")?.focus();
-  } else if(action==="mcp-publish") {
-    const {selected,added,removed}=mcpDemoDiff();
-    if(!added.length&&!removed.length)return;
-    const review=(title,ids)=>`<section class="group"><b>${title} · ${ids.length} 项</b>${ids.length?`<ul class="mcp-diff">${ids.map(id=>`<li><code>${esc(id)}</code></li>`).join("")}</ul>`:"<p>无</p>"}</section>`;
-    openDialog("核对工具发布变更",`<p>发布后保留 ${selected.length} 项工具。${removed.length?"被收回的工具将从外部客户端的可用清单中移除。":""}</p>
-      ${review("新增开放",added)}${review("收回工具",removed)}`,"确认发布",()=>{
-      mcpDemo.published=selected;mcpDemo.draft=null;mcpDemo.version++;modal.close();render();
-      $("#mcp-tools-title").setAttribute("tabindex","-1");$("#mcp-tools-title").focus();
-      notify("开放工具清单已发布");
-    });
-  } else if(action==="mcp-issue") {
-    if(!mcpDemo.published.length){openDialog("签发令牌","<p>请先发布至少一项工具。</p>");return;}
-    openDialog("签发令牌",`<label>令牌名称<input name="name" required maxlength="100"></label><div class="grid-2"><label>环境 ID<input value="production" name="env" required></label>
-    <label>业务 ID<input value="ops" name="biz" required></label></div><label>有效天数<input type="number" min="1" max="90" name="days" value="7" required></label>
-    ${mcpDemo.published.map(tool=>`<label class="check"><input name="tool" type="checkbox" value="${tool}">${tool}</label>`).join("")}`,"签发",values=>{
-      const tools=values.getAll("tool");
-      if(!tools.length){feedback("请选择授权工具。","bad");return;}
-      const id=crypto.randomUUID();mcpDemo.grants.push({id,name:values.get("name"),scope:values.get("env")+" / "+values.get("biz"),tools,expires:Date.now()+Number(values.get("days"))*86400000});
-      render();openDialog("保存新令牌",`<label>访问令牌<textarea readonly rows="2">demo-${id}</textarea></label><p>演示令牌只在签发时显示。</p>`);
-    });
-  } else if(action==="mcp-revoke") openDialog("撤销令牌","<p>撤销后该令牌立即失效。</p>","确认撤销",()=>{mcpDemo.grants=mcpDemo.grants.filter(item=>item.id!==id);modal.close();render();});
-  else if(action==="mcp-server-test") openDialog("测试连接",'<label>访问令牌<input name="token" type="password" autocomplete="new-password" required placeholder="粘贴演示令牌"></label>',"测试握手与工具列表",values=>{
-    const grant=mcpDemo.grants.find(item=>"demo-"+item.id===values.get("token")&&Date.now()<item.expires);
-    form.elements.token.value="";
-    feedback(!mcpDemo.enabled?"服务端已停用。":!grant?"令牌无效或已过期。":`模拟握手通过 · 可见 ${grant.tools.filter(t=>mcpDemo.published.includes(t)).length} 项工具。`,mcpDemo.enabled&&grant?"good":"bad");
-  });
-  else if(action==="mcp-copy-url") void mcpDemoCopy(mcpDemoURL,"复制接入地址");
-  else if(action==="mcp-copy-config") void mcpDemoCopy(mcpDemoConfig(),"复制连接参数");
-}
 
-window.addEventListener("hashchange",render);
-render();
-</script>
-</body>
-</html>
+render()
+</script></body></html>

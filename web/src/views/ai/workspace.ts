@@ -21,3 +21,9 @@ export function updateWorkspaceQuery(key: string, value: string) {
   else params.delete(key);
   history.replaceState(history.state, "", params.size ? `${route}?${params}` : route);
 }
+
+export function required<T extends Element = HTMLElement>(parent:ParentNode, selector:string): T {
+  const node=parent.querySelector<T>(selector);
+  if(!node)throw new Error(`未找到控件 ${selector}`);
+  return node;
+}

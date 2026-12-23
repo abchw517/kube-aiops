@@ -550,6 +550,16 @@ createServer(async (request, response) => {
     for await (const chunk of request) bytes.push(chunk);
     const input = JSON.parse(Buffer.concat(bytes).toString());
     const action = url.searchParams.get("action");
+    if (action === "read-mcp" || action === "confirm-mcp") {
+      const entry = mockMCPConnections.find(c=>c.id===input.id);
+      if (!entry || input.version!==entry.version) return json(response,409,{});
+      if (action==="confirm-mcp") {
+        if (!input.applied) return json(response,400,{});
+        entry.version++;
+        entry.data.confirmed=true;
+      }
+      return json(response,200,{config:{mcp_servers:{custom:{allowed_tools:entry.data.tools}}}});
+    }
     if (action === "discover-custom") return json(response, 200, {tools:["read_status"]});
     if (!Array.isArray(input.scopes) || input.scopes.length !== 2) return json(response, 409, {});
     if (action === "save-builtin" || action === "stage-custom") {
@@ -568,6 +578,7 @@ createServer(async (request, response) => {
     if (input.action === "toggle") mockMCP.enabled = input.enabled;
     else if (input.action === "publish") mockMCP.tools = input.tools;
     else if (input.action === "issue" && input.actor === "operator" && input.tools?.join() === "investigate_alert") {
+      mockMCP.grants.push({...input,id:"new-grant",expiresAt:new Date(Date.now()+60000).toISOString()});
       mockMCP.version++;
       return json(response, 200, {token:"test-only-operator-token"});
     }
@@ -578,6 +589,19 @@ createServer(async (request, response) => {
   if (url.pathname === "/api/v1/admin/ai-services" && adminSession) {
     const model = {source: "incident", sourceId: "local", environmentId: "", businessId: "", clusterId: "local", namespace: "default", model: "accurate-model", service: "https://holmes.example"};
     const {model: _model, service: _service, ...scope} = model;
+    if (url.searchParams.get("action") === "gateway") {
+      if (request.method === "GET") return json(response,200,{
+        version:modelRegistry.version, items:modelRegistry.items.map(m=>({...m,keys:[{name:"初始密钥",id:"primary",weight:1,disabled:false}]})),
+        internal:[],authorized:[],base:"",config:{enabled:false,weighted:true,cooldown:60,threshold:.95,private:[],rules:[]},
+        stats:{requests:0,blocked:0,sensitive:0,saved:0,hits:0,ttft:{},fallback:0,failed:0}
+      });
+      const chunks=[];
+      for await (const chunk of request)chunks.push(chunk);
+      const input=JSON.parse(Buffer.concat(chunks).toString());
+      if(input.action==="simulate"&&input.version===modelRegistry.version&&input.sensitive&&modelRegistry.items.some(m=>m.id===input.id))
+        return json(response,200,{rule:"P1",result:"拦截"});
+      return json(response,400,{});
+    }
     if (url.searchParams.get("action") === "models") {
       if (request.method === "GET") return json(response, 200, modelRegistry);
       const bytes = [];
