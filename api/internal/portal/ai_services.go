@@ -84,6 +84,10 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 				http.Error(w, "请选择数据源，填写准确的范围并选择模型别名", 400)
 				return
 			}
+			if !scopeAllowsAliases(ctx, workspace, input.Scope, input.Model) {
+				http.Error(w, "登记的模型别名只能用于原绑定范围", 409)
+				return
+			}
 			if input.Source == "zabbix" || input.Source == "alertmanager" || input.Source == "webhook" || input.Source == holmes.JavaRuntimeSource {
 				if validateAlert == nil || validateAlert(ctx, input.Scope) != nil {
 					http.Error(w, "数据源或命名空间归属不可用，请重新选择", 409)
@@ -204,6 +208,10 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 					http.Error(w, "请填写名称、提供商和模型档位", 400)
 					return
 				}
+				if !cfg.Disabled && !scopeAllowsAliases(ctx, workspace, input.Scope, cfg.Fast, cfg.Accurate) {
+					http.Error(w, "模型档位包含其他范围的别名", 409)
+					return
+				}
 				entry.Data.Scope = input.Scope
 				entry.Data.Desired = cfg
 			} else {
@@ -251,9 +259,24 @@ func serveAIServices(w http.ResponseWriter, r *http.Request, validateAlert alert
 	}
 }
 
+// Holmes may list aliases from several tenants on a shared runtime.
+func scopeAllowsAliases(ctx context.Context, ws *holmes.Workspace, scope holmes.Scope, aliases ...string) bool {
+	if ws == nil {
+		return false
+	}
+	entry, err := holmes.GetEntry[modelRegistry](ctx, ws, "model-registry", "registry")
+	if err != nil {
+		return false
+	}
+	return !slices.ContainsFunc(entry.Data.Items, func(m providerModel) bool { return m.Scope != scope && slices.Contains(aliases, m.Alias) })
+}
+
 func verifyTierAliases(ctx context.Context, scope holmes.Scope, cfg holmes.ModelConfig) error {
 	if cfg.Disabled {
 		return nil
+	}
+	if !scopeAllowsAliases(ctx, holmes.WorkspaceFrom(ctx), scope, cfg.Fast, cfg.Accurate) {
+		return holmes.ErrModelNotFound
 	}
 	aliases, err := holmes.DiscoverModels(ctx, scope)
 	if err != nil {

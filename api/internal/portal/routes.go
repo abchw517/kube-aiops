@@ -36,6 +36,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 		}
 	}
 	if managed != nil {
+		mux.HandleFunc(gatewayPrefix+"/chat/completions", newGateway(managed.store.Path()+".ai-model-credentials.key").serve)
 		registerArchive(mux, a, s, managed)
 		registerJavaSessionRoutes(mux, a, s, managed)
 		registerJavaImageRoutes(mux, a, s, managed.store)
@@ -143,6 +144,10 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
+			if r.Method != http.MethodGet && r.URL.Query().Get("test") == "true" {
+				http.Error(w, "不支持此测试参数", http.StatusBadRequest)
+				return
+			}
 			if resource == "mcp-server" {
 				if mcp.store == nil {
 					writeAIError(w, holmes.ErrUnavailable)
@@ -160,15 +165,23 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			} else {
 				action, risk := "维护 AI 服务", "中"
 				switch r.URL.Query().Get("action") {
+				case "gateway":
+					action, risk = "维护模型网关、路由与密钥池", "高"
+				case "models":
+					action, risk = "维护第三方模型连接", "高"
 				case "update-binding":
 					action = "修改 AI 范围绑定"
 				case "delete-binding":
 					action, risk = "删除 AI 范围绑定", "高"
 				}
 				a.AuditChange(w, r, p.Subject, action, risk, resource, func(w http.ResponseWriter, r *http.Request) {
-					if r.URL.Query().Get("action") == "models" {
+					if op := r.URL.Query().Get("action"); op == "models" || op == "gateway" {
 						if managed == nil {
 							writeAIError(w, holmes.ErrUnavailable)
+							return
+						}
+						if op == "gateway" {
+							serveGatewayAdmin(w, r, managed.store.Path()+".ai-model-credentials.key")
 							return
 						}
 						serveModelRegistry(w, r, managed.store.Path()+".ai-model-credentials.key")

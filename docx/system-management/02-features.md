@@ -345,6 +345,20 @@ LDAP 连接配置分为常用连接参数、可折叠的用户与组搜索和证
 
 ## AI 服务管理
 
+<a id="ai-gateway-101"></a>
+
+### SM-F101 · 网关和部署确认接口
+
+- 管理员 `GET /api/v1/admin/ai-services?action=gateway` 返回 `version、items、config、internal、authorized、public、base、embedding、stats`。密钥仅返回标识、名称、权重、停用和冷却状态。
+- 同址 POST 使用 JSON，提交当前 `version` 与 `action`。`configure` 提交完整 `config`，含 `enabled、weighted、cooldown、cache、threshold、private、rules`。`private` 按范围选目标 ID。规则含 `id、name、priority、enabled、match、primary、backup`，后三项引用模型 ID。按优先级升序选择第一条启用的匹配项。
+- `key` 提交连接 `id`、可选 `keyId`、`name、weight、disabled`。新增或轮换使用 `apiKey`，编辑留空沿用原值。`probe-key/remove-key` 指定 `id、keyId`。`simulate` 接受 `id、sensitive、failure`，故障为留空、429、timeout 或 all，返回规则和预测结果。`probe` 指定 `id` 并实际测活，返回 `elapsed` 毫秒。版本失配返回 409。
+- `POST /api/v1/model-gateway/v1/chat/completions` 使用独立 Bearer 令牌，要求 `model` 为对应生效别名且 `messages` 非空。支持 JSON 和 SSE。未配置返回 404，鉴权失败 401，范围不匹配或策略拒绝 403，并发超限 429，无可用目标 503。拒绝浏览器 Origin 和查询串。失败响应不转发提供商正文。
+- `POST /api/v1/admin/ai-connectors?action=confirm-mcp` 要求 `id、version、applied=true`。写入人工确认并递增版本，配置变更及启停清除确认。技能与服务端预览不修改授权。
+
+[设计](design.md#ai-gateway-101) → [需求](00-prd.md#ai-gateway-101) → [SM-P101](01-pages.md#ai-gateway-101) → [SM-F101](02-features.md#ai-gateway-101) → [SM-US101](03-user-stories.md#ai-gateway-101) → [SM-T101](04-development-tasks.md#ai-gateway-101) → [SM-UT101](05-unit-test-cases.md#ai-gateway-101)
+
+### 接入与档位管理
+
 管理员可创建、修改和删除 Portal 范围绑定。部署绑定由部署配置维护。模型发现兼容 Holmes 0.48.0 的字符串编码数组，失败时保留已选数据范围。第三方连接测试通过只创建连接，需等目标 Holmes 回读别名后才能按该别名发布档位。
 
 **SM-F92 → SM-P92**。管理员接口 `/api/v1/admin/mcp-server` 管理启停、工具清单和令牌。公开协议端点 `/api/v1/mcp` 分别实现初始化、工具列表和受限只读调用。客户端继续使用 `/api/v1/admin/ai-connectors`，新增导出、测试、启用、停用和带版本的删除。令牌一次显示，列表无令牌或摘要。

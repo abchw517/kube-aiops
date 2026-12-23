@@ -34,6 +34,7 @@ type mcpTarget struct {
 }
 
 type aiConnector struct {
+	Confirmed   bool       `json:"confirmed,omitempty"`
 	Origin      string     `json:"origin,omitempty"`
 	Builtin     string     `json:"builtin,omitempty"`
 	Scopes      []mcpScope `json:"scopes,omitempty"`
@@ -355,7 +356,7 @@ func serveAIConnectors(w http.ResponseWriter, r *http.Request) {
 		adminhttp.WriteJSON(w, map[string]bool{"deleted": true})
 		return
 	}
-	if slices.Contains([]string{"read-mcp", "test-mcp", "enable-mcp", "disable-mcp", "delete-mcp"}, action) {
+	if slices.Contains([]string{"confirm-mcp", "read-mcp", "test-mcp", "enable-mcp", "disable-mcp", "delete-mcp"}, action) {
 		manageMCPClient(w, r, workspace, targets, action, input.ID, input.Version, input.Applied)
 		return
 	}
@@ -382,6 +383,7 @@ func serveAIConnectors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := input.aiConnector
+	d.Confirmed = false
 	if d.Origin != "" || d.Builtin != "" || len(d.Scopes) > 0 || d.Transport != "" || d.TokenEnv != "" {
 		http.Error(w, "请选择对应的 MCP 连接类型", 400)
 		return
@@ -496,7 +498,7 @@ func manageMCPClient(w http.ResponseWriter, r *http.Request, workspace *holmes.W
 		return
 	}
 	var target mcpTarget
-	if action != "disable-mcp" && !(action == "read-mcp" && entry.Data.Disabled) {
+	if action != "disable-mcp" && !((action == "read-mcp" || action == "confirm-mcp") && entry.Data.Disabled) {
 		target, err = configuredMCPClient(entry.Data, targets)
 		if err != nil {
 			http.Error(w, err.Error(), 409)
@@ -527,14 +529,21 @@ func manageMCPClient(w http.ResponseWriter, r *http.Request, workspace *holmes.W
 		entry.Data.Disabled = false
 	case "disable-mcp":
 		entry.Data.Disabled = true
-	case "read-mcp":
+	case "read-mcp", "confirm-mcp":
 		if !entry.Data.Disabled && (len(entry.Data.Tools) == 0 || slices.ContainsFunc(entry.Data.Tools, func(name string) bool { return !slices.Contains(target.Allowed, name) })) {
 			http.Error(w, "目标或工具授权已变更，请重新编辑", 409)
 			return
 		}
-		adminhttp.WriteJSON(w, map[string]any{"config": mcpClientConfig(id, entry.Data, target)})
-		return
+		if action == "read-mcp" {
+			adminhttp.WriteJSON(w, map[string]any{"config": mcpClientConfig(id, entry.Data, target)})
+			return
+		}
+		if !applied {
+			http.Error(w, "请先确认目标实例已应用此版本", 400)
+			return
+		}
 	}
+	entry.Data.Confirmed = action == "confirm-mcp"
 	if err := holmes.SaveEntry(ctx, workspace, "ai-connector", entry); err != nil {
 		writeAIError(w, err)
 		return
