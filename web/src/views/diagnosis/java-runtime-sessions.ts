@@ -167,10 +167,13 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
     <section class="panel java-session-target" data-session-detail aria-label="会话目标"></section>
     <p class="muted java-session-phase" data-session-phase role="status"></p>
     <p class="muted java-session-notice" role="status" data-session-notice></p>
-    <div class="java-session-grid">
-      <div class="java-session-main">
+    <nav class="java-pane-tabs" aria-label="会话诊断功能">
+      ${["Arthas 控制窗口","诊断模板","堆快照","证据与 AI"].map((name,i)=>`<button type="button" data-pane="${i}" aria-pressed="${i===0}">${name}</button>`).join("")}
+    </nav>
+    <div data-pane-content="0">${renderJavaConsole()}</div>
+    <div data-pane-content="1" hidden>
+      <p class="muted" data-no-template>当前会话或账号不可执行诊断模板。</p>
         <section class="panel java-session-card" data-session-tools hidden></section>
-        ${renderHeapWorkspace()}
         <section class="panel java-session-card" data-session-result hidden>
           <h3>执行结果</h3>
           <div class="java-runtime-tabs" role="group" aria-label="结果视图">
@@ -180,7 +183,9 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
           <div data-session-summary></div>
           <pre data-session-output tabindex="0" hidden></pre>
         </section>
-      </div>
+    </div>
+    <div data-pane-content="2" hidden>${renderHeapWorkspace()}<p class="muted" data-heap-empty>暂时无法读取堆快照。</p></div>
+    <div data-pane-content="3" hidden>
       <section class="panel java-session-card" data-session-evidence hidden aria-label="证据与 AI">
         <div class="java-session-heading"><div><h3>证据与 AI</h3><p class="muted" data-evidence-count aria-live="polite"></p></div><div class="java-row-actions">
           <button class="button secondary" type="button" data-session-action="evidence">刷新</button>
@@ -193,7 +198,6 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
         <div data-session-investigation aria-live="polite"></div>
       </section>
     </div>
-    ${renderJavaConsole()}
   </section>`;
 }
 
@@ -227,8 +231,8 @@ function detailMarkup(status: JavaRuntimeSessionStatus): string {
   const cleanup = s.state === "STOPPING" ? "<p>正在确认 Arthas 已退出。清理期间该目标会保留会话占用。</p>" : "";
   const errorHint = s.errorCode ? errorLabels[s.errorCode] ?? "会话状态发生变化。" : "";
   return `<div class="java-session-heading"><div><span class="status-pill ${s.state === "ACTIVE" ? "success" : s.state === "FAILED" ? "danger" : ""}"><strong>${javaSessionLabels[s.state]}</strong></span>
-    <h2>${escapeHtml(s.target.pod)} / ${escapeHtml(s.target.container)}</h2></div><div class="java-session-actions">${candidates}${end}</div></div>
-    <p class="muted">任务 <code>${escapeHtml(s.id)}</code> · ${escapeHtml(s.target.cluster)} / ${escapeHtml(s.target.namespace)} · 到期 ${javaSessionDate(s.expiresAt)}${s.ttlPolicy ? ` · ${s.ttlPolicy.minutes} 分钟 · ${escapeHtml(javaSessionTTLLabel(s.ttlPolicy))}` : ""}</p>
+    <span class="java-target-meta">集群 <b>${escapeHtml(s.target.cluster)}</b>　命名空间 <b>${escapeHtml(s.target.namespace)}</b>　Pod <b>${escapeHtml(s.target.pod)}</b>　容器 <b>${escapeHtml(s.target.container)}</b></span></div><div class="java-session-actions">${candidates}<time data-remaining></time>${end}</div></div>
+    <p class="muted">任务 <code>${escapeHtml(s.id)}</code> · 到期 ${javaSessionDate(s.expiresAt)}${s.ttlPolicy ? ` · ${s.ttlPolicy.minutes} 分钟 · ${escapeHtml(javaSessionTTLLabel(s.ttlPolicy))}` : ""}</p>
     ${s.debugImage ? `<details class="java-session-image"><summary>启动镜像 · ${s.debugImage.revision ? `v${s.debugImage.revision}` : "部署默认"}</summary><code>${escapeHtml(s.debugImage.image)}</code></details>` : ""}
     ${s.approvalId ? `<p>审批单 <code>${escapeHtml(s.approvalId)}</code></p>` : ""}
     ${errorHint ? `<p>${escapeHtml(errorHint)} <code>${escapeHtml(s.errorCode ?? "")}</code></p>` : ""}${cleanup}`;
@@ -324,6 +328,12 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
   if (discovery) { bindCreation(root, panel, discovery); return; }
   if (!initialSessionID) return;
   const selectedID = initialSessionID;
+  for (const button of panel.querySelectorAll<HTMLButtonElement>("[data-pane]")) {
+    button.onclick = () => {
+      for (const tab of panel.querySelectorAll("[data-pane]")) tab.setAttribute("aria-pressed", String(tab === button));
+      for (const pane of panel.querySelectorAll<HTMLElement>("[data-pane-content]")) pane.hidden = pane.dataset.paneContent !== button.dataset.pane;
+    };
+  }
   void bindHeapWorkspace(panel, selectedID);
   const { apiClient } = await import("../../api/client.ts");
   const notice = panel.querySelector<HTMLElement>("[data-session-notice]");
@@ -344,6 +354,16 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
   if (!notice || !phase || !detail || !tools || !resultPanel || !summary || !output || !count || !selectAll || !limitHint || !evidencePanel || !evidenceList || !investigateButton || !exportButton || !investigation) return;
 
   let latest: JavaRuntimeSessionStatus | undefined;
+  const clock = () => {
+    const time = detail.querySelector("time[data-remaining]");
+    if (!time || !latest || terminal.has(latest.session.state)) return;
+    const seconds = Math.max(0, Math.ceil((Date.parse(latest.session.expiresAt) - Date.now()) / 1000));
+    if (Number.isFinite(seconds)) time.textContent = seconds ? `剩余 ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}` : "已到期";
+  };
+  const tick = window.setInterval(() => {
+    if (!panel.isConnected || (latest && terminal.has(latest.session.state))) window.clearInterval(tick);
+    else clock();
+  }, 1000);
   let actionPending = false;
   let evidence: JavaRuntimeEvidence[] = [];
   let evidenceRequest = 0;
@@ -394,6 +414,7 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
         if (permissionChanged && investigation) investigation.replaceChildren();
         if (firstStatus || permissionChanged) void refreshEvidence();
         detail.innerHTML = detailMarkup(status);
+        clock();
         const pid = detail.querySelector<HTMLSelectElement>("[data-session-pid]");
         if (priorPID && pid && [...pid.options].some(option => option.value === priorPID)) pid.value = priorPID;
         if (tools) {
@@ -422,6 +443,8 @@ export async function bindJavaRuntimeSessions(root: HTMLElement, discovery?: Jav
         evidenceRequest += 1;
         evidenceLoading = false;
         detail.replaceChildren();
+        for (const dialog of panel.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
+        for (const pane of panel.querySelectorAll("[data-pane-content], .java-pane-tabs")) pane.remove();
         tools?.replaceChildren();
         if (tools) tools.hidden = true;
         if (resultPanel) resultPanel.hidden = true;

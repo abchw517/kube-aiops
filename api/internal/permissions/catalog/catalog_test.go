@@ -32,7 +32,7 @@ func TestCatalogModulesAndPrototypeUseSameOperations(t *testing.T) {
 	for _, row := range data.Rows {
 		for _, p := range row.Points {
 			if data.Modules[row.Module] == "" || !strings.HasPrefix(p.Code, row.Module+".") ||
-				!slices.Contains([]string{"C", "D", "U", "R"}, p.Action) || !strings.HasPrefix(p.Path, "/api/v1/") {
+				!slices.Contains([]string{"C", "D", "U", "R"}, p.Action) || (!strings.HasPrefix(p.Path, "/api/v1/") && !(p.Code == APIDocsRead && p.Path == "/apidox" && p.Method == "GET")) {
 				t.Fatalf("invalid permission: %+v", p)
 			}
 		}

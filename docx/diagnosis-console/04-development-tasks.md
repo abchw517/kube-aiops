@@ -450,6 +450,8 @@ Portal 增加独立的范围会话策略接口，使用 SQLite 保持修订号�
 
 ## JVM 堆快照与 Arthas 控制窗口
 
+`java-runtime-sessions.ts` 组织页签，`java-console.ts` 分离生效名单、草稿和历史。`java_heap.go` 从登录身份取修改人，`java_console_policy.go` 校验并保存修订。接口修改后更新 OpenAPI 和生成客户端。
+
 接入会话执行锁和认证代理，加入 HPROF 读取助手、SQLite 元数据、授权与审计、生成与流式下载 API。更新 OpenAPI 客户端、会话和运行策略页面。上线前构建并发布新 Arthas 调试镜像。
 
 DC-T42 · 在 javaruntime/console_policy.go 定义名称解析与优先级，在 identitystore 保存范围和修订号，portal 负责授权及操作记录。同步 OpenAPI、权限目录、java-console.ts、java-console-rules.ts 和会话布局。以 DC-UT42 验证直接请求、前端一致性及版本冲突。

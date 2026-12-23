@@ -15,9 +15,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
+	"github.com/abchw517/kube-aiops/api/internal/identitystore"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/catalog"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
@@ -307,11 +309,42 @@ func (a javaSessionRoutes) console(w http.ResponseWriter, r *http.Request, p ide
 	}
 }
 
+func (a javaSessionRoutes) consoleVersions(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	s, ok := a.load(w, r, p, catalog.JavaSessionRead)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	var before int64
+	var err error
+	if query.Has("before") {
+		before, err = strconv.ParseInt(query.Get("before"), 10, 64)
+	}
+	search := strings.TrimSpace(query.Get("search"))
+	if err != nil || before < 0 || utf8.RuneCountInString(search) > 160 {
+		respondJavaSessionError(w, javaruntime.ErrConsolePolicy)
+		return
+	}
+	items, err := a.store.ConsoleVersions(r.Context(), s.Target.Cluster, s.Target.Namespace, search, before)
+	if err != nil {
+		respondJavaSessionError(w, err)
+		return
+	}
+	result := map[string]any{"items": items}
+	if len(items) > 20 {
+		result["items"] = items[:20]
+		result["before"] = items[19].Revision
+	}
+	adminhttp.WriteJSON(w, result)
+}
+
 func (a javaSessionRoutes) saveConsolePolicy(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var req struct {
-		Blacklist []string `json:"blacklist"`
-		Whitelist []string `json:"whitelist"`
-		Revision  *int64   `json:"revision"`
+		Blacklist      []string `json:"blacklist"`
+		Whitelist      []string `json:"whitelist"`
+		Revision       *int64   `json:"revision"`
+		Reason         string   `json:"reason"`
+		SourceRevision *int64   `json:"sourceRevision"`
 	}
 	if !decodeJavaSession(w, r, &req) {
 		return
@@ -319,19 +352,29 @@ func (a javaSessionRoutes) saveConsolePolicy(w http.ResponseWriter, r *http.Requ
 	if _, ok := a.load(w, r, p, catalog.JavaSessionRead); !ok {
 		return
 	}
-	if req.Revision == nil {
+	if req.Revision == nil || *req.Revision < 0 || (req.SourceRevision != nil && (req.Blacklist != nil || req.Whitelist != nil)) {
 		respondJavaSessionError(w, javaruntime.ErrConsolePolicy)
 		return
 	}
-	next, err := (javaruntime.ConsolePolicy{Blacklist: req.Blacklist, Whitelist: req.Whitelist, Revision: *req.Revision}).Normalize()
-	if err != nil {
-		respondJavaSessionError(w, err)
-		return
-	}
+	next := javaruntime.ConsolePolicy{Blacklist: req.Blacklist, Whitelist: req.Whitelist, Revision: *req.Revision}
 	var saved javaruntime.ConsolePolicy
-	summary := fmt.Sprintf("v%d → v%d 黑名单 %v 白名单 %v", next.Revision, next.Revision+1, next.Blacklist, next.Whitelist)
+	summary := fmt.Sprintf("v%d → v%d", next.Revision, next.Revision+1)
+	if req.SourceRevision != nil {
+		summary += fmt.Sprintf(" 回滚至 v%d", *req.SourceRevision)
+	} else {
+		normalized, err := next.Normalize()
+		if err != nil {
+			respondJavaSessionError(w, err)
+			return
+		}
+		next = normalized
+		summary += fmt.Sprintf(" 黑名单 %v 白名单 %v", next.Blacklist, next.Whitelist)
+	}
 	if a.withOperation(w, r, p, catalog.JavaConsolePolicyManage, "修改控制窗口命令策略", summary, 0, func(s javaruntime.Session) (string, error) {
-		saved, err = a.store.SaveJavaConsolePolicy(r.Context(), s.Target.Cluster, s.Target.Namespace, next)
+		var err error
+		saved, err = a.store.SaveJavaConsolePolicy(r.Context(), s.Target.Cluster, s.Target.Namespace, identitystore.ConsoleVersion{
+			ConsolePolicy: next, Actor: p.Subject, Reason: req.Reason, SourceRevision: req.SourceRevision,
+		})
 		if err != nil {
 			return "失败", err
 		}

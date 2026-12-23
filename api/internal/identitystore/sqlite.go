@@ -360,6 +360,15 @@ func Open(path string) (*Store, error) {
             cluster TEXT NOT NULL, namespace TEXT NOT NULL, blacklist TEXT NOT NULL, whitelist TEXT NOT NULL,
             revision INTEGER NOT NULL CHECK(revision > 0), PRIMARY KEY(cluster,namespace)
         );
+        CREATE TABLE IF NOT EXISTS java_console_policy_versions (
+            cluster TEXT NOT NULL, namespace TEXT NOT NULL, revision INTEGER NOT NULL,
+            blacklist TEXT NOT NULL, whitelist TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL,
+            changed_at TEXT NOT NULL, source_revision INTEGER,
+            PRIMARY KEY(cluster, namespace, revision)
+        );
+        INSERT OR IGNORE INTO java_console_policy_versions
+            SELECT cluster, namespace, revision, blacklist, whitelist, '', '升级前的生效策略', '', NULL
+            FROM java_console_policies;
         CREATE TABLE IF NOT EXISTS java_heap_paths (
             cluster TEXT NOT NULL, namespace TEXT NOT NULL, path TEXT NOT NULL, revision INTEGER NOT NULL,
             PRIMARY KEY(cluster,namespace)

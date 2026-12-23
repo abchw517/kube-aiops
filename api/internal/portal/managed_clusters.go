@@ -52,6 +52,7 @@ type managedCluster struct {
 }
 
 type onboarding struct {
+	apiDocsEnabled          bool
 	runDiagnostics          func(context.Context)
 	javaRuntime             *javaruntime.Orchestrator
 	javaRuntimeClientConfig kubernetes.Config

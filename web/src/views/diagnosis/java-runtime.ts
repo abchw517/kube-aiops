@@ -272,7 +272,7 @@ const copy = {
   history: ["", "诊断任务", "查看既有诊断任务、失败原因和已保存的证据。"],
   policy: ["", "运行策略", "查看当前范围的发现、执行和调查能力。策略设置影响新会话。"],
   operations: ["", "JVM 操作记录", "按范围查看操作人、目标 JVM、执行命令和结果。"],
-  workbench: ["", "会话诊断", "跟踪会话状态，执行诊断模板并查看证据。"],
+  workbench: ["", "会话诊断", "Arthas 工作台 / 诊断任务"],
 };
 
 function scopedLink(page: JavaRuntimePage, view: "overview" | "instances" | "history" | "policy" | "rules" | "operations", cursor?: string, filter?: string): string {

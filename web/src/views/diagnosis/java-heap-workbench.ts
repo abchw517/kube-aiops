@@ -161,7 +161,7 @@ export async function bindHeapWorkspace(root: HTMLElement, id: string): Promise<
     const { session } = await apiClient.getJavaRuntimeSessionStatus({ id });
     const { cluster, namespace, pod, container } = session.target;
     policy.href = `${javaRuntimePaths.policy}?${new URLSearchParams({ cluster, namespace, tab: "heap" })}`;
-    consoleUI.target(cluster, namespace, pod, container);
+    consoleUI.target(cluster, namespace);
     target.textContent = `${cluster} / ${namespace} · ${pod} / ${container}`;
   } catch {
     // The session view already reports status failures.

@@ -34,6 +34,7 @@ const deref = node => {
 };
 
 function category(path, module) {
+  if (path === "/apidox") return "系统管理";
   if (path.startsWith("/api/v1/diagnostics/java")) return "Arthas 工作台";
   if (path.startsWith("/api/v1/diagnostics/incidents")) return "故障事件与 RCA";
   if (path.startsWith("/api/v1/diagnostics/")) return "诊断与可观测性";
@@ -326,3 +327,30 @@ for (const button of document.querySelectorAll("[data-mode]")) {
     byId("detail").replaceChildren(create("p", "文档不可用。", "muted"));
   }
 })();
+
+// A separate documentation tab must not keep displaying a revoked session.
+if (!byId("offline-data") && (location.protocol === "https:" || location.protocol === "http:")) {
+  if (typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel("portal-session");
+    channel.onmessage = event => {
+      if (event.data === "logout") {
+        document.body.replaceChildren();
+        location.replace("/");
+      }
+    };
+  }
+  const checkAccess = async () => {
+    if (document.hidden) return;
+    try {
+      const response = await fetch("/apidox/catalog.json", {method: "HEAD", cache: "no-store", credentials: "same-origin"});
+      if (response.ok) return;
+    } catch {
+      // Do not keep the explorer visible when authentication cannot be verified.
+    }
+    document.body.replaceChildren();
+    location.replace("/apidox");
+  };
+  window.addEventListener("pageshow", event => { if (event.persisted) void checkAccess(); });
+  document.addEventListener("visibilitychange", checkAccess);
+  window.setInterval(checkAccess, 60000);
+}

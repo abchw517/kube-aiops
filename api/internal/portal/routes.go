@@ -72,6 +72,7 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			w.Header().Set("Cache-Control", "no-store")
 			read := func(resource string) bool { return canEnterAdmin(a, r, p, resource) }
 			status := map[string]any{"admin": admin, "permissionCatalog": read("permission-catalog"), "auditRead": read("operations"), "mustChangePassword": permissions.MustChangePassword(p), "canChangePassword": permissions.CanChangePassword(p), "superAdministrator": p.Subject == "local:admin" && p.Provider == permissions.AdminProvider}
+			status["apiDocsRead"] = managed != nil && managed.apiDocsEnabled && canReadDocs(a, r, p)
 			syncActions := []string{"knowledge.source.check", "knowledge.source.register", "knowledge.source.disable", "knowledge.credential.status", "knowledge.credential.bind", "knowledge.credential.rotate", "knowledge.sync.run", "knowledge.sync.runs", "knowledge.schedule.save", "knowledge.schedule.read"}
 			wikiGrants := a.NavigationGrants(r.Context(), p, append(syncActions, "knowledge.sync.run-read", "knowledge.sync.retry", "knowledge.candidate.create", "knowledge.candidate.list", "knowledge.governance.list", "knowledge.candidate.import"))
 			status["wikiDraft"] = wikiGrants["knowledge.candidate.create"]

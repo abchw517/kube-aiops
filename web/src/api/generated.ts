@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 36e101a5 67d1d936 27d559e6 42df2213 8e9bde5a f6155df0 e7c0b121 c127ef0a
+// Contract source SHA-256 groups: 0767d724 64bbc912 8411e03f 66c9d92f ff2d806b 1ba0808d e8c8ae7f 1ffaa6e3
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -73,6 +73,29 @@ export interface JavaConsolePolicy {
   "blacklist": Array<string>;
   "whitelist": Array<string>;
   "revision": number;
+}
+
+export interface JavaConsoleChange {
+  "revision": number;
+  "reason": string;
+  "sourceRevision"?: number;
+  "blacklist"?: Array<string>;
+  "whitelist"?: Array<string>;
+}
+
+export interface JavaConsoleVersion {
+  "revision": number;
+  "blacklist": Array<string>;
+  "whitelist": Array<string>;
+  "actor": string;
+  "reason": string;
+  "changedAt": string;
+  "sourceRevision"?: number;
+}
+
+export interface JavaConsoleVersions {
+  "items": Array<JavaConsoleVersion>;
+  "before"?: number;
 }
 
 export interface JavaConsoleInput {
@@ -1826,9 +1849,15 @@ export interface CreateJavaHeapParams {
   "body": JavaHeapCreate;
 }
 
+export interface ListJavaConsoleVersionsParams {
+  "id": string;
+  "before"?: number;
+  "search"?: string;
+}
+
 export interface SaveJavaConsolePolicyParams {
   "id": string;
-  "body": JavaConsolePolicy;
+  "body": JavaConsoleChange;
 }
 
 export interface RunJavaConsoleParams {
@@ -2663,6 +2692,16 @@ export class KubeAIOpsApiClient {
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
     return this.request<JavaHeap>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async listJavaConsoleVersions(params: ListJavaConsoleVersionsParams): Promise<JavaConsoleVersions> {
+    let path = `/api/v1/diagnostics/java/sessions/${encodeURIComponent(String(params["id"]))}/console-policy`;
+    const query = new URLSearchParams();
+    if (params["before"] !== undefined) query.set("before", String(params["before"]));
+    if (params["search"] !== undefined) query.set("search", String(params["search"]));
+    const queryString = query.toString();
+    if (queryString) path += `?${queryString}`;
+    return this.request<JavaConsoleVersions>(path);
   }
 
   async saveJavaConsolePolicy(params: SaveJavaConsolePolicyParams): Promise<JavaConsolePolicy> {

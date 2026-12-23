@@ -63,7 +63,7 @@ try {
     }
     throw new Error(`Condition did not become true: ${expression}\n${await evaluate("document.body.innerText")}`);
   }
-  await send("Page.navigate", { url: `${process.argv[2]}/#/diagnostics?source=alertmanager` });
+  await send("Page.navigate", { url: `${process.argv[2]}/apidox` });
   await until("Boolean(document.querySelector('[data-login]'))");
   await evaluate(`(() => {
     const form = document.querySelector('[data-login]');
@@ -71,6 +71,11 @@ try {
     form.elements.password.value = ${JSON.stringify(process.env.JAVA_RUNTIME_BROWSER_PASSWORD)};
     form.requestSubmit();
   })()`);
+  await until("location.pathname === '/apidox' && document.querySelector('#description')?.textContent.includes('OpenAPI')");
+  assert.equal(await evaluate("document.querySelector('.downloads a').getAttribute('href')"),"/apidox/openapi.yaml");
+  await send("Page.navigate", { url: `${process.argv[2]}/#/diagnostics?source=alertmanager` });
+  await until("Boolean(document.querySelector('.topbar a[href=\"/apidox\"]'))");
+  console.log("PASS /apidox → Web login → authorized explorer and console link");
   await until("[...document.querySelectorAll('[data-recent-record]')].some(row => row.textContent.includes('JvmEvidenceLab'))");
   await evaluate("[...document.querySelectorAll('[data-recent-record]')].find(row => row.textContent.includes('JvmEvidenceLab')).click()");
   await until("Boolean(document.querySelector('[data-workbench=java-check]'))");
@@ -84,21 +89,25 @@ try {
     document.querySelector('[data-session-action=select]').click()`);
   await until("Boolean(document.querySelector('[data-session-action=command]'))");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await evaluate("document.querySelector('[data-pane=\"1\"]').click()");
   await evaluate("document.querySelector('[data-session-action=command]').click()");
   await until("document.querySelector('[data-session-output]')?.textContent.includes('JVM lab sample')");
   await until("Boolean(document.querySelector('[data-session-evidence-list] summary'))");
+  await evaluate("document.querySelector('[data-pane=\"3\"]').click()");
   await evaluate("document.querySelector('[data-session-evidence-list] summary').click()");
   await until("document.querySelector('[data-session-evidence-list]').innerText.includes('当前线程数')");
   assert.equal(await evaluate("document.querySelector('[data-session-evidence-list]').textContent.includes('discard-this-value')"), false);
   assert.equal(await evaluate("Boolean(document.querySelector('[data-session-output] script') || window.badOutput)"), false);
+  await evaluate("document.querySelector('[data-pane=\"0\"]').click()");
   await until("document.querySelector('#jc-run')?.disabled === false");
-  await evaluate("document.querySelector('#jc-all').click(); document.querySelector('#jc-save').click()");
+  await evaluate("document.querySelector('#jc-edit').click(); document.querySelector('#jc-all').click(); document.querySelector('#jc-note').value='回归验证'; document.querySelector('#jc-save').click();document.querySelector('#jc-commit').click()");
   await until("document.querySelector('#jc-summary').textContent.includes('全部禁止') && document.querySelector('#jc-run').disabled");
   await evaluate(`(() => {
+    document.querySelector("#jc-edit").click();
     const input = document.querySelector("#jc-white");
     input.value = "thread";
     input.dispatchEvent(new Event("input"));
-    document.querySelector("#jc-save").click();
+    document.querySelector("#jc-note").value="回归验证"; document.querySelector("#jc-save").click();document.querySelector("#jc-commit").click();
   })()`);
   await until("document.querySelector('#jc-summary').textContent.includes('仅放行白名单')");
   await evaluate(`(() => {
@@ -108,8 +117,14 @@ try {
     document.querySelector("#jc-run").click();
   })()`);
   await until("document.querySelector('#jc-out').textContent.includes('thread console fixture') && document.querySelector('#jc-status').textContent.includes('白名单')");
-  await evaluate("document.querySelector('#jc-reset').click(); document.querySelector('#jc-save').click()");
+  await evaluate("document.querySelector('#jc-edit').click(); document.querySelector('#jc-reset').click(); document.querySelector('#jc-note').value='回归验证'; document.querySelector('#jc-save').click();document.querySelector('#jc-commit').click()");
   await until("document.querySelector('#jc-summary').textContent.includes('全部放行')");
+  await evaluate("document.querySelector('#jc-versions').click()");
+  await until("document.querySelector('#jc-rows').textContent.includes('回归验证')");
+  await evaluate("document.querySelector('#jc-filter').value='thread';document.querySelector('#jc-filter').dispatchEvent(new Event('input'))");
+  await until("document.querySelector('#jc-rows .jc-entry') && !document.querySelector('#jc-rows').textContent.includes('当前生效')");
+  await evaluate("document.querySelector('#jc-rows .jc-entry').click(); document.querySelector('#jc-rollbackNote').value='测试回滚';document.querySelector('#jc-commit').click()");
+  await until("document.querySelector('#jc-summary').textContent.includes('仅放行白名单') && document.querySelector('#jc-recent').textContent.includes('测试回滚')");
   console.log("PASS Browser → Portal API → SQLite console policy and authenticated fixture transport");
   await evaluate("window.confirm = () => true; document.querySelector('[data-session-action=end]').click()");
   await until("document.querySelector('[data-session-detail] strong')?.textContent === '已停止'");
@@ -121,6 +136,7 @@ try {
   await until("Boolean(document.querySelector('[data-java-task-drawer][open] [data-java-task-info] a'))");
   await evaluate("document.querySelector('[data-java-task-drawer] [data-java-task-info] a').click()");
   await until("Boolean(document.querySelector('[data-session-evidence-list] summary'))");
+  await evaluate("document.querySelector('[data-pane=\"3\"]').click()");
   await evaluate("document.querySelector('[data-session-evidence-list] summary').click()");
   await until("document.querySelector('[data-session-evidence-list]').innerText.includes('当前线程数')");
   assert.equal(await evaluate("document.querySelector('[data-session-output]').hidden"), true);

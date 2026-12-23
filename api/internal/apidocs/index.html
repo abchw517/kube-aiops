@@ -28,7 +28,7 @@
         <p>登录入口 <code>POST /api/v1/auth/login</code>（JSON 字段 provider、username、password，成功 204）；退出入口 <code>POST /api/v1/auth/logout</code>。入口要求匹配平台配置的 Origin。请保护凭据及会话 Cookie。</p>
         <p>DiagnosticIngress 等 Bearer 接口须使用对应服务签发的凭据。MCP 的协议入口为 <code>/api/v1/mcp</code>，启用及授权由平台 MCP 服务端配置控制。</p>
         <p>健康检查 <code>/healthz</code>、<code>/readyz</code> 仅通过 API Service 访问，示例使用本地 8080 端口，可通过 <code>kubectl -n kube-aiops-system port-forward svc/kube-aiops-api 8080:8080</code> 连接。默认 Gateway 不暴露健康检查。</p>
-        <p>OpenAPI 是结构化契约，权限目录仅补充方法、路径、权限点和范围。实际可用性受部署、认证、业务范围和运行状态影响。历史 Findings 接口可能已退役。本页只读取文档文件，不提交业务 API 请求，也不收集任何 Token。文档启用时，能访问此地址的客户端均可读取静态契约；公网环境建议关闭或在 Gateway 限制访问。</p>
+        <p>OpenAPI 是结构化契约，权限目录仅补充方法、路径、权限点和范围。实际可用性受部署、认证、业务范围和运行状态影响。历史 Findings 接口可能已退役。本页只读取文档文件，不提交业务 API 请求，也不收集任何 Token。文档和下载均要求有效的 Web 登录会话和 system.apidox.read 查看权限。</p>
       </div>
     </details>
   </section>

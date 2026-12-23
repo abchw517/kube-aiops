@@ -130,10 +130,12 @@ V3.2 按当前代码统一故障、事件 RCA、拓扑与告警分页，并补�
 
 ## API 接口文档（/apidox）
 
+控制台顶栏在文档开启且用户有权时显示入口。浏览器只回跳固定的同源 `/apidox`。新窗口在重新可见时复核登录状态并监听退出事件。[会话及权限演练](../diagnosis-console/java-runtime-heap.html#/apidox)。
+
 [交互原型](apidox.html) · [部署与启停](../install-deployment.md#api-接口文档) · [OpenAPI 契约](../../api/openapi.yaml)
 
-独立于 Portal 导航的自托管接口检索页面，服务端从同一版本镜像嵌入 OpenAPI 3.1 契约及权限目录。以方法和路径合并、去重，完整结构来自契约，尚未建模的权限接口只展示索引，清晰区分文档来源，不推断请求或响应结构。契约和生成客户端沿用现有 contract gate。
+从 Portal 顶栏打开的自托管接口检索页面，服务端从同一版本镜像嵌入 OpenAPI 3.1 契约及权限目录。以方法和路径合并、去重，完整结构来自契约，尚未建模的权限接口只展示索引，清晰区分文档来源，不推断请求或响应结构。契约和生成客户端沿用现有 contract gate。
 
-Gateway 路径前缀 `/apidox` 指向 API Service；默认启用，Deployment 的 `API_DOCS_ENABLED: "false"` 使该路径及所有资源返回 404。设置无效值时启动失败，避免误开启。启停独立于业务认证、授权与健康检查。启用时静态文档不要求 Portal 会话，不包含租户数据、凭据或实际接口响应；公网入口应由 Gateway 限制访问或关闭文档。
+Gateway 路径前缀 `/apidox` 指向 API Service；默认启用，Deployment 的 `API_DOCS_ENABLED: "false"` 使该路径及所有资源返回 404。设置无效值时启动失败，避免误开启。启停独立于业务认证、授权与健康检查。启用时文档要求有效 Portal 会话与 `system.apidox.read`，不包含租户数据、凭据或实际接口响应；公网入口应由 Gateway 限制访问或关闭文档。
 
 交互：路径、操作名、权限码搜索；HTTP 方法和文档来源筛选；参数、请求/响应 Schema、鉴权、权限范围、cURL 示例、YAML/JSON 下载。禁止在页面中录入真实凭据或直接执行业务请求。离线原型使用镜像同源构建快照，示例域名不发起调用。健康检查文档仅用于访问内部 API Service。

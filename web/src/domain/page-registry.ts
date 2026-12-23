@@ -73,6 +73,7 @@ export const portalPages: PageRegistry = {
   "diagnosis.java-image-global": {"id": "diagnosis.java-image-global", "label": "Arthas 镜像 · 全局默认", "order": 4, "parentId": "diagnosis.java-policy", "route": null},
   "diagnosis.finding-detail": {"id": "diagnosis.finding-detail", "label": "历史诊断", "order": 1, "parentId": "diagnosis.overview", "route": null},
   "resource.ownership": {"id": "resource.ownership", "label": "命名空间归属", "order": 1, "parentId": "resource.clusters", "route": null},
+  "system.apidox": {"id": "system.apidox", "label": "API 接口文档", "order": 5, "parentId": "group.system.identity", "route": null},
   "system.catalog": {"id": "system.catalog", "label": "权限目录", "order": 1, "parentId": "system.access", "route": "#/admin/access/catalog"},
   "system.password": {"id": "system.password", "label": "修改密码", "order": 4, "parentId": "group.system.identity", "route": "#/admin/password"}
 };
@@ -114,6 +115,7 @@ export const permissionPages: Readonly<Record<string, string>> = {
   "binding": "system.access",
   "ldap": "system.ldap",
   "catalog": "system.access",
+  "apidox": "system.apidox",
   "audit": "system.audit",
   "retention": "system.audit"
 };

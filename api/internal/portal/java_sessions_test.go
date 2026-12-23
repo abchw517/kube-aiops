@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
+	"github.com/abchw517/kube-aiops/api/internal/apidocs"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/incident"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/javaruntime"
 	"github.com/abchw517/kube-aiops/api/internal/holmes"
@@ -353,7 +354,11 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	mux.Handle("/internal/", wrapped)
 	webRoot := filepath.Join("..", "..", "..", "web")
 	mux.Handle("/", http.FileServer(http.Dir(filepath.Join(webRoot, "dist"))))
-	handler = mux
+	managed.apiDocsEnabled = true
+	handler, err = apidocs.Wrap(mux, true, docsAccess(bundle))
+	if err != nil {
+		t.Fatal(err)
+	}
 	server.StartTLS()
 
 	jar, _ := cookiejar.New(nil)
@@ -380,12 +385,19 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 
 	request(http.MethodGet, javaSessionsPath, "", origin, http.StatusUnauthorized)
+	request(http.MethodGet, "/apidox/openapi.json", "", origin, 401)
 	const password = "java-runtime-lab-admin-only"
 	request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"admin123"}`, origin, http.StatusNoContent)
 	request(http.MethodGet, javaSessionsPath, "", origin, http.StatusForbidden)
+	request(http.MethodGet, "/apidox", "", origin, 403)
 	request(http.MethodPost, "/api/v1/admin/password", `{"current":"admin123","password":"`+password+`"}`, origin, http.StatusNoContent)
 	request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"`+password+`"}`, origin, http.StatusNoContent)
 
+	request(http.MethodGet, "/apidox", "", origin, 200)
+	request(http.MethodGet, "/apidox/openapi.yaml", "", origin, 200)
+	request(http.MethodPost, "/api/v1/auth/logout", "", origin, 204)
+	request(http.MethodGet, "/apidox/catalog.json", "", origin, 401)
+	request(http.MethodPost, "/api/v1/auth/login", `{"provider":"local","username":"admin","password":"`+password+`"}`, origin, http.StatusNoContent)
 	target := javaruntime.Target{Cluster: "local", Namespace: "orders", Pod: "orders-0", PodUID: "pod-uid", Container: "app", ContainerID: "containerd://abcd1234abcd"}
 	seedJavaAlertLab(t, store, target)
 	if _, err := store.ExecContext(ctx, "INSERT INTO namespace_business(cluster,namespace,business) VALUES ('local','billing','orders')"); err != nil {
@@ -675,18 +687,22 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 	}
 	request(http.MethodPost, path+"/console", `{"command":"thread -n 12"}`, origin, 200)
 	request(http.MethodPost, path+"/console", `{"command":"thread -n 12; stop"}`, origin, 400)
-	request(http.MethodPost, consolePolicy, `{"blacklist":[],"whitelist":["ALL"],"revision":0}`, origin, 400)
-	request(http.MethodPost, consolePolicy, `{"blacklist":["ALL"],"whitelist":[],"revision":0}`, origin, 200)
-	request(http.MethodPost, consolePolicy, `{"blacklist":[],"whitelist":[],"revision":0}`, origin, 409)
+	request(http.MethodPost, consolePolicy, `{"reason":"test","blacklist":[],"whitelist":["ALL"],"revision":0}`, origin, 400)
+	request(http.MethodPost, consolePolicy, `{"reason":"test","blacklist":["ALL"],"whitelist":[],"revision":0}`, origin, 200)
+	request(http.MethodPost, consolePolicy, `{"reason":"test","blacklist":[],"whitelist":[],"revision":0}`, origin, 409)
 	if resp := request(http.MethodPost, path+"/console", `{"command":"memory"}`, origin, 403); !bytes.Contains(resp, []byte("CONSOLE_COMMAND_DENIED")) {
 		t.Fatalf("denial: %s", resp)
 	}
-	request(http.MethodPost, consolePolicy, `{"blacklist":["ALL","THREAD"],"whitelist":["thread"],"revision":1}`, origin, 200)
+	request(http.MethodPost, consolePolicy, `{"reason":"test","blacklist":["ALL","THREAD"],"whitelist":["thread"],"revision":1}`, origin, 200)
 	if resp := request(http.MethodPost, path+"/console", `{"command":"thread -n 12"}`, origin, 200); !bytes.Contains(resp, []byte("thread console fixture")) || !bytes.Contains(resp, []byte("whitelist")) {
 		t.Fatalf("whitelist: %s", resp)
 	}
 	request(http.MethodPost, path+"/console", `{"command":"heapdump /tmp/disallowed.hprof"}`, origin, 403)
-	request(http.MethodPost, consolePolicy, `{"blacklist":[],"whitelist":[],"revision":2}`, origin, 200)
+	request(http.MethodPost, consolePolicy, `{"revision":2,"sourceRevision":0,"reason":" "}`, origin, 400)
+	request(http.MethodPost, consolePolicy, `{"revision":2,"sourceRevision":0,"reason":"恢复默认"}`, origin, 200)
+	if resp := request(http.MethodGet, consolePolicy+"?search=恢复默认", "", origin, 200); !bytes.Contains(resp, []byte(`"actor":"local:admin"`)) || !bytes.Contains(resp, []byte(`"sourceRevision":0`)) || !bytes.Contains(resp, []byte(`"revision":3`)) {
+		t.Fatalf("version list: %s", resp)
+	}
 	request(http.MethodPost, path+"/console", `{"command":"memory"}`, origin, 200)
 	persisted, err := store.GetJavaRuntimeSession(ctx, s.ID, "local:admin")
 	if err != nil || !persisted.Authenticated || persisted.Executor == nil || persisted.Executor.Revision != 5 || persisted.Executor.Subject != "system:serviceaccount:diagnostics:runtime" {
@@ -848,6 +864,7 @@ func TestJavaRuntimeSessionPortal(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(http.MethodGet, javaSessionsPath+"/"+otherSession.ID, "", origin, http.StatusNotFound)
+	request(http.MethodGet, javaSessionsPath+"/"+otherSession.ID+"/console-policy", "", origin, http.StatusNotFound)
 	request(http.MethodPost, javaSessionsPath+"/"+otherSession.ID+"/console-policy", `{"blacklist":[],"whitelist":[],"revision":0}`, origin, http.StatusNotFound)
 	request(http.MethodGet, javaSessionsPath+"/"+otherSession.ID+"/evidence", "", origin, http.StatusNotFound)
 	request(http.MethodPost, javaSessionsPath+"/"+otherSession.ID+"/investigate", investigationBody, origin, http.StatusNotFound)

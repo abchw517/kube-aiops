@@ -3691,6 +3691,37 @@ paths:
         required: true
         schema:
           type: string
+    get:
+      tags:
+        - Incidents
+      operationId: listJavaConsoleVersions
+      summary: 查询当前集群与命名空间的命令策略版本
+      security:
+        - PortalSession: []
+      parameters:
+        - name: before
+          in: query
+          schema: {type: integer, minimum: 0}
+        - name: search
+          in: query
+          schema: {type: string, maxLength: 160}
+      responses:
+        '200':
+          description: 按版本倒序返回，每页最多 20 条
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JavaConsoleVersions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
     post:
       tags:
         - Incidents
@@ -3724,7 +3755,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/JavaConsolePolicy'
+              $ref: '#/components/schemas/JavaConsoleChange'
   /api/v1/diagnostics/java/sessions/{id}/console:
     parameters:
       - name: id
@@ -4222,6 +4253,37 @@ components:
         revision:
           type: integer
           minimum: 0
+    JavaConsoleChange:
+      type: object
+      additionalProperties: false
+      required: [revision, reason]
+      description: 编辑时提供完整黑白名单，回滚时仅传 sourceRevision、当前 revision 与原因
+      properties:
+        revision: {type: integer, minimum: 0}
+        reason: {type: string, minLength: 1, maxLength: 160}
+        sourceRevision: {type: integer, minimum: 0}
+        blacklist: {type: array, items: {type: string}}
+        whitelist: {type: array, items: {type: string}}
+    JavaConsoleVersion:
+      type: object
+      required: [revision, blacklist, whitelist, reason, actor, changedAt]
+      properties:
+        revision: {type: integer}
+        blacklist: {type: array, items: {type: string}}
+        whitelist: {type: array, items: {type: string}}
+        actor: {type: string}
+        reason: {type: string}
+        changedAt: {type: string, description: 初始和迁移版本为空}
+        sourceRevision: {type: integer}
+    JavaConsoleVersions:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JavaConsoleVersion'
+        before: {type: integer}
     JavaConsoleInput:
       type: object
       required:

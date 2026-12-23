@@ -5,6 +5,7 @@ import { pageIcon, portalIcon } from "./portal-icons.ts";
 
 interface PortalShellState extends PortalNavigationState {
   showLogout: boolean;
+  apiDocsRead?: boolean;
   contentOwnsHeading?: boolean;
 }
 
@@ -41,6 +42,7 @@ export function renderPortalShell(content: string, state: PortalShellState): str
       ${isRestricted ? "" : `<nav class="workspace-nav" aria-label="模块导航">${modules.map(({ href, label, active }) =>
         `<a href="${escapeHtml(href)}"${active ? ' aria-current="location"' : ""}>${escapeHtml(label)}</a>`).join("")}</nav>`}
       <div class="portal-actions">
+        ${state.apiDocsRead && !isRestricted ? `<a class="portal-docs" href="/apidox" target="_blank" rel="noopener" aria-label="API 接口文档" title="在新窗口打开 API 接口文档">${portalIcon("book")}<span>API 文档</span></a>` : ""}
         ${showSidebar ? tools() : ""}
         ${state.canChangePassword && !state.identityAdmin && !isRestricted && module !== "admin" ?
           '<a class="button secondary" href="#/admin/password">修改密码</a>' : ""}

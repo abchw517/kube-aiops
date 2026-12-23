@@ -1422,4 +1422,4 @@ kubectl -n kube-aiops-system set env deployment/kube-aiops-api API_DOCS_ENABLED=
 kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 ```
 
-启停不修改现有业务接口认证、权限或 Kubernetes RBAC，不影响健康检查。启用时，能访问文档地址的客户端可读取静态接口定义，不需要登录，故公网生产环境应关闭或通过 Gateway 限制文档访问范围。文档不收集真实凭据或发起业务请求。当前契约包含部分历史接口，未完整建模的接口以权限索引标记，实际运行可用性和鉴权以服务端实现为准。健康检查与指标路径不在外部 HTTPRoute 中；可经内部 API Service 访问。
+启停不修改现有业务接口认证、权限或 Kubernetes RBAC，不影响健康检查。启用后，使用与 Web 控制台同源的 HTTPS 地址并保留会话 Cookie。普通角色需在系统管理 → 权限管理授予平台全局权限 `system.apidox.read`。完成首登改密的管理员沿用平台权限。无有效会话时访问页面会跳转 Web 登录页，直接请求契约、目录、脚本或样式返回 401。已登录但未获授权返回 403。未配置平台身份服务的开发实例不提供匿名文档。升级时请同步更新前后端，清除代理上的旧缓存。文档不收集真实凭据或发起业务请求。当前契约包含部分历史接口，未完整建模的接口以权限索引标记，实际运行可用性和鉴权以服务端实现为准。健康检查与指标路径不在外部 HTTPRoute 中；可经内部 API Service 访问。

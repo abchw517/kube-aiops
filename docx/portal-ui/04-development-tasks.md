@@ -104,6 +104,8 @@ bindPagination(host, () => state, async (page, size) => {
 
 ## API 接口文档
 
+Portal 外框读取 `apiDocsRead` 决定入口可见性。服务端独立校验所有页面、静态资源、目录和契约。使用浏览器验证登录回跳与授权后的文档检索。
+
 - 配置：API_DOCS_ENABLED 默认 true、严格布尔解析、显式 Deployment env。
 - 服务端：嵌入契约、页面、样式和脚本，集中启停、限制方法及缓存，保留业务处理链。
 - Gateway：增加 /apidox 前缀路由；指标和健康检查仍不进入外部入口。
