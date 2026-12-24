@@ -2795,7 +2795,12 @@ async function assertJavaRuntimeWorkspace(cdp) {
   await click("[data-wizard-ack]");
   await click("[data-wizard-next]");
   await assertDOM(cdp, 'document.querySelector("[data-session-template]")?.value === "thread.top"', "Workbench did not retain first template");
+  const paneOrder = `[...document.querySelectorAll("[data-pane]")].map(tab => tab.textContent.trim()).join("|") === "诊断模板|堆快照|Arthas 控制窗口|证据与 AI" &&
+    document.querySelector('[data-pane="0"]')?.getAttribute("aria-pressed") === "true" &&
+    [...document.querySelectorAll("[data-pane-content]:not([hidden])")].map(pane => pane.dataset.paneContent).join("|") === "0"`;
+  await assertDOM(cdp, paneOrder, "Session tabs must place Arthas third and keep it selected on desktop");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await assertDOM(cdp, paneOrder, "Session tab order or default pane changed on mobile");
   await click("[data-pane='1']");
   await assertDOM(cdp, "document.documentElement.scrollWidth <= innerWidth", "Workbench overflows at 390 px");
   await run(`(() => {

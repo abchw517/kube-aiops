@@ -168,9 +168,8 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
     <p class="muted java-session-phase" data-session-phase role="status"></p>
     <p class="muted java-session-notice" role="status" data-session-notice></p>
     <nav class="java-pane-tabs" aria-label="会话诊断功能">
-      ${["Arthas 控制窗口","诊断模板","堆快照","证据与 AI"].map((name,i)=>`<button type="button" data-pane="${i}" aria-pressed="${i===0}">${name}</button>`).join("")}
+      ${[[1, "诊断模板"], [2, "堆快照"], [0, "Arthas 控制窗口"], [3, "证据与 AI"]].map(([id, name]) => `<button type="button" data-pane="${id}" aria-pressed="${id === 0}">${name}</button>`).join("")}
     </nav>
-    <div data-pane-content="0">${renderJavaConsole()}</div>
     <div data-pane-content="1" hidden>
       <p class="muted" data-no-template>当前会话或账号不可执行诊断模板。</p>
         <section class="panel java-session-card" data-session-tools hidden></section>
@@ -185,6 +184,7 @@ export function renderJavaRuntimeSessions(mode: "create" | "workbench"): string 
         </section>
     </div>
     <div data-pane-content="2" hidden>${renderHeapWorkspace()}<p class="muted" data-heap-empty>暂时无法读取堆快照。</p></div>
+    <div data-pane-content="0">${renderJavaConsole()}</div>
     <div data-pane-content="3" hidden>
       <section class="panel java-session-card" data-session-evidence hidden aria-label="证据与 AI">
         <div class="java-session-heading"><div><h3>证据与 AI</h3><p class="muted" data-evidence-count aria-live="polite"></p></div><div class="java-row-actions">

@@ -4,6 +4,18 @@ import test from "node:test";
 import { javaRuntimePaths, javaRuntimeView, javaWorkbenchLink } from "../src/domain/diagnostic-routes.ts";
 import { renderJavaRuntimePage } from "../src/views/diagnosis/java-runtime.ts";
 
+test("Java session workspace places Arthas third while retaining its initial selection", () => {
+  const html = renderJavaRuntimePage({ cluster: "local", namespace: "", limit: 50, view: "workbench", session: "a".repeat(32) });
+  const tabs = [...html.matchAll(/data-pane="(\d+)" aria-pressed="(true|false)">([^<]+)<\/button>/g)];
+  assert.deepEqual(tabs.map(([, id, , name]) => [id, name]), [
+    ["1", "诊断模板"], ["2", "堆快照"], ["0", "Arthas 控制窗口"], ["3", "证据与 AI"],
+  ]);
+  assert.deepEqual(tabs.filter(([, , pressed]) => pressed === "true").map(([, id]) => id), ["0"]);
+  const panes = [...html.matchAll(/data-pane-content="(\d+)"( hidden)?>/g)];
+  assert.deepEqual(panes.map(([, id]) => id), ["1", "2", "0", "3"]);
+  assert.deepEqual(panes.filter(([, , hidden]) => !hidden).map(([, id]) => id), ["0"]);
+});
+
 test("Java runtime page explains read-only discovery and empty state", () => {
   const html = renderJavaRuntimePage({ cluster: "local", namespace: "", limit: 50 });
   assert.match(html, /只执行只读查询/);
