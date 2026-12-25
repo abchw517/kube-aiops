@@ -58,7 +58,7 @@ func TestGatewayRoutingAndRedaction(t *testing.T) {
 			backup.Add(1)
 			if payload.Stream {
 				w.Header().Set("Content-Type", "text/event-stream")
-				io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n")
+				io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7}}\n\ndata: [DONE]\n\n")
 				return
 			}
 			io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
@@ -166,8 +166,12 @@ func TestGatewayRoutingAndRedaction(t *testing.T) {
 		t.Fatal("private traffic escaped")
 	}
 	send(token, "hello", false, 200)
+	prior := gatewayStats.snapshot().Tokens["backup"]
 	if out := send(token, "hello", true, 200); !strings.Contains(out, "[DONE]") || gatewayStats.snapshot().TTFT["backup"] < 1 {
 		t.Fatal("stream or TTFT missing")
+	}
+	if got := gatewayStats.snapshot().Tokens["backup"]; got.Prompt-prior.Prompt != 11 || got.Completion-prior.Completion != 7 || got.Measured-prior.Measured != 1 {
+		t.Fatal("stream usage", got, prior)
 	}
 	if got := gatewayStats.snapshot().Usage["first"]; got.Blocked < 4 || got.Fallback < 2 {
 		t.Fatal("per-alias counters", got)

@@ -89,10 +89,19 @@ func (s *Server) previewDecision(w http.ResponseWriter, r *http.Request, p ident
 		return err
 	}
 	var in struct {
-		EvidenceIDs []string `json:"evidenceIds"`
+		EvidenceIDs []string       `json:"evidenceIds"`
+		Rules       []DecisionRule `json:"rules"`
 	}
 	if !adminhttp.Decode(w, r, &in) || len(in.EvidenceIDs) == 0 || len(in.EvidenceIDs) > maxRCAEvidence {
 		return badInput
+	}
+	if in.Rules != nil {
+		if !fullScope(i.Scope) || s.require(ctx, p, PolicyWrite, i.Scope, false) != nil {
+			return ErrForbidden
+		}
+		if !validDecisionRules(in.Rules) {
+			return badInput
+		}
 	}
 	tx, err := s.Store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -113,6 +122,15 @@ func (s *Server) previewDecision(w http.ResponseWriter, r *http.Request, p ident
 		}
 		ev = append(ev, v)
 	}
-	adminhttp.WriteJSON(w, traceDecision(i, ev, now, 1, defaultRules()))
+	history, err := decisionHistory(ctx, tx, i, 1)
+	if err != nil {
+		return err
+	}
+	v := history[0]
+	if in.Rules != nil {
+		v.Version = 0
+		v.Rules = in.Rules
+	}
+	adminhttp.WriteJSON(w, traceDecision(i, ev, now, v.Version, v.Rules))
 	return nil
 }

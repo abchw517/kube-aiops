@@ -6,6 +6,12 @@ import (
 )
 
 const schema = `
+CREATE TABLE IF NOT EXISTS diagnostic_decision_version (
+ scope TEXT NOT NULL, version INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY(scope,version)
+);
+CREATE TABLE IF NOT EXISTS diagnostic_decision_run (
+ run_id TEXT PRIMARY KEY REFERENCES diagnostic_rca_run(id) ON DELETE CASCADE, body BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS diagnostic_incident (
 	number INTEGER PRIMARY KEY AUTOINCREMENT,
 	id TEXT NOT NULL UNIQUE,

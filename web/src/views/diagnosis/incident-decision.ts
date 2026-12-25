@@ -20,7 +20,7 @@ export function decisionView(
 					: "引用不可用";
 			})
 			.join("、");
-	return `<section class="decision-tree"><h3>故障诊断决策树 · v${trace.version}</h3>
+	return `<section class="decision-tree"><h3>故障诊断决策树 · ${trace.version ? `v${trace.version}` : "草稿试算"}</h3>
  <p>${formatTimestamp(trace.at)} · 同资源、近 30 分钟的现场证据。命中只提供排查线索，不增加候选得分。</p>
  <div class="decision-fork"><strong>证据快照<br>${ev.length} 条</strong><div>${trace.branches
 		.map(
@@ -57,7 +57,7 @@ export function bindPreview(
 		epoch++;
 		output.textContent = "";
 		button.disabled = false;
-	}
+	};
 	root.querySelector("[data-rca-start]")?.addEventListener("change", clear);
 	button.onclick = async () => {
 		const evidenceIds = Array.from(

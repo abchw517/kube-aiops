@@ -37,3 +37,66 @@ func TestDecisionPreviewScopeAndTrace(t *testing.T) {
 		t.Fatal("cross resource")
 	}
 }
+
+func TestDecisionVersionsAndIsolation(t *testing.T) {
+	f, i, _, task := comparisonFixture(t)
+	ctx := t.Context()
+	db := f.server.Store.db
+	if _, err := db.Exec("UPDATE diagnostic_incident SET business='shop' WHERE id=?", i.ID); err != nil {
+		t.Fatal(err)
+	}
+	i, err := f.server.Store.Get(ctx, i.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/incidents/" + i.ID + "/decision-tree"
+	get := func() DecisionCatalog {
+		return decoded[DecisionCatalog](t, f.request("GET", path, "admin", "", "", ""), 200)
+	}
+	v := get()
+	if !v.CanWrite || v.History[0].Version != 1 {
+		t.Fatal(v)
+	}
+	publish := func(actor string, version string, rules []DecisionRule, status int) {
+		t.Helper()
+		w := f.request("PATCH", path, actor, requestJSON(t, DecisionChange{Rules: rules, Reason: "调整阈值"}), "", version)
+		if w.Code != status {
+			t.Fatalf("got %d want %d %s", w.Code, status, w.Body.String())
+		}
+	}
+	rules := defaultRules()
+	rules[0].Title = "限流复核"
+	publish("viewer", `"1"`, rules, 403)
+	publish("admin", `"1"`, rules, 200)
+	publish("admin", `"1"`, rules, 412)
+	if get().History[0].Rules[0].Title != "限流复核" {
+		t.Fatal("publish lost")
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM diagnostic_decision_run WHERE run_id=?", task.ID); err == nil {
+		err = freezeDecision(ctx, tx, i, task.ID)
+	}
+	if err != nil {
+		tx.Rollback()
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	publish("admin", `"2"`, v.History[0].Rules, 200)
+	frozen, err := frozenDecision(ctx, db, task.ID)
+	if err != nil || frozen.Version != 2 || get().History[0].Version != 3 {
+		t.Fatal("version drift", err)
+	}
+	other := i
+	other.Scope.Namespace = "different"
+	h, err := decisionHistory(ctx, db, other, 1)
+	if err != nil || h[0].Version != 1 {
+		t.Fatal("cross namespace")
+	}
+	rules[0].Source = "shell"
+	publish("admin", `"3"`, rules, 400)
+}

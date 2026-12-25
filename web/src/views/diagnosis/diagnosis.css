@@ -590,3 +590,8 @@
 .decision-fork [data-hit=true] { border-color:#53ab90; }
 .decision-fork [data-hit=true] summary { color:#09634a; }
 @media(max-width:760px){.decision-fork {grid-template-columns: minmax(0,1fr); gap:8px;}}
+[data-rule-panel] summary {cursor:pointer;font-weight:650}
+[data-rule-panel] fieldset {margin:12px 0;padding:14px;min-width:0;border:1px solid #d4e6df;border-radius:12px}
+[data-rule-panel] [hidden]{display:none}
+[data-rule-panel] input,[data-rule-panel] select {max-width:100%;min-width:0}
+[data-rule-panel] label {display:grid;gap:5px;margin:6px 0}

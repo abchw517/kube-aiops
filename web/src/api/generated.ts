@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: bca13c25 56967b92 9b2bd7e5 3802f73a d07ab989 bb5fbf95 e5e8dbc5 9fadc654
+// Contract source SHA-256 groups: a14b4773 738691a7 478dcbc9 561f84b3 41e98e34 75a4b794 25bdce0c cb1df756
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -374,6 +374,7 @@ export interface RCAConclusion {
 
 export interface DecisionPreview {
   "evidenceIds": Array<string>;
+  "rules"?: Array<DecisionRule>;
 }
 
 export interface DecisionRule {
@@ -396,6 +397,24 @@ export interface DecisionTrace {
   "at": string;
   "excluded": Array<string>;
   "branches": Array<DecisionBranch>;
+}
+
+export interface DecisionCatalog {
+  "canWrite": boolean;
+  "history": Array<DecisionVersion>;
+}
+
+export interface DecisionVersion {
+  "version": number;
+  "actor": string;
+  "at"?: string;
+  "reason": string;
+  "rules": Array<DecisionRule>;
+}
+
+export interface DecisionChange {
+  "reason": string;
+  "rules": Array<DecisionRule>;
 }
 
 export interface RCAComparison {
@@ -1570,6 +1589,16 @@ export interface PreviewDecisionParams {
   "body": DecisionPreview;
 }
 
+export interface GetDecisionTreeParams {
+  "id": string;
+}
+
+export interface PublishDecisionTreeParams {
+  "id": string;
+  "If-Match": string;
+  "body": DecisionChange;
+}
+
 export interface UpdateRcaWorkflowParams {
   "id": string;
   "runId": string;
@@ -2213,6 +2242,19 @@ export class KubeAIOpsApiClient {
     const headers: Record<string, string> = {};
     headers["Content-Type"] = "application/json";
     return this.request<DecisionTrace>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getDecisionTree(params: GetDecisionTreeParams): Promise<DecisionCatalog> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/decision-tree`;
+    return this.request<DecisionCatalog>(path);
+  }
+
+  async publishDecisionTree(params: PublishDecisionTreeParams): Promise<DecisionVersion> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/decision-tree`;
+    const headers: Record<string, string> = {};
+    headers["If-Match"] = String(params["If-Match"]);
+    headers["Content-Type"] = "application/json";
+    return this.request<DecisionVersion>(path, { method: "PATCH", headers, body: JSON.stringify(params.body) });
   }
 
   async updateRcaWorkflow(params: UpdateRcaWorkflowParams): Promise<RCARevision> {

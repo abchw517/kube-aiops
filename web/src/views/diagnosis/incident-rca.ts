@@ -1,3 +1,4 @@
+import {bindDecisionEditor} from "./decision-editor.ts";
 import {bindPreview,previewButton} from "./incident-decision.ts";
 import { bindReleaseCheck } from "./release-check.ts";
 import { comparisonMarkup, integrationSlots, workflowInput } from "./incident-review.ts";
@@ -82,6 +83,7 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
   ${collect ? `<section class="panel incident-header"><div class="diagnostic-toolbar">
     <p data-rca-collect-status role="status">多候选分析需要现场证据，请先采集。</p>
     <button class="button secondary" type="button" data-rca-collect>采集证据</button></div></section>` : ""}
+  ${caps.read && !workspace.embedded ? `<details class="panel incident-header" data-rule-panel><summary>决策树编排与版本 · ${escapeHtml(detail.incident.resource?.kind)}</summary><div data-editor></div></details>` : ""}
   ${caps.run ? analysisForm(available, job, workspace.embedded, caps.compare) : ""}
   <section class="panel incident-header" data-rca-task aria-live="polite" ${job ? "" : "hidden"}>${taskMarkup(job, caps, hash, detail, workspace.embedded)}</section>
   ${integrationSlots(detail.extensions)}
@@ -174,6 +176,7 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
   const client = workspace.client ?? apiClient;
   const region = root.querySelector<HTMLElement>("[data-rca-task]");
   if (!region) return;
+  bindDecisionEditor(root,id,client,page.available,evidence=>incidentSubview(id,"",hash,{evidence}));
   bindPreview(root,id,client,page.available,evidence=>incidentSubview(id,"",hash,{evidence}),!!workspace.embedded);
   let job = page.job;
   const render = (value: RCATask) => {

@@ -1,0 +1,186 @@
+package incident
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
+	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
+)
+
+type DecisionVersion struct {
+	Version int64          `json:"version"`
+	Rules   []DecisionRule `json:"rules"`
+	Actor   string         `json:"actor"`
+	At      *time.Time     `json:"at,omitempty"`
+	Reason  string         `json:"reason"`
+}
+type DecisionCatalog struct {
+	History  []DecisionVersion `json:"history"`
+	CanWrite bool              `json:"canWrite"`
+}
+type DecisionChange struct {
+	Rules  []DecisionRule `json:"rules"`
+	Reason string         `json:"reason"`
+}
+
+func decisionScope(i Incident) string {
+	raw, _ := json.Marshal([]string{i.Scope.EnvironmentID, i.Scope.BusinessID, i.Scope.ClusterID, i.Scope.Namespace, i.Resource.Kind})
+	return string(raw)
+}
+func builtinDecision() DecisionVersion {
+	return DecisionVersion{Version: 1, Rules: defaultRules(), Actor: "system", Reason: "内置分支"}
+}
+func decisionHistory(ctx context.Context, db queryRows, i Incident, limit int) ([]DecisionVersion, error) {
+	if !fullScope(i.Scope) || i.Resource.Kind == "" {
+		return []DecisionVersion{builtinDecision()}, nil
+	}
+	rows, err := db.QueryContext(ctx, "SELECT body FROM diagnostic_decision_version WHERE scope=? ORDER BY version DESC LIMIT ?", decisionScope(i), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DecisionVersion
+	for rows.Next() {
+		var raw []byte
+		var item DecisionVersion
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	if len(out) < limit || limit > 1 {
+		out = append(out, builtinDecision())
+	}
+	return out, rows.Err()
+}
+
+func freezeDecision(ctx context.Context, tx *sql.Tx, i Incident, id string) error {
+	history, err := decisionHistory(ctx, tx, i, 1)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(history[0])
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO diagnostic_decision_run(run_id,body) VALUES(?,?)", id, raw)
+	return err
+}
+func frozenDecision(ctx context.Context, db queryer, id string) (DecisionVersion, error) {
+	var raw []byte
+	var v DecisionVersion
+	err := db.QueryRowContext(ctx, "SELECT body FROM diagnostic_decision_run WHERE run_id=?", id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return builtinDecision(), nil
+	} // queued before migration
+	if err != nil {
+		return v, err
+	}
+	err = json.Unmarshal(raw, &v)
+	return v, err
+}
+
+func validDecisionRules(rules []DecisionRule) bool {
+	if len(rules) < 1 || len(rules) > 10 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, r := range rules {
+		if r.Title == "" || r.Next == "" || r.Match == "" || r.Title != cleanText(r.Title, 120) || r.Next != cleanText(r.Next, 480) || r.Match != cleanText(r.Match, 96) || seen[r.Title] {
+			return false
+		}
+		seen[r.Title] = true
+		switch r.Source {
+		case "prometheus":
+			if r.Minimum == nil || *r.Minimum < 0 || !slices.Contains([]string{"ratio", "percent", "count", "bytes", "cores", "seconds", "milliseconds", "bytes_per_second", "requests_per_second"}, r.Unit) || r.Unit == "ratio" && *r.Minimum > 1 || r.Unit == "percent" && *r.Minimum > 100 {
+				return false
+			}
+		case "victorialogs", "kubernetes-events":
+			if r.Minimum != nil || r.Unit != "" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) decisionTree(w http.ResponseWriter, r *http.Request, p identity.Principal) error {
+	ctx := r.Context()
+	i, err := s.rcaIncident(ctx, p, r.PathValue("id"), RCARead)
+	if err != nil {
+		return err
+	}
+	canWrite := fullScope(i.Scope) && i.Resource.Kind != "" && i.MergedInto == "" && i.Status != Closed && s.require(ctx, p, PolicyWrite, i.Scope, false) == nil
+	if r.Method == http.MethodGet {
+		history, err := decisionHistory(ctx, s.Store.db, i, 20)
+		if err != nil {
+			return err
+		}
+		setVersion(w, history[0].Version)
+		adminhttp.WriteJSON(w, DecisionCatalog{History: history, CanWrite: canWrite})
+		return nil
+	}
+	if !canWrite {
+		return ErrForbidden
+	}
+	version, err := requestedVersion(r)
+	if err != nil {
+		return err
+	}
+	var change DecisionChange
+	if !adminhttp.Decode(w, r, &change) || !validDecisionRules(change.Rules) || strings.TrimSpace(change.Reason) == "" || change.Reason != cleanText(change.Reason, 360) {
+		return badInput
+	}
+	tx, err := s.Store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	cur, err := lockedIncident(ctx, tx, i.ID, i.Version)
+	if err != nil {
+		return err
+	}
+	if decisionScope(cur) != decisionScope(i) {
+		return ErrConflict
+	}
+	history, err := decisionHistory(ctx, tx, i, 1)
+	if err != nil {
+		return err
+	}
+	if history[0].Version != version {
+		return ErrVersion
+	}
+	now := nowUTC()
+	next := DecisionVersion{Version: version + 1, Rules: change.Rules, Actor: p.Subject, At: &now, Reason: change.Reason}
+	raw, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO diagnostic_decision_version(scope,version,body) VALUES(?,?,?)", decisionScope(i), next.Version, raw); err != nil {
+		return err
+	}
+	cur.UpdatedAt = now
+	if err = s.Store.record(ctx, tx, cur, p.Subject, "decision_published", change.Reason, strconv.FormatInt(version, 10), fmt.Sprint(next.Version)); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	setVersion(w, next.Version)
+	adminhttp.WriteJSON(w, next)
+	return nil
+}
