@@ -40,12 +40,13 @@ type findingLink struct {
 func (a *Service) incidentKnowledge(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	ctx := r.Context()
 	id, run := r.URL.Query().Get("id"), r.URL.Query().Get("runId")
-	if a.lookupIncident == nil || id == "" || run == "" || len(id)+len(run) > 240 || strings.Contains(id+run, ":") {
+	preview := run == "" && r.Method == http.MethodGet && r.URL.Query().Get("preview") == "1"
+	if a.lookupIncident == nil || id == "" || (run == "" && !preview) || len(id)+len(run) > 240 || strings.Contains(id+run, ":") {
 		http.NotFound(w, r)
 		return
 	}
 	safe, version, conclusion, err := a.lookupIncident(ctx, p, id, run)
-	if err != nil || safe.ID != id || safe.Cluster == "" || version < 1 {
+	if err != nil || safe.ID != id || safe.Cluster == "" || (!preview && version < 1) {
 		http.NotFound(w, r)
 		return
 	}
@@ -92,6 +93,10 @@ func (a *Service) incidentKnowledge(w http.ResponseWriter, r *http.Request, p id
 		for i := range list {
 			list[i].Body = ""
 			list[i].Metadata.Sections = nil
+		}
+		if preview {
+			adminhttp.WriteJSON(w, map[string]any{"items": list, "links": []string{}, "status": status, "canDraft": false, "canLink": false})
+			return
 		}
 		links, err := a.findingLinks(ctx, p, key)
 		if err != nil {

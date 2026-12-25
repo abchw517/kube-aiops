@@ -346,7 +346,7 @@ func RecordDiagnosticOperation(ctx context.Context, tx *sql.Tx, actor, action, t
 		"archive_imported": "导入历史诊断",
 		"created":          "创建故障", "updated": "更新故障", "correlated": "采集故障证据",
 		"merged": "归并故障", "merged_into": "接收归并故障", "split": "拆分故障", "split_created": "创建拆分故障",
-		"topology_changed": "维护故障拓扑", "rca_queued": "启动根因分析", "rca_completed": "完成根因分析",
+		"decision_published": "发布诊断决策树", "topology_changed": "维护故障拓扑", "rca_queued": "启动根因分析", "rca_completed": "完成根因分析",
 		"rca_canceled": "取消根因分析", "rca_reviewed": "评审候选根因", "rca_receipt": "记录处置结果", "rca_saved": "保存根因分析结论", "signal_received": "接收连接器信号",
 		"datasource_saved": "维护诊断数据源", "datasource_deleted": "删除资产数据源",
 		"zabbix_source_saved": "维护 Zabbix 数据源", "zabbix_source_deleted": "删除 Zabbix 数据源",

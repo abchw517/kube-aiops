@@ -12,6 +12,11 @@ import (
 
 const RCAChat = "diagnosis.rca.chat"
 
+// KnowledgeTarget authorizes pre-investigation lookup without inventing a saved revision.
+func (s *Server) KnowledgeTarget(ctx context.Context, p identity.Principal, id string) (Incident, error) {
+	return s.rcaIncident(ctx, p, id, RCARead)
+}
+
 // SavedConclusion resolves the latest version from an authorized run, never from browser text.
 func (s *Server) SavedConclusion(ctx context.Context, p identity.Principal, id, run string) (Incident, RCARevision, error) {
 	i, err := s.rcaIncident(ctx, p, id, RCARead)

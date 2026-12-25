@@ -5145,10 +5145,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DecisionBranch'
+    DecisionQuality:
+      type: object
+      required: [runs, reviewed, accepted, first, verified, failed, rolledBack]
+      properties:
+        runs: {type: integer}
+        reviewed: {type: integer}
+        accepted: {type: integer}
+        first: {type: integer}
+        verified: {type: integer}
+        failed: {type: integer}
+        rolledBack: {type: integer}
     DecisionCatalog:
       type: object
-      required: [history, canWrite]
+      required: [history, canWrite, quality]
       properties:
+        quality:
+          $ref: '#/components/schemas/DecisionQuality'
         canWrite: {type: boolean}
         history:
           type: array

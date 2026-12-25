@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## SM-R112 · 模型出站与用量核算
+
+P0 保持敏感请求边界。P1 和 P2 允许管理员识别故障切换的实际用量并输入单价估算，未知费用需显示缺失次数。
+
+[SM-D112](design.md#roadmap-112) · [SM-P112](01-pages.md#roadmap-112) · [SM-F112](02-features.md#roadmap-112) · [SM-US112](03-user-stories.md#roadmap-112) · [SM-T112](04-development-tasks.md#roadmap-112) · [SM-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 外部授权与通知可靠性**　管理员可以撤销调查授权，运维人员可独立扩展通知进程并执行隔离恢复。MCP 调查令牌和企微用户绑定非管理员账号。通知可使用独立 MySQL 或 PostgreSQL 消费队列，主库保持 SQLite 单写。 [接入与验证](../install-deployment.md#v31)

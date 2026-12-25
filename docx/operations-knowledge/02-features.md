@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## OK-F112 · 事件知识召回与复盘
+
+自动召回按事件与资源类型匹配。手动查询支持标题、信号、正文和适用范围关键词。检索请求按发起顺序丢弃过期响应，关联操作仅展示手册。
+
+[OK-D112](design.md#roadmap-112) · [OK-R112](00-prd.md#roadmap-112) · [OK-P112](01-pages.md#roadmap-112) · [OK-US112](03-user-stories.md#roadmap-112) · [OK-T112](04-development-tasks.md#roadmap-112) · [OK-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 知识数据的归档边界**　平台库内的知识数据随 SQLite 快照归档，独立文件、外部 Wiki 及密钥需分别保护。知识管理员可用离线副本核对案例，外部调查令牌不能直接发布内容。 [接入与验证](../install-deployment.md#v31)

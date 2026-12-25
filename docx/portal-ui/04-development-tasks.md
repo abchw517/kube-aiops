@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## PC-T112 · 跨模块迭代路线
+
+decision-route.ts 负责导航和时间线，decision-editor.ts 负责试算和版本。incident-topology.ts 展示有向一跳关系，agent-data.ts 消费授权结果。
+
+[PC-D112](design.md#roadmap-112) · [PC-R112](00-prd.md#roadmap-112) · [PC-P112](01-pages.md#roadmap-112) · [PC-F112](02-features.md#roadmap-112) · [PC-US112](03-user-stories.md#roadmap-112) · [PC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查与通知入口**　按部署说明复核配置与回退。检查空列表入口、已存在同命名空间事件时再次创建、执行账号联动、禁用账号及窄屏展示。 [接入与验证](../install-deployment.md#v31)

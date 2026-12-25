@@ -64,9 +64,12 @@ export function bindDecisionEditor(
 	const body = panel?.querySelector<HTMLElement>("[data-editor]");
 	if (!body || !panel) return;
 	let loaded = false;
+	let invalidate: (() => void) | undefined;
+	const start = root.querySelector("[data-rca-start]");
+	start?.addEventListener("change", () => invalidate?.());
 	const show = (data: DecisionCatalog) => {
 		const current = data.history[0];
-        if(!current) return;
+		if (!current) return;
 		body.innerHTML = `<p>生效版本 v${current.version} · 仅作用于同环境、业务、集群、命名空间和资源类型的新调查。历史任务保留入队快照。</p>
  <label>版本历史（最近 20 版及内置版本）<select data-versions>${data.history.map((v, n) => `<option value="${n}">v${v.version} · ${h(v.actor)} · ${v.at ? formatTimestamp(v.at) : "默认"} · ${h(v.reason)}</option>`).join("")}</select></label>
  <div data-rule-body></div>`;
@@ -75,7 +78,7 @@ export function bindDecisionEditor(
 		if (!select || !holder) return;
 		const draw = () => {
 			const v = data.history[Number(select.value)];
-            if(!v) return;
+			if (!v) return;
 			if (!data.canWrite) {
 				holder.innerHTML =
 					"<p>当前范围只读。发布需完整归属、活动事件和策略写权限。</p>" +
@@ -102,6 +105,7 @@ export function bindDecisionEditor(
 				seq++;
 				if (output) output.innerHTML = "";
 			}
+			invalidate = reset;
 			form.oninput = reset;
 			form.onchange = (e) => {
 				if (
@@ -128,6 +132,7 @@ export function bindDecisionEditor(
 						)
 							return;
 						select.disabled = true;
+						form.inert = true;
 						const reason = String(
 							new FormData(form).get("reason") ?? "",
 						).trim();
@@ -137,6 +142,7 @@ export function bindDecisionEditor(
 							body: { rules, reason },
 						});
 						if (!body.isConnected) return;
+						start?.dispatchEvent(new Event("change"));
 						show({
 							...data,
 							history: [
@@ -175,6 +181,7 @@ export function bindDecisionEditor(
 							: "操作失败，请核对分支、权限与版本。如版本冲突，请刷新后重试。";
 				} finally {
 					select.disabled = false;
+					form.inert = false;
 				}
 			};
 			form.onclick = (e) => {

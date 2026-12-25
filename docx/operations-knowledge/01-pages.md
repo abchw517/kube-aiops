@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## OK-P112 · 事件知识召回与复盘
+
+事件 RCA → 相关知识。输入关键词验证，清空后恢复事件自动匹配。显示版本、类型、命中理由及适用条件。未解析范围与无命中分开提示。
+
+[OK-D112](design.md#roadmap-112) · [OK-R112](00-prd.md#roadmap-112) · [OK-F112](02-features.md#roadmap-112) · [OK-US112](03-user-stories.md#roadmap-112) · [OK-T112](04-development-tasks.md#roadmap-112) · [OK-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 知识数据的归档边界**　知识审核页面保持原流程。归档和校验恢复由 kube-aiops-db 命令完成。 [接入与验证](../install-deployment.md#v31)

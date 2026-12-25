@@ -2,6 +2,18 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## DC-D112 · 事件 RCA 与可验证决策树
+
+P0 按事件 ID 校验证据归属，严格比对资源类型、名称和命名空间。仅当前、未恢复且观测时间在 30 分钟内的现场证据参与分支验证。指标按名称、单位与数值下限匹配，事件和日志按关键词匹配。Pod CPU 分支使用容器 5 分钟限流周期占比最大值，内置 0.20 仅用于排查。HolmesGPT 提出候选，分支命中不加分。MCP 数值及本人短期 Arthas 快照沿用各自的可见范围。
+
+P1 在事件路径下使用 `GET /decision-tree`、`POST /decision-tree/preview` 和带 If-Match 的 `PATCH /decision-tree`。规则按环境、业务、集群、命名空间及资源类型隔离。发布需要 RCA 和证据读取、策略写权限及完整归属。研发、测试环境可按目录中未分配业务的命名空间单独管理，发布前重新核对归属。SQLite 的 `diagnostic_decision_version` 追加版本，`diagnostic_decision_run` 与比较任务在同一事务入队。v1 是内置规则。编辑器显示最近 20 版和内置版，恢复旧规则会发布新版本。
+
+P2 在当前事件最近 100 个已成功的多候选任务中，剔除证据已移走的任务，每次只统计最新修订。确认数除以全部已评审数得到采纳率，待评审不进入分母。首选指支持度排序后的第一项。拓扑只反映可见关系。
+
+[DC-R112](00-prd.md#roadmap-112) · [DC-P112](01-pages.md#roadmap-112) · [DC-F112](02-features.md#roadmap-112) · [DC-US112](03-user-stories.md#roadmap-112) · [DC-T112](04-development-tasks.md#roadmap-112) · [DC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查证据与处置**　本人在 Pod 事件 RCA 中读取有时效的 Arthas 快照。MCP 数值只作为辅助线索。企业微信私聊可发起调查、查进度和候选支持度，复核仍在控制台完成。 [接入与验证](../install-deployment.md#v31)

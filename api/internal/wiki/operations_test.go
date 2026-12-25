@@ -106,6 +106,11 @@ func TestGovernanceIncidentAndWithdrawal(t *testing.T) {
  INSERT INTO diagnostic_rca_revision(run_id,version) VALUES('run-1',1)`); err != nil {
 		t.Fatal(err)
 	}
+	previewPath := "/api/v1/wiki/incident?id=diag-1&preview=1"
+	if got := request(a.incidentKnowledge, alice, "GET", previewPath, "", nil, 200); !strings.Contains(got, "ProvisioningFailed") || !strings.Contains(got, `"canDraft":false`) || !strings.Contains(got, `"canLink":false`) {
+		t.Fatal(got)
+	}
+	request(a.incidentKnowledge, alice, "POST", previewPath, "", map[string]any{"action": "draft"}, 404)
 	findingPath := "/api/v1/wiki/incident?id=diag-1&runId=run-1"
 	request(a.incidentKnowledge, alice, "POST", findingPath, "", map[string]any{"action": "draft", "reviewRevision": 2}, 409)
 	if got := request(a.incidentKnowledge, alice, "GET", findingPath, "", nil, 200); !strings.Contains(got, "ProvisioningFailed") {

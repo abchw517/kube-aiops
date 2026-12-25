@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## OK-R112 · 事件知识召回与复盘
+
+P0 允许有相关知识读取权的用户检验关键词。P1 只在已验证的多候选结论上创建复盘草稿，经知识治理流程发布。P2 从同范围后续事件复用已发布内容。
+
+[OK-D112](design.md#roadmap-112) · [OK-P112](01-pages.md#roadmap-112) · [OK-F112](02-features.md#roadmap-112) · [OK-US112](03-user-stories.md#roadmap-112) · [OK-T112](04-development-tasks.md#roadmap-112) · [OK-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 知识数据的归档边界**　知识管理员可用离线副本核对案例，外部调查令牌不能直接发布内容。平台库内的知识数据随 SQLite 快照归档，独立文件、外部 Wiki 及密钥需分别保护。 [接入与验证](../install-deployment.md#v31)

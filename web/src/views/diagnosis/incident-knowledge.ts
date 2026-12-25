@@ -13,7 +13,7 @@ export function bindIncidentKnowledge(root: HTMLElement, id: string, runId: stri
   const area = panel?.querySelector<HTMLElement>("[data-knowledge-content]");
   if (!area) return;
   const content = area;
-  const endpoint = `/api/v1/wiki/incident?${new URLSearchParams({ id, runId })}`;
+  const endpoint = `/api/v1/wiki/incident?${new URLSearchParams(runId ? { id, runId } : { id, preview: "1" })}`;
   const revision = savedRevision;
   let current: Knowledge | undefined;
   let pending = false;

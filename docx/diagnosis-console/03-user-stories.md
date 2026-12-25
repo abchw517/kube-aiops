@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## DC-US112 · 事件 RCA 与可验证决策树
+
+作为 SRE，我能用同一批证据测试不同阈值，在新版本发布后打开旧任务，看到原分支与依据。
+
+[DC-D112](design.md#roadmap-112) · [DC-R112](00-prd.md#roadmap-112) · [DC-P112](01-pages.md#roadmap-112) · [DC-F112](02-features.md#roadmap-112) · [DC-T112](04-development-tasks.md#roadmap-112) · [DC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查证据与处置**　值班人员可在事件详情核对各渠道状态并单独签收。 [接入与验证](../install-deployment.md#v31)

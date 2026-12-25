@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: a14b4773 738691a7 478dcbc9 561f84b3 41e98e34 75a4b794 25bdce0c cb1df756
+// Contract source SHA-256 groups: 6c8fc38d bdbdbec2 dc4a7619 0a96d14c b0a4820f 3eafb843 7caa5516 55b7869e
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -399,7 +399,18 @@ export interface DecisionTrace {
   "branches": Array<DecisionBranch>;
 }
 
+export interface DecisionQuality {
+  "runs": number;
+  "reviewed": number;
+  "accepted": number;
+  "first": number;
+  "verified": number;
+  "failed": number;
+  "rolledBack": number;
+}
+
 export interface DecisionCatalog {
+  "quality": DecisionQuality;
   "canWrite": boolean;
   "history": Array<DecisionVersion>;
 }

@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## SM-P112 · 模型出站与用量核算
+
+AI 服务配置 → 网关 → 用量明细。输入和输出以元 / 百万 Token 分别计价，缺少已计量数据时不展示价格输入框。
+
+[SM-D112](design.md#roadmap-112) · [SM-R112](00-prd.md#roadmap-112) · [SM-F112](02-features.md#roadmap-112) · [SM-US112](03-user-stories.md#roadmap-112) · [SM-T112](04-development-tasks.md#roadmap-112) · [SM-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 外部授权与通知可靠性**　签发调查令牌时按需显示执行账号。部署侧按 Secret 配置通知路由和 S3 加密归档。 [接入与验证](../install-deployment.md#v31)

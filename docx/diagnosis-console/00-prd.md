@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## DC-R112 · 事件 RCA 与可验证决策树
+
+值班人员需先验证主证据再复核。无模型绑定时仍可对已有证据做只读试算。退回、无结论和处置失败均不能产出已验证案例。
+
+[DC-D112](design.md#roadmap-112) · [DC-P112](01-pages.md#roadmap-112) · [DC-F112](02-features.md#roadmap-112) · [DC-US112](03-user-stories.md#roadmap-112) · [DC-T112](04-development-tasks.md#roadmap-112) · [DC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查证据与处置**　值班人员可在事件详情核对各渠道状态并单独签收。本人在 Pod 事件 RCA 中读取有时效的 Arthas 快照。MCP 数值只作为辅助线索。 [接入与验证](../install-deployment.md#v31)

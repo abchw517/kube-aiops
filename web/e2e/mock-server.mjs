@@ -1046,7 +1046,19 @@ async function incidents(request, response, url) {
     return json(response, 200, { items, pagination: {} });
   }
   const evidence = { id: "fixture-event", source: "kubernetes-events", kind: "event",
-    state: "observed", observedAt: incidentFixture.firstSeen, collectedAt: incidentFixture.firstSeen, summary: "探针连续失败" };
+    state: "observed", observedAt: new Date().toISOString(), collectedAt: new Date().toISOString(), summary: "探针连续失败" };
+  const probeRule={title:"就绪检查",source:"kubernetes-events",match:"探针",next:"检查路径"};
+  const trace={version:1,at:evidence.observedAt,excluded:[],branches:[{rule:probeRule,matched:[evidence.id],below:[]}]};
+  if(path===`${pathToIncident}/decision-tree/preview` && method==="POST"){
+    const input=await readIncidentBody(request);
+    if(!input.evidenceIds.includes(evidence.id))return json(response,400,{});
+    return json(response,200,{...trace,version:input.rules?0:1});
+  }
+  if(path===`${pathToIncident}/decision-tree` && method==="GET"){
+    const verified=Number(rcaFixture?.revisions[0]?.conclusion.comparison?.receipt?.outcome==="verified");
+    return json(response,200,{canWrite:true,history:[{version:1,rules:[probeRule],actor:"system",reason:"内置规则"}],
+    quality:{runs:Number(!!rcaFixture),reviewed:verified,first:verified,accepted:verified,verified,failed:0,rolledBack:0}});
+  }
   if (path === `${pathToIncident}/rca-runs`) {
     if (method === "GET") return json(response, 200, { items: rcaFixture ? [rcaFixture] : [], pagination: {} });
     const body = await readIncidentBody(request);
@@ -1060,7 +1072,7 @@ async function incidents(request, response, url) {
     };
     if (body.compare) {
       rcaFixture.revisions[0].conclusion.comparison = {
-        rule:"snapshot-v1", incidentVersion:incidentFixture.version, rejected:0,
+        rule:"snapshot-v1", incidentVersion:incidentFixture.version, rejected:0,decision:trace,
         candidates:[{id:"H1",title:"探针路径不匹配",support:[evidence.id],against:[],steps:"核查实际路径",risk:"误判健康",
           verify:"核对就绪端点",rollback:"还原探针",score:{mechanism:20,independent:0,timing:10,resource:20,penalty:0,total:50}}],
       };

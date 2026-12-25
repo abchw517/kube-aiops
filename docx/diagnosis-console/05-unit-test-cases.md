@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## DC-UT112 · 事件 RCA 与可验证决策树
+
+模拟同 Pod、跨 Pod、错误单位、过期、阈值相等与低于阈值。重复发布旧 ETag 应返回 412。一次评审加两次回填仍只统计一次，证据迁移后计数归零。
+
+[DC-D112](design.md#roadmap-112) · [DC-R112](00-prd.md#roadmap-112) · [DC-P112](01-pages.md#roadmap-112) · [DC-F112](02-features.md#roadmap-112) · [DC-US112](03-user-stories.md#roadmap-112) · [DC-T112](04-development-tasks.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查证据与处置**　拒绝过期会话、替换容器、错误业务和旧证据。模拟缺失时仍应显示原有 RCA。 [接入与验证](../install-deployment.md#v31)

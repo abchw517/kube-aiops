@@ -96,7 +96,7 @@ func (s *Server) previewDecision(w http.ResponseWriter, r *http.Request, p ident
 		return badInput
 	}
 	if in.Rules != nil {
-		if !fullScope(i.Scope) || s.require(ctx, p, PolicyWrite, i.Scope, false) != nil {
+		if !ruleScopeReady(i) || s.require(ctx, p, PolicyWrite, i.Scope, false) != nil {
 			return ErrForbidden
 		}
 		if !validDecisionRules(in.Rules) {

@@ -19,6 +19,7 @@ export async function loadTopologyPage(id: string, hash: string) {
         `<a class="button secondary" href="${escapeHtml(incidentSubview(id, "topology", hash, { depth: String(level) }))}"${depth === level ? ' aria-current="page"' : ""}>${level} 层</a>`).join("")}</nav>
       <p>${graph.coverage === "partial" ? "已显示有记录且可访问的关系。" : "当前范围内暂无可见关系。"}${graph.truncated ? " 结果达到显示上限。" : ""}</p>
     </section>
+    ${impactView(graph)}
     <div class="topology-layout">
       <section class="panel incident-header"><h2>资源节点</h2>
         <div class="topology-nodes">${graph.nodes.map((node) => `<button class="button secondary topology-node" data-topology-node="${escapeHtml(node.id)}" aria-pressed="${String(node.id === graph.root)}">
@@ -87,4 +88,15 @@ export function bindTopologyPage(root: HTMLElement, id: string, hash: string, gr
       if (form.isConnected) refresh();
     });
   });
+}
+
+export function impactView(graph:IncidentTopology){
+ const root=graph.nodes.find(n=>n.id===graph.root);
+ if(!root)return "";
+ const side=(incoming:boolean)=>graph.edges.filter(e=>incoming?e.target===graph.root:e.source===graph.root).map(e=>{
+ const neighbor=graph.nodes.find(n=>n.id===(incoming?e.source:e.target));
+ return neighbor?`<button class="button secondary" data-topology-node="${escapeHtml(neighbor.id)}">${escapeHtml(neighbor.name)} · ${relationship[e.relation]??"关联"} · ${e.confidence==="confirmed"?"已确认":"推断"}</button>`:"";
+ }).join("")||"暂无可见关系";
+ return `<section class="panel incident-header"><h2>影响范围 · 一跳关系</h2><p>箭头表示记录的关系方向。需要结合证据核实业务影响。</p>
+ <div class="impact-flow"><div><b>指向当前资源</b>${side(true)}</div><strong>→ ${escapeHtml(root.name)} →</strong><div><b>当前资源指向</b>${side(false)}</div></div></section>`;
 }

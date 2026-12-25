@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## DC-P112 · 事件 RCA 与可验证决策树
+
+故障事件 → 事件 RCA → 迭代路线。P0 展开选择证据，P1 定位当前评审或回填，P2 展示采纳与恢复分布。无权限隐藏入口，缺资料提示补采，版本冲突要求刷新。
+
+[DC-D112](design.md#roadmap-112) · [DC-R112](00-prd.md#roadmap-112) · [DC-F112](02-features.md#roadmap-112) · [DC-US112](03-user-stories.md#roadmap-112) · [DC-T112](04-development-tasks.md#roadmap-112) · [DC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查证据与处置**　企业微信私聊可发起调查、查进度和候选支持度，复核仍在控制台完成。 [接入与验证](../install-deployment.md#v31)

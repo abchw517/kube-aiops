@@ -24,6 +24,7 @@ type DecisionVersion struct {
 	Reason  string         `json:"reason"`
 }
 type DecisionCatalog struct {
+	Quality  DecisionQuality   `json:"quality"`
 	History  []DecisionVersion `json:"history"`
 	CanWrite bool              `json:"canWrite"`
 }
@@ -32,6 +33,11 @@ type DecisionChange struct {
 	Reason string         `json:"reason"`
 }
 
+// Development and test namespaces may be intentionally unassigned.
+func ruleScopeReady(i Incident) bool {
+	s := i.Scope
+	return s.Validate() == nil && i.Resource.Kind != "" && (fullScope(s) || s.EnvironmentID == "development" || s.EnvironmentID == "testing")
+}
 func decisionScope(i Incident) string {
 	raw, _ := json.Marshal([]string{i.Scope.EnvironmentID, i.Scope.BusinessID, i.Scope.ClusterID, i.Scope.Namespace, i.Resource.Kind})
 	return string(raw)
@@ -40,7 +46,7 @@ func builtinDecision() DecisionVersion {
 	return DecisionVersion{Version: 1, Rules: defaultRules(), Actor: "system", Reason: "内置分支"}
 }
 func decisionHistory(ctx context.Context, db queryRows, i Incident, limit int) ([]DecisionVersion, error) {
-	if !fullScope(i.Scope) || i.Resource.Kind == "" {
+	if !ruleScopeReady(i) {
 		return []DecisionVersion{builtinDecision()}, nil
 	}
 	rows, err := db.QueryContext(ctx, "SELECT body FROM diagnostic_decision_version WHERE scope=? ORDER BY version DESC LIMIT ?", decisionScope(i), limit)
@@ -124,18 +130,28 @@ func (s *Server) decisionTree(w http.ResponseWriter, r *http.Request, p identity
 	if err != nil {
 		return err
 	}
-	canWrite := fullScope(i.Scope) && i.Resource.Kind != "" && i.MergedInto == "" && i.Status != Closed && s.require(ctx, p, PolicyWrite, i.Scope, false) == nil
+	canWrite := ruleScopeReady(i) && i.MergedInto == "" && i.Status != Closed && s.require(ctx, p, PolicyWrite, i.Scope, false) == nil
 	if r.Method == http.MethodGet {
 		history, err := decisionHistory(ctx, s.Store.db, i, 20)
 		if err != nil {
 			return err
 		}
+		quality, err := decisionQuality(ctx, s.Store.db, i.ID)
+		if err != nil {
+			return err
+		}
 		setVersion(w, history[0].Version)
-		adminhttp.WriteJSON(w, DecisionCatalog{History: history, CanWrite: canWrite})
+		adminhttp.WriteJSON(w, DecisionCatalog{Quality: quality, History: history, CanWrite: canWrite})
 		return nil
 	}
 	if !canWrite {
 		return ErrForbidden
+	}
+	if s.ResolveScope != nil {
+		current, err := s.ResolveScope(ctx, i.Scope)
+		if err != nil || current != i.Scope {
+			return ErrBadScope
+		}
 	}
 	version, err := requestedVersion(r)
 	if err != nil {

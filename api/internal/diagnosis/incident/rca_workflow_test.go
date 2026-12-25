@@ -107,6 +107,17 @@ func TestComparisonWorkflow(t *testing.T) {
 	if len(task.Revisions) != 4 || task.Revisions[3].Conclusion.Comparison.Review != nil {
 		t.Fatal("history overwritten")
 	}
+	q, err := decisionQuality(t.Context(), f.server.Store.db, task.IncidentID)
+	if err != nil || q != (DecisionQuality{Runs: 1, Reviewed: 1, Accepted: 1, First: 1, Verified: 1}) {
+		t.Fatalf("duplicate or missing review: %+v %v", q, err)
+	}
+	if _, err = f.server.Store.db.Exec("DELETE FROM diagnostic_evidence WHERE incident_id=?", task.IncidentID); err != nil {
+		t.Fatal(err)
+	}
+	q, err = decisionQuality(t.Context(), f.server.Store.db, task.IncidentID)
+	if err != nil || q.Runs != 0 {
+		t.Fatal("inaccessible snapshots counted", q, err)
+	}
 }
 
 func TestComparisonInvalidationAndAbstention(t *testing.T) {
