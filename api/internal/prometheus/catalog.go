@@ -12,6 +12,11 @@ type metricDefinition struct {
 var metricCatalog = map[string][]metricDefinition{
 	"Pod": {
 		{
+			name:       "pod_cpu_throttled_ratio",
+			unit:       correlation.UnitRatio,
+			expression: `max(max by (container) (rate(container_cpu_cfs_throttled_periods_total{%[1]s,container!="",container!="POD"}[5m])) / (max by (container) (rate(container_cpu_cfs_periods_total{%[1]s,container!="",container!="POD"}[5m])) > 0))`,
+		},
+		{
 			name:       "pod_cpu_usage",
 			unit:       correlation.UnitCores,
 			expression: `sum(max by (container,cpu) (rate(container_cpu_usage_seconds_total{%s,container!="",container!="POD"}[5m])))`,

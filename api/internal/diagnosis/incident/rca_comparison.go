@@ -41,6 +41,7 @@ type RCACandidate struct {
 }
 
 type RCAComparison struct {
+	Decision        *DecisionTrace `json:"decision,omitempty"`
 	Rule            string         `json:"rule"`
 	IncidentVersion int64          `json:"incidentVersion"`
 	Candidates      []RCACandidate `json:"candidates"`
@@ -57,19 +58,7 @@ func rankOptions(i Incident, version int64, snapshots []rcaEvidence, options []R
 		out.Rejected = len(options)
 		return out
 	}
-	eligible := map[string]rcaEvidence{}
-	for _, v := range snapshots {
-		if v.Historical || v.State == "resolved" || v.ObservedAt.After(now) || now.Sub(v.ObservedAt) > 30*time.Minute {
-			continue
-		}
-		var sig correlation.CorrelationSignal
-		if json.Unmarshal(v.Signal, &sig) != nil || sig.Resource == nil || sig.Resource.Name == "" || sig.Resource.Kind == "" ||
-			sig.Resource.Name != i.Resource.Name || sig.Resource.Namespace != i.Resource.Namespace ||
-			!strings.EqualFold(sig.Resource.Kind, i.Resource.Kind) || v.Source == "" || string(sig.Source) != v.Source || string(sig.Type) != v.Kind {
-			continue
-		}
-		eligible[v.ID] = v
-	}
+	eligible := eligibleEvidence(i, snapshots, now)
 	seen := map[string]bool{}
 	for n, opt := range options {
 		out.Rejected++
@@ -110,9 +99,7 @@ func rankOptions(i Incident, version int64, snapshots []rcaEvidence, options []R
 		}
 		primary := eligible[opt.Support[0]]
 		// A notification on its own is a symptom, not a mechanism.
-		if !(primary.Source == "kubernetes-events" && primary.Kind == "event" ||
-			primary.Source == "victorialogs" && primary.Kind == "log" ||
-			primary.Source == "prometheus" && primary.Kind == "metric") {
+		if !primaryEvidence(primary) {
 			continue
 		}
 		delete(support, "forwarded")
@@ -145,4 +132,26 @@ func optionText(o *RCAOption) bool {
 		}
 	}
 	return true
+}
+
+func primaryEvidence(primary rcaEvidence) bool {
+	return primary.Source == "kubernetes-events" && primary.Kind == "event" ||
+		primary.Source == "victorialogs" && primary.Kind == "log" ||
+		primary.Source == "prometheus" && primary.Kind == "metric"
+}
+func eligibleEvidence(i Incident, snapshots []rcaEvidence, now time.Time) map[string]rcaEvidence {
+	eligible := map[string]rcaEvidence{}
+	for _, v := range snapshots {
+		if v.Historical || v.State == "resolved" || v.ObservedAt.After(now) || now.Sub(v.ObservedAt) > 30*time.Minute {
+			continue
+		}
+		var sig correlation.CorrelationSignal
+		if json.Unmarshal(v.Signal, &sig) != nil || sig.Resource == nil || sig.Resource.Name == "" || sig.Resource.Kind == "" ||
+			sig.Resource.Name != i.Resource.Name || sig.Resource.Namespace != i.Resource.Namespace ||
+			!strings.EqualFold(sig.Resource.Kind, i.Resource.Kind) || v.Source == "" || string(sig.Source) != v.Source || string(sig.Type) != v.Kind {
+			continue
+		}
+		eligible[v.ID] = v
+	}
+	return eligible
 }

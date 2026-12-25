@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 0767d724 64bbc912 8411e03f 66c9d92f ff2d806b 1ba0808d e8c8ae7f 1ffaa6e3
+// Contract source SHA-256 groups: bca13c25 56967b92 9b2bd7e5 3802f73a d07ab989 bb5fbf95 e5e8dbc5 9fadc654
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -372,7 +372,34 @@ export interface RCAConclusion {
   "comparison"?: RCAComparison;
 }
 
+export interface DecisionPreview {
+  "evidenceIds": Array<string>;
+}
+
+export interface DecisionRule {
+  "title": string;
+  "source": string;
+  "match": string;
+  "unit"?: string;
+  "minimum"?: number;
+  "next": string;
+}
+
+export interface DecisionBranch {
+  "rule": DecisionRule;
+  "matched": Array<string>;
+  "below": Array<string>;
+}
+
+export interface DecisionTrace {
+  "version": number;
+  "at": string;
+  "excluded": Array<string>;
+  "branches": Array<DecisionBranch>;
+}
+
 export interface RCAComparison {
+  "decision"?: DecisionTrace;
   "rule": string;
   "incidentVersion": number;
   "rejected": number;
@@ -1538,6 +1565,11 @@ export interface SaveRcaConclusionParams {
   "body": RCAConclusion;
 }
 
+export interface PreviewDecisionParams {
+  "id": string;
+  "body": DecisionPreview;
+}
+
 export interface UpdateRcaWorkflowParams {
   "id": string;
   "runId": string;
@@ -2174,6 +2206,13 @@ export class KubeAIOpsApiClient {
     headers["If-Match"] = String(params["If-Match"]);
     headers["Content-Type"] = "application/json";
     return this.request<RCARevision>(path, { method: "PATCH", headers, body: JSON.stringify(params.body) });
+  }
+
+  async previewDecision(params: PreviewDecisionParams): Promise<DecisionTrace> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/decision-tree/preview`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<DecisionTrace>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
   }
 
   async updateRcaWorkflow(params: UpdateRcaWorkflowParams): Promise<RCARevision> {

@@ -161,6 +161,7 @@ func (s *Server) evaluateRCA(ctx context.Context, j rcaJob) (string, string, *RC
 			options = nil
 		}
 		result.Comparison = rankOptions(i, compareVersion, j.Snapshots, options, now)
+		result.Comparison.Decision = traceDecision(i, j.Snapshots, now, 1, defaultRules())
 		if len(result.Comparison.Candidates) == 0 {
 			result.State = "insufficient"
 			result.Judgment = "缺少可核验的候选依据，请补充当前资源的现场证据。"

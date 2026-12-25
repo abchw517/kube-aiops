@@ -75,7 +75,7 @@ func (a *Service) incidentKnowledge(w http.ResponseWriter, r *http.Request, p id
 						http.Error(w, "搜索词过长", 400)
 						return
 					}
-					values = url.Values{"q": {keyword}, "documentType": {"排障手册"}}
+					values = url.Values{"q": {keyword}}
 					matchFinding = false
 				}
 				if list, _, err = a.searchDocuments(ctx, p, values, matchFinding, &target); err != nil {

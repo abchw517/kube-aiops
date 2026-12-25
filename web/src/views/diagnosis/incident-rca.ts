@@ -1,3 +1,4 @@
+import {bindPreview,previewButton} from "./incident-decision.ts";
 import { bindReleaseCheck } from "./release-check.ts";
 import { comparisonMarkup, integrationSlots, workflowInput } from "./incident-review.ts";
 import { bindIncidentKnowledge, incidentKnowledgePanel } from "./incident-knowledge.ts";
@@ -94,7 +95,7 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
       first: after ? { href: incidentSubview(id, "rca", hash), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined,
       next: next ? { href: incidentSubview(id, "rca", hash, { runsFrom: next }), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined })}
   </section>` : ""}`;
-  return { html: `<div data-rca-page>${html}</div>`, caps, job, detail };
+  return { html: `<div data-rca-page>${html}</div>`, caps, job, detail, available };
 }
 
 function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = false, compare = false): string {
@@ -109,6 +110,7 @@ function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = f
         "<p>暂无已采集证据。请在故障详情核对证据来源。</p>"}
       </details>
       ${compare ? `<label class="rca-evidence-option"><input type="checkbox" name="compare" ${job?.revisions[0]?.conclusion.comparison ? "checked" : ""}> 比较候选根因（最多 3 项，需模型支持结构化输出）</label>` : ""}
+      ${compare ? previewButton() : ""}
       <p data-form-status role="status"></p>
       <button class="button" type="submit">发起根因分析</button>
     </form>${embedded ? "</details>" : ""}
@@ -172,6 +174,7 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
   const client = workspace.client ?? apiClient;
   const region = root.querySelector<HTMLElement>("[data-rca-task]");
   if (!region) return;
+  bindPreview(root,id,client,page.available,evidence=>incidentSubview(id,"",hash,{evidence}),!!workspace.embedded);
   let job = page.job;
   const render = (value: RCATask) => {
     if (!region.isConnected) return;

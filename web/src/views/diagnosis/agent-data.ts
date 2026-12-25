@@ -176,7 +176,8 @@ async function incidentAnswer(client: KubeAIOpsApiClient, t: Target, skill: Skil
       incident.title,
       incident.description,
       conclusion?.judgment || (run ? `最近分析状态 · ${run.state}` : "暂无可读取的根因分析结论。"),
-      ...(comparison?.candidates.map(c => `${c.id} · ${c.title} · 证据支持度 ${c.score.total}/100${comparison.review?.candidateId === c.id ? " · 已采纳" : ""}`) ?? []),
+      ...(comparison?.decision?.branches.map(b=>`${b.rule.title} · ${b.matched.length?`命中 ${b.matched.length} 条，${b.rule.next}`:b.below.length?"未达阈值":"缺少匹配证据"}`)??[]),
+      ...(comparison?.candidates.map(c => `${c.id} · ${c.title} · 证据支持度 ${c.score.total}/80${comparison.review?.candidateId === c.id ? " · 已采纳" : ""}`) ?? []),
       comparison?.receipt ? ({verified:"人工验证通过",unknown:"待验证",failed:"验证失败，需重新调查",rolled_back:"已回退，需重新调查"})[comparison.receipt.outcome] :
         comparison?.review ? ({confirm:"已确认，待回填",return:"已退回补证",inconclusive:"未确认根因"})[comparison.review.decision] :
         comparison ? "候选待人工评审" : undefined,
