@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## OK-T112 · 事件知识召回与复盘
+
+operations_finding.go 解除手动查询的单一手册过滤。incident-knowledge.ts 把查询与写入分开，继续使用原有草稿版本校验。
+
+[OK-D112](design.md#roadmap-112) · [OK-R112](00-prd.md#roadmap-112) · [OK-P112](01-pages.md#roadmap-112) · [OK-F112](02-features.md#roadmap-112) · [OK-US112](03-user-stories.md#roadmap-112) · [OK-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 知识数据的归档边界**　按部署说明复核配置与回退。对比恢复前后知识数据和引用，校验外置文件，拒绝覆盖已有数据库和接受错误摘要。 [接入与验证](../install-deployment.md#v31)

@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## SM-UT112 · 模型出站与用量核算
+
+模拟首选返回 429 后备用流式响应，核对输入 11、输出 7，实际模型累计一次。测试内网不可用不转公网。验证未提供用量和零单价。
+
+[SM-D112](design.md#roadmap-112) · [SM-R112](00-prd.md#roadmap-112) · [SM-P112](01-pages.md#roadmap-112) · [SM-F112](02-features.md#roadmap-112) · [SM-US112](03-user-stories.md#roadmap-112) · [SM-T112](04-development-tasks.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 外部授权与通知可靠性**　验证撤权、过期许可、竞争认领、租约接管、旧实例回写失败及密文篡改拒绝。 [接入与验证](../install-deployment.md#v31)

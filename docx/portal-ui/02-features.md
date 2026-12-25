@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## PC-F112 · 跨模块迭代路线
+
+工作台展示负责人组或未分派。助手展示缺证和阈值状态，支持度最高 80。历史任务、证据引用和返回路径沿用原事件标识。
+
+[PC-D112](design.md#roadmap-112) · [PC-R112](00-prd.md#roadmap-112) · [PC-P112](01-pages.md#roadmap-112) · [PC-US112](03-user-stories.md#roadmap-112) · [PC-T112](04-development-tasks.md#roadmap-112) · [PC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查与通知入口**　沿用现有控制台导航与对话框。将调查的发起身份和通知投递阶段展示给操作者。值班人员可在终端、企微和控制台使用同一调查编号追踪事件。 [接入与验证](../install-deployment.md#v31)

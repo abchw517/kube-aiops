@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## OK-UT112 · 事件知识召回与复盘
+
+用两次乱序查询检查后一次结果保留。用无写权账号核对查询和按钮。撤回或跨范围文档不得召回，未验证结论不能生成已验证草稿。
+
+[OK-D112](design.md#roadmap-112) · [OK-R112](00-prd.md#roadmap-112) · [OK-P112](01-pages.md#roadmap-112) · [OK-F112](02-features.md#roadmap-112) · [OK-US112](03-user-stories.md#roadmap-112) · [OK-T112](04-development-tasks.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 知识数据的归档边界**　对比恢复前后知识数据和引用，校验外置文件，拒绝覆盖已有数据库和接受错误摘要。 [接入与验证](../install-deployment.md#v31)

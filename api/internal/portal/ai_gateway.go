@@ -24,16 +24,46 @@ type gatewayUsage struct {
 	Blocked   int64 `json:"blocked"`
 	Fallback  int64 `json:"fallback"`
 }
+type gatewayTokenCounts struct {
+	Prompt     int64 `json:"prompt"`
+	Completion int64 `json:"completion"`
+	Measured   int64 `json:"measured"`
+	Missing    int64 `json:"missing"`
+}
+type upstreamUsage struct {
+	Prompt     *int64 `json:"prompt_tokens"`
+	Completion *int64 `json:"completion_tokens"`
+	Total      int64  `json:"total_tokens"`
+}
+
+func (s *gatewayRuntime) meter(id string, u upstreamUsage) {
+	s.Lock()
+	defer s.Unlock()
+	if s.counts.Tokens == nil {
+		s.counts.Tokens = map[string]gatewayTokenCounts{}
+	}
+	v := s.counts.Tokens[id]
+	if u.Prompt == nil || u.Completion == nil || *u.Prompt < 0 || *u.Completion < 0 || *u.Prompt > 1e9 || *u.Completion > 1e9 {
+		v.Missing++
+	} else {
+		v.Prompt += *u.Prompt
+		v.Completion += *u.Completion
+		v.Measured++
+	}
+	s.counts.Tokens[id] = v
+}
+
 type gatewayCounters struct {
-	Usage     map[string]gatewayUsage `json:"usage"`
-	Requests  int64                   `json:"requests"`
-	Blocked   int64                   `json:"blocked"`
-	Sensitive int64                   `json:"sensitive"`
-	Fallback  int64                   `json:"fallback"`
-	Failed    int64                   `json:"failed"`
-	Hits      int64                   `json:"hits"`
-	Saved     int64                   `json:"saved"`
-	TTFT      map[string]int64        `json:"ttft"`
+	Tokens    map[string]gatewayTokenCounts `json:"tokens"`
+	Usage     map[string]gatewayUsage       `json:"usage"`
+	Requests  int64                         `json:"requests"`
+	Blocked   int64                         `json:"blocked"`
+	Sensitive int64                         `json:"sensitive"`
+	Fallback  int64                         `json:"fallback"`
+	Failed    int64                         `json:"failed"`
+	Hits      int64                         `json:"hits"`
+	Saved     int64                         `json:"saved"`
+	TTFT      map[string]int64              `json:"ttft"`
 }
 type gatewayRuntime struct {
 	sync.Mutex
@@ -51,6 +81,10 @@ func (s *gatewayRuntime) snapshot() gatewayCounters {
 	copy.Usage = make(map[string]gatewayUsage, len(s.counts.Usage))
 	for k, v := range s.counts.Usage {
 		copy.Usage[k] = v
+	}
+	copy.Tokens = map[string]gatewayTokenCounts{}
+	for k, v := range s.counts.Tokens {
+		copy.Tokens[k] = v
 	}
 	copy.TTFT = map[string]int64{}
 	for k, v := range s.counts.TTFT {
@@ -391,13 +425,25 @@ func (g *modelGateway) call(ctx context.Context, w http.ResponseWriter, m *provi
 			}
 			reader := bufio.NewScanner(io.LimitReader(res.Body, 32<<20))
 			reader.Buffer(make([]byte, 8192), 1<<20)
+			var usage upstreamUsage
 			started, measured := false, false
+			defer func() {
+				if started {
+					gatewayStats.meter(m.ID, usage)
+				}
+			}()
 			for reader.Scan() {
 				line := reader.Bytes()
 				if !started {
 					w.Header().Set("Content-Type", "text/event-stream")
 					w.Header().Set("X-Accel-Buffering", "no")
 					started = true
+				}
+				if bytes.HasPrefix(line, []byte("data:")) && bytes.Contains(line, []byte(`"usage"`)) {
+					var event struct{ Usage *upstreamUsage }
+					if json.Unmarshal(bytes.TrimSpace(line[5:]), &event) == nil && event.Usage != nil {
+						usage = *event.Usage
+					}
 				}
 				if !measured && bytes.HasPrefix(line, []byte("data:")) {
 					var event struct {
@@ -438,13 +484,12 @@ func (g *modelGateway) call(ctx context.Context, w http.ResponseWriter, m *provi
 					Tools   []any `json:"tool_calls"`
 				}
 			}
-			Usage struct {
-				Total int64 `json:"total_tokens"`
-			}
+			Usage upstreamUsage
 		}
 		if err != nil || len(raw) > 8<<20 || json.Unmarshal(raw, &response) != nil || len(response.Choices) == 0 || response.Choices[0].Message == nil {
 			return false
 		}
+		gatewayStats.meter(m.ID, response.Usage)
 		if cache != nil && len(response.Choices) == 1 && response.Choices[0].Message.Content != "" && len(response.Choices[0].Message.Tools) == 0 && !sensitiveContent(raw) {
 			g.cache.put(cache, raw, response.Usage.Total)
 		}

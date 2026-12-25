@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## SM-US112 · 模型出站与用量核算
+
+作为管理员，我能区分入口请求量、备用模型用量以及缺报情况，防止把缺失误认为零成本。
+
+[SM-D112](design.md#roadmap-112) · [SM-R112](00-prd.md#roadmap-112) · [SM-P112](01-pages.md#roadmap-112) · [SM-F112](02-features.md#roadmap-112) · [SM-T112](04-development-tasks.md#roadmap-112) · [SM-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 外部授权与通知可靠性**　管理员可以撤销调查授权，运维人员可独立扩展通知进程并执行隔离恢复。 [接入与验证](../install-deployment.md#v31)

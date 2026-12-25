@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## SM-T112 · 模型出站与用量核算
+
+ai_gateway.go 在同一互斥锁下更新和复制汇总。gateway.ts 只在浏览器中计算单价。策略发布记录进入平台审计。
+
+[SM-D112](design.md#roadmap-112) · [SM-R112](00-prd.md#roadmap-112) · [SM-P112](01-pages.md#roadmap-112) · [SM-F112](02-features.md#roadmap-112) · [SM-US112](03-user-stories.md#roadmap-112) · [SM-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 外部授权与通知可靠性**　按部署说明复核配置与回退。验证撤权、过期许可、竞争认领、租约接管、旧实例回写失败及密文篡改拒绝。 [接入与验证](../install-deployment.md#v31)

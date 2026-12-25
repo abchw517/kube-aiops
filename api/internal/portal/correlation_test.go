@@ -86,7 +86,7 @@ func TestFindingCorrelationReturnsPrometheusEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(bundle.Sources) != correlation.SourceCount || bundle.Sources[1].Source != correlation.SourcePrometheus ||
-		bundle.Sources[1].State != correlation.SourceAvailable || len(bundle.Signals) != 5 {
+		bundle.Sources[1].State != correlation.SourceAvailable || len(bundle.Signals) != 6 || bundle.Signals[0].Name != "pod_cpu_throttled_ratio" || bundle.Signals[0].Unit != correlation.UnitRatio {
 		t.Fatalf("unexpected Prometheus evidence: %#v", bundle)
 	}
 }

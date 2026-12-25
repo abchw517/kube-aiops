@@ -77,7 +77,7 @@ function first(mi){return menus[mi][1][1].split(' ')[0]}
 function go(k,id,reset=true){if(!Object.hasOwn(pages,k))return;closeD();if(id!=null){S.current=id;if(S.scope!=='全部范围'&&S.scope!==c().cluster)S.scope='全部范围'}document.body.classList.remove('open');page=k;if(reset){incidentOrigin='';incidentSignal='';filter='';sev='全部级别';tab=0;offset=0}render();window.scrollTo(0,0)}
 function render(){let p=pages[page]
 $('top').innerHTML=`<button class="mobile" onclick="menu()" aria-label="栏目">${icon('menu',20)}</button><button class="logo" onclick="go('overview')"><i>${icon('box',23)}</i>kube-aiops</button><nav>${menus.map(([m],i)=>`<a href="#${first(i)}" class="${i===p.mi?'on':''}" onclick="go('${first(i)}');return false">${m}</a>`).join('')}</nav><div class="right"><button onclick="guide()" aria-label="演练指南">${pill('离线演示 · 指南')}</button><button class="icon" aria-label="搜索功能" onclick="search()">${icon('search',18)}</button><button class="icon" aria-label="通知" onclick="go('delivery')">${icon('alerts',18)}</button><button class="user" onclick="prefs()"><span class="avatar">${readonly()?'阅':'运'}</span><span class="hide1180">${S.role} ▾</span></button></div>`
-$('side').innerHTML=`<div class="mobileTabs">${menus.map(([m],i)=>`<a href="#${first(i)}" class="${p.mi===i?'on':''}" onclick="go('${first(i)}');menu();return false">${m}</a>`).join('')}</div><h2>${p.m}</h2>`+menus[p.mi].slice(1).map(([g,...ps])=>`<section class="navgroup"><button class="label b" onclick="this.parentElement.classList.toggle('folded')">${g} <span>⌄</span></button>`+ps.map(s=>{let k=s.split(' ')[0];return `<a class="nav ${page===k?'on':''}" href="#${k}" onclick="go('${k}');return false" ${page===k?'aria-current="page"':''}>${icon(pages[k].i)}${pages[k].n}${k==='alerts'&&visible().some(o=>!o.recovered&&o.state==='new')?'<span class="right">'+pill(visible().filter(o=>!o.recovered&&o.state==='new').length,'red')+'</span>':''}</a>`}).join('')+'</section>').join('')+`<footer class="foot"><div>${link('演练指南','guide()')}　${link('设置与重置','prefs()')}</div><small>V3.0　·　仅本页模拟</small></footer>`
+$('side').innerHTML=`<div class="mobileTabs">${menus.map(([m],i)=>`<a href="#${first(i)}" class="${p.mi===i?'on':''}" onclick="go('${first(i)}');menu();return false">${m}</a>`).join('')}</div><h2>${p.m}</h2><button class="nav" type="button" onclick="iterationRoad()" data-road>${icon("flow")}迭代路线</button>`+menus[p.mi].slice(1).map(([g,...ps])=>`<section class="navgroup"><button class="label b" onclick="this.parentElement.classList.toggle('folded')">${g} <span>⌄</span></button>`+ps.map(s=>{let k=s.split(' ')[0];return `<a class="nav ${page===k?'on':''}" href="#${k}" onclick="go('${k}');return false" ${page===k?'aria-current="page"':''}>${icon(pages[k].i)}${pages[k].n}${k==='alerts'&&visible().some(o=>!o.recovered&&o.state==='new')?'<span class="right">'+pill(visible().filter(o=>!o.recovered&&o.state==='new').length,'red')+'</span>':''}</a>`}).join('')+'</section>').join('')+`<footer class="foot"><div>${link('演练指南','guide()')}　${link('设置与重置','prefs()')}</div><small>V3.0　·　仅本页模拟</small></footer>`
 document.title=p.n+' · kube-aiops';let extra=(S.scenario!=='正常'||!admin())?note(between(`<span>${S.role} · ${S.scenario}　${readonly()?'仅可浏览与查询':'当前演练条件仅影响新操作'}</span>`,link('切换场景','prefs()')),'warn'):''
 $('main').innerHTML=`<div class="b title"><div class="h"><h1>${p.n}</h1><span class="sub">${p.m}　›　${p.g}</span></div>${h(`<button class="link desktop" onclick="prefs()">演示设置</button>`+btn('诊断助手',"assistant()",'ai','rca'))}</div>`+stack(extra+view())+`<div class="footnote">合成数据 · 离线交互，不连接生产服务，刷新将重置　${link('查看实现边界',"go('matrix')")}</div>`
 }
@@ -290,6 +290,27 @@ function ingest(){
 function channelDetail(){pop('调查路径 · INV-'+c().id,kv([['接收',esc(c().src)+' · '+c().time],['范围解析',esc(c().cluster+' / '+c().ns)],['调查身份',esc(S.role)],['已取证',c().attempt?evs(c()).filter(x=>!(c().lost&&x[0]==='VictoriaLogs')).length+' 条演练记录':'未运行'],['评分',c().attempt&&!c().failed?candidates(c()).length+' 个有效候选':'未评分'],['事件版本','v'+c().rev]])+note('受限工具不会加入计分。模型异常时保留快照，手工改动不会替换历史版本。')+btn('查看事件时间线','detail(S.current)'))}
 
 
+function iterationRoad(){
+ pop('迭代路线',note('模拟演练 · 在当前可见事件中核对证据、评审结论和恢复结果。')+
+ row('flow','P0 · 决策树与证据','勾选或移除证据，验证支持与反证是否完整','routeTrial()')+
+ row('rca','P1 · 复核与知识','对比候选，回填变更单，验证后创建案例草稿',"go('rca')")+
+ row('topo','P2 · 影响与质量','查看当前事件的采纳与恢复记录','routeQuality()')+
+ row('book','知识检索','查阅已发布版本',"go('wiki')")+
+ row('config','模型与路由','核对接入与范围',"go('models')")+
+ note('代码入口 · api/internal/diagnosis/incident/decision.go · web/src/views/diagnosis/decision-route.ts'))
+}
+function routeTrial(){
+ go('rca')
+ if(visible().length)simulation()
+}
+function routeQuality(){
+ if(!visible().some(x=>x.index===S.current))return go('incidents')
+ const all=[c(),...S.history.filter(x=>x.id===c().id).reverse()].filter(o=>o.attempt).slice(0,100)
+ const a=all.filter(o=>o.decision),confirmed=a.filter(o=>o.decision==='confirm'),verified=confirmed.filter(o=>o.receipt?.result==='验证通过')
+ pop('诊断质量 · INC-'+c().id,kv([['已评审 / 调查',a.length+' / '+all.length],['人工采纳率',a.length?(confirmed.length/a.length*100).toFixed(1)+'%':'暂无评审'],['验证通过 / 采纳',verified.length+' / '+confirmed.length]])+
+ note('只统计当前演练事件。退回及无结论计入评审，采纳率不能直接用作准确率。')+
+ row('flow','影响拓扑','查看可见资源关系',"go('topo')")+row('clock','运行记录','核对历次快照','versions()'))
+}
 function simulation(){
  const o=c()
  pop('重新评估证据 · 沙盘',note('勾选可用的证据，查看哪些候选仍满足引用条件。缺少已引用的支持或反证时，整项暂不参评，不能靠移除反证提高分数。此操作不改动已保存的快照。')+evs(o).map(([src,t,msg],i)=>`<label class="check"><input type="checkbox" name="sim" onchange="rescore()" value="${i+1}" ${src==='VictoriaLogs'&&o.lost?'disabled':'checked'}>E${i+1} · ${src}　${msg}</label>`).join('')+'<div id="rescore" class="stack"></div>'+btn('返回快照','closeD()','primary'))

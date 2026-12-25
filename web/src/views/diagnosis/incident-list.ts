@@ -209,7 +209,7 @@ function renderIncidentRow(item: Incident, clusters: Cluster[], query: string, o
     <td>${escapeHtml(cluster) || "—"}</td>
     <td>${escapeHtml(item.scope.namespace) || "—"}${item.scope.businessId ? `<small>${escapeHtml(item.scope.businessId)}</small>` : ""}</td>
     <td><span class="incident-status incident-status-${severityTone}">${escapeHtml(item.severity)}</span></td>
-    <td><span class="incident-status incident-status-${statusTone}">${escapeHtml(incidentStatusLabels[item.status])}</span></td>
+    <td><span class="incident-status incident-status-${statusTone}">${escapeHtml(incidentStatusLabels[item.status])}</span><small>${escapeHtml(item.ownerGroupId || "未分派")}</small></td>
     <td>${formatTimestamp(item.lastSeen)}</td>
     ${overview ? "" : topology ? `<td><a href="${escapeHtml(topoLink)}">查看关联拓扑</a></td>` : `<td><a data-incident-rca href="${escapeHtml(rcaHref(item.id, query, rca))}">${rca ? "进入分析" : "事件 RCA"}</a>${rca ? "" : ` <a href="${escapeHtml(incidentHref(item.id, query, false))}">详情</a>`}</td>`}
   </tr>`;

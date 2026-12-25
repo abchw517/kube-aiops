@@ -1385,6 +1385,133 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RCAConclusion'
+  /api/v1/diagnostics/incidents/{id}/decision-tree/preview:
+    post:
+      tags:
+        - Incidents
+      operationId: previewDecision
+      summary: 只读验证所选事件证据的分支命中情况
+      security:
+        - PortalSession: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '200':
+          description: 只读验证所选事件证据的分支命中情况
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionTrace'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionPreview'
+  /api/v1/diagnostics/incidents/{id}/decision-tree:
+    get:
+      tags:
+        - Incidents
+      operationId: getDecisionTree
+      summary: 读取当前资源类型的决策树版本
+      security:
+        - PortalSession: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '200':
+          description: 读取当前资源类型的决策树版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionCatalog'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+    patch:
+      tags:
+        - Incidents
+      operationId: publishDecisionTree
+      summary: 发布范围内的决策树新版本
+      security:
+        - PortalSession: []
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '200':
+          description: 发布范围内的决策树新版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionVersion'
+        '409':
+          description: 当前状态与请求冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '412':
+          description: 版本不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '428':
+          description: 需要 If-Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionChange'
   /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}/workflow:
     patch:
       tags:
@@ -4978,12 +5105,99 @@ components:
           type: string
         comparison:
           $ref: '#/components/schemas/RCAComparison'
+    DecisionPreview:
+      type: object
+      required: [evidenceIds]
+      properties:
+        evidenceIds: {type: array, minItems: 1, maxItems: 12, items: {type: string}}
+        rules:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/DecisionRule'
+    DecisionRule:
+      type: object
+      required: [title, source, match, next]
+      properties:
+        title: {type: string}
+        source: {type: string}
+        match: {type: string}
+        unit: {type: string}
+        minimum: {type: number}
+        next: {type: string}
+    DecisionBranch:
+      type: object
+      required: [rule, matched, below]
+      properties:
+        rule:
+          $ref: '#/components/schemas/DecisionRule'
+        matched: {type: array, items: {type: string}}
+        below: {type: array, items: {type: string}}
+    DecisionTrace:
+      type: object
+      required: [version, at, excluded, branches]
+      properties:
+        version: {type: integer}
+        at: {type: string, format: date-time}
+        excluded: {type: array, items: {type: string}}
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionBranch'
+    DecisionQuality:
+      type: object
+      required: [runs, reviewed, accepted, first, verified, failed, rolledBack]
+      properties:
+        runs: {type: integer}
+        reviewed: {type: integer}
+        accepted: {type: integer}
+        first: {type: integer}
+        verified: {type: integer}
+        failed: {type: integer}
+        rolledBack: {type: integer}
+    DecisionCatalog:
+      type: object
+      required: [history, canWrite, quality]
+      properties:
+        quality:
+          $ref: '#/components/schemas/DecisionQuality'
+        canWrite: {type: boolean}
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionVersion'
+    DecisionVersion:
+      type: object
+      required: [version, rules, actor, reason]
+      properties:
+        version: {type: integer}
+        actor: {type: string}
+        at: {type: string, format: date-time}
+        reason: {type: string}
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionRule'
+    DecisionChange:
+      type: object
+      required: [rules, reason]
+      properties:
+        reason: {type: string}
+        rules:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/DecisionRule'
     RCAComparison:
       type: object
       readOnly: true
       description: 仅服务端生成，评审和回填通过 workflow 接口提交
       required: [rule, incidentVersion, candidates, rejected]
       properties:
+        decision:
+          $ref: '#/components/schemas/DecisionTrace'
         rule:
           type: string
         incidentVersion:

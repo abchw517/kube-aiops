@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## PC-R112 · 跨模块迭代路线
+
+P0 缩短证据核对路径，P1 让评审和知识沉淀衔接，P2 提供事件质量和拓扑入口。没有样本时不显示虚构的百分比。
+
+[PC-D112](design.md#roadmap-112) · [PC-P112](01-pages.md#roadmap-112) · [PC-F112](02-features.md#roadmap-112) · [PC-US112](03-user-stories.md#roadmap-112) · [PC-T112](04-development-tasks.md#roadmap-112) · [PC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查与通知入口**　值班人员可在终端、企微和控制台使用同一调查编号追踪事件。沿用现有控制台导航与对话框。将调查的发起身份和通知投递阶段展示给操作者。 [接入与验证](../install-deployment.md#v31)

@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 0767d724 64bbc912 8411e03f 66c9d92f ff2d806b 1ba0808d e8c8ae7f 1ffaa6e3
+// Contract source SHA-256 groups: 6c8fc38d bdbdbec2 dc4a7619 0a96d14c b0a4820f 3eafb843 7caa5516 55b7869e
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -372,7 +372,64 @@ export interface RCAConclusion {
   "comparison"?: RCAComparison;
 }
 
+export interface DecisionPreview {
+  "evidenceIds": Array<string>;
+  "rules"?: Array<DecisionRule>;
+}
+
+export interface DecisionRule {
+  "title": string;
+  "source": string;
+  "match": string;
+  "unit"?: string;
+  "minimum"?: number;
+  "next": string;
+}
+
+export interface DecisionBranch {
+  "rule": DecisionRule;
+  "matched": Array<string>;
+  "below": Array<string>;
+}
+
+export interface DecisionTrace {
+  "version": number;
+  "at": string;
+  "excluded": Array<string>;
+  "branches": Array<DecisionBranch>;
+}
+
+export interface DecisionQuality {
+  "runs": number;
+  "reviewed": number;
+  "accepted": number;
+  "first": number;
+  "verified": number;
+  "failed": number;
+  "rolledBack": number;
+}
+
+export interface DecisionCatalog {
+  "quality": DecisionQuality;
+  "canWrite": boolean;
+  "history": Array<DecisionVersion>;
+}
+
+export interface DecisionVersion {
+  "version": number;
+  "actor": string;
+  "at"?: string;
+  "reason": string;
+  "rules": Array<DecisionRule>;
+}
+
+export interface DecisionChange {
+  "reason": string;
+  "rules": Array<DecisionRule>;
+}
+
 export interface RCAComparison {
+  "decision"?: DecisionTrace;
   "rule": string;
   "incidentVersion": number;
   "rejected": number;
@@ -1538,6 +1595,21 @@ export interface SaveRcaConclusionParams {
   "body": RCAConclusion;
 }
 
+export interface PreviewDecisionParams {
+  "id": string;
+  "body": DecisionPreview;
+}
+
+export interface GetDecisionTreeParams {
+  "id": string;
+}
+
+export interface PublishDecisionTreeParams {
+  "id": string;
+  "If-Match": string;
+  "body": DecisionChange;
+}
+
 export interface UpdateRcaWorkflowParams {
   "id": string;
   "runId": string;
@@ -2174,6 +2246,26 @@ export class KubeAIOpsApiClient {
     headers["If-Match"] = String(params["If-Match"]);
     headers["Content-Type"] = "application/json";
     return this.request<RCARevision>(path, { method: "PATCH", headers, body: JSON.stringify(params.body) });
+  }
+
+  async previewDecision(params: PreviewDecisionParams): Promise<DecisionTrace> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/decision-tree/preview`;
+    const headers: Record<string, string> = {};
+    headers["Content-Type"] = "application/json";
+    return this.request<DecisionTrace>(path, { method: "POST", headers, body: JSON.stringify(params.body) });
+  }
+
+  async getDecisionTree(params: GetDecisionTreeParams): Promise<DecisionCatalog> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/decision-tree`;
+    return this.request<DecisionCatalog>(path);
+  }
+
+  async publishDecisionTree(params: PublishDecisionTreeParams): Promise<DecisionVersion> {
+    let path = `/api/v1/diagnostics/incidents/${encodeURIComponent(String(params["id"]))}/decision-tree`;
+    const headers: Record<string, string> = {};
+    headers["If-Match"] = String(params["If-Match"]);
+    headers["Content-Type"] = "application/json";
+    return this.request<DecisionVersion>(path, { method: "PATCH", headers, body: JSON.stringify(params.body) });
   }
 
   async updateRcaWorkflow(params: UpdateRcaWorkflowParams): Promise<RCARevision> {

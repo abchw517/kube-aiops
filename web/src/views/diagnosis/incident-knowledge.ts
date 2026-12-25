@@ -13,40 +13,43 @@ export function bindIncidentKnowledge(root: HTMLElement, id: string, runId: stri
   const area = panel?.querySelector<HTMLElement>("[data-knowledge-content]");
   if (!area) return;
   const content = area;
-  const endpoint = `/api/v1/wiki/incident?${new URLSearchParams({ id, runId })}`;
+  const endpoint = `/api/v1/wiki/incident?${new URLSearchParams(runId ? { id, runId } : { id, preview: "1" })}`;
   const revision = savedRevision;
   let current: Knowledge | undefined;
   let pending = false;
   let query = "";
+  let epoch = 0;
   const render = () => {
     if (!current) return;
     const docs = current.items;
     const handbooks = docs.filter((doc) => doc.documentType === "排障手册");
     const links = current.links;
     content.innerHTML = docs.length ? `<ul class="wiki-governance-list">${docs.map((doc) =>
-      `<li><a href="${knowledgeLink(doc.knowledgeId ?? "", doc.revision)}">${h(doc.title)}</a> · ${h(doc.matchReason ?? "")}
+      `<li><a href="${knowledgeLink(doc.knowledgeId ?? "", doc.revision)}">${h(doc.title)}</a> v${doc.revision} · ${h(doc.documentType)} · ${h(doc.matchReason ?? "")}
         <small>${h(doc.metadata?.applicability ?? "")}</small></li>`).join("")}</ul>` :
       `<p>${current.status === "unresolved" ? "诊断范围待确认。" : "当前无匹配知识。"} <a href="#/wiki">搜索知识库</a></p>`;
     if (links.length) content.insertAdjacentHTML("beforeend", `<p>已关联 ${links.map((link) =>
       `<a href="${knowledgeLink(link.knowledgeId, link.wikiRevision)}">${h(link.title)} v${link.wikiRevision}</a>`).join("、")}</p>`);
     const canLink = current.canLink ?? current.canDraft;
+    content.insertAdjacentHTML("afterbegin", `<form data-link-search class="wiki-filters"><label>知识召回验证<input name="q" type="search" maxlength="512" placeholder="留空按当前事件匹配" value="${h(query)}"></label>
+      <button class="button secondary">验证召回</button></form><p>当前可见范围内的已发布知识 · 前 3 条 · 本次显示 ${docs.length} 条</p>`);
     if (!current.canDraft && !canLink) return;
     content.insertAdjacentHTML("beforeend", revision < 1 ? "<p>保存事件结论后可沉淀知识。</p>" :
       `<details><summary>沉淀知识</summary><div class="system-actions">
        ${current.canDraft ? '<button type="button" class="button" data-knowledge-action="draft">创建故障案例草稿</button>' : ""}
        ${canLink ? handbooks.map((doc) => `<button type="button" class="button secondary" data-knowledge-action="link" data-id="${h(doc.knowledgeId)}">关联 ${h(doc.title)}</button>`).join("") : ""}</div>
-       ${canLink ? `<form data-link-search class="wiki-filters"><label>查找其他可关联手册<input name="q" type="search" maxlength="512" value="${h(query)}"></label>
-       <button class="button secondary">搜索手册</button></form>` : ""}</details>`);
+</details>`);
     content.insertAdjacentHTML("beforeend", '<p data-knowledge-status role="status"></p>');
   };
   const load = async () => {
+    const seq=++epoch;
     try {
       const data = await wikiJSON<Knowledge>(query ? `${endpoint}&q=${encodeURIComponent(query)}` : endpoint);
-      if (!content.isConnected) return;
+      if (!content.isConnected || seq!==epoch) return;
       current = data;
       render();
     } catch {
-      if (content.isConnected) content.innerHTML = '<p>暂时无法获取相关知识。 <button class="button secondary" type="button" data-knowledge-action="retry">重试</button></p>';
+      if (seq===epoch && content.isConnected) content.innerHTML = '<p>暂时无法获取相关知识。 <button class="button secondary" type="button" data-knowledge-action="retry">重试</button></p>';
     }
   };
   content.addEventListener("submit", async (event) => {
@@ -54,8 +57,7 @@ export function bindIncidentKnowledge(root: HTMLElement, id: string, runId: stri
     event.preventDefault();
     query = String(new FormData(event.target).get("q") ?? "").trim();
     await load();
-    const tools = content.querySelector("details");
-    if (tools) tools.open = true;
+
   });
   content.addEventListener("click", async (event) => {
     if (!(event.target instanceof HTMLButtonElement) || pending) return;

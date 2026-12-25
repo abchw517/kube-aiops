@@ -16,6 +16,9 @@ import (
 )
 
 func (s *Server) registerRCA(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/decision-tree", s.protect(s.decisionTree))
+	mux.HandleFunc("PATCH /api/v1/diagnostics/incidents/{id}/decision-tree", s.protect(s.decisionTree))
+	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/decision-tree/preview", s.protect(s.previewDecision))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents/{id}/rca-runs", s.protect(s.startRCA))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/rca-runs", s.protect(s.listRCA))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents/{id}/rca-runs/{runId}", s.protect(s.getRCA))

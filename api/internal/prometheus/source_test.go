@@ -65,7 +65,7 @@ func TestPodRangeQueriesReturnScopedPeakEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	signals, err := source.Metrics(context.Background(), query)
-	if err != nil || len(signals) != 5 || calls.Load() != 5 {
+	if err != nil || len(signals) != 6 || calls.Load() != 6 {
 		t.Fatalf("metrics = %d, requests = %d, error = %v", len(signals), calls.Load(), err)
 	}
 	for i, signal := range signals {

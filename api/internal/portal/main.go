@@ -282,12 +282,27 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 	}
 	if incidents != nil {
 		wikis.SetIncidentSource(func(ctx context.Context, p identity.Principal, id, run string) (finding.Finding, int, string, error) {
-			i, v, err := incidents.SavedConclusion(ctx, p, id, run)
+			var i incident.Incident
+			var v incident.RCARevision
+			var err error
+			if run == "" {
+				i, err = incidents.KnowledgeTarget(ctx, p, id)
+			} else {
+				i, v, err = incidents.SavedConclusion(ctx, p, id, run)
+			}
+			if err == nil && managed != nil {
+				current, e := managed.resolveDiagnosticScope(ctx, i.Scope)
+				if e != nil || current != i.Scope {
+					return finding.Finding{}, 0, "", incident.ErrBadScope
+				}
+			}
 			if err != nil {
 				return finding.Finding{}, 0, "", err
 			}
-			c := v.Conclusion
-			summary := c.KnowledgeSummary()
+			summary := ""
+			if run != "" {
+				summary = v.Conclusion.KnowledgeSummary()
+			}
 			return finding.Finding{ID: i.ID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace, Resource: i.Resource, CreatedAt: i.FirstSeen.Format(time.RFC3339), Problem: i.Title, Details: i.Description}, int(v.Version), summary, nil
 		})
 		scopeFor := func(i incident.Incident) holmes.Scope {

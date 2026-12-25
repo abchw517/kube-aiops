@@ -51,6 +51,7 @@ export type Gateway = {
     hits: number;
     saved: number;
     ttft: Record<string, number>;
+    tokens?: Record<string,{prompt:number;completion:number;measured:number;missing:number}>;
     usage?: Record<string, { requests: number; sensitive: number; blocked: number; fallback: number }>;
   };
 };
@@ -315,22 +316,37 @@ export function bindGateway(
           aiDialog(
             dialog,
             "网关用量明细",
-            `<div class="dialog-body"><p class="binding-note">按入口累计，包含测活流量。统计仅覆盖当前实例启动以来的请求。</p>${
+            `<div class="dialog-body"><p class="binding-note">请求按入口统计，Token 按实际响应模型统计，含测活。仅统计本实例启动以来的流量。不含缓存命中和未返回完整用量的响应费用。</p>${
               g.items
                 .map((x) => {
                   const u = g.stats.usage?.[x.id];
+                  const t = g.stats.tokens?.[x.id];
                   return `<article class="gw-key"><h3>${h(x.name)}</h3><small>${h(scopeText(x.scope))}</small>${scopeDetails(
                     [
                       ["推理请求", String(u?.requests ?? 0)],
                       ["敏感请求", String(u?.sensitive ?? 0)],
                       ["策略拦截", String(u?.blocked ?? 0)],
                       ["故障切换", String(u?.fallback ?? 0)],
+                      ["输入 / 输出 Token", `${t?.prompt??0} / ${t?.completion??0}`],
+                      ["已计量 / 缺少用量", `${t?.measured??0} / ${t?.missing??0}`],
                     ],
-                  )}</article>`;
+                  )}${t?.measured?`<div data-cost class="actions"><label>输入单价（元 / 百万）<input type="number" step="any" min="0" required></label>
+                  <label>输出单价（元 / 百万）<input type="number" step="any" min="0" required></label><output>输入单价估算费用</output></div>`:""}</article>`;
                 })
                 .join("") || "暂未接入模型"
             }</div>`,
           );
+          dialog.querySelectorAll<HTMLElement>(".gw-key").forEach((row,index)=>{
+            const item=g.items[index];if(!item)return;const t=g.stats.tokens?.[item.id];
+            const output=row.querySelector("output");
+            if(!t||!output)return;
+            row.oninput=()=>{
+              const [a,b]=row.querySelectorAll("input");
+              if(!a||!b)return;
+              const cost=(a.valueAsNumber*t.prompt+b.valueAsNumber*t.completion)/1e6;
+              output.value=a.validity.valid&&b.validity.valid&&Number.isFinite(cost)?`估算 ¥${cost.toFixed(6)}`:"请填写两项非负单价";
+            };
+          });
           return;
         case "probe": {
           const ready = opened().filter((x) => g.authorized.includes(x.id));

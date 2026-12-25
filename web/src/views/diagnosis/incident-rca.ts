@@ -1,3 +1,6 @@
+import {routeNav,bindRoute,evidenceTimeline} from "./decision-route.ts";
+import {bindDecisionEditor} from "./decision-editor.ts";
+import {bindPreview,previewButton} from "./incident-decision.ts";
 import { bindReleaseCheck } from "./release-check.ts";
 import { comparisonMarkup, integrationSlots, workflowInput } from "./incident-review.ts";
 import { bindIncidentKnowledge, incidentKnowledgePanel } from "./incident-knowledge.ts";
@@ -60,7 +63,7 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
   const history = caps.read ? await client.listRcaRuns({ id, limit: 20, continue: after }) : { items: [], pagination: {} };
   const selected = params.get("run") || history.items[0]?.id;
   const job = selected && caps.read ? await client.getRcaRun({ id, runId: selected }) : undefined;
-  const available = caps.run ? (await client.listIncidentEvidence({ id, limit: 25 })).items : [];
+  const available = caps.run || (caps.read && !workspace.embedded) ? (await client.listIncidentEvidence({ id, limit: 25 })).items : [];
   const next = history.pagination.continue;
   const notice = rcaAvailability(detail);
   const scope = detail.incident.scope;
@@ -81,7 +84,9 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
   ${collect ? `<section class="panel incident-header"><div class="diagnostic-toolbar">
     <p data-rca-collect-status role="status">多候选分析需要现场证据，请先采集。</p>
     <button class="button secondary" type="button" data-rca-collect>采集证据</button></div></section>` : ""}
-  ${caps.run ? analysisForm(available, job, workspace.embedded, caps.compare) : ""}
+  ${caps.read && !workspace.embedded && !job?.revisions.length ? `<details class="panel incident-header" data-before-run><summary>调查前 · 知识召回验证</summary>${incidentKnowledgePanel()}</details>`:""}
+  ${caps.read && !workspace.embedded ? `<details class="panel incident-header" data-rule-panel><summary>决策树编排与版本 · ${escapeHtml(detail.incident.resource?.kind)}</summary><div data-editor></div></details>` : ""}
+  ${caps.run ? analysisForm(available, job, workspace.embedded, caps.compare, caps.read) : caps.read && !workspace.embedded ? `<section class="panel incident-header"><div data-rca-start><details><summary>只读验证 · 选择证据</summary>${available.map((e,n)=>`<label class="rca-evidence-option"><input type="checkbox" name="evidenceIds" value="${escapeHtml(e.id)}" ${n<5?"checked":""}>${escapeHtml(e.source)} · ${escapeHtml(e.summary||e.kind)}</label>`).join("")||"暂无现场证据。"}</details>${previewButton()}</div></section>` : ""}
   <section class="panel incident-header" data-rca-task aria-live="polite" ${job ? "" : "hidden"}>${taskMarkup(job, caps, hash, detail, workspace.embedded)}</section>
   ${integrationSlots(detail.extensions)}
   ${caps.read ? `<section class="panel incident-header"><h2>运行记录</h2>
@@ -94,10 +99,11 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
       first: after ? { href: incidentSubview(id, "rca", hash), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined,
       next: next ? { href: incidentSubview(id, "rca", hash, { runsFrom: next }), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined })}
   </section>` : ""}`;
-  return { html: `<div data-rca-page>${html}</div>`, caps, job, detail };
+  const route=!workspace.embedded && caps.read ? routeNav(detail.actions.topology?incidentSubview(id,"topology",hash):""):"";
+  return { html: `<div data-rca-page class="${route?"decision-layout":""}">${route?`${route}<div class="decision-work"><section class="panel incident-header" data-quality hidden></section>${html}</div>`:html}</div>`, caps, job, detail, available };
 }
 
-function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = false, compare = false): string {
+function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = false, compare = false, canPreview = false): string {
   const previous = new Set(job?.evidence.map(({ id }) => id));
   const selected = available.some(item => previous.has(item.id)) ? previous : new Set(available.slice(0, 5).map(item => item.id));
   return `<section class="panel incident-header">${embedded ? `<details data-rca-options ${job?.state === "succeeded" ? "" : "open"}><summary>人工观察与证据</summary>` : "<h2>发起分析</h2>"}
@@ -109,6 +115,7 @@ function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = f
         "<p>暂无已采集证据。请在故障详情核对证据来源。</p>"}
       </details>
       ${compare ? `<label class="rca-evidence-option"><input type="checkbox" name="compare" ${job?.revisions[0]?.conclusion.comparison ? "checked" : ""}> 比较候选根因（最多 3 项，需模型支持结构化输出）</label>` : ""}
+      ${canPreview ? previewButton() : ""}
       <p data-form-status role="status"></p>
       <button class="button" type="submit">发起根因分析</button>
     </form>${embedded ? "</details>" : ""}
@@ -127,7 +134,7 @@ function taskMarkup(job: RCATask | undefined, caps: Record<string, boolean>, has
   if (!conclusion) return status;
   const comparison = conclusion.comparison;
   const stale = detail.incident.status === "closed" || detail.version !== comparison?.incidentVersion;
-  return `${status}${embedded ? "" : "<h3>当前结论</h3>"}${conclusionMarkup(conclusion, job, hash, embedded)}
+  return `${status}${embedded?"":evidenceTimeline(job,evidence=>incidentSubview(job.incidentId,"",hash,{evidence}))}${embedded ? "" : "<h3>当前结论</h3>"}${conclusionMarkup(conclusion, job, hash, embedded)}
     ${comparison ? comparisonMarkup(comparison, job, caps, evidence => incidentSubview(job.incidentId, "", hash, {evidence}), embedded, stale) : caps.save ? editConclusion(conclusion) : ""}
     ${!embedded && caps.run && caps.chat ? `<section class="panel"><h3>追问事件结论</h3><p>基于已保存的结论与本次证据。对话仅在当前页面保留。</p><div data-answers aria-live="polite"></div><form data-ask-rca><label>问题<textarea name="question" maxlength="1200" required></textarea></label><button class="button primary">发送追问</button><p role="status"></p></form></section>` : ""}
     ${embedded ? "" : incidentKnowledgePanel()}
@@ -172,10 +179,19 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
   const client = workspace.client ?? apiClient;
   const region = root.querySelector<HTMLElement>("[data-rca-task]");
   if (!region) return;
+  const before=root.querySelector<HTMLDetailsElement>("[data-before-run]");
+  if(before)before.ontoggle=()=>{
+    if(before.open){before.ontoggle=null;bindIncidentKnowledge(before,id,"");}
+  };
+  const refreshQuality=bindRoute(root,id,client);
+  bindDecisionEditor(root,id,client,page.available,evidence=>incidentSubview(id,"",hash,{evidence}));
+  bindPreview(root,id,client,page.available,evidence=>incidentSubview(id,"",hash,{evidence}),!!workspace.embedded);
   let job = page.job;
   const render = (value: RCATask) => {
     if (!region.isConnected) return;
     job = value;
+    if(value.revisions.length)before?.remove();
+    refreshQuality?.();
     region.hidden = false;
     region.innerHTML = taskMarkup(value, page.caps, hash, page.detail, workspace.embedded);
     if (workspace.embedded && value.state === "succeeded") root.querySelector("[data-rca-options]")?.removeAttribute("open");
@@ -272,7 +288,7 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
     bindTaskActions(job);
     poll(job);
   }
-  const start = root.querySelector<HTMLFormElement>("[data-rca-start]");
+  const start = root.querySelector<HTMLFormElement>("form[data-rca-start]");
   const collect = root.querySelector<HTMLButtonElement>("[data-rca-collect]");
   const feedback = root.querySelector<HTMLElement>("[data-rca-collect-status]");
   const wrapper = root.querySelector<HTMLElement>("[data-rca-page]");

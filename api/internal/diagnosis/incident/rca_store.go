@@ -203,6 +203,9 @@ func (s *Store) queueRun(ctx context.Context, i Incident, who taskActor, key, di
 		return RCATask{}, err
 	}
 	if input.Compare {
+		if err = freezeDecision(ctx, tx, i, id); err != nil {
+			return RCATask{}, err
+		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO diagnostic_rca_comparison(run_id,incident_version) SELECT ?,version FROM diagnostic_incident WHERE id=?", id, i.ID); err != nil {
 			return RCATask{}, err
 		}

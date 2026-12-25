@@ -18,7 +18,7 @@ const sourceLabels: Record<string, string> = {
 const sourceStates: Record<string, string> = { available: "可用", partial: "部分可用", unavailable: "不可用", disabled: "未启用" };
 const timelineLabels: Record<string, string> = {
   created: "创建故障", updated: "更新故障", correlated: "采集证据", merged: "已归并",
-  acknowledged: "签收故障通知", rca_queued: "启动根因分析", rca_completed: "分析任务结束", rca_canceled: "取消分析", rca_reviewed: "评审候选根因", rca_receipt: "记录处置结果", rca_saved: "修订 RCA 结论",
+  decision_published:"发布诊断决策树", acknowledged: "签收故障通知", rca_queued: "启动根因分析", rca_completed: "分析任务结束", rca_canceled: "取消分析", rca_reviewed: "评审候选根因", rca_receipt: "记录处置结果", rca_saved: "修订 RCA 结论",
   topology_changed: "更新资源关系", signal_received: "接收连接器信号",
   merged_into: "接收归并", split: "拆分证据", split_created: "从已有故障拆分",
 };

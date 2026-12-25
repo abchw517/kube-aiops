@@ -2,6 +2,14 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## OK-D112 · 事件知识召回与复盘
+
+沿用 `/api/v1/wiki/incident` 校验事件和运行记录。首次调查可传 `preview=1`，仅允许 GET，返回空关联列表并禁用所有写操作。服务端解析目标及可读范围并检索发布文档，结果裁剪到三篇，省略正文。手册关联与故障草稿仍独立鉴权。
+
+[OK-R112](00-prd.md#roadmap-112) · [OK-P112](01-pages.md#roadmap-112) · [OK-F112](02-features.md#roadmap-112) · [OK-US112](03-user-stories.md#roadmap-112) · [OK-T112](04-development-tasks.md#roadmap-112) · [OK-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 知识数据的归档边界**　平台库内的知识数据随 SQLite 快照归档，独立文件、外部 Wiki 及密钥需分别保护。知识审核页面保持原流程。归档和校验恢复由 kube-aiops-db 命令完成。 [接入与验证](../install-deployment.md#v31)

@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## SM-F112 · 模型出站与用量核算
+
+普通响应和 SSE 读取 usage，流式只记一次。输入或输出计数缺失时标记缺失。当前实例重启清零，缓存命中不产生上游计量，估算不作为供应商账单。
+
+[SM-D112](design.md#roadmap-112) · [SM-R112](00-prd.md#roadmap-112) · [SM-P112](01-pages.md#roadmap-112) · [SM-US112](03-user-stories.md#roadmap-112) · [SM-T112](04-development-tasks.md#roadmap-112) · [SM-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 外部授权与通知可靠性**　MCP 调查令牌和企微用户绑定非管理员账号。通知可使用独立 MySQL 或 PostgreSQL 消费队列，主库保持 SQLite 单写。管理员可以撤销调查授权，运维人员可独立扩展通知进程并执行隔离恢复。 [接入与验证](../install-deployment.md#v31)

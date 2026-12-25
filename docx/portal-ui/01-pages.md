@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## PC-P112 · 跨模块迭代路线
+
+完整事件 RCA 的左侧为阶段导航，窄屏改为顶部换行。P0 跳转选证区，P1 定位复核表单，P2 按需读取质量指标。失败可重新点击。
+
+[PC-D112](design.md#roadmap-112) · [PC-R112](00-prd.md#roadmap-112) · [PC-F112](02-features.md#roadmap-112) · [PC-US112](03-user-stories.md#roadmap-112) · [PC-T112](04-development-tasks.md#roadmap-112) · [PC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查与通知入口**　仅勾选调查工具时要求账号。详情区分共享队列处理中、平台受理与人工签收。 [接入与验证](../install-deployment.md#v31)

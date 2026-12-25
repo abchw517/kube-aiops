@@ -1877,6 +1877,10 @@ async function assertRemainingDiagnosticPages(cdp) {
     "RCA list lost event filter");
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-incident-rca]").click()' });
   await assertText(cdp, text => text.includes("发起分析") && text.includes("运行记录"), "RCA page did not load");
+  await cdp.send("Runtime.evaluate",{expression:`document.querySelector('[data-step="0"]').click();document.querySelector("[data-preview-tree]").click();document.querySelector("[data-rule-panel]").open=true`});
+  await assertDOM(cdp,`document.querySelector("[data-tree-output] [data-hit=true]")?.textContent.includes("就绪检查") && !!document.querySelector("[data-editor] [data-test]")`,"P0 or editor missing");
+  await cdp.send("Runtime.evaluate",{expression:`document.querySelector("[data-editor] [data-test]").click()`});
+  await assertDOM(cdp,`document.querySelector("[data-result]")?.textContent.includes("草稿试算")`,"Rule simulation missing");
   await cdp.send("Runtime.evaluate", { expression: `(() => {
     const form = document.querySelector("[data-rca-start]");
     form.elements.compare.checked = true;
@@ -1893,6 +1897,7 @@ async function assertRemainingDiagnosticPages(cdp) {
     form.requestSubmit();
   })()`});
   await assertDOM(cdp, '!!document.querySelector("[data-rca-receipt]")', "Review did not unlock receipt");
+  await cdp.send("Runtime.evaluate",{expression:`document.querySelector('[data-step="1"]').click()`});
   await cdp.send("Runtime.evaluate", {expression: `(() => {
     const form = document.querySelector("[data-rca-receipt]");
     for (const [k,v] of Object.entries({baseline:"1000",baselineErrors:"12",current:"1000",currentErrors:"1",ready:"3",expected:"3"})) form.elements[k].value=v;
@@ -1904,6 +1909,8 @@ async function assertRemainingDiagnosticPages(cdp) {
     form.requestSubmit();
   })()`});
   await assertText(cdp, text => text.includes("人工验证通过") && text.includes("CHG-12") && text.includes("未触发"), "Receipt was not rendered");
+  await cdp.send("Runtime.evaluate",{expression:`document.querySelector('[data-step="2"]').click()`});
+  await assertDOM(cdp,`document.querySelector("[data-quality]")?.textContent.includes("100.0%")`,"Verified quality missing");
   await cdp.send("Runtime.evaluate", { expression: `document.querySelector('[data-rca-task] a[href*="evidence="]').click()` });
   await assertText(cdp, (text) => text.includes("故障时间线") && text.includes("Unhealthy"), "RCA reference did not open the matching evidence");
 

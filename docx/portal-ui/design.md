@@ -2,6 +2,14 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="roadmap-112"></a>
+
+## PC-D112 · 跨模块迭代路线
+
+在完整事件 RCA 增加迭代路线，复用当前事件 ID、返回筛选和既有授权。近期诊断嵌入视图继续共享证据引用，助手从最新可读任务提取分支结果。
+
+[PC-R112](00-prd.md#roadmap-112) · [PC-P112](01-pages.md#roadmap-112) · [PC-F112](02-features.md#roadmap-112) · [PC-US112](03-user-stories.md#roadmap-112) · [PC-T112](04-development-tasks.md#roadmap-112) · [PC-UT112](05-unit-test-cases.md#roadmap-112) · [迭代路线演练](../portal-ui/aiops-workspace.html#rca)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · 调查与通知入口**　沿用现有控制台导航与对话框。将调查的发起身份和通知投递阶段展示给操作者。仅勾选调查工具时要求账号。详情区分共享队列处理中、平台受理与人工签收。 [接入与验证](../install-deployment.md#v31)
