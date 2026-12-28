@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## DC-T113 · Zabbix 活动告警调查
+
+由 zabbix_investigation.go 解析主机身份和证据，复用调查队列、证据表、Holmes、决策快照和评审版本。工作线程在采集和模型调用前后再次校验权限和来源。
+
+复用调查任务、取证、RCA 运行与工作流修订接口。选择历史运行保留原始证据。主机补采成功后用 prepare=1 打开本轮证据，防止误用旧运行的选择。
+
+[DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## DC-T112 · 事件 RCA 与可验证决策树

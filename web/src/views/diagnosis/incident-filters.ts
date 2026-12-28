@@ -8,7 +8,7 @@ export const incidentStatusLabels: Record<IncidentStatus, string> = {
   pending: "待确认", investigating: "处理中", recovered: "已恢复", closed: "已关闭",
 };
 export const platformLabels: Record<string, string> = { kubernetes: "Kubernetes / ACK / TKE", zabbix: "Zabbix 主机", "aliyun-ecs": "阿里云 ECS", "tencent-cvm": "腾讯云 CVM" };
-export const originLabels = {manual: "人工登记", split: "拆分事件", webhook: "Webhook", alertmanager: "Alertmanager"};
+export const originLabels = {manual: "人工登记", split: "拆分事件", webhook: "Webhook", alertmanager: "Alertmanager", zabbix: "Zabbix"};
 export const incidentSourceLabels: Record<string, string> = {
   manual: "人工登记", "kubernetes-events": "Kubernetes 事件", prometheus: "Prometheus",
   alertmanager: "Alertmanager", webhook: "Webhook", victorialogs: "VictoriaLogs", zabbix: "Zabbix",

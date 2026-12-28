@@ -217,3 +217,14 @@ a.overview-metric:hover { border-color: var(--accent-line); text-decoration: non
 .health-investigation dd { margin: 0; }
 .health-investigation [data-result] { white-space: pre-wrap; }
 .overview-series-webhook { --series: #58b6ed; }
+
+.overview-host.panel {
+  display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap;
+  padding: 15px 18px; border-inline-start: 4px solid #0879ca;
+  background: linear-gradient(104deg, #f2f9ff, #fff 78%);
+}
+.overview-host h2 { margin: 0 0 5px; font-size: 16px; }
+.overview-host h2 span { font-size: 13px; color: #a94917; margin-left: 8px; }
+.overview-host small, .host-investigation span { color: var(--muted); }
+.overview-host select { min-width: 0; max-width: 100%; flex: 1 1 340px; text-overflow: ellipsis; }
+.host-investigation { display:flex; flex-wrap:wrap; gap:6px 16px; overflow-wrap:anywhere; }

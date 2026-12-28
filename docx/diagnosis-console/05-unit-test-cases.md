@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## DC-UT113 · Zabbix 活动告警调查
+
+执行 go test ./api/internal/diagnosis/incident -run Zabbix 和 make web-e2e。覆盖重复请求、错误发生时间、跨范围、超时补采、已恢复、单一来源不重复计分、验证后召回。
+
+本地 Go HTTP 与 SQLite 联调采用模拟 Zabbix 和 Holmes 输出。验证正常取证、needs_evidence 后补采、人工确认、回填、P2 指标和证据详情。前端回归另测重复打开同一告警。现场验收独立进行。
+
+[DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## DC-UT112 · 事件 RCA 与可验证决策树

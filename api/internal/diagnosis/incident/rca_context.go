@@ -54,6 +54,11 @@ func (s *Server) askRCA(w http.ResponseWriter, r *http.Request, p identity.Princ
 			return err
 		}
 	}
+	if i.ZabbixSourceID() != "" {
+		if _, err = s.currentHostAlert(ctx, p, i); err != nil {
+			return err
+		}
+	}
 	if s.Model == nil || s.ModelAvailable != nil && !s.ModelAvailable(i) {
 		return httpError{503, "RCA_MODEL_UNAVAILABLE", "当前事件范围未绑定可用模型"}
 	}

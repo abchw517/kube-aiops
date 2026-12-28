@@ -44,6 +44,20 @@ func defaultRules() []DecisionRule {
 	}
 }
 
+func decisionKeyword(r DecisionRule, text string) bool {
+	if strings.Contains(strings.ToLower(text), strings.ToLower(r.Match)) {
+		return true
+	}
+	if r.Source == "zabbix" {
+		for _, word := range map[string][]string{"memory": {"内存"}, "cpu": {"处理器"}, "disk": {"磁盘", "文件系统", "filesystem", "inode"}, "icmp": {"丢包", "不可达"}}[r.Match] {
+			if strings.Contains(strings.ToLower(text), word) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func traceDecision(i Incident, snapshots []rcaEvidence, now time.Time, version int64, rules []DecisionRule) *DecisionTrace {
 	out := &DecisionTrace{Version: version, At: now, Excluded: []string{}}
 	for _, r := range rules {
@@ -73,7 +87,7 @@ func traceDecision(i Incident, snapshots []rcaEvidence, now time.Time, version i
 					b.Below = append(b.Below, e.ID)
 					continue
 				}
-			} else if !strings.Contains(strings.ToLower(sig.Name+" "+sig.Summary+" "+e.Summary), strings.ToLower(r.Match)) {
+			} else if !decisionKeyword(r, sig.Name+" "+sig.Summary+" "+e.Summary) {
 				continue
 			}
 			b.Matched = append(b.Matched, e.ID)

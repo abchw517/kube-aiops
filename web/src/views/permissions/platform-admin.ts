@@ -1051,7 +1051,8 @@ function updateRoleScopeKinds(form: HTMLFormElement): void {
 }
 
 function hostDatasourcePoint(code: string): boolean {
-  return ["diagnosis.connector.read", "diagnosis.connector.write", "diagnosis.connector.test", "diagnosis.connector.delete", "diagnosis.health.investigate"].includes(code);
+  return ["diagnosis.connector.read", "diagnosis.connector.write", "diagnosis.connector.test", "diagnosis.connector.delete", "diagnosis.health.investigate",
+    "diagnosis.incident.list", "diagnosis.incident.create", "diagnosis.incident.read", "diagnosis.incident.correlate", "diagnosis.incident.update", "diagnosis.evidence.read", "diagnosis.rca.read", "diagnosis.rca.run", "diagnosis.rca.cancel", "diagnosis.rca.review", "diagnosis.rca.chat"].includes(code);
 }
 
 function addInterfaceGrants(form: HTMLFormElement, hostScope = false): void {

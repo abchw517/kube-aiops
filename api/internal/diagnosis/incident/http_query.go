@@ -28,7 +28,7 @@ func requestFilter(r *http.Request) (Filter, error) {
 		return Filter{}, badInput
 	}
 	switch f.Origin {
-	case "", "manual", "split", "webhook", "alertmanager":
+	case "", "manual", "split", "webhook", "alertmanager", "zabbix":
 	default:
 		return Filter{}, badInput
 	}
@@ -242,13 +242,13 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request, p identity.Princ
 	}
 	actions.Correlate = actions.Correlate && actions.Evidence && i.Status != Closed
 	actions.Update = actions.Update && i.Status != Closed
-	actions.Split = actions.Split && actions.Correlate
+	actions.Split = actions.Split && actions.Correlate && i.ZabbixSourceID() == ""
 	out := Detail{Actions: actions, Version: i.Version, Coverage: "unavailable"}
 	out.Deliveries, err = s.Store.deliveries(ctx, i.ID)
 	if err != nil {
 		return err
 	}
-	if actions.Correlate {
+	if actions.Correlate && i.ZabbixSourceID() == "" {
 		out.Candidates, err = s.Store.candidates(ctx, i)
 		if err != nil {
 			return err

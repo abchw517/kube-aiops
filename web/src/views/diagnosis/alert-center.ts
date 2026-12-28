@@ -10,6 +10,11 @@ export const alertsPath = "#/diagnostics/alerts";
 
 function reference(row: RecentRecord) {
   const source = row.source;
+  if (source === "zabbix") {
+    const p = row.problem;
+    if (!p?.sourceId || p.recovered || !p.startedAt || !p.hosts.length) return;
+    return {source, sourceId:p.sourceId, id:p.id, occurrence:p.startedAt} as const;
+  }
   if (source !== "alertmanager" && source !== "webhook") return;
   const sourceId = row.alert?.sourceId ?? row.webhook?.sourceId;
   if (!sourceId || !row.observed || (row.alert ? row.alert.state !== "active" : row.webhook?.state !== "firing")) return;
@@ -17,9 +22,11 @@ function reference(row: RecentRecord) {
 }
 
 export function startAction(row: RecentRecord, index: number, enabled: boolean): string {
-  if (!enabled || !reference(row)) return "";
+  if (!enabled) return "";
+  if (row.problem?.recovered) return "<small>已恢复 · 仅查看</small>";
+  if (!reference(row)) return row.problem ? "<small>请核对主机归属</small>" : "";
   const ns = row.alert?.namespace ?? row.webhook?.scope.namespace;
-  if (!row.cluster || !ns || !(row.alert?.scope.businessId ?? row.webhook?.scope.businessId)) return '<small>待绑定业务、集群和命名空间</small>';
+  if (!row.problem && (!row.cluster || !ns || !(row.alert?.scope.businessId ?? row.webhook?.scope.businessId))) return '<small>待绑定业务、集群和命名空间</small>';
   return `<button class="button primary" type="button" data-alert-investigate="${index}">一键分析</button>`;
 }
 
@@ -40,6 +47,7 @@ export function bindStart(root: HTMLElement, rows: RecentRecord[], signal: Abort
       if (!signal.aborted && button.isConnected) window.location.hash = `${alertsPath}?investigation=${encodeURIComponent(result.investigationId)}`;
     } catch (error) {
       if (feedback && !signal.aborted) {
+        feedback.hidden = false;
         feedback.textContent = incidentError(error);
         feedback.focus();
       }
@@ -51,7 +59,7 @@ export function bindStart(root: HTMLElement, rows: RecentRecord[], signal: Abort
 }
 
 const reasons: Record<string,string> = {
-  needs_evidence: "没有匹配当前资源的有效证据，请核对来源并补采。",
+  needs_evidence: "请进入事件 RCA 补采现场证据。Zabbix 需要触发器关联的近 30 分钟数值指标。",
   unavailable: "证据采集失败，请在事件 RCA 中重试采集。",
   access_changed: "告警已失效、范围或权限已变化。请重新核对。",
   event_changed: "事件版本已变化，请查看最新记录。",
@@ -100,7 +108,7 @@ export function investigationProgress(id: string) {
 export function alertCenter(rows: RecentRecord[], notice: string, enabled: boolean, available: boolean, selected = false) {
   const html = `<div class="incident-overview alert-center">${notice}
     <section class="panel incident-header"><div class="diagnostic-toolbar"><h2>告警筛选</h2>${selected ? `<a href="${alertsPath}">查看全部告警</a>` : ""}<a href="#/diagnostics/rca">事件 RCA</a></div>
-    <p>${enabled?"一键分析会创建或复用故障、采集证据并启动 Holmes 调查。仅执行只读排查。":"当前为查询模式，发起调查需故障创建、采集、证据与 RCA 权限。"} 无资源归属的告警可先使用 AI 调查。</p>
+    <p>${enabled?"一键分析会创建或复用故障、采集证据并启动 Holmes 调查。仅执行只读排查。":"当前为查询模式，发起调查需故障创建、采集、证据与 RCA 权限。"} Zabbix 按环境、业务和主机取证。AI 调查可单独解读告警，不创建事件。</p>
     <div class="incident-filter-actions"><input data-alert-filter aria-label="搜索告警" placeholder="搜索告警、对象、集群或命名空间">
     <select data-alert-source aria-label="告警来源"><option value="">全部来源</option>${["alertmanager","webhook","zabbix"].map(k=>`<option value="${k}">${recentSources[k as keyof typeof recentSources]}</option>`).join("")}</select>
     <select data-alert-severity aria-label="告警级别"><option value="">全部级别</option><option value="critical">严重</option><option value="warning">警告</option><option value="info">信息</option></select></div>
@@ -113,7 +121,7 @@ export function alertCenter(rows: RecentRecord[], notice: string, enabled: boole
       const value=(name:string)=>root.querySelector<HTMLInputElement>(`[data-alert-${name}]`)?.value.trim().toLowerCase()??"";
       const q=value("filter"),source=value("source"),severity=value("severity");
       const items=rows.map((row,i)=>({row,i})).filter(({row})=>(!source||source===row.source)&&(!severity||row.severity===severity)&&
-        [row.id,row.title,row.cluster,row.alert?.namespace,row.webhook?.scope.namespace,recordTarget(row)].join(" ").toLowerCase().includes(q));
+        [row.id,row.problem?.eventId,row.title,row.cluster,row.alert?.namespace,row.webhook?.scope.namespace,recordTarget(row)].join(" ").toLowerCase().includes(q));
       page=Math.min(page,Math.max(1,Math.ceil(items.length/size)));
       list.innerHTML = `<div class="table-wrap"><table><thead><tr><th>告警与对象</th><th>来源</th><th>级别与状态</th><th>首次发现</th><th>操作</th></tr></thead>
       <tbody>${items.slice((page-1)*size,page*size).map(({row,i})=>`<tr><td><button type="button" class="alert-title" data-recent-record="${i}">${h(row.title)}</button><small>${h([recordTarget(row),row.alert?.namespace??row.webhook?.scope.namespace].filter(Boolean).join(" / "))}</small></td>

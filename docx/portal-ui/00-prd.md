@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## PC-R113 · 主机调查入口
+
+优先展示当前范围未恢复的严重告警，由用户选择并发起分析。查询账号保留查看入口。
+
+从诊断控制台左侧的「迭代路线」进入，按 P0、P1、P2 切换。页面始终展示当前事件、主机、取证范围和调查阶段。无权限时不展示对应提交按钮。
+
+[PC-D113](design.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-T113](04-development-tasks.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## PC-R112 · 跨模块迭代路线

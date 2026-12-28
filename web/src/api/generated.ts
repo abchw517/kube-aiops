@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 6c8fc38d bdbdbec2 dc4a7619 0a96d14c b0a4820f 3eafb843 7caa5516 55b7869e
+// Contract source SHA-256 groups: 0fa6b201 9c080f05 d7433f3d 30d6aad9 8303a278 be5b8294 0ceb572d 3d169417
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -409,7 +409,14 @@ export interface DecisionQuality {
   "rolledBack": number;
 }
 
+export interface HostCase {
+  "incidentId": string;
+  "runId": string;
+  "summary": string;
+}
+
 export interface DecisionCatalog {
+  "hostCases"?: Array<HostCase>;
   "quality": DecisionQuality;
   "canWrite": boolean;
   "history": Array<DecisionVersion>;
@@ -686,7 +693,7 @@ export type IncidentStatus = "pending" | "investigating" | "recovered" | "closed
 export type IncidentSeverity = "P1" | "P2" | "P3";
 
 export interface AlertReference {
-  "source": "alertmanager" | "webhook";
+  "source": "alertmanager" | "webhook" | "zabbix";
   "sourceId": string;
   "id": string;
   "occurrence": string;
@@ -983,7 +990,7 @@ export interface FindingSummary {
   "byNamespace": Record<string, number>;
 }
 
-export type CorrelationSource = "kubernetes-events" | "prometheus" | "victorialogs" | "alertmanager";
+export type CorrelationSource = "kubernetes-events" | "prometheus" | "victorialogs" | "alertmanager" | "zabbix";
 
 export type SourceState = "available" | "unavailable" | "disabled" | "partial";
 
@@ -1472,7 +1479,7 @@ export interface GetIncidentOverviewParams {
   "namespace"?: string;
   "severity"?: IncidentSeverity;
   "status"?: IncidentStatus;
-  "origin"?: "manual" | "split" | "webhook" | "alertmanager";
+  "origin"?: "manual" | "split" | "webhook" | "alertmanager" | "zabbix";
   "source"?: string;
   "q"?: string;
   "from"?: string;
@@ -1496,7 +1503,7 @@ export interface ListIncidentsParams {
   "namespace"?: string;
   "severity"?: IncidentSeverity;
   "status"?: IncidentStatus;
-  "origin"?: "manual" | "split" | "webhook" | "alertmanager";
+  "origin"?: "manual" | "split" | "webhook" | "alertmanager" | "zabbix";
   "source"?: string;
   "q"?: string;
   "from"?: string;

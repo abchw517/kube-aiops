@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## DC-R113 · Zabbix 活动告警调查
+
+值班人员可从现有告警启动只读调查。告警仅作现象，数值项缺失、超时或超过 30 分钟时保留事件并提示补采。尚未绑定模型时仍可查看证据。重复发起复用原调查。
+
+告警调查应能区分已采集、待补证、退回、待回填、待验证、已验证、失败和回退。验证结果由人工记录，不能自动改变 Zabbix 的恢复状态。
+
+[DC-D113](design.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## DC-R112 · 事件 RCA 与可验证决策树

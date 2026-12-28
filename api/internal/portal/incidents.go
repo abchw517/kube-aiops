@@ -42,8 +42,19 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 		}
 		return true, nil
 	}
+	zabbix := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_ZABBIX_ENDPOINTS"), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	assets := assetmeta.New(os.Getenv("DIAGNOSTIC_CREDENTIALS_DIR"), zabbix)
+	hostSources := configureZabbix(store, admin, assets, o, allowedEnvironment)
 	authorize := func(ctx context.Context, p identity.Principal, code string, scope incident.Scope, collection bool) (bool, error) {
 		if scope.ClusterID == "" {
+			if !collection && scope.EnvironmentID != "" && scope.BusinessID != "" && scope.Namespace == "" {
+				host := incident.ZabbixScope{Environment: scope.EnvironmentID, Business: scope.BusinessID}
+				if ok, err := hostSources.Authorize(ctx, p, incident.ConnectorRead, host); err != nil || !ok {
+					return false, err
+				}
+				return hostSources.Authorize(ctx, p, code, host)
+			}
+
 			return admin.AuthorizeOperation(ctx, p, code, "", authorization.GlobalScope(), collection)
 		}
 		resourceScope := authorization.NamespaceScope(scope.ClusterID, scope.Namespace)
@@ -61,15 +72,13 @@ func configureIncidents(ctx context.Context, store *identitystore.Store, admin *
 		return admin.AuthorizeBusinessOperation(ctx, p, code, legacy, resourceScope, false, scope.BusinessID)
 	}
 	automation := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_POLICY_ENVIRONMENTS"), func(r rune) bool { return r == ',' || r == ' ' })
-	zabbix := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_ZABBIX_ENDPOINTS"), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
-	assets := assetmeta.New(os.Getenv("DIAGNOSTIC_CREDENTIALS_DIR"), zabbix)
 	businesses := strings.FieldsFunc(os.Getenv("DIAGNOSTIC_INVESTIGATION_BUSINESSES"), func(r rune) bool { return r == ',' || r == ' ' })
 	server := &incident.Server{
 		InvestigationEnabled: func(scope incident.Scope) bool {
 			return len(businesses) == 0 || slices.Contains(businesses, scope.BusinessID)
 		},
 		Observability:       configureObservability(store, o),
-		Zabbix:              configureZabbix(store, admin, assets, o, allowedEnvironment),
+		Zabbix:              hostSources,
 		IngressScopeAllowed: scopeActive,
 		Assets:              assets,
 		ValidateActor:       admin.ValidateSession,

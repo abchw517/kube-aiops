@@ -1,3 +1,4 @@
+import {boardView, currentHostEvidence} from "./workflow-board.ts";
 import {routeNav,bindRoute,evidenceTimeline} from "./decision-route.ts";
 import {bindDecisionEditor} from "./decision-editor.ts";
 import {bindPreview,previewButton} from "./incident-decision.ts";
@@ -44,6 +45,7 @@ export function rcaAvailability(detail: IncidentDetail): string {
   const caps = detail.actions.rca ?? {};
   if (!detail.actions.evidence) return "当前账号缺少此范围的证据读取权限。";
   if (!caps.run) {
+    if (caps.runAuthorized && detail.incident.resourceId?.startsWith("zbx:")) return "请在 AI 服务中核对当前环境、业务和 Zabbix 数据源的 Holmes 范围绑定。";
     if (caps.runAuthorized === true) return "当前事件范围没有可用的 Holmes 模型。请在 AI 服务配置中核对“故障根因分析”绑定的环境、业务、集群和命名空间。";
     if (caps.runAuthorized === false) return caps.read ? "当前账号仅可查看分析记录，发起分析需要 RCA 运行权限。" : "当前账号没有此范围的 RCA 读取或运行权限。";
     return "当前无法发起分析，请核对 RCA 运行权限及故障根因分析模型绑定。";
@@ -61,7 +63,8 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
   const params = new URLSearchParams(hash.split("?")[1]);
   const after = params.get("runsFrom") || undefined;
   const history = caps.read ? await client.listRcaRuns({ id, limit: 20, continue: after }) : { items: [], pagination: {} };
-  const selected = params.get("run") || history.items[0]?.id;
+  const preparing=params.get("prepare")==="1";
+  const selected = preparing?undefined:params.get("run") || history.items[0]?.id;
   const job = selected && caps.read ? await client.getRcaRun({ id, runId: selected }) : undefined;
   const available = caps.run || (caps.read && !workspace.embedded) ? (await client.listIncidentEvidence({ id, limit: 25 })).items : [];
   const next = history.pagination.continue;
@@ -69,27 +72,37 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
   const scope = detail.incident.scope;
   const back = params.get("from") === "deliveries" ? "" : incidentQuery(incidentFilters(`#?${params.get("return") ?? ""}`));
   const directory = `${incidentRcaPath}${back ? `?${back}` : ""}`;
-  const collect = !workspace.embedded && !job && caps.run && !available.length && detail.actions.correlate &&
-    !["Host", "ECS", "CVM"].includes(detail.incident.resource.kind ?? "");
-  const html = `${workspace.embedded ? "" : `<section class="panel incident-header">
+  const host = !!detail.incident.resourceId?.startsWith("zbx:");
+  const hasMetric = available.some(e=>e.kind==="metric" && currentHostEvidence(e));
+  const collect = !workspace.embedded && detail.actions.correlate && (host ||
+    !job && caps.run && !available.length && !["Host", "ECS", "CVM"].includes(detail.incident.resource.kind ?? ""));
+  const overview = host ? `${incidentRcaPath}?origin=zabbix` : directory;
+  const board=!!(!workspace.embedded && caps.read);
+  const html = `${board ? `<div class="wf-toolbar"><a href="#/diagnostics">工作台</a><button data-step="0">诊断决策树</button><button data-step="1">事件 RCA</button><button data-step="2">影响与质量</button><a data-rca-detail href="${escapeHtml(incidentSubview(id,"",hash))}">查看故障详情</a></div>
+  ${detail.investigationId ? `<details class="wf-id"><summary>告警调查 ID</summary><code>${escapeHtml(detail.investigationId)}</code></details>` : ""}
+  <div data-board>${boardView(detail,available,e=>incidentSubview(id,"",hash,{evidence:e}),job)}</div>
+  <section class="panel incident-header" data-quality hidden></section>` : workspace.embedded ? "" : `<section class="panel incident-header">
     <div class="diagnostic-toolbar">
-      <a href="${escapeHtml(directory)}">← 选择其他事件</a>
+      <a href="${escapeHtml(overview)}">← ${host ? "Zabbix 事件列表" : "选择其他事件"}</a>
       <a data-rca-detail href="${escapeHtml(incidentSubview(id, "", hash))}">查看故障详情</a>
     </div>
     <h2>${escapeHtml(detail.incident.title)}</h2>
+    ${host ? `<div class="host-investigation"><strong>${escapeHtml(detail.incident.description)} · ${escapeHtml(detail.incident.resource.name)}</strong>
+      <span>首次发生 ${formatTimestamp(detail.incident.firstSeen)} · 只读调查</span></div>` : ""}
     ${detail.investigationId ? `<p>告警调查 ID · <code>${escapeHtml(detail.investigationId)}</code></p>` : ""}
     <p>${escapeHtml(detail.incident.displayKey)} · ${escapeHtml([scope.environmentId,scope.businessId,scope.clusterId,scope.namespace].filter(Boolean).join(" / "))}</p>
   </section>`}
   ${notice ? `<p class="system-notice" role="status" data-rca-notice>${escapeHtml(notice)}</p>` : ""}
-  ${collect ? `<section class="panel incident-header"><div class="diagnostic-toolbar">
-    <p data-rca-collect-status role="status">多候选分析需要现场证据，请先采集。</p>
+  ${collect ? `<section class="panel incident-header" data-collect-box ${activeTask(job)?"hidden":""}><div class="diagnostic-toolbar">
+    <p data-rca-collect-status role="status">${host ? hasMetric ? "已采集关联指标。补采会生成新快照，历史结论保留供对照。" : "缺少近 30 分钟的数值指标。请检查触发器关联监控项、数据时效和 item.get 读取权限。" : "多候选分析需要现场证据，请先采集。"}</p>
     <button class="button secondary" type="button" data-rca-collect>采集证据</button></div></section>` : ""}
-  ${caps.read && !workspace.embedded && !job?.revisions.length ? `<details class="panel incident-header" data-before-run><summary>调查前 · 知识召回验证</summary>${incidentKnowledgePanel()}</details>`:""}
-  ${caps.read && !workspace.embedded ? `<details class="panel incident-header" data-rule-panel><summary>决策树编排与版本 · ${escapeHtml(detail.incident.resource?.kind)}</summary><div data-editor></div></details>` : ""}
-  ${caps.run ? analysisForm(available, job, workspace.embedded, caps.compare, caps.read) : caps.read && !workspace.embedded ? `<section class="panel incident-header"><div data-rca-start><details><summary>只读验证 · 选择证据</summary>${available.map((e,n)=>`<label class="rca-evidence-option"><input type="checkbox" name="evidenceIds" value="${escapeHtml(e.id)}" ${n<5?"checked":""}>${escapeHtml(e.source)} · ${escapeHtml(e.summary||e.kind)}</label>`).join("")||"暂无现场证据。"}</details>${previewButton()}</div></section>` : ""}
+  ${host && caps.read && !workspace.embedded ? `<details class="panel incident-header" data-host-cases><summary>知识召回验证 · 同主机历史复盘</summary><div role="status"></div></details>` : ""}
+  ${!host && caps.read && !workspace.embedded && !job?.revisions.length ? `<details class="panel incident-header" data-before-run><summary>调查前 · 知识召回验证</summary>${incidentKnowledgePanel()}</details>`:""}
+  ${caps.read && !workspace.embedded ? `<details class="panel incident-header" data-rule-panel><summary>${host?"主机决策树":"决策树编排与版本"} · ${escapeHtml(detail.incident.resource?.kind)}</summary><div data-editor></div></details>` : ""}
+  ${caps.run ? analysisForm(available, job, workspace.embedded, caps.compare, caps.read, host) : caps.read && !workspace.embedded ? `<section class="panel incident-header"><div data-rca-start><details><summary>只读验证 · 选择证据</summary>${available.map((e,n)=>`<label class="rca-evidence-option"><input type="checkbox" name="evidenceIds" value="${escapeHtml(e.id)}" ${n<5?"checked":""}>${escapeHtml(e.source)} · ${escapeHtml(e.summary||e.kind)}</label>`).join("")||"暂无现场证据。"}</details>${previewButton()}</div></section>` : ""}
   <section class="panel incident-header" data-rca-task aria-live="polite" ${job ? "" : "hidden"}>${taskMarkup(job, caps, hash, detail, workspace.embedded)}</section>
   ${integrationSlots(detail.extensions)}
-  ${caps.read ? `<section class="panel incident-header"><h2>运行记录</h2>
+  ${caps.read ? `<section class="panel incident-header" data-history><h2>运行记录</h2>
     ${history.items.length ? `<ul class="incident-timeline-list">${history.items.map((item) => `<li>
       <a ${workspace.embedded ? "data-embedded-rca-link" : ""} href="${escapeHtml(incidentSubview(id, "rca", hash, { run: item.id, ...(after ? { runsFrom: after } : {}) }))}">
         ${formatTimestamp(item.createdAt)} · ${states[item.state]}</a>
@@ -99,13 +112,14 @@ export async function loadRcaPage(id: string, hash: string, workspace: RcaWorksp
       first: after ? { href: incidentSubview(id, "rca", hash), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined,
       next: next ? { href: incidentSubview(id, "rca", hash, { runsFrom: next }), attributes: { "data-embedded-rca-link": workspace.embedded } } : undefined })}
   </section>` : ""}`;
-  const route=!workspace.embedded && caps.read ? routeNav(detail.actions.topology?incidentSubview(id,"topology",hash):""):"";
-  return { html: `<div data-rca-page class="${route?"decision-layout":""}">${route?`${route}<div class="decision-work"><section class="panel incident-header" data-quality hidden></section>${html}</div>`:html}</div>`, caps, job, detail, available };
+  const route=!workspace.embedded && caps.read ? routeNav(detail.actions.topology?incidentSubview(id,"topology",hash):"",host,overview,detail.incident.displayKey):"";
+  return { html: `<div data-rca-page class="${route?"decision-layout":""}">${route?`${route}<div class="decision-work">${html}</div>`:html}</div>`, caps, job, detail, available };
 }
 
-function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = false, compare = false, canPreview = false): string {
+function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = false, compare = false, canPreview = false, host = false): string {
   const previous = new Set(job?.evidence.map(({ id }) => id));
-  const selected = available.some(item => previous.has(item.id)) ? previous : new Set(available.slice(0, 5).map(item => item.id));
+  const suggestions=host?available.filter(item=>currentHostEvidence(item)).slice(0,12):available.slice(0,5);
+  const selected = available.some(item => previous.has(item.id)) ? previous : new Set(suggestions.map(item => item.id));
   return `<section class="panel incident-header">${embedded ? `<details data-rca-options ${job?.state === "succeeded" ? "" : "open"}><summary>人工观察与证据</summary>` : "<h2>发起分析</h2>"}
     <form data-rca-start>
       <label>人工观察<textarea name="observation" rows="4" maxlength="1300">${escapeHtml(job?.observation)}</textarea></label>
@@ -114,7 +128,7 @@ function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = f
         ${escapeHtml(item.source)} · ${formatTimestamp(item.observedAt)} · ${escapeHtml(item.summary || item.kind)}</label>`).join("") :
         "<p>暂无已采集证据。请在故障详情核对证据来源。</p>"}
       </details>
-      ${compare ? `<label class="rca-evidence-option"><input type="checkbox" name="compare" ${job?.revisions[0]?.conclusion.comparison ? "checked" : ""}> 比较候选根因（最多 3 项，需模型支持结构化输出）</label>` : ""}
+      ${compare ? `<label class="rca-evidence-option"><input type="checkbox" name="compare" ${host || job?.revisions[0]?.conclusion.comparison ? "checked" : ""}> 比较候选根因（最多 3 项，需模型支持结构化输出）</label>` : ""}
       ${canPreview ? previewButton() : ""}
       <p data-form-status role="status"></p>
       <button class="button" type="submit">发起根因分析</button>
@@ -122,7 +136,7 @@ function analysisForm(available: IncidentEvidence[], job?: RCATask, embedded = f
   </section>`;
 }
 
-function taskMarkup(job: RCATask | undefined, caps: Record<string, boolean>, hash: string, detail: { version: number; incident: { status: string } }, embedded = false): string {
+function taskMarkup(job: RCATask | undefined, caps: Record<string, boolean>, hash: string, detail: { version: number; incident: { status: string; resourceId?: string } }, embedded = false): string {
   if (!job) return "<p>选择一项运行记录查看详情。</p>";
   const conclusion = job.revisions[0]?.conclusion;
   const status = `<h2>任务状态 · ${states[job.state]}</h2>
@@ -137,7 +151,7 @@ function taskMarkup(job: RCATask | undefined, caps: Record<string, boolean>, has
   return `${status}${embedded?"":evidenceTimeline(job,evidence=>incidentSubview(job.incidentId,"",hash,{evidence}))}${embedded ? "" : "<h3>当前结论</h3>"}${conclusionMarkup(conclusion, job, hash, embedded)}
     ${comparison ? comparisonMarkup(comparison, job, caps, evidence => incidentSubview(job.incidentId, "", hash, {evidence}), embedded, stale) : caps.save ? editConclusion(conclusion) : ""}
     ${!embedded && caps.run && caps.chat ? `<section class="panel"><h3>追问事件结论</h3><p>基于已保存的结论与本次证据。对话仅在当前页面保留。</p><div data-answers aria-live="polite"></div><form data-ask-rca><label>问题<textarea name="question" maxlength="1200" required></textarea></label><button class="button primary">发送追问</button><p role="status"></p></form></section>` : ""}
-    ${embedded ? "" : incidentKnowledgePanel()}
+    ${embedded || detail.incident.resourceId?.startsWith("zbx:") ? "" : incidentKnowledgePanel()}
     ${job.revisions.length > 1 ? `<h3>历史版本</h3>${job.revisions.slice(1).map((item) =>
       `<details class="incident-actions"><summary>版本 ${item.version} · ${escapeHtml(item.actor)} · ${formatTimestamp(item.at)}</summary>
         ${conclusionMarkup(item.conclusion, job, hash, embedded)}
@@ -179,6 +193,16 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
   const client = workspace.client ?? apiClient;
   const region = root.querySelector<HTMLElement>("[data-rca-task]");
   if (!region) return;
+  const cases=root.querySelector<HTMLDetailsElement>("[data-host-cases]");
+  if(cases) cases.ontoggle=async()=>{
+    const result=cases.querySelector<HTMLElement>("[role=status]");
+    if(!cases.open || !result) return;
+    result.textContent="正在核对同一来源、主机和告警标题的验证记录…";
+    try {
+      const {hostCases=[]}=await client.getDecisionTree({id});
+      result.innerHTML=`<p>仅展示同环境、同业务、同数据源、同一组主机且标题相同的已验证复盘，最多 3 条。历史记录不计入本次证据。</p>${hostCases.map(x=>`<article><a href="${escapeHtml(incidentSubview(x.incidentId,"rca",hash,{run:x.runId}))}">打开历史 RCA</a><p class="incident-description">${escapeHtml(x.summary)}</p></article>`).join("")||"暂无匹配的已验证复盘。"}`;
+    } catch(error){ result.textContent=incidentError(error); }
+  };
   const before=root.querySelector<HTMLDetailsElement>("[data-before-run]");
   if(before)before.ontoggle=()=>{
     if(before.open){before.ontoggle=null;bindIncidentKnowledge(before,id,"");}
@@ -191,11 +215,16 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
     if (!region.isConnected) return;
     job = value;
     if(value.revisions.length)before?.remove();
+    const board=root.querySelector<HTMLElement>("[data-board]");
+    if(board)board.innerHTML=boardView(page.detail,page.available,e=>incidentSubview(id,"",hash,{evidence:e}),value);
     refreshQuality?.();
     region.hidden = false;
     region.innerHTML = taskMarkup(value, page.caps, hash, page.detail, workspace.embedded);
     if (workspace.embedded && value.state === "succeeded") root.querySelector("[data-rca-options]")?.removeAttribute("open");
     bindTaskActions(value);
+    if(board && page.detail.actions.correlate && page.detail.incident.resourceId?.startsWith("zbx:") && !activeTask(value)) {
+      root.querySelector<HTMLElement>("[data-collect-box]")?.removeAttribute("hidden");
+    }
   };
   const poll = (value: RCATask) => {
     if (!active(value) || !page.caps.read) return;
@@ -240,6 +269,13 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
     }
     const workflow = region?.querySelector<HTMLFormElement>("[data-rca-review], [data-rca-receipt]");
     if (workflow?.hasAttribute("data-rca-receipt")) bindReleaseCheck(workflow);
+    const choice = workflow?.querySelector<HTMLSelectElement>("select[name=candidateId]");
+    const highlight = () => {
+      const selected = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-choice]")).find(el=>el.dataset.choice===choice?.value);
+      if (selected?.getAttribute("aria-pressed")==="false") selected.click();
+    };
+    choice?.addEventListener("change", highlight);
+    if (choice) highlight();
     const decision = workflow?.querySelector<HTMLSelectElement>("select[name=decision]");
     decision?.addEventListener("change", () => {
       for (const label of workflow?.querySelectorAll<HTMLElement>("[data-confirm-only]") ?? []) {
@@ -293,29 +329,33 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
   const feedback = root.querySelector<HTMLElement>("[data-rca-collect-status]");
   const wrapper = root.querySelector<HTMLElement>("[data-rca-page]");
   collect?.addEventListener("click", async () => {
-    if (!wrapper || !feedback || !start || collect.disabled) return;
-    const submitButton = start.querySelector<HTMLButtonElement>('button[type="submit"]');
-    if (!submitButton || submitButton.disabled) return;
-    collect.disabled = submitButton.disabled = true;
+    if (!wrapper || !feedback || collect.disabled) return;
+    const submitButton = start?.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (submitButton?.disabled) return;
+    collect.disabled = true;
+    if (submitButton) submitButton.disabled=true;
     feedback.textContent = "正在采集证据…";
     try {
       await client.collectIncidentEvidence({ id, "If-Match": `"${page.detail.version}"` });
-      const fresh = await loadRcaPage(id, hash, workspace);
+      const draftHash = page.detail.incident.resourceId?.startsWith("zbx:") ? incidentSubview(id,"rca",hash,{prepare:"1"}) : hash;
+      const fresh = await loadRcaPage(id, draftHash, workspace);
       if (!wrapper.isConnected) return;
-      const fields = new FormData(start);
+      const fields = start ? new FormData(start) : new FormData();
+      if(draftHash!==hash)window.history.replaceState(null,"",draftHash);
       wrapper.outerHTML = fresh.html;
       const observation = root.querySelector<HTMLTextAreaElement>("[data-rca-start] [name=observation]");
       const compare = root.querySelector<HTMLInputElement>("[data-rca-start] [name=compare]");
       if (observation) observation.value = String(fields.get("observation") ?? "");
       if (compare) compare.checked = fields.has("compare");
       const status = root.querySelector<HTMLElement>("[data-rca-collect-status]");
-      if (status) status.textContent = "本次未采集到证据，请核对故障详情中的来源状态。";
+      if (status && !fresh.detail.incident.resourceId?.startsWith("zbx:")) status.textContent = "本次未采集到证据，请核对故障详情中的来源状态。";
       root.querySelector("[data-rca-start] details")?.setAttribute("open", "");
-      bindRcaPage(root, id, hash, fresh, workspace);
+      bindRcaPage(root, id, draftHash, fresh, workspace);
     } catch (error) {
       feedback.textContent = incidentError(error);
     } finally {
-      collect.disabled = submitButton.disabled = false;
+      collect.disabled = false;
+      if (submitButton) submitButton.disabled=false;
     }
   });
   let lastInput = "";
@@ -324,6 +364,7 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
     event.preventDefault();
     await submit(start, async (fields) => {
       const body = { ...(fields.has("compare") ? { compare: true } : {}), observation: String(fields.get("observation") ?? ""), evidenceIds: fields.getAll("evidenceIds").map(String) };
+      if (page.detail.incident.resourceId?.startsWith("zbx:") && !page.available.some(e=>e.kind==="metric" && currentHostEvidence(e) && body.evidenceIds.includes(e.id))) throw new Error("请先补采并选择近 30 分钟的 Zabbix 数值指标。");
       if (body.compare && !body.evidenceIds.length) throw new Error("比较候选根因需要现场证据，请先采集并勾选。");
       if (body.evidenceIds.length > 12) throw new Error("最多可选择 12 条证据。");
       if (activeTask(job)) throw new Error("当前故障已有运行中的任务。");

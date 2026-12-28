@@ -36,7 +36,7 @@ function reviewForm(x: RCAComparison, job: RCATask): string {
     <button class="button primary" type="submit">提交评审</button></form>`;
 }
 
-function receiptForm(previous?: RCAReceipt): string {
+function receiptForm(previous?: RCAReceipt, host = false): string {
   const field = (name: "ticket"|"before"|"after"|"actual"|"rollback", label: string) =>
     `<label>${label}<input required maxlength="${name === "ticket" ? 50 : 530}" name="${name}" value="${h(previous?.[name])}"></label>`;
   return `<form data-rca-receipt>
@@ -45,7 +45,7 @@ function receiptForm(previous?: RCAReceipt): string {
       <label>结束时间（本地）<input required name="endedAt" type="datetime-local"></label>
     </div>
     ${field("actual","实际步骤与偏差")}
-    ${releasePanel()}
+    ${host ? "<p>核对原触发器恢复状态，填写相同监控项、相同单位的处置前后读数。</p>" : releasePanel()}
     <div class="incident-form-grid">${field("before","处置前指标")}${field("after","处置后指标")}</div>
     ${field("rollback","回退情况")}
     <label>验证结果<select name="outcome">${(["unknown","verified","failed","rolled_back"] as const).map((k) =>
@@ -73,7 +73,7 @@ export function comparisonMarkup(x: RCAComparison, job: RCATask, caps: Record<st
   }).join("");
   const needReceipt = review?.decision === "confirm" && (!receipt || receipt.outcome === "unknown");
   return `<section class="rca-review" data-comparison>
-    ${x.decision ? decisionView(x.decision,job.evidence,link,embedded) : ""}
+    ${x.decision && (embedded || stale) ? decisionView(x.decision,job.evidence,link,embedded) : ""}
     <h3>候选根因 · ${x.candidates.length} 项</h3>
     <p>${h(x.rule)} · 按本次证据快照排序。支持度不代表发生概率。当前仅采用间接机制依据，最高 80 分。${x.rejected ? `已排除 ${x.rejected} 项不合格候选。` : ""}</p>
     ${cards || "<p>当前证据不足。请补采同一资源的现场证据，再发起分析。</p>"}
@@ -84,7 +84,8 @@ export function comparisonMarkup(x: RCAComparison, job: RCATask, caps: Record<st
       <p>${h(receipt.actual)}</p><p>指标变化　${h(receipt.before)} → ${h(receipt.after)}</p><p>回退情况　${h(receipt.rollback)}</p>` : ""}
     ${stale ? "<p>历史版本、已变更或已关闭事件的记录只读。</p>" :
       !review ? (caps.review ? reviewForm(x,job) : "<p>当前账号仅可查看候选。</p>") :
-      needReceipt ? (caps.record ? receiptForm(receipt) : "<p>回填需要评审和故障更新权限。</p>") :
+      needReceipt ? (caps.record ? receiptForm(receipt,job.evidence.some(e=>e.source==="zabbix")) : "<p>回填需要评审和故障更新权限。</p>") :
+      receipt?.outcome === "verified" && job.evidence.some(e=>e.source==="zabbix") ? "<p>已保存主机复盘，后续同主机同标题告警可召回验证。</p>" :
       receipt?.outcome === "verified" ? "<p>可在完整 RCA 页面通过相关知识创建复盘草稿。</p>" :
       "<p>请补充证据后重新发起调查。该版本不能生成已验证处置草稿。</p>"}
   </section>`;

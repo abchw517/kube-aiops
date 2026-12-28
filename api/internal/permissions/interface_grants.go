@@ -313,6 +313,10 @@ func auditGrantDiff(before, after []interfaceGrant) string {
 }
 
 func hostDatasourceCode(code string) bool {
+	switch code {
+	case "diagnosis.incident.list", "diagnosis.incident.create", "diagnosis.incident.read", "diagnosis.incident.correlate", "diagnosis.incident.update", "diagnosis.evidence.read", "diagnosis.rca.read", "diagnosis.rca.run", "diagnosis.rca.cancel", "diagnosis.rca.review", "diagnosis.rca.chat":
+		return true
+	}
 	return code == "diagnosis.health.investigate" || code == "diagnosis.connector.read" || code == "diagnosis.connector.write" || code == "diagnosis.connector.test" || code == "diagnosis.connector.delete"
 }
 

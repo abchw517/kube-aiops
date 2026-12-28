@@ -392,7 +392,7 @@ paths:
           description: Incident creation source, independent of linked evidence.
           schema:
             type: string
-            enum: [manual, split, webhook, alertmanager]
+            enum: [manual, split, webhook, alertmanager, zabbix]
         - name: source
           in: query
           required: false
@@ -558,7 +558,7 @@ paths:
           description: Incident creation source, independent of linked evidence.
           schema:
             type: string
-            enum: [manual, split, webhook, alertmanager]
+            enum: [manual, split, webhook, alertmanager, zabbix]
         - name: source
           in: query
           required: false
@@ -5156,10 +5156,21 @@ components:
         verified: {type: integer}
         failed: {type: integer}
         rolledBack: {type: integer}
+    HostCase:
+      type: object
+      required: [incidentId, runId, summary]
+      properties:
+        incidentId: {type: string}
+        runId: {type: string}
+        summary: {type: string}
     DecisionCatalog:
       type: object
       required: [history, canWrite, quality]
       properties:
+        hostCases:
+          type: array
+          items:
+            $ref: '#/components/schemas/HostCase'
         quality:
           $ref: '#/components/schemas/DecisionQuality'
         canWrite: {type: boolean}
@@ -5787,7 +5798,7 @@ components:
       properties:
         source:
           type: string
-          enum: [alertmanager, webhook]
+          enum: [alertmanager, webhook, zabbix]
         sourceId:
           type: string
         id:
@@ -6448,7 +6459,7 @@ components:
             minimum: 0
     CorrelationSource:
       type: string
-      enum: [kubernetes-events, prometheus, victorialogs, alertmanager]
+      enum: [kubernetes-events, prometheus, victorialogs, alertmanager, zabbix]
     SourceState:
       type: string
       enum: [available, unavailable, disabled, partial]

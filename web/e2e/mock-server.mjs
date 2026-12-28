@@ -80,7 +80,8 @@ let incidentFixture;
 let rcaFixture;
 let noticeAcknowledged = false;
 let datasourceFixture;
-let zabbixSourceFixture;
+let zabbixSourceFixture, hostRun;
+const problemTime = new Date().toISOString();
 let observabilityFixture;
 let observabilityUnavailable = false;
 let policyFixture;
@@ -1000,6 +1001,35 @@ async function incidents(request, response, url) {
     return json(response, 201, incidentFixture);
   }
   if (!incidentFixture) return json(response, 404, { error: { message: "missing fixture" } });
+  if (path.startsWith("/incidents/z-host") && hostRun) {
+    const hostPath=path.slice("/incidents/z-host".length);
+    if(!hostPath) return json(response,200,{version:2,investigationId:"z-job",incident:{
+      id:"z-host",title:"Windows 内存使用率高",description:"Zabbix 事件 #511",displayKey:"INC-511",status:"pending",
+      severity:"P1",version:2,source:"zabbix",resourceId:"zbx:zabbix-fixture:hosts:abc",resource:{kind:"Host",name:"WIN-01"},
+      scope:{environmentId:"production",businessId:"ops",clusterId:"",namespace:""},firstSeen:problemTime,lastSeen:problemTime},
+      actions:{evidence:true,correlate:true,rca:{read:true,review:true,record:true,compare:true,run:true}}});
+    if(hostPath==="/evidence")return json(response,200,{items:hostRun.evidence,pagination:{}});
+    if(hostPath==="/rca-runs")return json(response,200,{items:[hostRun],pagination:{}});
+    if(hostPath==="/rca-runs/z-run")return json(response,200,hostRun);
+    const comparison=hostRun.revisions[0].conclusion.comparison;
+    if(hostPath==="/decision-tree/preview")return json(response,200,comparison.decision);
+    if(hostPath==="/decision-tree"){
+      const verified=Number(comparison.receipt?.outcome==="verified");
+      return json(response,200,{canWrite:false,history:[{version:1,rules:[comparison.decision.branches[0].rule],actor:"system",reason:"内置规则"}],
+        quality:{runs:1,reviewed:verified,accepted:verified,verified,first:verified,failed:0,rolledBack:0}});
+    }
+    if(hostPath==="/rca-runs/z-run/workflow" && method==="PATCH"){
+      const input=await readIncidentBody(request);
+      if(request.headers["if-match"]!==JSON.stringify(String(hostRun.version)))return json(response,412,{});
+      const conclusion=structuredClone(hostRun.revisions[0].conclusion),actor="admin",at=new Date().toISOString();
+      if(input.decision==="confirm" && input.candidateId==="H1")conclusion.comparison.review={...input,actor,at};
+      else if(input.decision==="record" && comparison.review)conclusion.comparison.receipt=input.receipt;
+      else return json(response,400,{});
+      const revision={version:++hostRun.version,conclusion,actor,at};
+      hostRun.revisions.unshift(revision);
+      return json(response,200,revision);
+    }
+  }
   const pathToIncident = "/incidents/fixture-p1";
   if (path === `${pathToIncident}/deliveries/test-notice/ack` && method === "POST") {
     if (noticeAcknowledged) return json(response,409,{});
@@ -1113,7 +1143,7 @@ async function incidents(request, response, url) {
     const problem = {
       id: "zabbix-fixture-problem", eventId: "511", title: "Windows 内存使用率高", severity: "critical",
       rawSeverity: 4, scope, hosts: [{hostid: "4", name: "WIN-01"}], acknowledged: true, recovered: false,
-      startedAt: new Date().toISOString(), sourceId: "zabbix-fixture",
+      startedAt: problemTime, sourceId: "zabbix-fixture",
       originalURL: "https://zabbix.example/tr_events.php?eventid=511&triggerid=40",
     };
     if (path === "/zabbix/scopes" && method === "GET") {
@@ -1180,8 +1210,21 @@ async function incidents(request, response, url) {
       auth:body.credential.method,shared:true,enabled:true,version:1,syncedAt:Math.floor(Date.now()/1000)};
     return json(response, 200, observabilityFixture);
   }
+  if (path === "/investigations/z-job") return json(response,200,{investigationId:"z-job",incidentId:"z-host",runId:"z-run",state:"succeeded",reused:false});
   if (path === "/investigations" && method === "POST") {
     const ref = await readIncidentBody(request);
+    if (ref.source==="zabbix") {
+      if (!request.headers["idempotency-key"] || ref.id!=="zabbix-fixture-problem" || ref.sourceId!==zabbixSourceFixture?.id ||
+        ref.occurrence!==problemTime || Object.keys(ref).length!==4) return json(response,400,{});
+      const metric={...evidence,id:"mem",source:"zabbix",kind:"metric",summary:"Memory utilization = 92 %"};
+      const rule={title:"内存压力",source:"zabbix",match:"memory",next:"核对可用内存"};
+      const comparison={rule:"snapshot-v1",incidentVersion:2,rejected:0,decision:{...trace,branches:[{rule,matched:["mem"],below:[]}]},
+        candidates:[{id:"H1",title:"主机内存压力",support:["mem"],against:[],steps:"核查进程",risk:"业务中断",verify:"占用回落",rollback:"恢复配置",
+          score:{mechanism:20,independent:0,timing:10,resource:20,penalty:0,total:50}}]};
+      hostRun ??= {id:"z-run",incidentId:"z-host",state:"succeeded",version:3,createdAt:problemTime,actor:"admin",evidence:[metric],
+        revisions:[{version:3,at:problemTime,actor:"模型",conclusion:{state:"supported",judgment:"核查内存",references:["mem"],gaps:"进程",next:"查看趋势",comparison}}]};
+      return json(response,202,{investigationId:"z-job",incidentId:"z-host",state:"pending",reused:false});
+    }
     if (!request.headers["idempotency-key"] || ref.id !== "am-alert" || ref.source !== "alertmanager" ||
       ref.sourceId !== observabilityFixture.id || !ref.occurrence || ref.scope) return json(response,400,{});
     return json(response,202,{investigationId:"job1",incidentId:"fixture-p1",state:"pending",reused:false});

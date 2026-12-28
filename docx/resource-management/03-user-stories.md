@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## RM-US113 · 复用 Zabbix 数据源只读取证
+
+当仅有 problem.get 和 event.get 结果时，我能看到告警并查明缺证原因，再补采监控项。
+
+[RM-D113](design.md#zabbix-113) · [RM-R113](00-prd.md#zabbix-113) · [RM-P113](01-pages.md#zabbix-113) · [RM-F113](02-features.md#zabbix-113) · [RM-T113](04-development-tasks.md#zabbix-113) · [RM-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · MCP 证据接入**　接入管理员可以按实际工具契约登记字段，无须将服务凭据交给浏览器。 [接入与验证](../install-deployment.md#v31)

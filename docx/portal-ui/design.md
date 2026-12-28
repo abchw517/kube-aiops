@@ -2,6 +2,16 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## PC-D113 · 主机调查入口
+
+总览顶部选择器及最近诊断列表共用同一组记录索引和启动请求，列表筛选或翻页后仍指向原始告警。
+
+全局交互以 `kube-aiops-incident-workflow-v3.html` 为参考。首期沿用 `kube-aiops-zabbix-workflow.html` 的主机场景。总览保留筛选、趋势和最近诊断，完整事件 RCA 使用事件侧栏与同一份调查快照。
+
+[PC-R113](00-prd.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-T113](04-development-tasks.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## PC-D112 · 跨模块迭代路线

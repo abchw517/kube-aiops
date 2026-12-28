@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## OK-R113 · 主机复盘召回边界
+
+只展示已确认且人工验证通过的最新修订，历史内容不进入本轮打分或模型证据。
+
+[OK-D113](design.md#zabbix-113) · [OK-P113](01-pages.md#zabbix-113) · [OK-F113](02-features.md#zabbix-113) · [OK-US113](03-user-stories.md#zabbix-113) · [OK-T113](04-development-tasks.md#zabbix-113) · [OK-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## OK-R112 · 事件知识召回与复盘

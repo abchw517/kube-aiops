@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## OK-P113 · 主机复盘召回边界
+
+事件 RCA → 召回验证。展开最多三条匹配记录，打开原分析核对证据和工单。
+
+[OK-D113](design.md#zabbix-113) · [OK-R113](00-prd.md#zabbix-113) · [OK-F113](02-features.md#zabbix-113) · [OK-US113](03-user-stories.md#zabbix-113) · [OK-T113](04-development-tasks.md#zabbix-113) · [OK-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## OK-P112 · 事件知识召回与复盘

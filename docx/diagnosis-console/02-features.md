@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## DC-F113 · Zabbix 活动告警调查
+
+现有 POST /api/v1/diagnostics/investigations 接受 zabbix 来源。调查进度通过 GET 查询。保留原有快速 AI 调查入口。主机调查禁止拆分、归并和推断 JVM 目标。
+
+补采后回到证据选择，保留人工观察和比较选项。按当前时间过滤已恢复、未来和超过 30 分钟的读数。磁盘延迟与空间不足采用不同核查建议。历史复盘仅用于对照。
+
+[DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## DC-F112 · 事件 RCA 与可验证决策树

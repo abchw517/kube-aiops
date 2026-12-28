@@ -2,6 +2,14 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## RM-D113 · 复用 Zabbix 数据源只读取证
+
+仅在调查和补采时使用已登记的 HTTPS 地址及密封凭据调用 item.get，按监控组、主机和触发器限定查询。
+
+[RM-R113](00-prd.md#zabbix-113) · [RM-P113](01-pages.md#zabbix-113) · [RM-F113](02-features.md#zabbix-113) · [RM-US113](03-user-stories.md#zabbix-113) · [RM-T113](04-development-tasks.md#zabbix-113) · [RM-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · MCP 证据接入**　复用连接器、范围授权和只读工具发现，按配置映射参数和数值字段。事件扩展区显示已配置来源，任务结果单独标注本次采集是否成功。 [接入与验证](../install-deployment.md#v31)

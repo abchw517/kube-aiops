@@ -81,13 +81,13 @@ export async function loadIncidentDetail(id: string, hash: string): Promise<{ ht
     </section>
     ${actions.evidence ? `<section class="panel incident-evidence">
       <div class="diagnostic-toolbar"><h2>关联证据</h2>
-      ${actions.correlate && !["Host", "ECS", "CVM"].includes(incident.resource.kind ?? "") ?
+      ${actions.correlate && (incident.resourceId?.startsWith("zbx:") || !["Host", "ECS", "CVM"].includes(incident.resource.kind ?? "")) ?
         '<button class="button secondary" data-incident-collect>采集证据</button>' : ""}</div>
       <p role="status" data-incident-collect-status></p>
       ${detail.counts ? `<p>共 ${detail.counts.evidence ?? 0} 条证据快照 · ${detail.coverage === "partial" ? "来源部分可用" : detail.coverage === "complete" ? "已覆盖配置的数据源" : "暂无可用的采集结果"}</p>` : ""}
       ${evidencePanel}
       ${sectionPageLinks(hash, "evidenceFrom", evidenceItems?.pagination.continue)}
-      ${actions.correlate ? ownershipForms(actions.split && Boolean(evidenceItems?.items.length), detail.candidates ?? []) : ""}
+      ${actions.correlate && !incident.resourceId?.startsWith("zbx:") ? ownershipForms(actions.split && Boolean(evidenceItems?.items.length), detail.candidates ?? []) : ""}
     </section>` : ""}
     ${detail.deliveries?.length ? `<section class="panel incident-timeline"><h2>通知与签收</h2>
       <p>最近 20 条 · 签收仅表示已知悉，不会确认根因或修改故障状态。</p>

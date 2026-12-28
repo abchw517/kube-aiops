@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## DC-P113 · Zabbix 活动告警调查
+
+诊断总览 → Zabbix 告警调查 → 选择主机和事件编号 → 一键分析。也可从告警中心或最近诊断进入。已创建事件可在故障事件或事件 RCA 按建单来源 Zabbix 查找。P0 验证分支与补采，P1 复核与回填，P2 查看采纳及验证结果。
+
+诊断总览 → 迭代路线 → 选取活动告警 → 一键分析。P0 读取告警与监控项，P1 选择候选并提交复核和回执，P2 查看影响范围和诊断质量。无有效监控项时进入事件 RCA 补采。
+
+[DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## DC-P112 · 事件 RCA 与可验证决策树

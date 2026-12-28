@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## OK-F113 · 主机复盘召回边界
+
+GET decision-tree 可返回 hostCases。排除本事件、归并记录、失去引用的证据以及未验证结果。
+
+[OK-D113](design.md#zabbix-113) · [OK-R113](00-prd.md#zabbix-113) · [OK-P113](01-pages.md#zabbix-113) · [OK-US113](03-user-stories.md#zabbix-113) · [OK-T113](04-development-tasks.md#zabbix-113) · [OK-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## OK-F112 · 事件知识召回与复盘

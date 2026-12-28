@@ -61,6 +61,11 @@ func (s *Server) workerAccess(ctx context.Context, j rcaJob, i Incident) error {
 			return err
 		}
 	}
+	if i.ZabbixSourceID() != "" {
+		if _, err := s.currentHostAlert(ctx, p, i); err != nil {
+			return err
+		}
+	}
 	if j.PolicyID != "" {
 		if !s.autoEnabled(i.Scope) {
 			return ErrForbidden

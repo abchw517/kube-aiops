@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## RM-T113 · 复用 Zabbix 数据源只读取证
+
+assetmeta.ZabbixMetrics 复用原有 token 或密码会话。只请求必要字段，模型输入不含连接凭据、监控项键或原始响应。
+
+[RM-D113](design.md#zabbix-113) · [RM-R113](00-prd.md#zabbix-113) · [RM-P113](01-pages.md#zabbix-113) · [RM-F113](02-features.md#zabbix-113) · [RM-US113](03-user-stories.md#zabbix-113) · [RM-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · MCP 证据接入**　按部署说明复核配置与回退。验证嵌套结果、毫秒时间、字段缺失、跨范围和失效连接器，禁止使用任意脚本作为映射。 [接入与验证](../install-deployment.md#v31)

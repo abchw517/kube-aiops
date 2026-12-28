@@ -2246,6 +2246,30 @@ async function assertRemainingDiagnosticPages(cdp) {
     }
   }
 
+  const hostClick=expression=>cdp.send("Runtime.evaluate",{expression});
+  await assertDOM(cdp,'document.querySelector("[data-host-choice]")?.selectedOptions[0].textContent.includes("WIN-01")',"Missing Zabbix host selector");
+  await hostClick('document.querySelector(".wf-entry").click()');
+  await assertDOM(cdp, 'document.querySelector(".wf-intro")?.innerText.includes("P2") && !!document.querySelector("[data-host-choice]")',"Missing workflow entry");
+  await hostClick('document.querySelector(".overview-host [data-alert-investigate]").click()');
+  await assertDOM(cdp,'location.hash.includes("z-host/rca?run=z-run") && document.querySelector(".host-investigation")?.textContent.includes("#511")',"Host alarm did not reach RCA");
+  await hostClick(`document.querySelector("[data-open-cases]").click(); document.querySelector('[data-step="0"]').click();document.querySelector("[data-preview-tree]").click()`);
+  await assertDOM(cdp,`document.querySelector("[data-tree-output]")?.textContent.includes("内存压力") && document.querySelector("[data-host-cases]").textContent.includes("暂无匹配")`,"Host evidence or recall missing");
+  await assertDOM(cdp,`!!document.querySelector('[data-branch][aria-pressed=true]') && !!document.querySelector('[data-branch-info]:not([hidden]) .wf-ref')`,"Selected branch lost its evidence");
+  await hostClick(`document.querySelector('[data-jump="compare"]').click()`);
+  await assertDOM(cdp,`!!document.querySelector('[data-pane="1"]:not([hidden]) [data-candidate]')`,"P1 comparison not visible");
+  await hostClick(`document.querySelector("[data-rca-review] [name=reason]").value="核对主机内存"; document.querySelector("[data-rca-review]").requestSubmit()`);
+  await assertDOM(cdp,'!!document.querySelector("[data-rca-receipt]")',"Host review did not unlock receipt");
+  await hostClick(`(() => {
+    const f=document.querySelector("[data-rca-receipt]");
+    for(const [key,value] of Object.entries({ticket:"CHG-511",actual:"人工核对",before:"92%",after:"60%",rollback:"无",startedAt:"2025-10-10T09:00",endedAt:"2025-10-10T09:30",outcome:"verified"}))f.elements[key].value=value;
+    f.requestSubmit();
+  })()`);
+  await assertText(cdp,text=>text.includes("已保存主机复盘") && text.includes("CHG-511"),"Host receipt not saved");
+  await hostClick(`document.querySelector('[data-step="2"]').click()`);
+  await assertDOM(cdp,'document.querySelector("[data-quality]")?.textContent.includes("100.0%") && document.querySelector("[data-pane]:not([hidden]) .wf-chain")?.innerText.includes("WIN-01")',"Host quality missing");
+  await assertPage(cdp,`${origin}/#/diagnostics/alerts?source=zabbix`,text=>text.includes("WIN-01") && text.includes("一键分析"),"Host alert center missing");
+  await hostClick('document.querySelector("[data-alert-list] [data-alert-investigate]").click()');
+  await assertDOM(cdp,'location.hash.includes("z-host/rca?run=z-run") && document.body.innerText.includes("CHG-511")',"Host investigation did not reopen");
   await assertPage(cdp, `${origin}/#/resources/datasources`, text => text.includes("新增数据源"), "Datasource workspace did not load");
   await cdp.send("Runtime.evaluate", { expression: `
     document.querySelector('.resource-page-head [data-source-add]').click();
@@ -2282,6 +2306,7 @@ async function assertRemainingDiagnosticPages(cdp) {
     })()` });
   if (!alertBar.result?.value) throw new Error("Alertmanager column did not render under CSP");
   await assertPage(cdp, `${origin}/#/diagnostics/alerts`, text=>text.includes("GatewayErrors")&&text.includes("一键分析"),"Alert investigation entry missing");
+  await hostClick(`(() => {const source=document.querySelector("[data-alert-source]"); source.value="alertmanager";source.dispatchEvent(new Event("input"));})()`);
   await assertDOM(cdp, '!!document.querySelector("[data-alert-list] [data-alert-investigate]")',"Alert center not ready");
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-alert-list] [data-alert-investigate]").click()' });
   await assertDOM(cdp, 'location.hash.includes("fixture-p1/rca?run=fixture-rca") && !!document.querySelector("[data-rca-extensions]")',"Investigation failed to open RCA");

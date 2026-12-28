@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## SM-UT113 · 主机业务授权与模型绑定
+
+执行 go test ./api/internal/permissions -run Zabbix。逐项验证主机授权不能用于其他业务或集群。
+
+[SM-D113](design.md#zabbix-113) · [SM-R113](00-prd.md#zabbix-113) · [SM-P113](01-pages.md#zabbix-113) · [SM-F113](02-features.md#zabbix-113) · [SM-US113](03-user-stories.md#zabbix-113) · [SM-T113](04-development-tasks.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## SM-UT112 · 模型出站与用量核算
