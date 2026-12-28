@@ -11,7 +11,7 @@ import (
 
 const comparePrompt = `
 另输出 candidates 数组。通常给出 2 至 3 个互异的待证假设，不凑数。没有可靠证据则返回空数组。
-每项提供 title、support（支持证据 ID，首项必须是同资源的 Kubernetes 事件、Prometheus 指标或 VictoriaLogs 日志）、against（反证 ID，无则为空数组）、
+每项提供 title、support（支持证据 ID，首项必须是同资源的 Kubernetes 事件、Prometheus 指标、Zabbix 数值指标或 VictoriaLogs 日志，告警仅作为现象，单次采样不能证明因果）、against（反证 ID，无则为空数组）、
 steps（只读排查与人工处置建议）、verify（验证标准）、risk（风险与停止条件）、rollback（回退办法）。
 只能引用本次 evidence 内当前且同资源的证据，不能引用其他编号，不打分，不确认处置。`
 
@@ -135,6 +135,10 @@ func optionText(o *RCAOption) bool {
 }
 
 func primaryEvidence(primary rcaEvidence) bool {
+	if primary.Source == "zabbix" {
+		var sig correlation.CorrelationSignal
+		return primary.Kind == "metric" && json.Unmarshal(primary.Signal, &sig) == nil && sig.Value != nil && sig.Type == "metric" && sig.Source == "zabbix"
+	}
 	return primary.Source == "kubernetes-events" && primary.Kind == "event" ||
 		primary.Source == "victorialogs" && primary.Kind == "log" ||
 		primary.Source == "prometheus" && primary.Kind == "metric"

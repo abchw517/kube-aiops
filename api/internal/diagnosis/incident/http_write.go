@@ -159,7 +159,7 @@ func (s *Server) collect(w http.ResponseWriter, r *http.Request, p identity.Prin
 	if i.Status == Closed {
 		return ErrConflict
 	}
-	signals, sources, err := s.collectSignals(ctx, i)
+	signals, sources, err := s.collectSignals(ctx, p, i)
 	if err != nil {
 		return err
 	}
@@ -172,6 +172,11 @@ func (s *Server) collect(w http.ResponseWriter, r *http.Request, p identity.Prin
 			return err
 		}
 	}
+	if i.ZabbixSourceID() != "" {
+		if _, err = s.currentHostAlert(ctx, current, i); err != nil {
+			return err
+		}
+	}
 	updated, err := s.Store.Correlate(ctx, i.ID, p.Subject, version, signals, sources, nowUTC())
 	if err != nil {
 		return err
@@ -180,7 +185,10 @@ func (s *Server) collect(w http.ResponseWriter, r *http.Request, p identity.Prin
 	return nil
 }
 
-func (s *Server) collectSignals(ctx context.Context, i Incident) ([]Signal, []correlation.SourceStatus, error) {
+func (s *Server) collectSignals(ctx context.Context, p identity.Principal, i Incident) ([]Signal, []correlation.SourceStatus, error) {
+	if i.ZabbixSourceID() != "" {
+		return s.collectHost(ctx, p, i)
+	}
 	bundle, err := s.Collect(ctx, i)
 	if err != nil {
 		return nil, nil, upstream
@@ -228,6 +236,9 @@ func (s *Server) merge(w http.ResponseWriter, r *http.Request, p identity.Princi
 	if err != nil {
 		return err
 	}
+	if i.ZabbixSourceID() != "" {
+		return ErrConflict
+	}
 	var input MergeRequest
 	if !adminhttp.Decode(w, r, &input) || !validID(input.SourceID) || input.SourceVersion < 1 || !validReason(input.Reason) {
 		return badInput
@@ -256,6 +267,9 @@ func (s *Server) split(w http.ResponseWriter, r *http.Request, p identity.Princi
 	version, err := requestedVersion(r)
 	if err != nil {
 		return err
+	}
+	if i.ZabbixSourceID() != "" {
+		return ErrConflict
 	}
 	var input SplitRequest
 	if !adminhttp.Decode(w, r, &input) || len(input.EvidenceIDs) == 0 || len(input.EvidenceIDs) > 100 ||

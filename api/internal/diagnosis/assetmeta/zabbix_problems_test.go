@@ -55,6 +55,16 @@ func TestZabbix6CredentialsAndProblemScope(t *testing.T) {
 						result = `[{"groupid":"10","name":"Windows"}]`
 					case "host.get":
 						result = `[{"hostid":"42","name":"Windows","tags":[{"tag":"kube-aiops.cluster-id","value":"ack"}]}]`
+					case "item.get":
+						for _, key := range []string{`"triggerids":["43"]`, `"hostids":["42"]`, `"groupids":["10"]`, `"monitored":true`} {
+							if !strings.Contains(string(q.Params), key) {
+								t.Fatal("unscoped metric request", string(q.Params))
+							}
+						}
+						result = `[{"itemid":"7","hostid":"42","value_type":"0","state":"0","name":"Memory","units":"%","lastclock":"1770000000","lastvalue":"93.5"},
+ {"itemid":"8","hostid":"43","value_type":"0","state":"0","lastclock":"1770000000","lastvalue":"42"},
+ {"itemid":"9","hostid":"42","value_type":"4","state":"0","lastclock":"1770000000","lastvalue":"7"},
+ {"itemid":"1","hostid":"42","value_type":"0","state":"0","lastclock":"1770000000","lastvalue":"NaN"}]`
 					case "problem.get":
 						result = `[{"eventid":"60","objectid":"43","clock":"1770000000","name":"memory low","severity":"4","r_eventid":"0","suppressed":"0"}]`
 					case "event.get":
@@ -84,6 +94,10 @@ func TestZabbix6CredentialsAndProblemScope(t *testing.T) {
 			}
 			if len(got.Problems[0].Hosts) != 1 || got.Problems[0].Hosts[0].ID != "42" || got.Problems[1].RecoveryClock != "1770000050" {
 				t.Fatalf("host or recovery validation failed: %+v", got.Problems)
+			}
+			metrics, err := client.ZabbixMetrics(t.Context(), endpoint, keys, []string{"10"}, []string{"42"}, got.Problems[0].TriggerID)
+			if err != nil || len(metrics) != 1 || metrics[0].Value != 93.5 || metrics[0].ID != "7" {
+				t.Fatalf("metrics: %+v %v", metrics, err)
 			}
 			if calls["user.login"] != calls["user.logout"] {
 				t.Fatal("login session was left open")

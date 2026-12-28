@@ -106,6 +106,7 @@ function openRecord(root: HTMLElement, opener: HTMLElement, row: RecentRecord, l
       ${health ? card("关联证据", `<details class="evidence" data-health-snapshot><summary>${h(row.origin)} 告警快照 · 1 条</summary><div class="inside">${snapshot(row)}</div></details>`) :
         `<div data-record-enrichment><p role="status" class="notice">正在读取详细记录…</p></div>`}
       ${row.alert?.javaSuggestion && row.alert.sourceId ? card("Java 运行时诊断", `${button("java-check","核对 JVM 诊断目标")}<div data-java-alert-suggestion aria-live="polite"></div>`) : ""}
+      ${row.problem && !row.problem.recovered ? `<a class="btn" href="#/diagnostics/alerts?${h(new URLSearchParams({source:"zabbix",sourceId:row.problem.sourceId,alertId:row.problem.id}).toString())}">在告警中心核对并发起事件 RCA</a>` : ""}
       ${incident ? `<a class="btn" href="${h(incidentURL)}">打开完整故障事件</a>` : ""}
       </div><div data-record-ai hidden><section class="card"><div class="row between"><h3>${aiTitle(row)}</h3><span class="pill ai">只读证据</span></div>
         <p class="muted">${incident ? "按事件范围核对关联告警、变更和时间线。" : "使用当前告警及其授权范围内的证据。"}</p>

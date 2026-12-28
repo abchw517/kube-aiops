@@ -48,11 +48,11 @@ func (s *Server) registerInvestigations(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/diagnostics/investigations/{id}", s.protect(s.getInvestigation))
 }
 
-func (s *Server) investigationAccess(ctx context.Context, p identity.Principal, scope Scope) error {
+func (s *Server) investigationAccess(ctx context.Context, p identity.Principal, scope Scope, host bool) error {
 	if s.InvestigationEnabled != nil && !s.InvestigationEnabled(scope) {
 		return httpError{403, "INVESTIGATION_DISABLED", "当前业务未启用一键分析。"}
 	}
-	if !fullScope(scope) {
+	if !fullScope(scope) && !(host && scope.EnvironmentID != "" && scope.BusinessID != "" && scope.ClusterID == "" && scope.Namespace == "") {
 		return httpError{409, "SCOPE_UNRESOLVED", "当前告警缺少业务、集群或命名空间归属，请先核对来源映射。"}
 	}
 	for _, code := range []string{CreatePermission, ReadPermission, EvidencePermission, CorrelatePermission, RCARead, RCARun} {
@@ -66,6 +66,17 @@ func (s *Server) investigationAccess(ctx context.Context, p identity.Principal, 
 // Resolve the original alert under the current permission set. Clients never supply a cluster or a pod.
 func (s *Server) resolveAlert(ctx context.Context, p identity.Principal, a alertRef) (Incident, error) {
 	var empty Incident
+	if a.Source == "zabbix" {
+		h, err := s.hostAlert(ctx, p, a)
+		if err != nil {
+			return empty, err
+		}
+		item := h.incident()
+		if item.Title == "" || item.Resource.Name == "" {
+			return empty, ErrConflict
+		}
+		return item, s.investigationAccess(ctx, p, item.Scope, true)
+	}
 	if a.Source != "alertmanager" && a.Source != "webhook" || a.Occurrence.IsZero() {
 		return empty, badInput
 	}
@@ -74,7 +85,7 @@ func (s *Server) resolveAlert(ctx context.Context, p identity.Principal, a alert
 		return empty, err
 	}
 	target := Scope{EnvironmentID: scope.Environment, BusinessID: scope.Business, ClusterID: scope.Cluster, Namespace: scope.Namespace}
-	if err = s.investigationAccess(ctx, p, target); err != nil {
+	if err = s.investigationAccess(ctx, p, target, false); err != nil {
 		return empty, err
 	}
 	req := CreateRequest{Scope: target}
@@ -301,7 +312,7 @@ func (s *Server) prepareInvestigation(ctx context.Context, id, incidentID, occ s
 			return "event_changed", ""
 		}
 	}
-	signals, sources, err := s.collectSignals(ctx, item)
+	signals, sources, err := s.collectSignals(ctx, p, item)
 	if err != nil {
 		return "unavailable", ""
 	}
@@ -311,6 +322,9 @@ func (s *Server) prepareInvestigation(ctx context.Context, id, incidentID, occ s
 	item, err = s.Store.Correlate(ctx, item.ID, p.Subject, item.Version, signals, sources, nowUTC())
 	if err != nil {
 		return "event_changed", ""
+	}
+	if item.ZabbixSourceID() != "" && len(signals) < 2 {
+		return "needs_evidence", ""
 	}
 	if !s.RCAAccess(ctx, p, item)["compare"] {
 		return "model_unavailable", ""
@@ -325,7 +339,7 @@ func (s *Server) prepareInvestigation(ctx context.Context, id, incidentID, occ s
 		if e.State == "resolved" || e.ObservedAt.After(now) || now.Sub(e.ObservedAt) > 30*time.Minute {
 			continue
 		}
-		if e.Source == "prometheus" && e.Kind == "metric" || e.Source == "victorialogs" && e.Kind == "log" || e.Source == "kubernetes-events" && e.Kind == "event" {
+		if e.Source == "zabbix" && (e.Kind == "metric" || e.Kind == "alert") || e.Source == "prometheus" && e.Kind == "metric" || e.Source == "victorialogs" && e.Kind == "log" || e.Source == "kubernetes-events" && e.Kind == "event" {
 			input.EvidenceIDs = append(input.EvidenceIDs, e.ID)
 			if len(input.EvidenceIDs) == maxRCAEvidence {
 				break

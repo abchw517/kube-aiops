@@ -80,6 +80,7 @@ type zabbixSourceRecord struct {
 	ZabbixSource
 	credential []byte
 	snapshot   *assetmeta.ZabbixSnapshot
+	lastHealth string // Last completed sync, even while the next sync is leased.
 	lease      int64
 }
 
@@ -98,6 +99,7 @@ func scanZabbix(row rowScanner) (zabbixSourceRecord, error) {
 	if err = json.Unmarshal([]byte(groups), &d.Groups); err != nil {
 		return d, err
 	}
+	d.lastHealth = d.Health
 	d.CheckedAt, d.SyncedAt = nullableTime(checked), nullableTime(synced)
 	if snapshot != "" && d.Enabled && d.Health != "restricted" {
 		if err = json.Unmarshal([]byte(snapshot), &d.snapshot); err != nil {

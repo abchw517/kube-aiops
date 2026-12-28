@@ -215,8 +215,8 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
   if (alertsOnly) {
     const ref = new URLSearchParams(hash.split("?")[1]);
     const selected = ref.get("alertId");
-    const records = selected ? data.records.filter(row => row.id === selected && (row.alert?.sourceId ?? row.webhook?.sourceId) === ref.get("sourceId")) : data.records;
-    return alertCenter(records, notice, allowInvestigation, hasData, Boolean(selected));
+    const records = selected ? data.records.filter(row => row.id === selected && (row.problem?.sourceId ?? row.alert?.sourceId ?? row.webhook?.sourceId) === ref.get("sourceId")) : data.records;
+    return alertCenter(records, notice, allowInvestigation, hasData, Boolean(selected || source));
   }
   const trend: Trend = { data, now, incomplete, available: hasData, sources: [] };
   if (incident.coverage === "complete" || incident.coverage === "partial") trend.sources.push("incident");
@@ -229,13 +229,27 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
     ? `<p class="overview-chart-note">Alertmanager 从 ${new Date(Math.min(...alertCoverage) * 1000).toLocaleString("zh-CN")} 起有平台采集记录。</p>` : "");
   const recentTotal = () => filterRecent(data.records, query).length;
   const renderRecords = () => renderRecent(data.records, query, canReadIncidents, incomplete, hasData, allowInvestigation);
-  const html = `<section class="unified-overview" aria-label="诊断概况">
-    ${renderScope(catalog, query, severity, canReadZabbix, sourceScopes)}${notice}${renderMetrics(counts, query, severity)}
+  const activeHosts = data.records.flatMap((row,index)=>row.problem && !row.problem.recovered && row.problem.hosts.length ? [{row,index}] : []);
+  const first = activeHosts.find(x=>x.row.severity==="critical") ?? activeHosts[0];
+  const hostEntry = first ? `<section class="panel overview-host" aria-label="Zabbix 告警调查">
+    <div><h2>Zabbix 告警调查 <span>${activeHosts.length} 条未恢复</span></h2>
+    <small>主机取证 → 决策树 → 根因复核 → 处置验证</small></div>
+    <select aria-label="选择要调查的 Zabbix 告警" data-host-choice>${activeHosts.map(({row,index})=>`<option value="${index}" ${index===first.index?"selected":""}>${escapeHtml([row.severity && recentLevels[row.severity],recordTarget(row),row.title,`#${row.problem?.eventId}`].join(" · "))}</option>`).join("")}</select>
+    ${allowInvestigation?startAction(first.row,first.index,true):"<small>当前仅可查看</small>"}
+    <a href="${alertsPath}?source=zabbix">查看 Zabbix 告警</a>
+  </section>` : "";
+  const route = !alertsOnly && canReadZabbix && canReadIncidents && new URLSearchParams(hash.split("?")[1]).get("workflow") === "1"
+    ? `<section class="panel wf-intro"><div><h2>迭代路线 · Zabbix 主机调查</h2>
+      <p>${first ? "选择下方未恢复的主机告警，或继续处理已有事件。" : "当前范围暂无可发起调查的主机告警，请检查数据源同步与筛选范围。"}</p></div>
+      <a href="#/diagnostics/rca?origin=zabbix">打开已有事件 →</a>
+      <ol><li><b>P0</b> 取证与分支核验</li><li><b>P1</b> 根因对比与人工复核</li><li><b>P2</b> 影响范围与验证质量</li></ol></section>` : "";
+  const html = `<section class="unified-overview" aria-label="诊断概况">${route}
+    ${renderScope(catalog, query, severity, canReadZabbix, sourceScopes)}${notice}${hostEntry}<div role="status" tabindex="-1" data-alert-feedback hidden></div>${renderMetrics(counts, query, severity)}
     <div class="overview-analytics">
       <section class="panel overview-trend" data-overview-trend aria-labelledby="overview-trend-title">${renderWindow(days)}</section>
       ${renderDistribution(counts, query, severity, incomplete)}
     </div>
-    <div role="status" tabindex="-1" data-alert-feedback></div><div data-overview-record-page>${renderRecords()}</div>
+    <div data-overview-record-page>${renderRecords()}</div>
   </section>`;
   return { html, bind: (root: HTMLElement, lifetime: AbortSignal) => {
     bindUnifiedOverview(root, trend, query, renderWindow, renderRecords, recentTotal);
@@ -245,6 +259,9 @@ export async function loadUnifiedOverview(hash: string, canReadIncidents: boolea
       const row=data.records[Number(el?.dataset.agentRecent)];
       if(el&&row)el.dispatchEvent(new CustomEvent("assistant-record",{bubbles:true,detail:recentTarget(row)}));
     },{signal:lifetime});
+    const choice = section?.querySelector<HTMLSelectElement>("[data-host-choice]");
+    const launch = section?.querySelector<HTMLButtonElement>(".overview-host [data-alert-investigate]");
+    if (choice && launch) choice.onchange = () => { launch.dataset.alertInvestigate = choice.value; };
     if (section) bindStart(section, data.records, lifetime);
     if (section) bindHealthInvestigation(section, data.records, lifetime, query);
   } };

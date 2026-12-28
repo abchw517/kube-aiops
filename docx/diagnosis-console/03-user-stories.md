@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## DC-US113 · Zabbix 活动告警调查
+
+值班工程师面对磁盘延迟告警，可区分触发器现象与数值项，采纳或退回假设，记录工单、处置前后读数和回退情况。平台不执行变更，不回写 Zabbix。
+
+作为值班工程师，我可以从延迟告警核查写入队列、吞吐与备份任务。证据不足时可退回补证，验证后可回看原始证据和实际处置记录。
+
+[DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## DC-US112 · 事件 RCA 与可验证决策树

@@ -2,6 +2,14 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## OK-D113 · 主机复盘召回边界
+
+历史主机复盘从事件库按环境、业务、数据源、主机 ID 集合、名称及标题精确检索。主机无命名空间，不向 Kubernetes Wiki 自动写入。
+
+[OK-R113](00-prd.md#zabbix-113) · [OK-P113](01-pages.md#zabbix-113) · [OK-F113](02-features.md#zabbix-113) · [OK-US113](03-user-stories.md#zabbix-113) · [OK-T113](04-development-tasks.md#zabbix-113) · [OK-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## OK-D112 · 事件知识召回与复盘

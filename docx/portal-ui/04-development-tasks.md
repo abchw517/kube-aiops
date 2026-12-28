@@ -2,6 +2,16 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## PC-T113 · 主机调查入口
+
+复用 alert-center.ts 的引用构造和幂等请求，incident-rca.ts 根据事件范围展示主机视图。
+
+在 portal-shell 和 unified-overview 接入路线。workflow-board 渲染阶段、分支、候选与资源范围，decision-route 处理导航和质量刷新。复核沿用既有版本校验。
+
+[PC-D113](design.md#zabbix-113) · [PC-R113](00-prd.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## PC-T112 · 跨模块迭代路线

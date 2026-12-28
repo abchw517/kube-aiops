@@ -2,6 +2,16 @@
 
 [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## DC-D113 · Zabbix 活动告警调查
+
+使用源 ID、平台告警 ID 和发生时间回查活动快照，校验当前业务、主机集合、同步状态与操作者。主机事件不填写集群或命名空间。保留原始发生时间，最近同步时间表示仍在告警。触发器数值监控项以实际采样时间参与决策。
+
+V3 事件工作区按同一事件和运行版本衔接取证、研判、复核、处置回填与质量统计。首个场景为 Zabbix 主机磁盘写入延迟。主机只显示已知资源归属，不能据此断定下游服务受损。
+
+[DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## DC-D112 · 事件 RCA 与可验证决策树

@@ -24,9 +24,10 @@ type DecisionVersion struct {
 	Reason  string         `json:"reason"`
 }
 type DecisionCatalog struct {
-	Quality  DecisionQuality   `json:"quality"`
-	History  []DecisionVersion `json:"history"`
-	CanWrite bool              `json:"canWrite"`
+	HostCases []hostCase        `json:"hostCases,omitempty"`
+	Quality   DecisionQuality   `json:"quality"`
+	History   []DecisionVersion `json:"history"`
+	CanWrite  bool              `json:"canWrite"`
 }
 type DecisionChange struct {
 	Rules  []DecisionRule `json:"rules"`
@@ -46,6 +47,17 @@ func builtinDecision() DecisionVersion {
 	return DecisionVersion{Version: 1, Rules: defaultRules(), Actor: "system", Reason: "内置分支"}
 }
 func decisionHistory(ctx context.Context, db queryRows, i Incident, limit int) ([]DecisionVersion, error) {
+	if i.ZabbixSourceID() != "" {
+		v := builtinDecision()
+		v.Rules = []DecisionRule{
+			{Title: "CPU 负载", Source: "zabbix", Match: "cpu", Next: "核对利用率、运行队列和高占用进程，区分计算压力与等待。"},
+			{Title: "内存压力", Source: "zabbix", Match: "memory", Next: "核对可用内存、交换活动和占用增长最快的进程。"},
+			{Title: "磁盘性能与容量", Source: "zabbix", Match: "disk", Next: "先核实监控项和设备。读写延迟升高时核对队列、吞吐与备份窗口，空间不足时核查挂载点、剩余容量和 inode。"},
+			{Title: "网络可达性", Source: "zabbix", Match: "icmp", Next: "核查丢包、延迟和同网段其他主机，排除采集端故障。"},
+			{Title: "触发器核验", Source: "zabbix", Match: "Zabbix 主机", Next: "对照触发器表达式、采样时间和历史基线，确认指标是否持续异常。"},
+		}
+		return []DecisionVersion{v}, nil
+	}
 	if !ruleScopeReady(i) {
 		return []DecisionVersion{builtinDecision()}, nil
 	}
@@ -140,8 +152,15 @@ func (s *Server) decisionTree(w http.ResponseWriter, r *http.Request, p identity
 		if err != nil {
 			return err
 		}
+		var cases []hostCase
+		if i.ZabbixSourceID() != "" && s.require(ctx, p, ListPermission, i.Scope, false) == nil {
+			cases, err = verifiedHostCases(ctx, s.Store.db, i)
+			if err != nil {
+				return err
+			}
+		}
 		setVersion(w, history[0].Version)
-		adminhttp.WriteJSON(w, DecisionCatalog{Quality: quality, History: history, CanWrite: canWrite})
+		adminhttp.WriteJSON(w, DecisionCatalog{HostCases: cases, Quality: quality, History: history, CanWrite: canWrite})
 		return nil
 	}
 	if !canWrite {

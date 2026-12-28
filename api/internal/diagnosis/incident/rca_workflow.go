@@ -58,6 +58,11 @@ func (s *Server) workflowRCA(w http.ResponseWriter, r *http.Request, p identity.
 	if !adminhttp.Decode(w, r, &input) {
 		return badInput
 	}
+	if input.Decision == "confirm" && i.ZabbixSourceID() != "" {
+		if _, err = s.currentHostAlert(ctx, p, i); err != nil {
+			return err
+		}
+	}
 	if input.Decision == "record" {
 		if err = s.require(ctx, p, UpdatePermission, i.Scope, false); err != nil {
 			return err

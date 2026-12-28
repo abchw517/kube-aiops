@@ -306,6 +306,9 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 			return finding.Finding{ID: i.ID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace, Resource: i.Resource, CreatedAt: i.FirstSeen.Format(time.RFC3339), Problem: i.Title, Details: i.Description}, int(v.Version), summary, nil
 		})
 		scopeFor := func(i incident.Incident) holmes.Scope {
+			if source := i.ZabbixSourceID(); source != "" {
+				return holmes.Scope{Source: "zabbix", SourceID: source, Environment: i.Scope.EnvironmentID, Business: i.Scope.BusinessID}
+			}
 			return holmes.Scope{Source: "incident", SourceID: i.Scope.ClusterID, Environment: i.Scope.EnvironmentID, Business: i.Scope.BusinessID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace}
 		}
 		incidents.ModelAvailable = func(i incident.Incident) bool {

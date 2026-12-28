@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [开发任务](04-development-tasks.md) · [测试用例](05-unit-test-cases.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## SM-US113 · 主机业务授权与模型绑定
+
+管理员可为同一业务的值班和评审人员分别授权，复用已有数据源凭据。
+
+[SM-D113](design.md#zabbix-113) · [SM-R113](00-prd.md#zabbix-113) · [SM-P113](01-pages.md#zabbix-113) · [SM-F113](02-features.md#zabbix-113) · [SM-T113](04-development-tasks.md#zabbix-113) · [SM-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="roadmap-112"></a>
 
 ## SM-US112 · 模型出站与用量核算

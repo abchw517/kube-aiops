@@ -187,6 +187,18 @@ func (s *Store) queueRun(ctx context.Context, i Incident, who taskActor, key, di
 		}
 		evidence = append(evidence, v)
 	}
+	if i.ZabbixSourceID() != "" {
+		hasMetric := false
+		for _, v := range eligibleEvidence(i, evidence, now) {
+			if primaryEvidence(v) {
+				hasMetric = true
+				break
+			}
+		}
+		if !hasMetric {
+			return RCATask{}, httpError{409, "ZABBIX_NEEDS_METRIC", "请补采并选择近 30 分钟的 Zabbix 数值指标。"}
+		}
+	}
 	raw, err := json.Marshal(evidence)
 	if err != nil {
 		return RCATask{}, err

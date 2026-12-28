@@ -56,6 +56,8 @@ export function renderPortalShell(content: string, state: PortalShellState): str
       ${showSidebar ? `<nav class="portal-sidebar" id="portal-sidebar" aria-label="模块栏目">
         <div class="portal-sidehead"><h2>${escapeHtml(moduleLabel)}</h2>
         <button type="button" data-sidebar-fold aria-label="折叠侧栏" aria-expanded="true">${portalIcon("fold")}</button></div>
+        ${module === "diagnostics" && !isRestricted && state.incidentsAvailable && state.resourceAccess.datasources ?
+          `<a class="wf-entry" href="#/diagnostics?source=zabbix&amp;workflow=1">${pageIcon("#/diagnostics/rca")}<span>迭代路线</span><small>P0 → P2</small></a>` : ""}
         ${renderGroups(navigation)}
       </nav>` : ""}
       <main class="page-shell" id="portal-content" tabindex="-1">

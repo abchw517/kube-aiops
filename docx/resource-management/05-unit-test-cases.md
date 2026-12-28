@@ -2,6 +2,14 @@
 
 [设计方案](design.md) · [PRD](00-prd.md) · [页面拆解](01-pages.md) · [功能拆解](02-features.md) · [用户故事](03-user-stories.md) · [开发任务](04-development-tasks.md) · [交互原型](prototype.html) · [文档维护规则](../development-standard.md)
 
+<a id="zabbix-113"></a>
+
+## RM-UT113 · 复用 Zabbix 数据源只读取证
+
+在本地模拟 6.0、6.2、6.4 API，核对请求范围、认证、退出、异常值过滤与跨主机隔离。
+
+[RM-D113](design.md#zabbix-113) · [RM-R113](00-prd.md#zabbix-113) · [RM-P113](01-pages.md#zabbix-113) · [RM-F113](02-features.md#zabbix-113) · [RM-US113](03-user-stories.md#zabbix-113) · [RM-T113](04-development-tasks.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
+
 <a id="six-layers-v3"></a>
 
 **V3.1 · MCP 证据接入**　在隔离 MySQL 和 PostgreSQL 中用两个事务制造锁等待，检查 database_lock_waiters 返回正数。拒绝错误令牌、额外 SQL 参数与跨资源请求。验证嵌套结果、毫秒时间、字段缺失、跨范围和失效连接器，禁止使用任意脚本作为映射。 [接入与验证](../install-deployment.md#v31)

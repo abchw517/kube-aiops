@@ -164,3 +164,50 @@ func TestInterfaceGrantSaveValidationAndOptimisticConflict(t *testing.T) {
 	check("system.audit.record", authorization.GlobalScope(), true)
 	check("system.audit.list", authorization.GlobalScope(), false)
 }
+
+func TestZabbixHostInvestigationRoleIsNotNamespaceAccess(t *testing.T) {
+	ctx := t.Context()
+	store, err := identitystore.Open(filepath.Join(t.TempDir(), "host.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a := &Admin{store: store}
+	a.SetScopeResolvers(func(context.Context, string) (string, error) { return "production", nil }, func(context.Context, string, string, string) (bool, error) { return true, nil })
+	p, err := a.registerEmployee(ctx, "host-user", identity.Principal{Subject: "ldap:uid=hosts,dc=example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	codes := []string{"diagnosis.connector.read", "diagnosis.health.investigate", "diagnosis.incident.list", "diagnosis.incident.create", "diagnosis.incident.read", "diagnosis.incident.correlate", "diagnosis.incident.update", "diagnosis.evidence.read", "diagnosis.rca.read", "diagnosis.rca.run", "diagnosis.rca.review", "diagnosis.rca.cancel", "diagnosis.rca.chat"}
+	role := platformRole{ID: "host", Name: "主机值班"}
+	for _, code := range codes {
+		point, ok := catalog.Find(code)
+		if !ok || point.Restricted {
+			t.Fatal("no assignable permission", code)
+		}
+		role.Grants = append(role.Grants, interfaceGrant{Code: code, Scope: accessScope{Environment: "production", Business: "retail"}})
+	}
+	if err = a.editPlatform(ctx, func(s *platformState, _ *sql.Tx) error {
+		s.Roles["host"] = role
+		user := s.Accounts[p.Subject]
+		user.Roles = []string{"host"}
+		s.Accounts[p.Subject] = user
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range codes {
+		if ok, err := a.AuthorizeHostDatasource(ctx, p, code, "production", "retail"); err != nil || !ok {
+			t.Fatal("missing host access", code, err)
+		}
+		if ok, err := a.AuthorizeHostDatasource(ctx, p, code, "production", "billing"); err != nil || ok {
+			t.Fatal("wrong business", code, err)
+		}
+		if ok, err := a.AuthorizeOperation(ctx, p, code, "", authorization.GlobalScope(), true); err != nil || !ok {
+			t.Fatal("unavailable collection", code, err)
+		}
+		if ok, err := a.AuthorizeBusinessOperation(ctx, p, code, "", authorization.NamespaceScope("prod", "orders"), false, "retail"); err != nil || ok {
+			t.Fatal("host grant exposed cluster", code, err)
+		}
+	}
+}
