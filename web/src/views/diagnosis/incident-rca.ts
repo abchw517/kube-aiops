@@ -231,6 +231,11 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
       root.querySelector<HTMLElement>("[data-collect-box]")?.removeAttribute("hidden");
     }
   };
+  const progressFeedback = root.querySelector<HTMLElement>("[data-wf-feedback]") ?? document.createElement("div");
+  if (!progressFeedback.parentNode) {
+    progressFeedback.setAttribute("role", "status");
+    region.before(progressFeedback);
+  }
   const poll = (value: RCATask,attempt=0,delay=1500) => {
     if (!active(value) || !page.caps.read) return;
     window.setTimeout(async () => {
@@ -238,24 +243,22 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
       try {
         const next = await client.getRcaRun({ id, runId: value.id });
         if (job?.id !== value.id || job.version !== value.version || !region.isConnected) return;
-        const feedback=root.querySelector<HTMLElement>("[data-wf-feedback]");
-        if(feedback)feedback.textContent="";
+        progressFeedback.textContent="";
         if (next.version !== value.version) render(next);
         poll(next);
       } catch (error) {
         if (region.isConnected && job?.id === value.id && job.version === value.version) {
-          const feedback=root.querySelector<HTMLElement>("[data-wf-feedback]") ?? region;
-          feedback.textContent = incidentError(error);
+          progressFeedback.textContent = incidentError(error);
           const backoff=progressDelay(attempt,error);
           if(backoff){
-            feedback.append(" 进度读取暂时中断，正在自动重连…");
+            progressFeedback.append(" 进度读取暂时中断，正在自动重连…");
             poll(value,attempt+1,backoff);
-          }else if(feedback!==region && progressDelay(0,error)){
+          }else if(progressDelay(0,error)){
             const retry=document.createElement("button");
             retry.className="button secondary";
             retry.textContent="重新获取进度";
-            retry.onclick=()=>{ feedback.textContent="正在刷新…";poll(value); };
-            feedback.append(retry);
+            retry.onclick=()=>{ progressFeedback.textContent="正在刷新…";poll(value); };
+            progressFeedback.append(retry);
           }
         }
       }
