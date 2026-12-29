@@ -10,7 +10,7 @@ export function unchanged(form: HTMLFormElement) {
 export function submission(scope: string) {
 	let last = "",
 		key = "";
-	const slot = "rca.pending." + scope;
+	const slot = `rca.pending.${scope}`;
 	return async <T>(input: string, send: (key: string) => Promise<T>) => {
 		const hash = crypto.subtle
 			? Array.from(
@@ -72,7 +72,7 @@ export function bindReviewDraft(
 	function switchDraft() {
 		if (!judgment || !reason) return;
 		choice.disabled = key() !== "confirm";
-		const next = key() === "confirm" ? choice.value : "decision:" + key();
+		const next = key() === "confirm" ? choice.value : `decision:${key()}`;
 		if (next === current) return;
 		drafts.set(current, [judgment.value, reason.value]);
 		[judgment.value, reason.value] = drafts.get(next) ?? ["", ""];

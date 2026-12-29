@@ -385,7 +385,7 @@ export function bindRcaPage(root: HTMLElement, id: string, hash: string, page: A
       if (submitButton) submitButton.disabled=false;
     }
   });
-  const submitIntent=submission(id+"."+(page.job?.id??"new"));
+  const submitIntent=submission(`${id}.${page.job?.id ?? "new"}`);
   start?.addEventListener("submit", async (event) => {
     event.preventDefault();
     await submit(start, async (fields) => {

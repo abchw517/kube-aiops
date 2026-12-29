@@ -3,6 +3,7 @@ package incident
 import (
 	"context"
 	"encoding/json"
+	"time"
 )
 
 type DecisionQuality struct {
@@ -58,7 +59,7 @@ func decisionQuality(ctx context.Context, db queryRows, id string) (DecisionQual
 		if len(x.Candidates) > 0 && x.Candidates[0].ID == x.Review.CandidateID {
 			q.First++
 		}
-		if x.Receipt != nil && x.Receipt.EndedAt.UnixMilli() >= first-300000 {
+		if receiptInWindow(x.Receipt, time.UnixMilli(first)) {
 			switch x.Receipt.Outcome {
 			case "verified":
 				q.Verified++

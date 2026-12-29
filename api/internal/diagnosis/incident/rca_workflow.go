@@ -67,7 +67,7 @@ func (s *Server) workflowRCA(w http.ResponseWriter, r *http.Request, p identity.
 		if err = s.require(ctx, p, UpdatePermission, i.Scope, false); err != nil {
 			return err
 		}
-		if a := input.Receipt; a != nil && a.Outcome != "unknown" && a.EndedAt.Before(i.FirstSeen.Add(-5*time.Minute)) {
+		if a := input.Receipt; a != nil && a.Outcome != "unknown" && !receiptInWindow(a, i.FirstSeen) {
 			return httpError{400, "RECEIPT_OUTSIDE_INCIDENT", "处置结束时间早于故障发现时间，请核对时区或先记录为待验证。"}
 		}
 	}
@@ -168,6 +168,12 @@ func advanceWorkflow(c *RCAConclusion, in RCAWorkflowInput, snapshots []rcaEvide
 	}
 	x.Review = &RCAReview{Decision: in.Decision, CandidateID: in.CandidateID, Reason: reason, Actor: actor, At: now}
 	return "rca_reviewed", nil
+}
+
+// Receipts predating detection by more than the allowed clock skew remain
+// available in the original revision, but are never proof for another event.
+func receiptInWindow(a *RCAReceipt, first time.Time) bool {
+	return a != nil && !a.EndedAt.Before(first.Add(-5*time.Minute))
 }
 
 func validReceipt(a *RCAReceipt, now time.Time) bool {
