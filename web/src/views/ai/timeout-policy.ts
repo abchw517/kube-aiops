@@ -39,14 +39,13 @@ export function isTimeoutPolicyResponse(value: unknown): value is TimeoutPolicyR
 
 export function timeoutPolicyMarkup(data?: TimeoutPolicyResponse): string {
   if (!isTimeoutPolicyResponse(data)) return '<section class="panel"><h2>调查超时设置</h2><p role="alert">暂时无法读取调查策略。请重新加载页面，不能以空值覆盖现有配置。</p><button type="button" class="btn" data-timeout-reload>重新加载</button></section>';
-  const input = (i: number) => {
-    const [key,label,min,max,unit,note] = fields[i];
+  const input = ([key,label,min,max,unit,note]: (typeof fields)[number]) => {
     return `<label>${h(label)}（${unit}）<input required type="number" step="1" min="${min}" max="${max}" name="${key}" value="${h(data.config[key])}"><small class="muted">${h(note)} · 默认 ${h(data.defaults[key])}${unit}</small></label>`;
   };
   return `<section class="panel"><div class="row between"><div><h2>调查超时设置</h2><p class="muted">全局生效 · 仅系统管理员可修改</p></div><div class="actions"><span class="pill" data-timeout-version>${data.version ? "版本 v"+data.version : "默认策略"}</span><button type="button" class="btn" data-timeout-reload>重新加载</button></div></div>
   <form data-timeout-form>
-    <h3>同步请求与后台分析</h3><div class="grid-2">${input(0)}${input(1)}${input(2)}${input(3)}</div>
-    <h3>并发控制</h3><div class="grid-2">${input(4)}${input(5)}</div>
+    <h3>同步请求与后台分析</h3><div class="grid-2">${fields.slice(0,4).map(input).join("")}</div>
+    <h3>并发控制</h3><div class="grid-2">${fields.slice(4).map(input).join("")}</div>
     <p class="muted" data-timeout-budget></p>
     <p class="muted">保存后，新请求和新认领的任务使用新时限；执行中的任务保留原时限和租约。知识问答等业务的独立安全时限、证据过期时间及外部网关时限仍然有效。若经过内置模型网关，其单次转发 42 秒、首包 18 秒时限独立于此策略。</p>
     <div class="row between"><div role="status" aria-live="polite" data-timeout-status></div><div class="actions"><button type="button" class="btn" data-timeout-default>恢复默认值</button><button type="submit" class="btn primary" data-timeout-save>保存并生效</button></div></div>
@@ -58,15 +57,26 @@ export function bindTimeoutPolicy(root: HTMLElement, data: TimeoutPolicyResponse
   const reloadButton = root.querySelector<HTMLButtonElement>("[data-timeout-reload]");
   const form = root.querySelector<HTMLFormElement>("[data-timeout-form]");
   if (!form || !data) { reloadButton?.addEventListener("click", reload); return; }
-  const status = form.querySelector<HTMLElement>("[data-timeout-status]")!;
-  const budget = form.querySelector<HTMLElement>("[data-timeout-budget]")!;
-  const save = form.querySelector<HTMLButtonElement>("[data-timeout-save]")!;
-  const defaults = form.querySelector<HTMLButtonElement>("[data-timeout-default]")!;
-  const version = root.querySelector<HTMLElement>("[data-timeout-version]")!;
-  const controls = fields.map(([key]) => form.elements.namedItem(key) as HTMLInputElement);
+  const status = form.querySelector<HTMLElement>("[data-timeout-status]");
+  const budget = form.querySelector<HTMLElement>("[data-timeout-budget]");
+  const save = form.querySelector<HTMLButtonElement>("[data-timeout-save]");
+  const defaults = form.querySelector<HTMLButtonElement>("[data-timeout-default]");
+  const version = root.querySelector<HTMLElement>("[data-timeout-version]");
+  const controls: { key: keyof TimeoutPolicy; input: HTMLInputElement }[] = [];
+  for (const [key] of fields) {
+    const input = form.elements.namedItem(key);
+    if (input instanceof HTMLInputElement) controls.push({key,input});
+  }
+  if (!status || !budget || !save || !defaults || !version || controls.length !== fields.length) {
+    form.addEventListener("submit", event => event.preventDefault());
+    if (save) save.disabled = true;
+    if (status) status.textContent = "配置表单不可用，请重新加载。";
+    reloadButton?.addEventListener("click", reload);
+    return;
+  }
   let current = data, saving = false;
-  const read = (): TimeoutPolicy => Object.fromEntries(fields.map(([key],i) => [key,controls[i].valueAsNumber])) as TimeoutPolicy;
-  const set = (p: TimeoutPolicy) => fields.forEach(([key],i) => {controls[i].value = String(p[key]);});
+  const read = (): TimeoutPolicy => Object.fromEntries(controls.map(({key,input}) => [key,input.valueAsNumber])) as TimeoutPolicy;
+  const set = (p: TimeoutPolicy) => controls.forEach(({key,input}) => {input.value = String(p[key]);});
   const update = (message = "") => {
     const p = read(), error = validateTimeoutPolicy(p);
     const changed = fields.some(([key]) => p[key] !== current.config[key]);
@@ -86,7 +96,7 @@ export function bindTimeoutPolicy(root: HTMLElement, data: TimeoutPolicyResponse
     const p = read();
     if (saving || validateTimeoutPolicy(p) || fields.every(([key])=>p[key]===current.config[key])) return;
     saving=true;
-    controls.forEach(input=>{input.disabled=true;});
+    controls.forEach(({input})=>{input.disabled=true;});
     update("正在保存…");
     let errorMessage="";
     try {
@@ -100,7 +110,7 @@ export function bindTimeoutPolicy(root: HTMLElement, data: TimeoutPolicyResponse
       errorMessage=error instanceof Error ? error.message : "保存失败，请重试。";
     } finally {
       saving=false;
-      controls.forEach(input=>{input.disabled=false;});
+      controls.forEach(({input})=>{input.disabled=false;});
       if (form.isConnected) update(errorMessage || "保存成功，新任务按此策略执行。");
     }
   });
