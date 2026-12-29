@@ -10,6 +10,8 @@
 
 诊断总览 → 迭代路线 → 选取活动告警 → 一键分析。P0 读取告警与监控项，P1 选择候选并提交复核和回执，P2 查看影响范围和诊断质量。无有效监控项时进入事件 RCA 补采。
 
+诊断概览查看状态与证据。证据与决策树完成采集、试算和再分析。复核与处置内确认、退回或记录无结论。影响与质量查看记录。调查记录可定位到历史运行。
+
 [DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>

@@ -10,6 +10,8 @@
 
 复用调查任务、取证、RCA 运行与工作流修订接口。选择历史运行保留原始证据。主机补采成功后用 prepare=1 打开本轮证据，防止误用旧运行的选择。
 
+沿用调查请求、RCA 轮询、证据列表和修订接口。任务变化时刷新当前视图；轮询读取出错时在概览提供手动刷新。保留触发器归属和 30 分钟时效校验。
+
 [DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>

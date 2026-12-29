@@ -10,6 +10,8 @@
 
 补采后回到证据选择，保留人工观察和比较选项。按当前时间过滤已恢复、未来和超过 30 分钟的读数。磁盘延迟与空间不足采用不同核查建议。历史复盘仅用于对照。
 
+失败且持有新鲜指标时可重试。过期、已恢复、已关闭、已合并和未授权状态不提供主机快捷重试。快捷入口仍走原 RCA 表单、证据校验和后端权限。回填继续由人工完成。
+
 [DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>

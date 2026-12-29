@@ -8,7 +8,7 @@
 
 复用 alert-center.ts 的引用构造和幂等请求，incident-rca.ts 根据事件范围展示主机视图。
 
-在 portal-shell 和 unified-overview 接入路线。workflow-board 渲染阶段、分支、候选与资源范围，decision-route 处理导航和质量刷新。复核沿用既有版本校验。
+复用主题变量和门户外框，列表按容器宽度换行。decision-route 维护一个活动视图，原有表单和授权逻辑仍由 incident-rca 绑定。表单在切换页签时保留。撤销 RCA 对全局顶栏与侧栏的覆盖。
 
 [PC-D113](design.md#zabbix-113) · [PC-R113](00-prd.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 

@@ -10,6 +10,8 @@
 
 告警调查应能区分已采集、待补证、退回、待回填、待验证、已验证、失败和回退。验证结果由人工记录，不能自动改变 Zabbix 的恢复状态。
 
+从最近诊断进入对应告警的事件 RCA。请求期间防止重复启动，失败时按实际权限与证据可用性选择重试或调整参数。模型未返回多候选结构时允许切换单结论分析。
+
 [DC-D113](design.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>

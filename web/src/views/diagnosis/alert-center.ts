@@ -27,24 +27,28 @@ export function startAction(row: RecentRecord, index: number, enabled: boolean):
   if (!reference(row)) return row.problem ? "<small>请核对主机归属</small>" : "";
   const ns = row.alert?.namespace ?? row.webhook?.scope.namespace;
   if (!row.problem && (!row.cluster || !ns || !(row.alert?.scope.businessId ?? row.webhook?.scope.businessId))) return '<small>待绑定业务、集群和命名空间</small>';
-  return `<button class="button primary" type="button" data-alert-investigate="${index}">一键分析</button>`;
+  return `<button class="button primary" type="button" title="根据此告警建立或复用事件并发起分析" data-alert-investigate="${index}">一键分析</button>`;
 }
 
 export function bindStart(root: HTMLElement, rows: RecentRecord[], signal: AbortSignal) {
+  let pending = false;
   root.addEventListener("click", async event => {
     const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>("[data-alert-investigate]");
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || pending) return;
     const row = rows[Number(button.dataset.alertInvestigate)];
     const body = row && reference(row);
     if (!body) return;
     const feedback = root.querySelector<HTMLElement>("[data-alert-feedback]");
+    pending = true;
+    if (feedback) feedback.hidden = true;
+    root.setAttribute("aria-busy","true");
     button.disabled = true;
     button.textContent = "正在建单…";
     try {
       const result = await createOverviewClient(AbortSignal.any([signal, AbortSignal.timeout(15000)])).startInvestigation({
         body, "Idempotency-Key": Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join(""),
       });
-      if (!signal.aborted && button.isConnected) window.location.hash = `${alertsPath}?investigation=${encodeURIComponent(result.investigationId)}`;
+      if (!signal.aborted && root.isConnected) window.location.hash = `${alertsPath}?investigation=${encodeURIComponent(result.investigationId)}`;
     } catch (error) {
       if (feedback && !signal.aborted) {
         feedback.hidden = false;
@@ -52,6 +56,8 @@ export function bindStart(root: HTMLElement, rows: RecentRecord[], signal: Abort
         feedback.focus();
       }
     } finally {
+      pending = false;
+      root.removeAttribute("aria-busy");
       button.disabled = false;
       button.textContent = "一键分析";
     }

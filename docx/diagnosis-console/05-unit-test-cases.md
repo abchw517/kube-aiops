@@ -10,6 +10,8 @@
 
 本地 Go HTTP 与 SQLite 联调采用模拟 Zabbix 和 Holmes 输出。验证正常取证、needs_evidence 后补采、人工确认、回填、P2 指标和证据详情。前端回归另测重复打开同一告警。现场验收独立进行。
 
+验收包含证据有效时模拟超时重试、过期时仅引导补证、正常复核回填、缺指标补采、只读限制和已恢复告警。浏览器验证 Zabbix 和通用事件两条路径，离线演练不代表生产验证。
+
 [DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>

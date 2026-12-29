@@ -10,6 +10,8 @@
 
 作为值班工程师，我可以从延迟告警核查写入队列、吞吐与备份任务。证据不足时可退回补证，验证后可回看原始证据和实际处置记录。
 
+作为值班人员，我希望在模型超时后看到本次监控项、错误说明和原观察，可直接重试。看到证据不足时，我可以补采或退回，并在调查记录中查看上一轮。
+
 [DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>

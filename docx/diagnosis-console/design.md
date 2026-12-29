@@ -10,6 +10,8 @@
 
 V3 事件工作区按同一事件和运行版本衔接取证、研判、复核、处置回填与质量统计。首个场景为 Zabbix 主机磁盘写入延迟。主机只显示已知资源归属，不能据此断定下游服务受损。
 
+首屏优先回答当前调查是否完成、有哪些依据、下一步能做什么。保留数据源、事件号、对象、范围和时间，错误信息只显示界面映射的说明和转义后的错误码。
+
 [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-F113](02-features.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>

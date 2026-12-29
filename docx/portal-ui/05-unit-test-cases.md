@@ -8,7 +8,7 @@
 
 浏览器覆盖选择主机、验证分支、人工确认、保存处置、查看质量和从告警中心再次打开。
 
-验证正常调查和缺失指标两种入口。核对窄屏 390 像素、候选切换、过期数据、只读账户、关闭事件、历史快照及动态标题转义。
+覆盖 390、1100、1280、1440 和 1920 像素宽度，检查标题和操作列分离、来源与状态的展开和清除、级别切换、五个页签、复核并排布局和窄屏单列。检查失败原因及操作文字对比度。
 
 [PC-D113](design.md#zabbix-113) · [PC-R113](00-prd.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-T113](04-development-tasks.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 

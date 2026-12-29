@@ -88,3 +88,42 @@ test("主机补采默认选中近 30 分钟的未恢复证据，排除跨来源�
 	])
 		assert.equal(currentHostEvidence(item, now), false);
 });
+
+test("失败时显示原因、可用证据及重试入口，权限不足或过期指标禁止快捷重试", () => {
+	const ev = {
+		id: "m",
+		source: "zabbix",
+		kind: "metric",
+		observedAt: new Date().toISOString(),
+		state: "observed",
+		summary: "进程端口探测",
+	} as IncidentEvidence;
+	const incident = {
+		status: "pending",
+		resourceId: "zbx:src",
+		resource: { kind: "Host", name: "worker" },
+		scope: {},
+	};
+	const detail = {
+		incident,
+		actions: { rca: { read: true, run: true } },
+	} as unknown as IncidentDetail;
+	const failed = {
+		state: "failed",
+		id: "run",
+		errorCode: "model_timeout",
+		evidence: [ev],
+		revisions: [],
+	} as unknown as RCATask;
+	const render = () => boardView(detail, [ev], String, failed);
+	assert.match(render(), /模型请求超时/);
+	assert.match(render(), /进程端口探测/);
+	assert.match(render(), /data-jump="retry"/);
+	assert.doesNotMatch(render(), /0 \/ 0 分支|暂无已保存的分支快照/);
+	detail.actions.rca = { read: true };
+	assert.doesNotMatch(render(), /data-jump="retry"/);
+	detail.actions.rca = { read: true, run: true };
+	ev.observedAt = new Date(Date.now() - 31 * 60000).toISOString();
+	assert.doesNotMatch(render(), /data-jump="retry"/);
+	assert.match(render(), /核对与补采/);
+});

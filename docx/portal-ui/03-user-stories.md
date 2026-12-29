@@ -8,7 +8,7 @@
 
 我可以先用 AI 解读告警，随后定位同一告警并发起调查，重新打开时可查看之前保存的处置回执。
 
-值班人员从未恢复的告警进入调查，切换候选时可核对证据、风险、验证标准和回退办法。切换视图保留未提交的复核意见。
+值班人员浏览长短不一的告警时，可在同一位置启动调查。点击级别即可缩小范围，切换到复核页可对照证据填写意见。只有一个候选时直接展示候选名。
 
 [PC-D113](design.md#zabbix-113) · [PC-R113](00-prd.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-T113](04-development-tasks.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 

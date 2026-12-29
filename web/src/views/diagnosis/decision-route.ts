@@ -9,22 +9,19 @@ export function routeNav(
 	topology: string,
 	host: boolean,
 	directory: string,
-	key: string,
+	detail: string,
 ) {
-	return `<nav class="decision-route panel" aria-label="迭代路线"><h3>迭代路线</h3>
- <button type="button" data-step="0"><b>P0</b> 证据与决策树</button>
- <button type="button" data-step="1"><b>P1</b> 复核与知识</button>
- <button type="button" data-step="2"><b>P2</b> 影响与质量</button>
- <small>当前事件 · ${h(key)}</small>
- <a href="${h(directory)}">切换事件</a>
- ${host ? '<a href="#/diagnostics/alerts?source=zabbix">切换 Zabbix 告警</a>' : ""}
- <button type="button" data-open-cases data-jump="recall">召回验证</button>
- <button type="button" data-jump="history">调查快照</button>
- <button type="button" data-jump="review">人工复核</button>
- <button type="button" data-jump="rules">${host ? "主机规则" : "知识编排"}</button>
- <button type="button" data-jump="timeline">事件时间线</button>
- <p data-step-help role="status">选择证据验证分支，勾选比较候选后可发起分析。</p>
- ${topology ? `<a href="${h(topology)}">查看影响拓扑 →</a>` : ""}</nav>`;
+	return `<nav class="wf-tabs panel" aria-label="事件调查">
+ <button type="button" data-step="3">诊断概览</button>
+ <button type="button" data-step="0">证据与决策树</button>
+ <button type="button" data-step="1">复核与处置</button>
+ <button type="button" data-step="2">影响与质量</button>
+ <button type="button" data-step="4">调查记录</button>
+ <span class="wf-links"><a href="${h(directory)}">切换事件</a>
+ ${host ? '<a href="#/diagnostics/alerts?source=zabbix">告警中心</a>' : ""}
+ ${topology ? `<a href="${h(topology)}">关联拓扑</a>` : ""}
+ <a data-rca-detail href="${h(detail)}">故障详情 ↗</a></span>
+ </nav>`;
 }
 export function qualityView(q: DecisionQuality) {
 	const rate = q.reviewed
@@ -42,10 +39,9 @@ export function bindRoute(
 	id: string,
 	client: KubeAIOpsApiClient,
 ) {
-	const nav = root.querySelector<HTMLElement>(".decision-route");
+	const nav = root.querySelector<HTMLElement>(".wf-tabs");
 	const area = root.querySelector<HTMLElement>("[data-quality]");
-	const help = nav?.querySelector<HTMLElement>("[data-step-help]");
-	if (!nav || !area || !help) return;
+	if (!nav || !area) return;
 	let ticket = 0;
 	async function refresh(el: HTMLElement) {
 		const current = ++ticket;
@@ -60,15 +56,10 @@ export function bindRoute(
 	const layout = nav.closest<HTMLElement>("[data-rca-page]");
 	if (!layout) return;
 	const q = (selector: string) => layout.querySelector<HTMLElement>(selector);
-	const labels = [
-		"核对现场证据与分支。历史案例仅用于对照。",
-		"对比支持与反证，提交判断后按实际结果回填。",
-		"核对资源归属、评审采纳和恢复结果。",
-	];
-	let step = 0;
+	let step = 3;
 	function select(n: number, scroll = false) {
 		step = n;
-		if (!layout || !area || !help) return;
+		if (!layout || !area) return;
 		layout.dataset.phase = String(n);
 		for (const control of layout.querySelectorAll<HTMLElement>("[data-step]")) {
 			control.setAttribute(
@@ -79,20 +70,26 @@ export function bindRoute(
 		for (const pane of layout.querySelectorAll<HTMLElement>("[data-pane]"))
 			pane.hidden = Number(pane.dataset.pane) !== n;
 		area.hidden = n !== 2;
-		help.textContent = labels[n] ?? "";
+		layout
+			.querySelector("[data-rca-start] details")
+			?.toggleAttribute("open", n === 0);
+
 		if (n === 2) void refresh(area);
-		if (scroll) layout.scrollIntoView({ block: "start" });
+		if (scroll && layout.getBoundingClientRect().top < 0)
+			layout.scrollIntoView({ block: "start" });
 	}
 	function reveal(el: HTMLElement | null) {
 		if (!el) {
-			if (help) help.textContent = "当前暂无可用记录，请先完成调查或核对权限。";
+			select(4, true);
 			return;
 		}
 		const parent = el.closest("details");
 		if (parent) parent.open = true;
-		el.scrollIntoView({ block: "center" });
+		const rect = el.getBoundingClientRect();
+		if (rect.top < 125 || rect.bottom > window.innerHeight - 12)
+			el.scrollIntoView({ block: "center" });
 		el.querySelector<HTMLElement>(
-			"input:not([type=hidden]),textarea,select",
+			"input:not([type=hidden],[type=radio]),textarea,select:not([hidden])",
 		)?.focus({ preventScroll: true });
 	}
 	layout.onclick = (event) => {
@@ -145,28 +142,50 @@ export function bindRoute(
 			);
 			return;
 		}
+		if (jump === "retry") {
+			const form = layout.querySelector<HTMLFormElement>(
+				"form[data-rca-start]",
+			);
+			if (
+				!form ||
+				form.querySelector<HTMLButtonElement>('[type="submit"]')?.disabled
+			)
+				return;
+			select(0);
+			reveal(form);
+			form.requestSubmit();
+			return;
+		}
 		if (jump === "history") {
+			select(4);
 			reveal(q("[data-history]"));
 			return;
 		}
 		if (jump === "timeline") {
+			select(
+				Number(
+					q("[data-event-timeline]")?.closest<HTMLElement>("[data-pane]")
+						?.dataset.pane ?? 4,
+				),
+			);
 			reveal(q("[data-event-timeline]") ?? q("[data-history]"));
 			return;
 		}
 		if (jump === "recall") {
+			select(4);
 			reveal(
 				q("[data-host-cases],[data-before-run],[data-incident-knowledge]"),
 			);
 			return;
 		}
-		select(0);
+		select(jump === "rules" ? 4 : 0);
 		reveal(
 			jump === "rules"
 				? q("[data-rule-panel]")
 				: (q("[data-rca-start] details") ?? q("[data-rca-collect]")),
 		);
 	};
-	select(0);
+	select(3);
 	return () => select(step);
 }
 
