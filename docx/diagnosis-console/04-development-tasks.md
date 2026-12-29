@@ -510,3 +510,14 @@ java-runtime.ts 在统一分页组件上实现任务和实例行分页，保留�
 复用 renderPagination 和 bindPagination。页码模式由 Store.numberedIncidents 计算授权总数并处理空值和越界页。
 
 更新 OpenAPI 并重新生成客户端。列表优先使用页码响应的 counts，旧响应缺少该字段时再请求总览。按时间和 ID 倒序稳定排序。
+
+## 一键调查与根因分析复核 · c607537 评审整改
+
+| 顺序 | 代码归属 | 验收重点 |
+| --- | --- | --- |
+| R1–R2 | decision-route、rca-actions、incident-rca | 脏草稿拦截，响应丢失复用键 |
+| R3 | 复核表单及候选预览 | 采纳对象显式选择，草稿隔离 |
+| R4–R5 | rca_workflow、decision_quality、investigation | 事件时间、最新任务、保留历史 |
+| R6–R8 | rca_store、rca_http、workflow-board | 超时审计、进度恢复、现场权限 |
+| R9–R10 | rca-actions、RCA 历史查询 | 并发请求合并、轻量历史、共享策略 |
+| B03–B06 | alert_resolver、investigation_result | 多入口共用调查和复核口径 |

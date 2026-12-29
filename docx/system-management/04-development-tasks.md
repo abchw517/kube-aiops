@@ -436,3 +436,15 @@ MCP 双端交付见 [PR #138](https://github.com/abchw517/kube-aiops/pull/138)�
 ## 命令策略与 API 文档授权
 
 权限点在 `catalog.json` 注册，前端 `page-registry.ts` 映射到系统管理。复用 `AuthorizeOperation` 与 `JavaRuntimeBusinesses`。角色授权原型和权限目录使用同一份定义。
+
+## 企业微信智能机器人告警分析 · B01–B08
+
+| 顺序 | 模块 | 交付 |
+| --- | --- | --- |
+| B01–B02 | wecom_channel、wecom_policy | 长连接、引用、发送人和群授权 |
+| B03–B04 | alert_resolver、external | 精确查询、范围、活动状态及唯一性 |
+| B05–B06 | wecom_inbox、investigation_result | 可恢复租约、复核及回执投影 |
+| B07 | wecom_outbox、integration_status、platform-directory | 发送确认、重发、管理员审计 |
+| B08 | investigation、rca_worker、wecom_inbox | 限流、隔离、过期与队列指标 |
+
+生产观察项包括真实首响应分布、SQLite 等待、误匹配率和模型计费。配置变更由部署系统记录。

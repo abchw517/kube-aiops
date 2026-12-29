@@ -316,3 +316,7 @@ GET /api/v1/diagnostics/java/operations 增加 page、limit 参数。传入任�
 GET /api/v1/diagnostics/incidents 支持 page 与 limit；view=topology 需编号分页且逐范围验证拓扑读权。旧 continue 保留兼容，二者不可混用。
 
 `origin` 匹配事件的建单来源，`source` 匹配关联信号。历史 `source=manual` 链接仍按人工建单处理。页码模式的 `counts` 与 `pagination.total` 只计入授权结果。
+
+## 一键调查与根因分析复核 · c607537 评审整改
+
+同一页面只合并正在执行的决策树读取。重新渲染任务时失效，历史列表不反序列化整份证据。临时错误按 1.5、3、6 秒退避，耗尽后提供人工刷新，权限错误停止轮询。后台租约过期与系统审计同事务提交，迟到结果不得覆盖终态。
