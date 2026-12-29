@@ -1,3 +1,4 @@
+import { bindTimeoutPolicy, isTimeoutPolicyResponse, timeoutPolicyMarkup, timeoutPolicyEndpoint, type TimeoutPolicyResponse } from "./timeout-policy.ts";
 import {bindGateway,loadGateway,overview,policies,gatewaySettings,tabs,type Gateway} from "./gateway.ts";
 import {pageRows} from "./list.ts";
 import { apiClient } from "../../api/client.ts";
@@ -18,7 +19,7 @@ type Settings = { name: string; provider: string; fast: string; accurate: string
 type Connection = { scope: Scope; desired: Settings; effective: Settings; effectiveVersion: number; previous?: Settings; publishedAt?: string };
 export type Entry<T> = { id: string; version: number; data: T };
 type ServiceStatus = { status: "configured" | "unconfigured" | "invalid"; models: Model[]; connections?: Entry<Connection>[];
-  registry?: ModelRegistry; gateway?:Gateway;
+  registry?: ModelRegistry; gateway?:Gateway; timeoutPolicy?: TimeoutPolicyResponse;
   wikiMode?: string;
   pilot?: { address?: string; status: "ready" | "unreachable" | "invalid" } };
 export type BindingFeedback = { message: string; query: string; focusScope?: Scope; action: "edit" | "more" };
@@ -70,11 +71,12 @@ function pending(entry?: Entry<Connection>): boolean {
 }
 
 export async function loadAIServices() {
-  const [data, registry, gateway] = await Promise.all([
-    requestAI<ServiceStatus>(endpoint), requestAI<ModelRegistry>(registryEndpoint).catch(() => undefined),loadGateway(),
+  const [data, registry, gateway, timeoutPolicy] = await Promise.all([
+    requestAI<ServiceStatus>(endpoint), requestAI<ModelRegistry>(registryEndpoint).catch(() => undefined),loadGateway(), requestAI<TimeoutPolicyResponse>(timeoutPolicyEndpoint).catch(() => undefined),
   ]);
   if (registry && Array.isArray(registry.items) && Number.isInteger(registry.version)) data.registry = registry;
   if(gateway && registry?.version===gateway.version)data.gateway=gateway;
+  if (isTimeoutPolicyResponse(timeoutPolicy)) data.timeoutPolicy = timeoutPolicy;
   const [zabbix, observability, webhooks] = await Promise.all([
     data.models.some(model => model.source === "zabbix") ? apiClient.listZabbixSources().catch(() => undefined) : undefined,
     data.models.some(model => model.source === "alertmanager") ? apiClient.listObservabilitySources().catch(() => undefined) : undefined,
@@ -141,6 +143,7 @@ export async function loadAIServices() {
     <div data-service-panel="models" hidden>${modelRegistryMarkup(data.registry,data.models,data.gateway)}</div>
     <div data-service-panel="models routes" hidden>${policies(data.gateway)}</div>
     <div data-service-panel="gateway" hidden>${gatewaySettings(data.gateway)}</div>
+    <div data-service-panel="timeouts" hidden>${timeoutPolicyMarkup(data.timeoutPolicy)}</div>
     ${aiDialogMarkup}
   </div>`;
   return { html: layout, data };
@@ -384,6 +387,7 @@ export function bindAIServices(root: HTMLElement, data: ServiceStatus, reload: R
   root.querySelector("[data-ai-bind]")?.addEventListener("click", () => void openBinding(dialog, reload, data.wikiMode));
   const params = new URLSearchParams(hash.split("?")[1]);
   bindGateway(root,dialog,data.gateway,reload,params);
+  bindTimeoutPolicy(root,data.timeoutPolicy,requestAI<TimeoutPolicyResponse>,()=>reload());
   const source = params.get("bindSource");
   const sourceId = params.get("sourceId");
   if (source && alertSources.includes(source) && sourceId) {

@@ -164,6 +164,10 @@ func wrapAdmin(a *permissions.Admin, wikis *wiki.Service, s *identity.Sessions, 
 			if resource == "ai-skills" {
 				a.AuditChange(w, r, p.Subject, "维护 AI 技能", "中", resource, func(w http.ResponseWriter, r *http.Request) { serveAISkills(w, r, wikis, p) })
 			} else {
+				if r.URL.Query().Get("action") == "timeout-policy" {
+					serveTimeoutPolicy(w, r, p.Subject)
+					return
+				}
 				action, risk := "维护 AI 服务", "中"
 				switch r.URL.Query().Get("action") {
 				case "gateway":

@@ -13,6 +13,7 @@ import (
 	"github.com/abchw517/kube-aiops/api/internal/adminhttp"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/assetmeta"
 	"github.com/abchw517/kube-aiops/api/internal/diagnosis/correlation"
+	"github.com/abchw517/kube-aiops/api/internal/holmes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
 
@@ -34,11 +35,13 @@ type Server struct {
 	ResolveScope         func(context.Context, Scope) (Scope, error)
 	AutomationEnabled    func(Scope) bool
 
-	CompareModel   IncidentModel
-	Model          IncidentModel
-	ModelAvailable func(Incident) bool
-	ValidateActor  func(context.Context, identity.Principal) error
-	activeRCA      sync.Map
+	TimeoutPolicy   func(context.Context) (holmes.Entry[holmes.TimeoutPolicy], error)
+	BackgroundModel IncidentModel
+	CompareModel    IncidentModel
+	Model           IncidentModel
+	ModelAvailable  func(Incident) bool
+	ValidateActor   func(context.Context, identity.Principal) error
+	activeRCA       sync.Map
 
 	Store        *Store
 	Origin       string

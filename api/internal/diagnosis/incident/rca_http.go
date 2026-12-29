@@ -49,7 +49,7 @@ func (s *Server) startRCA(w http.ResponseWriter, r *http.Request, p identity.Pri
 		}
 	}
 	if s.Model == nil || s.ModelAvailable != nil && !s.ModelAvailable(i) {
-		return httpError{503, "RCA_MODEL_UNAVAILABLE", "当前实例暂未配置模型。"}
+		return httpError{503, "RCA_MODEL_UNAVAILABLE", "当前告警范围的分析模型未配置、未启用或绑定不可用，请核对 AI 服务配置。"}
 	}
 	var input RCAInput
 	keys := r.Header.Values("Idempotency-Key")

@@ -81,6 +81,46 @@ func TestManagedIdentityBootstrap(t *testing.T) {
 	}
 	request("POST", "/api/v1/admin/users", `{"username":"alice","password":"fixture-alice-password","groups":["ops"]}`, admin, 204)
 	alice := request("POST", login, `{"provider":"local","username":"alice","password":"fixture-alice-password"}`, nil, 204).Result().Cookies()[0]
+	const timeoutURL = "/api/v1/admin/ai-services?action=timeout-policy"
+	const proposed = `{"version":0,"config":{"syncSeconds":90,"rcaModelSeconds":180,"rcaTaskSeconds":215,"rcaLeaseSeconds":250,"slotWaitSeconds":15,"concurrency":6}}`
+	request("GET", timeoutURL, "", nil, 401)
+	request("GET", timeoutURL, "", alice, 403)
+	request("POST", timeoutURL, proposed, alice, 403)
+	request("GET", timeoutURL, "", admin, 200)
+	defaults := request("GET", timeoutURL, "", admin, 200).Body.String()
+	if !strings.Contains(defaults, `"syncSeconds":45`) || !strings.Contains(defaults, `"version":0`) {
+		t.Fatal(defaults)
+	}
+	request("POST", timeoutURL, strings.Replace(proposed, `"rcaTaskSeconds":215`, `"rcaTaskSeconds":190`, 1), admin, 400)
+	request("POST", timeoutURL, strings.Replace(proposed, `"rcaLeaseSeconds":250`, `"rcaLeaseSeconds":215`, 1), admin, 400)
+	request("POST", timeoutURL, strings.Replace(proposed, `"slotWaitSeconds":15,`, "", 1), admin, 400)
+	foreign := httptest.NewRequest("POST", timeoutURL, strings.NewReader(proposed))
+	foreign.Header.Set("Origin", "https://foreign.example.org")
+	foreign.AddCookie(admin)
+	denied := httptest.NewRecorder()
+	handler.ServeHTTP(denied, foreign)
+	if denied.Code != 403 {
+		t.Fatal("cross origin", denied.Code)
+	}
+	saved := request("POST", timeoutURL, proposed, admin, 200).Body.String()
+	if !strings.Contains(saved, `"version":1`) || !strings.Contains(saved, `"syncSeconds":90`) {
+		t.Fatal(saved)
+	}
+	request("POST", timeoutURL, proposed, admin, 409)
+	request("POST", timeoutURL, strings.Replace(proposed, `"version":0`, `"version":1`, 1), admin, 200)
+	readback := request("GET", timeoutURL, "", admin, 200).Body.String()
+	if !strings.Contains(readback, `"version":1`) || !strings.Contains(readback, `"rcaModelSeconds":180`) {
+		t.Fatal(readback)
+	}
+	var count int
+	if err := store.QueryRow("SELECT count(*) FROM operation_audit WHERE action='维护 Holmes 调查超时策略' AND target LIKE '%45/120/150/180/10/4 → 90/180/215/250/15/6%'").Scan(&count); err != nil || count != 1 {
+		t.Fatal("missing audit", count, err)
+	}
+	const resetPolicy = `{"version":1,"config":{"syncSeconds":45,"rcaModelSeconds":120,"rcaTaskSeconds":150,"rcaLeaseSeconds":180,"slotWaitSeconds":10,"concurrency":4}}`
+	reset := request("POST", timeoutURL, resetPolicy, admin, 200).Body.String()
+	if !strings.Contains(reset, `"version":2`) || !strings.Contains(reset, `"syncSeconds":45`) {
+		t.Fatal(reset)
+	}
 	const archiveURL = "/api/v1/history/diagnoses?cluster=local&id=old-pod"
 	if _, err := store.Exec(`INSERT INTO diagnostic_archive VALUES('local','old-pod','old-key','{"id":"old-pod","cluster":"local","namespace":"dev"}');
  INSERT INTO finding_reviews VALUES('old-key',2,'review text')`); err != nil {

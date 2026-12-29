@@ -17,8 +17,8 @@ spec:
             type: PathPrefix
             value: /api/v1/diagnostics/health
       timeouts:
-        request: 55s
-        backendRequest: 50s
+        request: 135s
+        backendRequest: 130s
       backendRefs:
         - name: kube-aiops-api
           port: 8080
@@ -28,8 +28,8 @@ spec:
             type: PathPrefix
             value: /api/v1/diagnostics/java/sessions
       timeouts:
-        request: 55s
-        backendRequest: 50s
+        request: 135s
+        backendRequest: 130s
       backendRefs:
         - name: kube-aiops-api
           port: 8080
@@ -41,6 +41,17 @@ spec:
       timeouts:
         request: 310s
         backendRequest: 305s
+      backendRefs:
+        - name: kube-aiops-api
+          port: 8080
+    - matches:
+        - method: POST
+          path:
+            type: PathPrefix
+            value: /api/v1/diagnostics/incidents
+      timeouts:
+        request: 135s
+        backendRequest: 130s
       backendRefs:
         - name: kube-aiops-api
           port: 8080

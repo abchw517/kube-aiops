@@ -6,6 +6,10 @@
 
 ## DC-T113 · Zabbix 活动告警调查
 
+**调查策略可配置**　原 45/120/150/180/10 秒及并发 4 均为默认值。管理入口为 [AI 服务 → 调查超时设置](../system-management/ai-service-workspace.html#/ai?tab=timeouts)。新认领任务固定同一策略修订，现有任务不因保存而改变租约或超时。详情不硬编码当前执行时长。
+
+**一键分析模型异常恢复（2026-12-29）**　抽取 Holmes 有效模型解析与共享后台 ChatRCA 调用；RCA worker 将安全错误分类写入运行历史并输出脱敏结构化日志。UI 复用错误文案与现有重试权限、证据门禁。对 45 秒同步、120 秒后台调用、150 秒任务和 180 秒租约进行联动约束。
+
 由 zabbix_investigation.go 解析主机身份和证据，复用调查队列、证据表、Holmes、决策快照和评审版本。工作线程在采集和模型调用前后再次校验权限和来源。
 
 复用调查任务、取证、RCA 运行与工作流修订接口。选择历史运行保留原始证据。主机补采成功后用 prepare=1 打开本轮证据，防止误用旧运行的选择。
@@ -267,7 +271,7 @@ T01、T03 与 T04 在 `feat/diagnostic-center-v2` 分支交付。T02 已随 [PR 
 ]
 ```
 
-Go 客户端调用 POST /api/chat，读取 analysis，超时 45 秒。缺少精确匹配时返回 HOLMES_SCOPE_UNCONFIGURED。移除绑定可关闭对应范围的新调查。首轮交付采用同步文本结果，调查历史、SSE 工具轨迹、人工保存和知识草稿见后续任务。
+Go 客户端调用 POST /api/chat，读取 analysis，同步超时默认 45 秒（全局配置）。缺少精确匹配时返回 HOLMES_SCOPE_UNCONFIGURED。移除绑定可关闭对应范围的新调查。首轮交付采用同步文本结果，调查历史、SSE 工具轨迹、人工保存和知识草稿见后续任务。
 
 现有 Finding 的 assess 和 enhance 共用同一适配器。Finding 绑定使用 source=finding、sourceId=clusterId 和实际 namespace，environmentId/businessId 取空字符串。assess 使用结构化输出及已有引用检查。现有事件 RCA 使用 source=incident、sourceId=clusterId 及事件的环境、业务、集群、命名空间。已有模型配置仍作为复核和 RCA 的可用性前提，未绑定或上游请求失败时调用既有模型。
 
@@ -283,7 +287,7 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api
 
 **DC-T90-E**　维护 web/src/domain/assistant-skills.ts 的权限投影和分派，agent-data.ts 的证据及问答查询，agent-platform.ts 的资源、系统和 JVM 只读查询。unified-overview.ts 使用记录在完整集合中的索引，分页后仍带入原始对象。与 Portal 共用 API 客户端及知识请求，保持现有 API 契约。
 
-排查故障时先读取业务响应的错误码，再按路径比对 API、Holmes 和网关日志。同步升级 API、Web 和 HTTPRoute；健康告警走 45／50／55 秒调用、后端和请求时限，Finding 走独立的 180／190／195 秒窗口。
+排查故障时先读取业务响应的错误码，再按路径比对 API、Holmes 和网关日志。同步升级 API、Web 和 HTTPRoute；健康告警调用默认 45 秒（可配置），HTTPRoute 后端/请求上限为 130／135 秒，Finding 走独立的 180／190／195 秒窗口。
 
 **DC-T90**
 

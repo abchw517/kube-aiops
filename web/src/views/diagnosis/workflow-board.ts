@@ -11,10 +11,22 @@ import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
 type Link = (evidence: string) => string;
 export const failures: Record<string, string> = {
 	comparison_unsupported: "当前模型未返回候选结构。可取消多候选选项后重试。",
-	model_timeout: "模型请求超时。可沿用原观察再次发起。",
+	task_timeout: "后台诊断任务超过配置的时限。已保留证据，可核对调查策略后重试。",
+	model_timeout: "Holmes 或上游模型请求超时。已保留现场证据；核对服务及网关超时后，可按原参数重试。",
+	model_unavailable: "模型调查未完成（旧版或未分类错误）。请核对当前告警范围的 Holmes 绑定及服务日志。",
+	model_unconfigured: "当前告警范围未配置有效的分析模型，或已停用。请在 AI 服务中核对已发布的范围绑定。",
+	model_busy: "Holmes 调查并发已满，请稍后按原参数重试。",
+	model_connect_failed: "无法连接 Holmes 服务，请核对服务地址、DNS、TLS 和网络策略。",
+	model_endpoint_invalid: "Holmes 服务地址无效，请核对范围绑定中的服务根地址。",
+	model_auth_failed: "Holmes 接口鉴权失败，请管理员核对 Portal 到 Holmes 的鉴权配置。",
+	model_route_not_found: "Holmes 调查接口不可用，请核对服务根地址和 /api/chat 路由。",
+	model_request_rejected: "Holmes 拒绝本次请求，请核对已发布模型别名、请求参数和结构化输出能力。",
+	model_rate_limited: "Holmes 或上游模型触发限流，请稍后重试。",
+	model_upstream_error: "Holmes 服务返回异常，请管理员核对服务日志和上游模型状态。",
+	model_interrupted: "后台分析任务被中断。已保留证据，可按原参数重试。",
 	lease_expired: "任务执行超时。可沿用原观察再次发起。",
 	evidence_changed: "证据归属已经变化，请重新选择证据。",
-	invalid_model_response: "模型输出无法解析为分析结论。",
+	invalid_model_response: "模型未返回可验证的结构化分析结论，请核对模型输出能力。",
 	access_changed: "任务权限或策略版本已经变化。",
 	policy_changed: "策略已更新或停用。",
 	incident_unavailable: "关联故障暂不可用。",
@@ -156,7 +168,7 @@ export function boardView(
 				? "分析已超时，请核对模型服务状态后重试。"
 				: "未能生成诊断结论。请核对现场证据、模型服务及范围绑定。")
 		: busy
-			? "正在核对本次证据，分析结果会自动更新。"
+			? "后台正在分析本次证据，按已生效的调查超时策略执行。可离开页面，结果会自动更新。"
 			: conclusion?.judgment ||
 				(missing
 					? "未获得近 30 分钟的 Zabbix 数值指标，请核对触发器关联项和采集权限。"
@@ -173,9 +185,20 @@ export function boardView(
 		!needsProof &&
 		[
 			"model_timeout",
+			"task_timeout",
 			"lease_expired",
 			"invalid_model_response",
 			"model_unavailable",
+			"model_unconfigured",
+			"model_busy",
+			"model_connect_failed",
+			"model_endpoint_invalid",
+			"model_auth_failed",
+			"model_route_not_found",
+			"model_request_rejected",
+			"model_rate_limited",
+			"model_upstream_error",
+			"model_interrupted",
 			"",
 		].includes(job?.errorCode ?? "") &&
 		ev.every((e) => available.some((a) => a.id === e.id)) &&

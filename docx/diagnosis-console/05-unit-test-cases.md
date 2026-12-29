@@ -6,6 +6,10 @@
 
 ## DC-UT113 · Zabbix 活动告警调查
 
+**调查策略可配置**　原 45/120/150/180/10 秒及并发 4 均为默认值。管理入口为 [AI 服务 → 调查超时设置](../system-management/ai-service-workspace.html#/ai?tab=timeouts)。新认领任务固定同一策略修订，现有任务不因保存而改变租约或超时。详情不硬编码当前执行时长。
+
+**一键分析模型异常恢复（2026-12-29）**　TestZabbixHolmesTimeoutThenExplicitRetry 使用模拟 Zabbix 指标及 HTTP 504 Holmes，验证 timed_out/model_timeout、保留两条证据、重复幂等键不新增运行、手动重试成功和旧运行不可变；TestRCAChatTimeBudgetAndCancellation 验证缩短模拟时限、后台成功与外层取消；TestBackgroundChatSlotBounded 验证并发等待/限流；TestRCABindingUsesPublishedModel 验证已停用及空别名拒绝；TestClassifyModelError 覆盖安全错误码，前端覆盖各提示及权限/过期重试门禁。真实模型、Zabbix 和生产环境未验收。
+
 执行 go test ./api/internal/diagnosis/incident -run Zabbix 和 make web-e2e。覆盖重复请求、错误发生时间、跨范围、超时补采、已恢复、单一来源不重复计分、验证后召回。
 
 本地 Go HTTP 与 SQLite 联调采用模拟 Zabbix 和 Holmes 输出。验证正常取证、needs_evidence 后补采、人工确认、回填、P2 指标和证据详情。前端回归另测重复打开同一告警。现场验收独立进行。

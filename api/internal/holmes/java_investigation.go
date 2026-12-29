@@ -64,15 +64,18 @@ func InvestigateJava(ctx context.Context, scope Scope, read func(context.Context
 	if err != nil {
 		return "", err
 	}
-	select {
-	case active <- struct{}{}:
-		defer func() { <-active }()
-	default:
-		return "", &ChatError{Code: "HOLMES_CHAT_BUSY", Message: "Holmes 调查请求较多，请稍后重试。"}
+	policy, err := EffectiveTimeoutPolicy(ctx)
+	if err != nil {
+		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, ChatTimeout)
+	if err := acquireChatSlot(ctx, 0); err != nil {
+		return "", err
+	}
+	defer active.release()
+	ctx, cancel := context.WithTimeout(ctx, policy.Data.SyncTimeout())
 	defer cancel()
 	client := javaHTTPClient()
+	client.Timeout = policy.Data.SyncTimeout()
 	if err := checkJavaService(ctx, &client, service); err != nil {
 		return "", err
 	}

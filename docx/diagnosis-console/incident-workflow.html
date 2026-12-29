@@ -95,11 +95,11 @@ const pages={overview,incidents,rcaList:incidents,detail,rca,topology,datasource
 </script><dialog id="reviewLab" style="margin:auto;width:min(510px,94vw);border:1px solid #dce5f3;border-radius:16px;color:#20304b;padding:24px" aria-labelledby="reviewLabTitle">
 <form method="dialog"><button style="float:right" class="btn">关闭</button></form>
 <h2 id="reviewLabTitle">重试与复核演练</h2>
-<p>模拟主机延迟告警 · 只在当前窗口保存草稿</p>
+<p>模拟主机延迟告警 · 后台模型请求默认 120 秒，整体任务默认 150 秒（管理后台可配置） · 只在当前窗口保存草稿</p>
 <label>现场观察<textarea id="labNotes" rows="2" style="width:100%;margin:10px 0">磁盘延迟升高</textarea></label>
 <button type="button" class="btn" id="labRetry">按原参数重试</button>
 <button type="button" class="btn" id="labStart">发起新分析</button>
-<p role="status" id="labStatus">上次分析超时，原参数可重试。</p><hr>
+<p role="status" id="labStatus">Holmes 或上游模型请求超时（model_timeout）。证据已保留，原参数可重试。</p><hr>
 <p>预览候选</p><button class="btn" data-preview="H1">H1 磁盘压力</button> <button class="btn" data-preview="H2">H2 网络拥塞</button>
 <p id="labPreview">预览 H1 · 对比磁盘延迟和队列深度。</p>
 <label>采纳对象 <select id="labChoice"><option>H1</option><option>H2</option></select></label>

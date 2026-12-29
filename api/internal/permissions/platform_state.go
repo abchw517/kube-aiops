@@ -351,11 +351,11 @@ func RecordDiagnosticOperation(ctx context.Context, tx *sql.Tx, actor, action, t
 		"rca_expired": "RCA 租约超时", "rca_canceled": "取消根因分析", "rca_reviewed": "评审候选根因", "rca_receipt": "记录处置结果", "rca_saved": "保存根因分析结论", "signal_received": "接收连接器信号",
 		"datasource_saved": "维护诊断数据源", "datasource_deleted": "删除资产数据源",
 		"zabbix_source_saved": "维护 Zabbix 数据源", "zabbix_source_deleted": "删除 Zabbix 数据源",
-		"observability.delete": "删除观测数据源", "datasource_checked": "测试诊断数据源", "policy_saved": "维护诊断策略",
+		"observability.delete": "删除观测数据源", "datasource_checked": "测试诊断数据源", "policy_saved": "维护诊断策略", "timeout_policy_saved": "维护 Holmes 调查超时策略",
 	}[action]
 	risk := "中"
 	switch action {
-	case "datasource_deleted", "zabbix_source_deleted", "observability.delete":
+	case "datasource_deleted", "zabbix_source_deleted", "observability.delete", "timeout_policy_saved":
 		risk = "高"
 	}
 	if action == "bot_denied" || action == "bot_event" {

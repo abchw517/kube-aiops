@@ -38,6 +38,8 @@ func chatHTTPError(status int) *ChatError {
 	switch status {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return &ChatError{"HOLMES_CHAT_AUTH_FAILED", status, "Holmes 调查接口鉴权失败。请检查 Portal 到 Holmes 的 HTTP 鉴权密钥。"}
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		return &ChatError{"HOLMES_CHAT_REQUEST_REJECTED", status, "Holmes 拒绝调查请求。请核对模型别名、请求参数及结构化输出能力。"}
 	case http.StatusNotFound:
 		return &ChatError{"HOLMES_CHAT_ROUTE_NOT_FOUND", status, "Holmes 调查接口未找到。请检查服务根地址及 /api/chat 路由。"}
 	case http.StatusRequestTimeout, http.StatusGatewayTimeout:

@@ -322,8 +322,8 @@ function settingsD(){drawer('网关与语义缓存',note('网关全局设置 · 
 function gatewayPage(){return stats()+`<section class="panel section"><div class="bar row between"><h2>全局网关配置</h2>${btn('配置网关','settingsD()','gear','primary',!admin)}</div><div class="routebox">${kv([['协议','OpenAI 兼容'],['内部端点','<div class="row"><code>'+endpoint+'</code>'+ib('复制端点','copy','copyText(endpoint)')+'</div>'],['密钥策略',bal+' · 限流后冷却 '+cool+' 秒'],['语义缓存',cache?'已开启 · '+threshold.toFixed(2):'已关闭'],['数据保护','敏感请求仅走同范围内网模型，异常直接拦截。']])}<div class="actions">${btn('查看敏感数据策略','guard()','shield')}${btn('查看密钥池','poolSummary()','key')}${btn('路由演练','simulate()','play')}</div></div></section>`+note('拟新增的网关位于 Holmes 和推理提供商之间。现有连接需在部署侧显式切换并回读验证，才能纳入治理。')}
 function metric(d){drawer(d?'DLP 脱敏与拦截':'推理用量',note('本页累计指标、趋势与价格均为演示数据，演练不会改变统计。')+scopes.map((s,i)=>scope>=0&&i!=scope?'':`<div class="box stack"><h3>${s.name}</h3>${kv(d?[['脱敏处理',s.dlp-(s.kind=='wiki'?62:Math.min(s.dlp,18))+' 次'],['拦截',(s.kind=='wiki'?62:Math.min(s.dlp,18))+' 次'],['敏感外发','0 次']]:[['累计请求',s.req+' 次'],['缓存节省',s.save+' M Tokens']])}</div>`).join(''),'',null,btn(d?'查看策略':'缓存设置',d?'guard()':'settingsD()'))}
 function resetDemo(){drawer('重置演示',note('清除本页临时变更并恢复初始模型、密钥和路由。','warn'),'确认重置',()=>location.reload())}
-const names=['第三方模型接入','范围与模型','智能路由','网关设置','MCP 客户端','MCP 服务端','AI 技能']
-const routes=['#/ai/models','#/ai','#/ai/routes','#/ai/gateway','#/ai/mcp/client','#/ai/mcp/server','#/ai/skills']
+const names=['第三方模型接入','范围与模型','智能路由','网关设置','MCP 客户端','MCP 服务端','AI 技能','调查超时设置']
+const routes=['#/ai/models','#/ai','#/ai/routes','#/ai/gateway','#/ai/mcp/client','#/ai/mcp/server','#/ai/skills','#/ai?tab=timeouts']
 const kinds={'incident':'故障根因分析',wiki:'知识问答',alertmanager:'Alertmanager 告警',zabbix:'Zabbix 告警',webhook:'Webhook 告警','java-runtime':'Java 证据调查'}
 let actor='admin',healthy=true,javaClean=false,env='',kind='',bq='',bp=1,bsize=5,onlyDraft=false,serial=0
 let nativeModels=[]
@@ -354,16 +354,24 @@ function wecomLab(){
  $('wcRetry').onclick=()=>{if(!$('wcCheck').checked)return;preview();$('wcDelivery').textContent='企微已受理';$('wcCheck').disabled=$('wcRetry').disabled=true;$('wcAudit').textContent='已复核权限 · 已调用模型 1 次 · 投递尝试 2 次';log('模拟重发企微结果','62ac31b4')};
 }
 function sideNav(){
-let nav=(i,k,t,c=0)=>btn(t+(c?'<span class="badgeNum">'+c+'</span>':''),'go('+i+')',k,'nav '+((i==1?view<4:view==i)?'sel':''))
+let nav=(i,k,t,c=0)=>btn(t+(c?'<span class="badgeNum">'+c+'</span>':''),'go('+i+')',k,'nav '+((i==1?(view<4||view===7):view==i)?'sel':''))
 el('side',`<div class="sidehead row between"><h2>AI 服务</h2>${ib('收起导航','side','fold()')}</div><div class="group">服务管理</div>${nav(1,'cube','AI 服务配置')}${nav(4,'link',names[4])}${nav(5,'server',names[5])}<div class="separator"></div><div class="group">能力管理</div>${nav(6,'spark',names[6],skills.filter(x=>!x.status).length)}${btn('企微机器人','wecomLab()','link','nav')}<div class="foot">${btn('操作记录','historyD()','clock','nav')}${btn('原型说明','help()','book','nav')}${btn('重置演示','resetDemo()','refresh','nav')}</div>`)
 }
+const timeoutDefaults=[45,120,150,180,10,4], timeoutLabels=['同步模型请求（秒）','后台 RCA 模型请求（秒）','后台 RCA 整体任务（秒）','任务执行租约（秒）','后台并发等待（秒）','Holmes 共享并发上限（个）'], timeoutBounds=[[5,120],[15,600],[35,900],[65,1200],[0,60],[1,16]];
+let timeoutLive=[...timeoutDefaults], timeoutDraft=[...timeoutDefaults], timeoutVersion=0;
+function timeoutPage(){return `<section class="panel section"><div class="row between"><h2>调查超时设置</h2><span class="badge">${timeoutVersion?'版本 v'+timeoutVersion:'默认策略'}</span></div><p class="sub">全局生效 · 新请求与新认领任务使用新配置；已执行任务保留原时限和租约。仅模拟数据。</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">${timeoutLabels.map((label,i)=>`<label>${label}<input id="tp${i}" type="number" step="1" min="${timeoutBounds[i][0]}" max="${timeoutBounds[i][1]}" value="${timeoutDraft[i]}" ${admin?'':'disabled'} oninput="timeoutCheck()"><small class="sub">默认 ${timeoutDefaults[i]} · 范围 ${timeoutBounds[i].join('–')}</small></label>`).join('')}</div>
+<p role="status" id="tpStatus" class="sub">任务预留 ${timeoutDraft[2]-timeoutDraft[1]-timeoutDraft[4]} 秒 · 租约预留 ${timeoutDraft[3]-timeoutDraft[2]} 秒</p><div class="row between"><p class="sub">独立业务、证据时效及真实上游网关时限仍有效。</p><div class="actions">${btn('恢复默认值','timeoutReset()','','',!admin)}<button type="button" class="btn primary" id="tpSave" onclick="timeoutSave()" disabled>保存并生效</button></div></div></section>`}
+function timeoutCheck(){if(!admin)return;timeoutDraft=timeoutLabels.map((_,i)=>$('tp'+i).valueAsNumber);let error=timeoutDraft.some((v,i)=>!Number.isInteger(v)||v<timeoutBounds[i][0]||v>timeoutBounds[i][1])?'数值超出允许范围':timeoutDraft[2]<timeoutDraft[1]+timeoutDraft[4]+20?'整体任务至少为模型 + 等待 + 20 秒':timeoutDraft[3]<timeoutDraft[2]+30?'租约至少比任务长 30 秒':'';$('tpStatus').textContent=error||'任务预留 '+(timeoutDraft[2]-timeoutDraft[1]-timeoutDraft[4])+' 秒 · 租约预留 '+(timeoutDraft[3]-timeoutDraft[2])+' 秒';$('tpSave').disabled=!!error||timeoutDraft.every((v,i)=>v===timeoutLive[i]);}
+function timeoutReset(){if(!admin)return;timeoutLabels.forEach((_,i)=>$('tp'+i).value=timeoutDefaults[i]);timeoutCheck();}
+function timeoutSave(){if(!admin||$('tpSave').disabled)return;timeoutLive=[...timeoutDraft];timeoutVersion++;log('模拟保存调查超时策略','v'+timeoutVersion);render();toast('策略已保存；仅新任务生效')}
 function render(){
 shell();$('pop').hidden=true
-let actions=view===1?btn('调用链路','architecture()','route')+writeB('新增范围绑定','bindingNew()'):view<4?sel('scope',[[-1,'全部绑定范围'],...scList()],scope,'setScope(this.value)')+btn('网关测活','gatewayTest()','pulse')+(view===0?writeB('接入模型','modelEdit()'):''):view===4?btn('MCP 服务端','go(5)','server')+writeB('新增客户端连接','clientEdit()'):view===5?btn('MCP 客户端','go(4)','link'):btn('从手册转化','skillNew(true)','book','',!admin)+writeB('上传技能','skillNew(false)')
-el('main',`<div class="heading row between"><div class="row"><h1>${view<4?'AI 服务配置':names[view]}</h1><span class="sub">${view<4?'管理 HolmesGPT、模型连接与推理策略':view===4?'为 Holmes 接入数据源和外部工具':view===5?'向外部客户端开放平台工具':'按范围复用排障经验'}</span></div><div class="actions">${actions}</div></div>
-${view<4?'<div class="subnav">'+[1,0,2,3].map(i=>btn(names[i],'go('+i+')',['cube','stack','route','gear'][i],view==i?'sel':'')).join('')+'</div>':''}
+let actions=view===7?'':view===1?btn('调用链路','architecture()','route')+writeB('新增范围绑定','bindingNew()'):view<4?sel('scope',[[-1,'全部绑定范围'],...scList()],scope,'setScope(this.value)')+btn('网关测活','gatewayTest()','pulse')+(view===0?writeB('接入模型','modelEdit()'):''):view===4?btn('MCP 服务端','go(5)','server')+writeB('新增客户端连接','clientEdit()'):view===5?btn('MCP 客户端','go(4)','link'):btn('从手册转化','skillNew(true)','book','',!admin)+writeB('上传技能','skillNew(false)')
+el('main',`<div class="heading row between"><div class="row"><h1>${(view<4||view===7)?'AI 服务配置':names[view]}</h1><span class="sub">${(view<4||view===7)?'管理 HolmesGPT、模型连接与推理策略':view===4?'为 Holmes 接入数据源和外部工具':view===5?'向外部客户端开放平台工具':'按范围复用排障经验'}</span></div><div class="actions">${actions}</div></div>
+${(view<4||view===7)?'<div class="subnav">'+[1,0,2,3,7].map(i=>btn(names[i],'go('+i+')',i===7?'gear':['cube','stack','route','gear'][i],view==i?'sel':'')).join('')+'</div>':''}
 ${!admin?'<div class="section">'+note('只读视角 · 仅可查看配置和演练，变更操作已禁用。','warn')+'</div>':''}
-${[()=>stats()+registry()+rulePanel(),bindings,()=>rulePanel()+note('同一范围按优先级匹配，未命中普通规则时使用已发布档位或默认模型。敏感请求禁止转公网。'),gatewayPage,clientPage,serverPage,skillPage][view]()}
+${[()=>stats()+registry()+rulePanel(),bindings,()=>rulePanel()+note('同一范围按优先级匹配，未命中普通规则时使用已发布档位或默认模型。敏感请求禁止转公网。'),gatewayPage,clientPage,serverPage,skillPage,timeoutPage][view]()}
 <div class="row between sub" style="margin-top:14px">${btn('原型说明 · 仅模拟数据','help()','book','plain')}${linkB('查看操作记录','historyD()')}</div>`)
 if(!view)table();if(view==1)bindingList();if(view==4)clientList();if(view==6)skillList()
 }

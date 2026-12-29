@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/abchw517/kube-aiops/api/internal/holmes"
 	"github.com/abchw517/kube-aiops/api/internal/permissions/identity"
 )
 
@@ -65,9 +66,10 @@ type rcaEvidence struct {
 
 type rcaJob struct {
 	RCATask
-	Snapshots    []rcaEvidence
-	ActorContext taskActor
-	Lease        string
+	Snapshots     []rcaEvidence
+	ActorContext  taskActor
+	Lease         string
+	TimeoutPolicy holmes.Entry[holmes.TimeoutPolicy]
 }
 
 type taskActor struct {

@@ -36,12 +36,10 @@ func discoverBindingModels(ctx context.Context, selected binding, source string)
 }
 
 func discoverModels(ctx context.Context, selected binding) ([]string, error) {
-	select {
-	case active <- struct{}{}:
-		defer func() { <-active }()
-	default:
-		return nil, &DiscoveryError{"Holmes 请求较多，请稍后重试。"}
+	if err := acquireChatSlot(ctx, 0); err != nil {
+		return nil, &DiscoveryError{"Holmes 请求较多或配置不可用，请稍后重试。"}
 	}
+	defer active.release()
 	endpoint, err := endpointFor(selected, "/api/model")
 	if err != nil {
 		return nil, &DiscoveryError{"Holmes 服务地址无效，请检查 API Deployment 的服务地址配置。"}

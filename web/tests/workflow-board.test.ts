@@ -121,6 +121,26 @@ test("失败时显示原因、可用证据及重试入口，权限不足或过�
 	assert.match(render(), /进程端口探测/);
 	assert.match(render(), /data-jump="retry"/);
 	assert.doesNotMatch(render(), /0 \/ 0 分支|暂无已保存的分支快照/);
+	for (const [code, message] of Object.entries({
+		model_auth_failed: "接口鉴权失败",
+		model_connect_failed: "无法连接 Holmes",
+		model_rate_limited: "触发限流",
+		model_request_rejected: "拒绝本次请求",
+		model_unconfigured: "未配置有效",
+		model_busy: "并发已满",
+		model_upstream_error: "服务返回异常",
+		model_interrupted: "任务被中断",
+	})) {
+		failed.errorCode = code;
+		assert.ok(render().includes(message));
+		assert.match(render(), /data-jump="retry"/);
+	}
+	failed.state = "timed_out";
+	failed.errorCode = "model_timeout";
+	assert.match(render(), /分析超时/);
+	failed.errorCode = "comparison_unsupported";
+	assert.doesNotMatch(render(), /data-jump="retry"/);
+	failed.errorCode = "model_timeout";
 	detail.actions.rca = { read: true };
 	assert.doesNotMatch(render(), /data-jump="retry"/);
 	detail.actions.rca = { read: true, run: true };
