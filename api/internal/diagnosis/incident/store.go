@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -155,7 +157,31 @@ func (s *Store) record(ctx context.Context, tx *sql.Tx, i Incident, actor, kind,
 	if err != nil || s.audit == nil {
 		return err
 	}
-	return s.audit(ctx, tx, actor, kind, i.DisplayKey)
+	target := i.DisplayKey
+	if strings.HasPrefix(kind, "rca_") && after != "" {
+		var state, code string
+		var version int64
+		if err := tx.QueryRowContext(ctx, "SELECT state,version,error_code FROM diagnostic_rca_run WHERE id=? AND incident_id=?", after, i.ID).Scan(&state, &version, &code); err != nil {
+			return err
+		}
+		target = fmt.Sprintf("%s · run=%s · v%d · %s %s", target, after, version, state, code)
+	}
+	return s.audit(ctx, tx, actor, kind, target)
+}
+
+func (s *Store) auditAttempt(ctx context.Context, actor, kind, target string) error {
+	if s.audit == nil {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = s.audit(ctx, tx, actor, kind, target); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func persist(ctx context.Context, tx *sql.Tx, i *Incident) error {

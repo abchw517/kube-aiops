@@ -183,6 +183,7 @@ func verifiedHostCases(ctx context.Context, db queryRows, i Incident) ([]hostCas
  AND json_extract(CAST(a.alert AS TEXT),'$.sourceId')=?
  AND r.state='succeeded' AND v.version=(SELECT MAX(version) FROM diagnostic_rca_revision WHERE run_id=r.id)
  AND json_extract(CAST(v.conclusion AS TEXT),'$.comparison.receipt.outcome')='verified'
+ AND unixepoch(json_extract(CAST(v.conclusion AS TEXT),'$.comparison.receipt.endedAt'),'subsec')*1000 >= i.first_seen-300000
  AND NOT EXISTS(SELECT 1 FROM json_each(CAST(r.snapshots AS TEXT)) j WHERE NOT EXISTS
  (SELECT 1 FROM diagnostic_evidence e WHERE e.incident_id=i.id AND e.id=json_extract(j.value,'$.id')))
  ORDER BY r.created_at DESC,r.id DESC LIMIT 3`, i.Scope.EnvironmentID, i.Scope.BusinessID, prefix, i.ID, i.Title, i.Resource.Name, i.ZabbixSourceID())

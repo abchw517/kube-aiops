@@ -1,3 +1,4 @@
+import { unchanged, tabs } from "./rca-actions.ts";
 import type {
 	DecisionQuality,
 	KubeAIOpsApiClient,
@@ -38,6 +39,7 @@ export function bindRoute(
 	root: HTMLElement,
 	id: string,
 	client: KubeAIOpsApiClient,
+	load = () => client.getDecisionTree({ id }),
 ) {
 	const nav = root.querySelector<HTMLElement>(".wf-tabs");
 	const area = root.querySelector<HTMLElement>("[data-quality]");
@@ -47,7 +49,7 @@ export function bindRoute(
 		const current = ++ticket;
 		el.textContent = "正在核对调查记录…";
 		try {
-			const data = await client.getDecisionTree({ id });
+			const data = await load();
 			if (current === ticket) el.innerHTML = qualityView(data.quality);
 		} catch {
 			if (current === ticket) el.textContent = "暂时无法读取统计，请重试。";
@@ -56,7 +58,7 @@ export function bindRoute(
 	const layout = nav.closest<HTMLElement>("[data-rca-page]");
 	if (!layout) return;
 	const q = (selector: string) => layout.querySelector<HTMLElement>(selector);
-	let step = 3;
+	let step: number = tabs.overview;
 	function select(n: number, scroll = false) {
 		step = n;
 		if (!layout || !area) return;
@@ -80,7 +82,7 @@ export function bindRoute(
 	}
 	function reveal(el: HTMLElement | null) {
 		if (!el) {
-			select(4, true);
+			select(tabs.history, true);
 			return;
 		}
 		const parent = el.closest("details");
@@ -118,23 +120,26 @@ export function bindRoute(
 				) as HTMLSelectElement | null;
 				const choice = b.dataset.choice;
 				if (field && choice) {
-					field.value = choice;
 					const msg = q("[data-rca-review] [data-form-status]");
+					const mismatch = field.value !== choice;
+					field.setCustomValidity(
+						mismatch ? "请在采纳方案中选择当前预览的候选。" : "",
+					);
 					if (msg)
-						msg.textContent = field.value
-							? "确认只保存判断，不会执行变更。"
-							: "该候选证据过期或不可用。请补采或改选有效候选。";
+						msg.textContent = mismatch
+							? "仅预览，尚未切换采纳方案。请在下方选择方案，或返回原候选。"
+							: "确认只保存判断，不会执行变更。";
 				}
 			}
 			return;
 		}
 		if (!jump) return;
 		if (jump === "compare") {
-			select(1, true);
+			select(tabs.review, true);
 			return;
 		}
 		if (jump === "review") {
-			select(1);
+			select(tabs.review);
 			reveal(
 				q("[data-rca-review],[data-rca-receipt]") ??
 					q("[data-comparison]") ??
@@ -151,13 +156,20 @@ export function bindRoute(
 				form.querySelector<HTMLButtonElement>('[type="submit"]')?.disabled
 			)
 				return;
-			select(0);
+			select(tabs.evidence);
 			reveal(form);
+			if (!unchanged(form)) {
+				const status = form.querySelector("[data-form-status]");
+				if (status)
+					status.textContent =
+						"参数已修改，尚未发送。请核对后点击发起根因分析，或还原原参数。";
+				return;
+			}
 			form.requestSubmit();
 			return;
 		}
 		if (jump === "history") {
-			select(4);
+			select(tabs.history);
 			reveal(q("[data-history]"));
 			return;
 		}
@@ -172,7 +184,7 @@ export function bindRoute(
 			return;
 		}
 		if (jump === "recall") {
-			select(4);
+			select(tabs.history);
 			reveal(
 				q("[data-host-cases],[data-before-run],[data-incident-knowledge]"),
 			);
@@ -185,7 +197,7 @@ export function bindRoute(
 				: (q("[data-rca-start] details") ?? q("[data-rca-collect]")),
 		);
 	};
-	select(3);
+	select(tabs.overview);
 	return () => select(step);
 }
 

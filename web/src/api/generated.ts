@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 0fa6b201 9c080f05 d7433f3d 30d6aad9 8303a278 be5b8294 0ceb572d 3d169417
+// Contract source SHA-256 groups: 1b56c13b 8b66e45c 9df76eb4 8470a379 04f9ac49 deac78b7 4c00d255 0c4c0c10
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -509,6 +509,7 @@ export interface ContextFact {
 }
 
 export interface RCATask {
+  "compare"?: boolean;
   "contextFacts"?: Array<ContextFact>;
   "id": string;
   "incidentId": string;

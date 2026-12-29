@@ -111,6 +111,7 @@ test("失败时显示原因、可用证据及重试入口，权限不足或过�
 	const failed = {
 		state: "failed",
 		id: "run",
+		compare: false,
 		errorCode: "model_timeout",
 		evidence: [ev],
 		revisions: [],

@@ -223,7 +223,8 @@ func (s *Store) acceptInvestigation(ctx context.Context, p identity.Principal, k
 	return x, tx.Commit()
 }
 
-const investigationQuery = `SELECT v.id,v.incident_id,COALESCE(j.state,v.state),v.run_id FROM diagnostic_investigation v LEFT JOIN diagnostic_rca_run j ON j.id=v.run_id AND j.incident_id=v.incident_id`
+const investigationQuery = `SELECT v.id,v.incident_id,COALESCE(j.state,v.state),COALESCE(j.id,'') FROM diagnostic_investigation v
+ LEFT JOIN diagnostic_rca_run j ON j.id=(SELECT r.id FROM diagnostic_rca_run r WHERE r.incident_id=v.incident_id ORDER BY r.created_at DESC,r.rowid DESC LIMIT 1)`
 
 func (s *Server) getInvestigation(w http.ResponseWriter, r *http.Request, p identity.Principal) error {
 	var x investigation

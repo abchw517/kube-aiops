@@ -5329,6 +5329,7 @@ components:
         - createdAt
         - revisions
       properties:
+        compare: {type: boolean}
         contextFacts:
           type: array
           items: {$ref: '#/components/schemas/ContextFact'}

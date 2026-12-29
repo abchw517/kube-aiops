@@ -1908,7 +1908,7 @@ async function assertRemainingDiagnosticPages(cdp) {
     form.querySelector("[data-release-copy]").click();
     if (!form.elements.after.value.includes("未触发") || form.elements.outcome.value !== "unknown") return;
     for (const [k,v] of Object.entries({ticket:"CHG-12",actual:"已复核路径",rollback:"无",
-       startedAt:"2025-10-10T09:00",endedAt:"2025-10-10T09:30",outcome:"verified"})) form.elements[k].value = v;
+       startedAt:new Date(Date.now()-60000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),endedAt:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),outcome:"verified"})) form.elements[k].value = v;
     form.requestSubmit();
   })()`});
   await assertText(cdp, text => text.includes("人工验证通过") && text.includes("CHG-12") && text.includes("未触发"), "Receipt was not rendered");
@@ -2266,7 +2266,7 @@ async function assertRemainingDiagnosticPages(cdp) {
   await assertDOM(cdp,'!!document.querySelector("[data-rca-receipt]")',"Host review did not unlock receipt");
   await hostClick(`(() => {
     const f=document.querySelector("[data-rca-receipt]");
-    for(const [key,value] of Object.entries({ticket:"CHG-511",actual:"人工核对",before:"92%",after:"60%",rollback:"无",startedAt:"2025-10-10T09:00",endedAt:"2025-10-10T09:30",outcome:"verified"}))f.elements[key].value=value;
+    for(const [key,value] of Object.entries({ticket:"CHG-511",actual:"人工核对",before:"92%",after:"60%",rollback:"无",startedAt:new Date(Date.now()-60000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),endedAt:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),outcome:"verified"}))f.elements[key].value=value;
     f.requestSubmit();
   })()`);
   await assertText(cdp,text=>text.includes("已保存主机复盘") && text.includes("CHG-511"),"Host receipt not saved");

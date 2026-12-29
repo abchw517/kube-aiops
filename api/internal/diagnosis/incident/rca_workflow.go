@@ -67,6 +67,9 @@ func (s *Server) workflowRCA(w http.ResponseWriter, r *http.Request, p identity.
 		if err = s.require(ctx, p, UpdatePermission, i.Scope, false); err != nil {
 			return err
 		}
+		if a := input.Receipt; a != nil && a.Outcome != "unknown" && a.EndedAt.Before(i.FirstSeen.Add(-5*time.Minute)) {
+			return httpError{400, "RECEIPT_OUTSIDE_INCIDENT", "处置结束时间早于故障发现时间，请核对时区或先记录为待验证。"}
+		}
 	}
 	j, err := readRun(ctx, s.Store.db, id, run)
 	if err != nil {

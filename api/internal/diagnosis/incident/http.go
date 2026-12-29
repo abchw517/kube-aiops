@@ -3,6 +3,7 @@ package incident
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -111,6 +112,24 @@ func (s *Server) protect(handle operation) http.HandlerFunc {
 			}
 		}
 		if err := handle(w, r, p); err != nil {
+			if r.Method != http.MethodGet && strings.Contains(r.Pattern, "/rca-runs") && s.Store.audit != nil {
+				reason := "failed"
+				switch {
+				case errors.Is(err, ErrForbidden), errors.Is(err, ErrNotFound):
+					reason = "denied"
+				case errors.Is(err, ErrVersion), errors.Is(err, ErrConflict):
+					reason = "conflict"
+				}
+				target := r.Pattern + " · " + reason
+				for _, key := range []string{"id", "runId"} {
+					if v := r.PathValue(key); validID(v) && len(v) <= 40 {
+						target += " · " + v
+					}
+				}
+				if e := s.Store.auditAttempt(r.Context(), p.Subject, "rca_rejected", target); e != nil {
+					slog.Warn("RCA rejection audit unavailable")
+				}
+			}
 			writeFailure(w, err)
 		}
 	}

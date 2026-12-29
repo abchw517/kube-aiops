@@ -664,3 +664,6 @@
 		background: var(--surface);
 	}
 }
+
+.decision-layout [data-wf-feedback]:empty {display:none}
+.decision-layout [data-wf-feedback]:not(:empty) {grid-column:1/-1;padding:12px;background:var(--surface,#fff);border-inline-start:3px solid #dc9216}

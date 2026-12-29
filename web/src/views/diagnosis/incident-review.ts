@@ -1,3 +1,4 @@
+import {fresh as withinWindow} from "./rca-actions.ts";
 import {decisionView} from "./incident-decision.ts";
 import { releasePanel } from "./release-check.ts";
 import type { EvidenceExtension, RCAComparison, RCAReceipt, RCATask, RCAWorkflowInput } from "../../api/generated.ts";
@@ -15,11 +16,11 @@ export function integrationSlots(slots: EvidenceExtension[] = []): string {
 const outcomes = { verified: "人工验证通过", unknown: "待验证", failed: "验证失败", rolled_back: "已回退" };
 const decisions = { confirm: "已确认", return: "已退回补证", inconclusive: "未确认根因" };
 
-function reviewForm(x: RCAComparison, job: RCATask, inBoard: boolean): string {
+function reviewForm(x: RCAComparison, job: RCATask, inBoard: boolean,confirm=true): string {
   const now = Date.now();
-  const fresh = x.candidates.filter(c => [...c.support,...c.against].every(id => {
-    const at = Date.parse(job.evidence.find(e => e.id === id)?.observedAt ?? "");
-    return at <= now && now-at <= 1800000;
+  const fresh = !confirm ? [] : x.candidates.filter(c => [...c.support,...c.against].every(id => {
+    const e=job.evidence.find(e=>e.id===id);
+    return !!e && e.state!=="resolved" && withinWindow(e.observedAt,now);
   }));
   const options = fresh.map((c) => `<option value="${h(c.id)}">${h(c.id)} · ${h(c.title)}</option>`).join("");
   return `<form data-rca-review>
@@ -89,7 +90,7 @@ export function comparisonMarkup(x: RCAComparison, job: RCATask, caps: Record<st
       <p>${formatTimestamp(receipt.startedAt)} 至 ${formatTimestamp(receipt.endedAt)}</p>
       <p>${h(receipt.actual)}</p><p>指标变化　${h(receipt.before)} → ${h(receipt.after)}</p><p>回退情况　${h(receipt.rollback)}</p>` : ""}
     ${stale ? "<p>历史版本、已变更或已关闭事件的记录只读。</p>" :
-      !review ? (caps.review ? reviewForm(x,job,inBoard) : "<p>当前账号仅可查看候选。</p>") :
+      !review ? (caps.review ? reviewForm(x,job,inBoard,caps.confirm!==false) : "<p>当前账号仅可查看候选。</p>") :
       needReceipt ? (caps.record ? receiptForm(receipt,job.evidence.some(e=>e.source==="zabbix")) : "<p>回填需要评审和故障更新权限。</p>") :
       receipt?.outcome === "verified" && job.evidence.some(e=>e.source==="zabbix") ? "<p>已保存主机复盘，后续同主机同标题告警可召回验证。</p>" :
       receipt?.outcome === "verified" ? "<p>可在完整 RCA 页面通过相关知识创建复盘草稿。</p>" :

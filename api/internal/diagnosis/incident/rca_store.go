@@ -239,10 +239,40 @@ func (s *Store) queueRun(ctx context.Context, i Incident, who taskActor, key, di
 	return j.RCATask, tx.Commit()
 }
 
+// A recovered lease must leave the same transactional timeline as a normal finish.
+func (s *Store) expireRuns(ctx context.Context, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `UPDATE diagnostic_rca_run SET state='timed_out',error_code='lease_expired',finished_at=?,version=version+1
+ WHERE id IN (SELECT id FROM diagnostic_rca_run WHERE state='running' AND lease_until<=? LIMIT 32) RETURNING incident_id,id`, now.UnixMilli(), now.UnixMilli())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var expired [][2]string
+	for rows.Next() {
+		var row [2]string
+		if err = rows.Scan(&row[0], &row[1]); err != nil {
+			return err
+		}
+		expired = append(expired, row)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, row := range expired {
+		if err = s.recordRun(ctx, tx, row[0], "system", "rca_expired", row[1]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
 func (s *Store) claimRun(ctx context.Context) (rcaJob, error) {
 	now := nowUTC()
-	if _, err := s.db.ExecContext(ctx, `UPDATE diagnostic_rca_run SET state='timed_out',error_code='lease_expired',finished_at=?,version=version+1
-		WHERE state='running' AND lease_until<=?`, now.UnixMilli(), now.UnixMilli()); err != nil {
+	if err := s.expireRuns(ctx, now); err != nil {
 		return rcaJob{}, err
 	}
 	return readJob(s.db.QueryRowContext(ctx, `UPDATE diagnostic_rca_run SET state='running',started_at=?,lease=?,lease_until=?,version=version+1

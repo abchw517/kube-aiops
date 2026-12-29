@@ -1,3 +1,4 @@
+import { fresh } from "./rca-actions.ts";
 import type {
 	IncidentDetail,
 	IncidentEvidence,
@@ -124,7 +125,7 @@ export function boardView(
 				detail.actions.rca?.record
 			: detail.actions.rca?.review);
 	const action = canReview
-		? `<button class="button primary" data-jump="review">${x?.review ? "填写处置回执" : "人工复核"}</button>`
+		? `<button class="button primary" data-jump="review">${x?.review ? "填写处置回执" : detail.actions.rca?.confirm === false ? "退回或记录无结论" : "人工复核"}</button>`
 		: "";
 	const failed = job?.state === "failed" || job?.state === "timed_out";
 	const busy = job?.state === "queued" || job?.state === "running";
@@ -167,6 +168,8 @@ export function boardView(
 	const canRetry =
 		canStart &&
 		failed &&
+		job?.compare !== undefined &&
+		(!job.compare || detail.actions.rca?.compare) &&
 		!needsProof &&
 		[
 			"model_timeout",
@@ -193,7 +196,7 @@ export function boardView(
 				detail.actions.correlate &&
 				!i.mergedInto &&
 				i.status !== "closed")
-				? `<button class="button primary" data-jump="${canRetry ? "retry" : "evidence"}">${canRetry ? "重新分析" : needsProof ? "核对与补采" : failed ? "调整分析参数" : job ? "再次分析" : "发起分析"}</button>`
+				? `<button class="button primary" data-jump="${canRetry ? "retry" : "evidence"}">${canRetry ? "按原参数重试" : needsProof ? "核对与补采" : failed ? "调整分析参数" : job ? "再次分析" : "发起分析"}</button>`
 				: "");
 	const evidence = ev
 		.map(
@@ -251,6 +254,7 @@ export function boardView(
 	];
 	return `<section class="wf-event panel"><div class="wf-row"><span class="wf-sev">${h(i.severity)}</span><h2>${h(i.title)}</h2><span class="wf-badge" data-tone="${tone}">${stale ? "历史快照 · " : i.status === "closed" ? "已关闭 · " : ""}${h(!job && !missing && ev.length ? "待分析" : phase.label)}</span></div>
  <div class="wf-meta"><span>${h(i.displayKey)}</span><span class="${host ? "host-investigation" : ""}">${h(host ? i.description : i.source)}</span><span>${h(i.resource.name)}</span><span>${h(scope)}</span><span>首次发现　${formatTimestamp(i.firstSeen)}</span></div></section>
+ <div role="status" data-wf-feedback></div>
  <div data-pane="3" class="wf-overview">
  <div class="wf-stack">
  <section class="panel wf-card wf-result" data-tone="${tone}">
@@ -263,7 +267,7 @@ export function boardView(
  ${conclusion?.next ? `<p><b>下一步　</b>${h(conclusion.next)}</p>` : ""}
  ${x?.receipt ? `<p>${h(x.receipt.ticket)}　${h(x.receipt.before)} → ${h(x.receipt.after)}</p>` : ""}
  <div class="wf-row wf-cta">${next}${canRetry ? '<button class="button secondary" data-jump="evidence">调整证据与参数</button>' : ""}<button class="button secondary" data-jump="history">运行记录</button></div>
- <div role="status" data-wf-feedback></div></section>
+ </section>
  <section class="panel wf-card"><div class="wf-row"><h3>${job ? "本次证据" : "现场证据"} <small>${ev.length} 条</small></h3><button class="wf-link" data-step="0">核对证据与分支 →</button></div>
  <div class="wf-samples">${evidence || "<p>暂无证据，请先检查数据源和采集权限。</p>"}</div>
  </section>
@@ -323,11 +327,9 @@ export function boardView(
 }
 
 export function currentHostEvidence(item: IncidentEvidence, now = Date.now()) {
-	const age = now - Date.parse(item.observedAt);
 	return (
 		item.source === "zabbix" &&
 		item.state !== "resolved" &&
-		age >= 0 &&
-		age <= 30 * 60 * 1000
+		fresh(item.observedAt, now)
 	);
 }

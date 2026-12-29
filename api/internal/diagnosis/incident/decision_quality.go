@@ -24,10 +24,10 @@ func decisionQuality(ctx context.Context, db queryRows, id string) (DecisionQual
  JOIN diagnostic_rca_comparison c ON c.run_id=r.id
  WHERE r.incident_id=? AND r.state='succeeded'
  ORDER BY r.created_at DESC,r.id DESC LIMIT 100)
- SELECT v.conclusion FROM recent r JOIN diagnostic_rca_revision v ON v.run_id=r.id
+ SELECT v.conclusion,i.first_seen FROM recent r JOIN diagnostic_incident i ON i.id=? JOIN diagnostic_rca_revision v ON v.run_id=r.id
  WHERE v.version=(SELECT MAX(version) FROM diagnostic_rca_revision WHERE run_id=r.id)
  AND NOT EXISTS(SELECT 1 FROM json_each(CAST(r.snapshots AS TEXT)) j
- WHERE NOT EXISTS(SELECT 1 FROM diagnostic_evidence e WHERE e.incident_id=? AND e.id=json_extract(j.value,'$.id')))`, id, id)
+ WHERE NOT EXISTS(SELECT 1 FROM diagnostic_evidence e WHERE e.incident_id=? AND e.id=json_extract(j.value,'$.id')))`, id, id, id)
 	if err != nil {
 		return q, err
 	}
@@ -35,7 +35,8 @@ func decisionQuality(ctx context.Context, db queryRows, id string) (DecisionQual
 	for rows.Next() {
 		var raw []byte
 		var c RCAConclusion
-		if err = rows.Scan(&raw); err != nil {
+		var first int64
+		if err = rows.Scan(&raw, &first); err != nil {
 			return q, err
 		}
 		if err = json.Unmarshal(raw, &c); err != nil {
@@ -57,7 +58,7 @@ func decisionQuality(ctx context.Context, db queryRows, id string) (DecisionQual
 		if len(x.Candidates) > 0 && x.Candidates[0].ID == x.Review.CandidateID {
 			q.First++
 		}
-		if x.Receipt != nil {
+		if x.Receipt != nil && x.Receipt.EndedAt.UnixMilli() >= first-300000 {
 			switch x.Receipt.Outcome {
 			case "verified":
 				q.Verified++
