@@ -116,6 +116,81 @@ body{--side:204px;background:#f2f5fa}
 @media(max-width:915px){.service{flex-wrap:wrap;gap:14px}.service .met{order:3;width:100%;justify-content:space-around;padding-top:12px;border-top:1px solid #dce5f1}.service .actions{border:0;padding:0}.service .met strong{font-size:22px}.service .brandline{min-width:250px}.subnav{gap:18px}.subnav button{font-size:13px}.checkgrid{grid-template-columns:1fr}.srow>.row>.titlebox{flex:auto;width:100%}.srow .actions{gap:12px}.heading .actions{gap:6px}.srow .meta{gap:7px 12px}}
 @media(max-width:600px){.subnav{gap:0;justify-content:space-between;margin-bottom:12px}.subnav button{font-size:12px;min-height:32px;gap:3px}.subnav svg{display:none}.heading .actions{justify-content:flex-start}.heading .actions .primary{margin-left:auto}.service{padding:14px}.service .actions{width:100%;justify-content:space-between;order:4}.service .actions button{font-size:12px}.service .stamp{width:39px;height:39px}.service .brandline{gap:10px}.service .row{gap:6px}.service small{font-size:11px}.srow{padding:13px}.srow .actions{gap:9px}.srow .actions button{font-size:12px}.srow .titlebox{gap:8px}.srow .sicon{width:32px;height:32px}.srow .meta{gap:4px 11px}.srow .meta b{font-size:12px}.fbar{padding:0 12px 12px}.fbar .search{min-width:100%}.fbar select{flex:1;max-width:100%}.rack{grid-template-columns:1fr}.rail{grid-template-columns:1fr}.filters{gap:0}.filters button{padding:4px 8px}.smallhide{display:none}.srow .row{gap:5px}.service .met button{min-width:0}.pad{padding:14px}.heading .actions:empty{display:none}.srow .actions .danger{margin-left:auto}.srow .tag{white-space:normal}.dcontent .kv{grid-template-columns:78px minmax(0,1fr)}.dcontent .field select{max-width:100%}.heading .actions select{max-width:40%}}
 
+
+/* Same scoped policy layout as Portal; demo shell does not load workspace.css. */
+.ai-workspace .pill { display:inline-flex; align-items:center; gap:6px; border-radius:4px; padding:4px 9px; font-size:12px; font-weight:650; background:var(--surface-soft); color:var(--muted); }
+.ai-workspace .pill.good {background:#dff0e6;color:#225c49}
+.ai-workspace .pill.bad {background:var(--critical-surface);color:var(--critical-ink)}
+.ai-workspace .pill::before {content:""; width:6px; height:6px; border-radius:50%; background:currentColor}
+.timeout-workspace dl,.timeout-workspace dd{margin:0}
+.timeout-workspace small{display:inline}
+.timeout-workspace .timeout-field label{display:block}
+
+/* Investigation policy workspace. All colors and surface radii follow Portal tokens. */
+.timeout-workspace { display:grid; gap:14px; min-width:0; width:100%; container-type:inline-size; }
+.timeout-workspace [hidden] { display:none !important; }
+.ai-workspace .timeout-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:14px 20px; }
+.timeout-heading .muted { margin-top:5px; font-size:13px; }
+.timeout-workspace form, .timeout-groups, .timeout-aside { display:grid; gap:14px; min-width:0; grid-template-columns:minmax(0,1fr); align-content:start; }
+.timeout-layout { display:grid; grid-template-columns:minmax(0, 1fr) clamp(285px,30%,390px); align-items:start; gap:14px; }
+.ai-workspace .timeout-group { padding:16px 20px 18px; }
+.timeout-group-heading { margin-bottom:12px; }
+.timeout-group-heading h3 { font-size:15px; color:var(--ink); }
+.timeout-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 24px; align-items:start; }
+.timeout-field { display:grid; gap:6px; min-width:0; align-content:start; }
+.timeout-field label { font-size:13px; font-weight:650; color:var(--ink); }
+.timeout-input { position:relative; min-width:0; max-width:360px; width:100%; }
+.ai-workspace .timeout-input input { width:100%; min-height:38px; padding:7px 45px 7px 12px; font-size:16px; font-variant-numeric:tabular-nums; font-weight:600; background:var(--field-bg); }
+.timeout-input span { position:absolute; right:14px; top:50%; transform:translateY(-50%); font-size:12px; color:var(--muted); pointer-events:none; }
+.timeout-input input[aria-invalid="true"] { border-color:var(--red); background:var(--critical-surface); }
+.timeout-hint { display:grid; gap:3px; line-height:1.5; color:var(--muted); font-size:12px; }
+.timeout-hint b { color:var(--ink); font-weight:600; }
+.timeout-field-error { color:var(--critical-ink); font-size:12px; line-height:1.5; }
+.ai-workspace .timeout-preview, .ai-workspace .timeout-impact { padding:15px 18px; display:grid; gap:10px; }
+.timeout-preview > .muted { line-height:1.5; font-size:12px; }
+.timeout-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-radius:var(--section-radius); background:var(--surface-soft); padding:12px; gap:12px; }
+.timeout-totals > div { min-width:0; }
+.timeout-totals > div + div { border-left:1px solid var(--line); padding-left:12px; }
+.timeout-totals small:first-child { display:block; margin-bottom:6px; font-size:12px; }
+.timeout-totals strong { font-size:24px; font-weight:650; font-variant-numeric:tabular-nums; margin-right:4px; }
+.timeout-meter { display:flex; height:10px; border-radius:var(--pill-radius); overflow:hidden; background:var(--surface-soft); }
+.timeout-meter span { display:block; height:100%; }
+.timeout-meter [data-timeout-meter="model"], .timeout-dot.model { background:var(--accent); }
+.timeout-meter [data-timeout-meter="wait"], .timeout-dot.wait { background:var(--accent-line); }
+.timeout-meter [data-timeout-meter="reserve"], .timeout-dot.reserve { background:var(--teal); }
+.timeout-legend { display:grid; gap:10px; font-size:12px; }
+.timeout-legend > div { display:flex; align-items:center; justify-content:space-between; gap:9px; }
+.timeout-legend dt { color:var(--muted); line-height:1.5; }
+.timeout-legend dd { flex:none; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.timeout-dot { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; }
+.timeout-legend > div:last-child { border-top:1px solid var(--line); padding-top:10px; }
+.timeout-budget { font-size:12px; line-height:1.5; color:var(--teal); }
+.timeout-budget[data-state="error"] { color:var(--critical-ink); }
+.timeout-impact dl { display:grid; gap:10px; }
+.timeout-impact dt { font-size:13px; font-weight:650; color:var(--ink); }
+.timeout-impact dd { color:var(--muted); font-size:12px; line-height:1.6; margin-top:3px; }
+.timeout-notice { border-radius:var(--section-radius); padding:10px 12px; background:var(--info-surface); border-left:3px solid var(--accent); font-size:12px; line-height:1.6; color:var(--info-ink); }
+.timeout-notice b { display:block; margin-bottom:3px; }
+.ai-workspace .timeout-footer { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:13px 20px; }
+.timeout-footer .timeout-status { flex:1 1 240px; font-size:13px; min-width:0; overflow-wrap:anywhere; color:var(--teal); }
+.timeout-status[data-state="draft"] { color:var(--warning-ink); }
+.timeout-status[data-state="error"] { color:var(--critical-ink); }
+.timeout-status[data-state="saving"] { color:var(--accent); }
+.timeout-footer .actions { margin-left:auto; }
+.timeout-unavailable { display:grid; justify-items:start; gap:12px; }
+@container (max-width: 850px) {
+  .timeout-layout { grid-template-columns:minmax(0,1fr); }
+  .timeout-aside { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 570px) {
+  .timeout-fields, .timeout-aside { grid-template-columns:minmax(0,1fr); }
+  .timeout-fields { gap:16px; }
+  .ai-workspace .timeout-heading, .ai-workspace .timeout-group, .ai-workspace .timeout-footer { padding:14px; }
+  .timeout-footer .timeout-status { flex:1 0 100%; order:-1; }
+  .timeout-footer .actions { margin-left:0; flex:1 1 100%; }
+  .timeout-footer .actions .btn { flex:1; }
+}
+
 </style></head>
 <body><header id="head"></header><div class="shade" onclick="fold()"></div><aside id="side"></aside><main id="main"></main>
 <div id="pop" hidden></div><div id="toast" role="status" hidden></div>
@@ -357,14 +432,278 @@ function sideNav(){
 let nav=(i,k,t,c=0)=>btn(t+(c?'<span class="badgeNum">'+c+'</span>':''),'go('+i+')',k,'nav '+((i==1?(view<4||view===7):view==i)?'sel':''))
 el('side',`<div class="sidehead row between"><h2>AI 服务</h2>${ib('收起导航','side','fold()')}</div><div class="group">服务管理</div>${nav(1,'cube','AI 服务配置')}${nav(4,'link',names[4])}${nav(5,'server',names[5])}<div class="separator"></div><div class="group">能力管理</div>${nav(6,'spark',names[6],skills.filter(x=>!x.status).length)}${btn('企微机器人','wecomLab()','link','nav')}<div class="foot">${btn('操作记录','historyD()','clock','nav')}${btn('原型说明','help()','book','nav')}${btn('重置演示','resetDemo()','refresh','nav')}</div>`)
 }
-const timeoutDefaults=[45,120,150,180,10,4], timeoutLabels=['同步模型请求（秒）','后台 RCA 模型请求（秒）','后台 RCA 整体任务（秒）','任务执行租约（秒）','后台并发等待（秒）','Holmes 共享并发上限（个）'], timeoutBounds=[[5,120],[15,600],[35,900],[65,1200],[0,60],[1,16]];
-let timeoutLive=[...timeoutDefaults], timeoutDraft=[...timeoutDefaults], timeoutVersion=0;
-function timeoutPage(){return `<section class="panel section"><div class="row between"><h2>调查超时设置</h2><span class="badge">${timeoutVersion?'版本 v'+timeoutVersion:'默认策略'}</span></div><p class="sub">全局生效 · 新请求与新认领任务使用新配置；已执行任务保留原时限和租约。仅模拟数据。</p>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">${timeoutLabels.map((label,i)=>`<label>${label}<input id="tp${i}" type="number" step="1" min="${timeoutBounds[i][0]}" max="${timeoutBounds[i][1]}" value="${timeoutDraft[i]}" ${admin?'':'disabled'} oninput="timeoutCheck()"><small class="sub">默认 ${timeoutDefaults[i]} · 范围 ${timeoutBounds[i].join('–')}</small></label>`).join('')}</div>
-<p role="status" id="tpStatus" class="sub">任务预留 ${timeoutDraft[2]-timeoutDraft[1]-timeoutDraft[4]} 秒 · 租约预留 ${timeoutDraft[3]-timeoutDraft[2]} 秒</p><div class="row between"><p class="sub">独立业务、证据时效及真实上游网关时限仍有效。</p><div class="actions">${btn('恢复默认值','timeoutReset()','','',!admin)}<button type="button" class="btn primary" id="tpSave" onclick="timeoutSave()" disabled>保存并生效</button></div></div></section>`}
-function timeoutCheck(){if(!admin)return;timeoutDraft=timeoutLabels.map((_,i)=>$('tp'+i).valueAsNumber);let error=timeoutDraft.some((v,i)=>!Number.isInteger(v)||v<timeoutBounds[i][0]||v>timeoutBounds[i][1])?'数值超出允许范围':timeoutDraft[2]<timeoutDraft[1]+timeoutDraft[4]+20?'整体任务至少为模型 + 等待 + 20 秒':timeoutDraft[3]<timeoutDraft[2]+30?'租约至少比任务长 30 秒':'';$('tpStatus').textContent=error||'任务预留 '+(timeoutDraft[2]-timeoutDraft[1]-timeoutDraft[4])+' 秒 · 租约预留 '+(timeoutDraft[3]-timeoutDraft[2])+' 秒';$('tpSave').disabled=!!error||timeoutDraft.every((v,i)=>v===timeoutLive[i]);}
-function timeoutReset(){if(!admin)return;timeoutLabels.forEach((_,i)=>$('tp'+i).value=timeoutDefaults[i]);timeoutCheck();}
-function timeoutSave(){if(!admin||$('tpSave').disabled)return;timeoutLive=[...timeoutDraft];timeoutVersion++;log('模拟保存调查超时策略','v'+timeoutVersion);render();toast('策略已保存；仅新任务生效')}
+/* Investigation timeout interaction mirrors web/src/views/ai/timeout-policy.ts; only persistence is mocked. */
+const timeoutDemo=(()=>{
+const h=esc, aiServicesEndpoint="/api/v1/admin/ai-services";
+const timeoutPolicyEndpoint = aiServicesEndpoint + "?action=timeout-policy";
+const fields = [
+    [
+        "syncSeconds",
+        "同步模型请求",
+        5,
+        120,
+        "秒",
+        "告警 AI 调查、事件追问与 JVM 证据调查"
+    ],
+    [
+        "rcaModelSeconds",
+        "后台 RCA 模型请求",
+        15,
+        600,
+        "秒",
+        "单次深度分析，包含读取模型响应"
+    ],
+    [
+        "rcaTaskSeconds",
+        "后台 RCA 整体任务",
+        35,
+        900,
+        "秒",
+        "取证关联、并发等待与模型分析的总时限"
+    ],
+    [
+        "rcaLeaseSeconds",
+        "任务执行租约",
+        65,
+        1200,
+        "秒",
+        "防止异常退出后的旧任务重复写入"
+    ],
+    [
+        "slotWaitSeconds",
+        "后台并发等待",
+        0,
+        60,
+        "秒",
+        "并发已满时的最长等待，0 表示立即返回"
+    ],
+    [
+        "concurrency",
+        "Holmes 共享并发上限",
+        1,
+        16,
+        "个",
+        "每个 Portal API 实例；降低上限不取消执行中请求"
+    ]
+];
+function timeoutPolicyIssues(p) {
+    const issues = {};
+    for (const [key, label, min, max] of fields){
+        if (!Number.isInteger(p[key]) || p[key] < min || p[key] > max) issues[key] = label + "须为 " + min + "–" + max + " 的整数。";
+    }
+    if (!issues.rcaTaskSeconds && !issues.rcaModelSeconds && !issues.slotWaitSeconds && p.rcaTaskSeconds < p.rcaModelSeconds + p.slotWaitSeconds + 20) {
+        issues.rcaTaskSeconds = "整体任务时限至少为模型请求 + 并发等待 + 20 秒。";
+    }
+    if (!issues.rcaLeaseSeconds && !issues.rcaTaskSeconds && p.rcaLeaseSeconds < p.rcaTaskSeconds + 30) {
+        issues.rcaLeaseSeconds = "任务租约至少比整体任务长 30 秒。";
+    }
+    return issues;
+}
+function validateTimeoutPolicy(p) {
+    return Object.values(timeoutPolicyIssues(p))[0] ?? "";
+}
+function isTimeoutPolicyResponse(value) {
+    if (!value || typeof value !== "object") return false;
+    const candidate = value;
+    return Number.isInteger(candidate.version) && candidate.version >= 0 && !!candidate.config && !!candidate.defaults && !validateTimeoutPolicy(candidate.config) && !validateTimeoutPolicy(candidate.defaults);
+}
+function timeoutPolicyMarkup(data) {
+    if (!isTimeoutPolicyResponse(data)) return '<section class="panel timeout-unavailable"><h2>调查超时设置</h2><p role="alert">暂时无法读取调查策略。请重新加载页面，不能以空值覆盖现有配置。</p><button type="button" class="btn" data-timeout-reload>重新加载</button></section>';
+    const input = ([key, label, min, max, unit, note])=>`
+    <div class="timeout-field">
+      <label for="timeout-${key}">${h(label)}</label>
+      <div class="timeout-input"><input required id="timeout-${key}" type="number" step="1" min="${min}" max="${max}" name="${key}" value="${h(data.config[key])}" aria-describedby="timeout-${key}-hint timeout-${key}-error"><span aria-hidden="true">${unit}</span></div>
+      <div id="timeout-${key}-hint" class="timeout-hint"><span>${h(note)}</span><span>默认 <b data-timeout-field-default="${key}">${h(data.defaults[key])}</b>${unit} · 范围 ${min}–${max}${unit}</span></div>
+      <p id="timeout-${key}-error" class="timeout-field-error" data-timeout-field-error="${key}" hidden></p>
+    </div>`;
+    const group = (title, list)=>`
+    <section class="panel timeout-group"><div class="timeout-group-heading"><h3>${title}</h3></div><div class="timeout-fields">${list.map(input).join("")}</div></section>`;
+    return `<section class="timeout-workspace" aria-labelledby="timeout-heading">
+    <div class="panel timeout-heading"><div><div class="row"><h2 id="timeout-heading">调查超时设置</h2><span class="pill good" data-timeout-version>${data.version ? "版本 v" + data.version : "默认策略"}</span></div><p class="muted">全局生效 · 仅系统管理员可修改</p></div><button type="button" class="btn" data-timeout-reload>重新加载</button></div>
+    <form data-timeout-form novalidate>
+      <div class="timeout-layout">
+        <div class="timeout-groups">
+          ${group("请求超时", fields.slice(0, 2))}
+          ${group("后台 RCA 任务", fields.slice(2, 4))}
+          ${group("并发控制", fields.slice(4))}
+        </div>
+        <div class="timeout-aside">
+          <section class="panel timeout-preview" aria-labelledby="timeout-preview-title">
+            <div class="row between"><h3 id="timeout-preview-title">时限预算</h3><span class="pill good" data-timeout-check>校验通过</span></div>
+            <p class="muted">根据当前表单实时计算，保存前仅为预览。</p>
+            <div class="timeout-totals"><div><small>整体任务</small><strong data-timeout-task>—</strong><small>秒</small></div><div><small>执行租约</small><strong data-timeout-lease>—</strong><small>秒</small></div></div>
+            <div class="timeout-meter" aria-hidden="true"><span data-timeout-meter="model"></span><span data-timeout-meter="wait"></span><span data-timeout-meter="reserve"></span></div>
+            <dl class="timeout-legend"><div><dt><i class="timeout-dot model"></i>模型请求</dt><dd data-timeout-model>—</dd></div><div><dt><i class="timeout-dot wait"></i>并发等待</dt><dd data-timeout-wait>—</dd></div><div><dt><i class="timeout-dot reserve"></i>任务预留（至少 20 秒）</dt><dd data-timeout-reserve>—</dd></div><div><dt>租约额外预留（至少 30 秒）</dt><dd data-timeout-lease-reserve>—</dd></div></dl>
+            <p class="timeout-budget" data-timeout-budget></p>
+          </section>
+          <section class="panel timeout-impact"><h3>生效范围</h3><dl><div><dt>新请求与新任务</dt><dd>保存后使用新时限，无需重启。</dd></div><div><dt>执行中的任务</dt><dd>执行中的任务保留原时限和租约。</dd></div><div><dt>独立时限仍有效</dt><dd>知识问答的安全时限、证据过期时间、外部网关限制不受此设置影响。</dd></div></dl>
+            <div class="timeout-notice"><b>内置模型网关</b><p>单次转发 42 秒、首包 18 秒时限独立于此策略。</p></div>
+          </section>
+        </div>
+      </div>
+      <div class="panel timeout-footer"><button type="button" class="btn" data-timeout-default>恢复默认值</button><div class="timeout-status" role="status" aria-live="polite" aria-atomic="true" data-timeout-status></div><div class="actions"><button type="button" class="btn" data-timeout-discard>放弃修改</button><button type="submit" class="btn primary" data-timeout-save>保存并生效</button></div></div>
+    </form>
+  </section>`;
+}
+function bindTimeoutPolicy(root, data, request, reload) {
+    const reloadButton = root.querySelector("[data-timeout-reload]");
+    const form = root.querySelector("[data-timeout-form]");
+    if (!form || !data) {
+        reloadButton?.addEventListener("click", reload);
+        return;
+    }
+    const status = form.querySelector("[data-timeout-status]");
+    const budget = form.querySelector("[data-timeout-budget]");
+    const save = form.querySelector("[data-timeout-save]");
+    const defaults = form.querySelector("[data-timeout-default]");
+    const discard = form.querySelector("[data-timeout-discard]");
+    const version = root.querySelector("[data-timeout-version]");
+    const controls = [];
+    for (const [key] of fields){
+        const input = form.elements.namedItem(key);
+        if (input instanceof HTMLInputElement) controls.push({
+            key,
+            input
+        });
+    }
+    if (!status || !budget || !save || !defaults || !discard || !version || controls.length !== fields.length) {
+        form.addEventListener("submit", (event)=>event.preventDefault());
+        if (save) save.disabled = true;
+        if (status) status.textContent = "配置表单不可用，请重新加载。";
+        reloadButton?.addEventListener("click", reload);
+        return;
+    }
+    let current = data, saving = false;
+    const read = ()=>Object.fromEntries(controls.map(({ key, input })=>[
+                key,
+                input.valueAsNumber
+            ]));
+    const set = (p)=>controls.forEach(({ key, input })=>{
+            input.value = String(p[key]);
+        });
+    const changedCount = (p)=>fields.filter(([key])=>p[key] !== current.config[key]).length;
+    const text = (selector, value)=>{
+        const node = form.querySelector(selector);
+        if (node) node.textContent = value;
+    };
+    const preview = (p, valid)=>{
+        const taskReserve = p.rcaTaskSeconds - p.rcaModelSeconds - p.slotWaitSeconds;
+        const leaseReserve = p.rcaLeaseSeconds - p.rcaTaskSeconds;
+        const check = form.querySelector("[data-timeout-check]");
+        if (check) {
+            check.textContent = valid ? "校验通过" : "待修正";
+            check.classList.toggle("good", valid);
+            check.classList.toggle("bad", !valid);
+        }
+        const seconds = (n)=>valid ? `${n} 秒` : "—";
+        text("[data-timeout-task]", valid ? String(p.rcaTaskSeconds) : "—");
+        text("[data-timeout-lease]", valid ? String(p.rcaLeaseSeconds) : "—");
+        text("[data-timeout-model]", seconds(p.rcaModelSeconds));
+        text("[data-timeout-wait]", seconds(p.slotWaitSeconds));
+        text("[data-timeout-reserve]", seconds(taskReserve));
+        text("[data-timeout-lease-reserve]", seconds(leaseReserve));
+        for (const [key, value] of [
+            [
+                "model",
+                p.rcaModelSeconds
+            ],
+            [
+                "wait",
+                p.slotWaitSeconds
+            ],
+            [
+                "reserve",
+                taskReserve
+            ]
+        ]){
+            const segment = form.querySelector(`[data-timeout-meter="${key}"]`);
+            if (segment) segment.style.width = valid ? `${value / p.rcaTaskSeconds * 100}%` : "0%";
+        }
+        budget.textContent = valid ? "" : "请修正标记的参数后重新计算预算。";
+        budget.hidden = valid;
+        budget.dataset.state = valid ? "success" : "error";
+    };
+    const update = (message = "", result)=>{
+        const p = read(), issues = timeoutPolicyIssues(p), error = Object.values(issues)[0];
+        const changed = changedCount(p);
+        for (const { key, input } of controls){
+            const issue = issues[key];
+            input.setAttribute("aria-invalid", String(!!issue));
+            const node = form.querySelector(`[data-timeout-field-error="${key}"]`);
+            if (node) {
+                node.textContent = issue ?? "";
+                node.hidden = !issue;
+            }
+            text(`[data-timeout-field-default="${key}"]`, String(current.defaults[key]));
+        }
+        save.disabled = saving || !!error || changed === 0;
+        defaults.disabled = saving || fields.every(([key])=>p[key] === current.defaults[key]);
+        discard.disabled = saving || changed === 0;
+        if (reloadButton) reloadButton.disabled = saving;
+        form.setAttribute("aria-busy", String(saving));
+        preview(p, !error);
+        status.dataset.state = saving ? "saving" : error ? "error" : result ?? (changed ? "draft" : "success");
+        status.textContent = error ? `请修正参数：${error}` : message || (changed ? `${changed} 项未保存的修改` : "当前策略已生效。");
+    };
+    reloadButton?.addEventListener("click", ()=>{
+        if (!changedCount(read()) || window.confirm("重新加载会丢弃未保存的修改，是否继续？")) reload();
+    });
+    form.addEventListener("input", ()=>update());
+    defaults.addEventListener("click", ()=>{
+        set(current.defaults);
+        if (changedCount(read())) update("已填入默认值，保存后生效。", "draft");
+        else update("已恢复当前生效的默认策略，无需保存。", "success");
+    });
+    discard.addEventListener("click", ()=>{
+        set(current.config);
+        update("已放弃本地修改，恢复最近读取的配置。", "success");
+    });
+    form.addEventListener("submit", async (event)=>{
+        event.preventDefault();
+        const p = read();
+        if (saving || validateTimeoutPolicy(p) || !changedCount(p)) return;
+        saving = true;
+        controls.forEach(({ input })=>{
+            input.disabled = true;
+        });
+        update("正在保存…");
+        let errorMessage = "";
+        try {
+            const result = await request(timeoutPolicyEndpoint, {
+                version: current.version,
+                config: p
+            });
+            if (!isTimeoutPolicyResponse(result)) throw new Error("保存结果无法核验，请刷新策略。");
+            current = result;
+            if (!form.isConnected) return;
+            set(current.config);
+            version.textContent = current.version ? "版本 v" + current.version : "默认策略";
+        } catch (error) {
+            errorMessage = error instanceof Error ? error.message : "保存失败，请重试。";
+        } finally{
+            saving = false;
+            controls.forEach(({ input })=>{
+                input.disabled = false;
+            });
+            if (form.isConnected) update(errorMessage || "保存成功，新任务按此策略执行。", errorMessage ? "error" : "success");
+        }
+    });
+    update();
+}
+
+const defaults={syncSeconds:45,rcaModelSeconds:120,rcaTaskSeconds:150,rcaLeaseSeconds:180,slotWaitSeconds:10,concurrency:4};
+let current={version:0,config:{...defaults},defaults};
+return {
+  page:()=>admin?'<div class="ai-workspace">'+timeoutPolicyMarkup(current)+'</div>':'<section class="panel pad"><h2>调查超时设置</h2><p class="sub" role="alert">仅系统管理员可读取和修改全局调查策略。</p></section>',
+  bind:()=>{if(!admin)return;bindTimeoutPolicy($("main"),current,async(_path,body)=>{
+    if(body.version!==current.version)throw Error("策略版本冲突，请重新加载。");
+    if(validateTimeoutPolicy(body.config))throw Error("参数不符合策略约束。");
+    current={version:current.version+1,config:{...body.config},defaults};
+    log("模拟保存调查超时策略","v"+current.version);toast("策略已保存；仅新任务生效");return current;
+  },render);}
+};
+})();
+function timeoutPage(){return timeoutDemo.page()}
 function render(){
 shell();$('pop').hidden=true
 let actions=view===7?'':view===1?btn('调用链路','architecture()','route')+writeB('新增范围绑定','bindingNew()'):view<4?sel('scope',[[-1,'全部绑定范围'],...scList()],scope,'setScope(this.value)')+btn('网关测活','gatewayTest()','pulse')+(view===0?writeB('接入模型','modelEdit()'):''):view===4?btn('MCP 服务端','go(5)','server')+writeB('新增客户端连接','clientEdit()'):view===5?btn('MCP 客户端','go(4)','link'):btn('从手册转化','skillNew(true)','book','',!admin)+writeB('上传技能','skillNew(false)')
@@ -373,7 +712,7 @@ ${(view<4||view===7)?'<div class="subnav">'+[1,0,2,3,7].map(i=>btn(names[i],'go(
 ${!admin?'<div class="section">'+note('只读视角 · 仅可查看配置和演练，变更操作已禁用。','warn')+'</div>':''}
 ${[()=>stats()+registry()+rulePanel(),bindings,()=>rulePanel()+note('同一范围按优先级匹配，未命中普通规则时使用已发布档位或默认模型。敏感请求禁止转公网。'),gatewayPage,clientPage,serverPage,skillPage,timeoutPage][view]()}
 <div class="row between sub" style="margin-top:14px">${btn('原型说明 · 仅模拟数据','help()','book','plain')}${linkB('查看操作记录','historyD()')}</div>`)
-if(!view)table();if(view==1)bindingList();if(view==4)clientList();if(view==6)skillList()
+if(!view)table();if(view==1)bindingList();if(view==4)clientList();if(view==6)skillList();if(view===7)timeoutDemo.bind()
 }
 const sourceInfo={incident:['route',0],wiki:['book',1],alertmanager:['pulse',2],zabbix:['server',4],webhook:['link',3],'java-runtime':['bolt',2]}
 Object.assign(scopes[0],{kind:'incident',env:'生产',def:1,source:'prod-east',ns:'orders',src:'orders',managed:true,biz:'交易中心',title:'订单服务 RCA',tierName:'订单生产诊断'})

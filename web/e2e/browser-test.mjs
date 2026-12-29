@@ -152,6 +152,21 @@ try {
 
     await assertPage(cdp, "http://127.0.0.1:4173/#/ai",
       text => text.includes("AI 服务配置") && text.includes("accurate-model"), "AI service configuration did not show the configured mapping");
+    await cdp.send("Runtime.evaluate", {expression: `document.querySelector('[data-service-tab="timeouts"]').click()`});
+    await assertDOM(cdp, 'document.querySelector("[data-timeout-task]")?.textContent === "150" && document.querySelector("[data-timeout-reserve]")?.textContent === "20 秒" && document.querySelector("[data-timeout-save]").disabled', "Timeout defaults and budget did not render");
+    await cdp.send("Runtime.evaluate", {expression: `(() => { const input=document.querySelector('[name="rcaTaskSeconds"]'); input.value="149";input.dispatchEvent(new Event("input",{bubbles:true}));})()`});
+    await assertDOM(cdp, 'document.querySelector("[name=rcaTaskSeconds]").getAttribute("aria-invalid")==="true" && document.querySelector("[data-timeout-save]").disabled', "Invalid task budget was not blocked");
+    await cdp.send("Runtime.evaluate", {expression: `document.querySelector("[data-timeout-default]").click(); document.querySelector("[name=rcaTaskSeconds]").value="160";document.querySelector("[name=rcaTaskSeconds]").dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("[name=rcaLeaseSeconds]").value="190";document.querySelector("[name=rcaLeaseSeconds]").dispatchEvent(new Event("input",{bubbles:true}))`});
+    await assertDOM(cdp, 'document.querySelector("[data-timeout-reserve]").textContent==="30 秒" && !document.querySelector("[data-timeout-save]").disabled', "Valid timeout draft did not update the budget");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-timeout-discard]").click()'});
+    await assertDOM(cdp, 'document.querySelector("[name=rcaTaskSeconds]").value==="150" && document.querySelector("[data-timeout-save]").disabled', "Discard did not restore the live policy");
+    await cdp.send("Runtime.evaluate", {expression:`document.querySelector("[name=syncSeconds]").value="90";document.querySelector("[name=syncSeconds]").dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("[data-timeout-save]").click()`});
+    await assertDOM(cdp, 'document.querySelector("[data-timeout-version]").textContent==="版本 v1" && document.querySelector("[data-timeout-save]").disabled', "Timeout policy did not save");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-timeout-reload]").click()'});
+    await assertDOM(cdp, 'document.querySelector("[data-timeout-version]")?.textContent==="版本 v1" && document.querySelector("[name=syncSeconds]")?.value==="90" && document.querySelector("[data-timeout-save]").disabled', "Saved timeout policy did not read back");
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-timeout-default]").click()'});
+    await assertDOM(cdp, 'document.querySelector("[name=syncSeconds]").value==="45" && document.querySelector("[data-timeout-version]").textContent==="版本 v1" && !document.querySelector("[data-timeout-save]").disabled', "Restoring defaults must only change the draft");
+    await cdp.send("Runtime.evaluate", {expression:`document.querySelector("[data-timeout-discard]").click();document.querySelector('[data-service-tab="bindings"]').click()`});
     await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-ai-architecture]").click()'});
     await assertDOM(cdp,'document.querySelector("[data-flow-summary]")?.textContent.includes("accurate-model") && !document.querySelector("[data-flow-summary]").textContent.includes("读取中")',"Service flow did not resolve the live model");
     await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-ai-close]").click()'});

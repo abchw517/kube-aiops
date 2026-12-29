@@ -15,6 +15,7 @@ import "./views/resources/catalog.css";
 import "./views/wiki/wiki.css";
 import "./views/ai/ai.css";
 import "./views/ai/workspace.css";
+import "./views/ai/timeout-policy.css";
 import "./views/diagnosis/recent-workspace.css";
 import "./views/diagnosis/agent.css";
 import "./views/diagnosis/workflow-board.css";

@@ -526,7 +526,7 @@
 
 ## AI 服务管理
 
-**调查超时设置**　TestTimeoutPolicyValidation 覆盖默认、数值范围及联动约束；TestTimeoutPolicyPersistenceSnapshotAndAudit 验证持久化、版本冲突、重复无变更、审计失败回滚、旧任务快照；TestSlotPoolLiveCapacityAndDrain 验证降容不取消、升容即时可用；TestZabbixRCAUsesClaimedTimeoutPolicy 验证真实认领 SQL 租约与工作线程时限共用快照。TestManagedIdentityBootstrap 验证非管理员、未登录、跨域拒绝、异常参数及审计记录。前端验证输入范围、默认值、版本及空态。现场服务、真实模型与集群未主动访问。
+**调查超时设置**　TestTimeoutPolicyValidation 覆盖默认、数值范围及联动约束；TestTimeoutPolicyPersistenceSnapshotAndAudit 验证持久化、版本冲突、重复无变更、审计失败回滚、旧任务快照；TestSlotPoolLiveCapacityAndDrain 验证降容不取消、升容即时可用；TestZabbixRCAUsesClaimedTimeoutPolicy 验证真实认领 SQL 租约与工作线程时限共用快照。TestManagedIdentityBootstrap 验证非管理员、未登录、跨域拒绝、异常参数及审计记录。前端验证输入范围、默认值、版本及空态。现场服务、真实模型与集群未主动访问。 UI 专项：默认值和预算正确；整体任务不足或租约不足时对应字段 aria-invalid 且保存禁用；有效修改即时改变预算、提交后版本更新；恢复默认/放弃修改无请求；保存失败保留草稿，读取失败无可提交表单；1440/390px 检查横向溢出。仅模拟验证，不代表真实环境验收。 本轮本地验证：Web 单测 90/90 通过；实际表单组件 Chromium 冒烟覆盖保存、默认回填、版本冲突，交互原型 Chromium 在 1920×900、1440×920、390×844 验证默认预算、字段错误、放弃修改、保存与重新加载，无横向溢出。完整 TypeScript 构建及 Portal 集成 E2E 待 CI 验证（本地缺少构建依赖）。
 
 <a id="ai-gateway-101"></a>
 

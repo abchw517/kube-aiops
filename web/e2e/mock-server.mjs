@@ -13,6 +13,8 @@ const longRegistryURL = `https://registry.example.com/v2/library/${"registry-pat
 let aiConnection;
 const modelRegistry = {version: 0, defaultId: "", items: []};
 let aiBinding;
+const timeoutDefaults = {syncSeconds:45,rcaModelSeconds:120,rcaTaskSeconds:150,rcaLeaseSeconds:180,slotWaitSeconds:10,concurrency:4};
+let timeoutPolicy = {version:0,config:{...timeoutDefaults},defaults:timeoutDefaults};
 const mockMCP = { endpoint: "/api/v1/mcp", version: 0, enabled: false, tools: [], catalogue: [{name:"get_incident_summary",description:"查询故障摘要"},{name:"investigate_alert",description:"发起调查"}], grants: [] };
 const mockMCPConnections = [];
 const fixtureMCPClient = {id:"grafana-mcp",version:1,data:{name:"Grafana MCP",provider:"Grafana",target:"grafana",environmentId:"production",businessId:"ops",runtime:"holmes-pilot",tools:["list_dashboards"]}};
@@ -594,6 +596,15 @@ createServer(async (request, response) => {
   if (url.pathname === "/api/v1/admin/ai-services" && adminSession) {
     const model = {source: "incident", sourceId: "local", environmentId: "", businessId: "", clusterId: "local", namespace: "default", model: "accurate-model", service: "https://holmes.example"};
     const {model: _model, service: _service, ...scope} = model;
+    if (url.searchParams.get("action") === "timeout-policy") {
+      if (request.method === "GET") return json(response,200,timeoutPolicy);
+      const chunks=[];
+      for await (const chunk of request) chunks.push(chunk);
+      const input=JSON.parse(Buffer.concat(chunks).toString());
+      if (input.version !== timeoutPolicy.version) return json(response,409,{});
+      timeoutPolicy={...timeoutPolicy,version:timeoutPolicy.version+1,config:input.config};
+      return json(response,200,timeoutPolicy);
+    }
     if (url.searchParams.get("action") === "gateway") {
       if (request.method === "GET") return json(response,200,{
         version:modelRegistry.version, items:modelRegistry.items.map(m=>({...m,keys:[{name:"初始密钥",id:"primary",weight:1,disabled:false}]})),
