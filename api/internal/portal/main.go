@@ -317,8 +317,11 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 		incidents.Model = func(ctx context.Context, i incident.Incident, prompt string, data []byte) (string, error) {
 			return holmes.Chat(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i), prompt, json.RawMessage(data), holmes.AssessmentFormat())
 		}
+		incidents.BackgroundModel = func(ctx context.Context, i incident.Incident, prompt string, data []byte) (string, error) {
+			return holmes.ChatRCA(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i), prompt, json.RawMessage(data), holmes.AssessmentFormat())
+		}
 		incidents.CompareModel = func(ctx context.Context, i incident.Incident, prompt string, data []byte) (string, error) {
-			return holmes.Chat(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i), prompt, json.RawMessage(data), holmes.IncidentAssessmentFormat())
+			return holmes.ChatRCA(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i), prompt, json.RawMessage(data), holmes.IncidentAssessmentFormat())
 		}
 		incidents.RuntimeEvidence = javaSessionRoutes{admin: admin, managed: managed, store: store}.runtimeEvidence
 		incidents.MCPContext = connectorEvidence(workspace)

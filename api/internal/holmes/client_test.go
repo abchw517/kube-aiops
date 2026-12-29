@@ -87,6 +87,8 @@ func TestChatClassifiesFailuresWithoutUpstreamContent(t *testing.T) {
 	}{
 		{http.StatusUnauthorized, "HOLMES_CHAT_AUTH_FAILED"},
 		{http.StatusForbidden, "HOLMES_CHAT_AUTH_FAILED"},
+		{http.StatusBadRequest, "HOLMES_CHAT_REQUEST_REJECTED"},
+		{http.StatusUnprocessableEntity, "HOLMES_CHAT_REQUEST_REJECTED"},
 		{http.StatusNotFound, "HOLMES_CHAT_ROUTE_NOT_FOUND"},
 		{http.StatusTooManyRequests, "HOLMES_CHAT_RATE_LIMITED"},
 		{http.StatusGatewayTimeout, "HOLMES_CHAT_TIMEOUT"},

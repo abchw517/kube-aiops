@@ -14,8 +14,9 @@ import (
 
 type hostMetricFixture struct {
 	zabbixFixture
-	t     *testing.T
-	empty bool
+	t        *testing.T
+	empty    bool
+	rabbitMQ bool
 }
 
 func (c *hostMetricFixture) ZabbixMetrics(_ context.Context, _ string, _ assetmeta.ZabbixCredential, groups, hosts []string, trigger string) ([]assetmeta.ZabbixMetric, error) {
@@ -25,16 +26,24 @@ func (c *hostMetricFixture) ZabbixMetrics(_ context.Context, _ string, _ assetme
 	if c.empty {
 		return nil, context.DeadlineExceeded
 	}
+	metric := assetmeta.ZabbixMetric{ID: "92", Host: "80", Name: "Memory utilization", Units: "%", Value: 92, Observed: nowUTC().Add(-time.Minute)}
+	if c.rabbitMQ {
+		metric.Name, metric.Units, metric.Value = "RabbitMQ queue consumers", "", 0
+	}
 	return []assetmeta.ZabbixMetric{
-		{ID: "92", Host: "80", Name: "Memory utilization", Units: "%", Value: 92, Observed: nowUTC().Add(-time.Minute)},
+		metric,
 		{ID: "93", Host: "80", Name: "stale", Value: 92, Observed: nowUTC().Add(-time.Hour)},
 		{ID: "94", Host: "81", Name: "foreign", Value: 92, Observed: nowUTC()},
 	}, nil
 }
 
 func hostInvestigationFixture(t *testing.T) (fixture, alertRef, *hostMetricFixture) {
+	return hostInvestigationFixtureFor(t, false)
+}
+
+func hostInvestigationFixtureFor(t *testing.T, rabbitMQ bool) (fixture, alertRef, *hostMetricFixture) {
 	f := newFixture(t)
-	c := &hostMetricFixture{t: t}
+	c := &hostMetricFixture{t: t, rabbitMQ: rabbitMQ}
 	f.server.Zabbix = &ZabbixIntegration{Collector: c, Authorize: func(_ context.Context, p identity.Principal, _ string, s ZabbixScope) (bool, error) {
 		return p.Subject == "admin" && s.Environment == "production" && s.Business == "ops", nil
 	}, Open: func(string, string, []byte) (assetmeta.ZabbixCredential, error) {
@@ -46,6 +55,9 @@ func hostInvestigationFixture(t *testing.T) (fixture, alertRef, *hostMetricFixtu
 	f.server.registerZabbix(f.mux)
 	host := assetmeta.ZabbixHost{ID: "80", Name: "Windows"}
 	row := assetmeta.ZabbixProblem{ID: "20", TriggerID: "17", Name: "内存使用率高", Clock: strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10), Severity: "4", Hosts: []assetmeta.ZabbixHost{host}}
+	if rabbitMQ {
+		row.Name = "RabbitMQ 队列消费者数量减少80%"
+	}
 	snap := assetmeta.ZabbixSnapshot{Hosts: []assetmeta.ZabbixHost{host}, Problems: []assetmeta.ZabbixProblem{row}}
 	_, err := f.db.DB.Exec(`INSERT INTO diagnostic_zabbix_source (id,endpoint,environment,business,groups_json,auth_method,upstream_version,credential,enabled,version,health,snapshot,synced_at) VALUES ('src','https://zabbix.example/api_jsonrpc.php','production','ops','[{"groupid":"10"}]','token','6.0','sealed',1,1,'available',?,?)`, requestJSON(t, snap), nowUTC().UnixMilli())
 	if err != nil {

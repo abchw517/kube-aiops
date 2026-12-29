@@ -34,11 +34,12 @@ type Server struct {
 	ResolveScope         func(context.Context, Scope) (Scope, error)
 	AutomationEnabled    func(Scope) bool
 
-	CompareModel   IncidentModel
-	Model          IncidentModel
-	ModelAvailable func(Incident) bool
-	ValidateActor  func(context.Context, identity.Principal) error
-	activeRCA      sync.Map
+	BackgroundModel IncidentModel
+	CompareModel    IncidentModel
+	Model           IncidentModel
+	ModelAvailable  func(Incident) bool
+	ValidateActor   func(context.Context, identity.Principal) error
+	activeRCA       sync.Map
 
 	Store        *Store
 	Origin       string

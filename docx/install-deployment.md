@@ -825,6 +825,9 @@ kubectl -n kube-aiops-system rollout status deployment/kube-aiops-api --timeout=
 
 Zabbix、Alertmanager 和已绑定的 Webhook 健康告警调查最多等待 Holmes 45 秒。[API HTTPRoute](../deploy/api/httproute.yaml) 为 `/api/v1/diagnostics/health/` 的 POST 请求配置 50 秒后端时限与 55 秒请求时限。若域名由前置 NGINX 代理，为此路径设置至少 60 秒的 `proxy_read_timeout`。
 
+**Zabbix 一键分析（事件 RCA）** 使用持久化后台任务，与上述同步健康告警调查区分：共享并发 4，槽位等待最多 10 秒，Holmes HTTP 请求最长 120 秒，任务最长 150 秒，租约 180 秒。入口请求仍立即返回 202，无需加长 Portal 的同步 HTTPRoute 超时；需核对 Holmes 前置代理和上游模型的实际请求时限是否覆盖 120 秒。若失败，在事件 RCA 的运行记录获取运行 ID，结合 Portal API 结构化日志 `diagnostic RCA model failed`（`error_code`、`upstream_status`、`elapsed_ms`）及对应 Holmes 日志定位；`model_timeout` 表示模型或网关超时，`model_auth_failed` 需核对 Portal 到 Holmes 的鉴权，`model_request_rejected` 需核对请求参数和结构化输出能力。不要把密钥或完整原始日志写入工单。修复服务后在原任务显式重试；指标过期则先补采。
+
+
 在 **AI 服务 → AI 技能** 上传 SKILL.md，或从已发布的排障手册转化并提交审核。由另一位管理员审核通过后，匹配范围的调查会使用该技能作为参考。
 
 ### 5. 排错与回滚

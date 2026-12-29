@@ -204,24 +204,37 @@ type Skill struct {
 	Status         string `json:"status"`
 }
 
-func applyWorkspace(ctx context.Context, scope Scope, model string, record []byte, structured bool) (string, any, error) {
+// effectiveModel is shared by the admission check and actual model invocation.
+func effectiveModel(ctx context.Context, scope Scope, model string, structured bool) (string, error) {
 	state, _ := ctx.Value(runtimeKey{}).(runtime)
 	if state.workspace == nil {
-		return model, json.RawMessage(record), nil
+		return model, nil
 	}
 	entry, err := GetEntry[Connection](ctx, state.workspace, "connection", ScopeID(scope))
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
 	if entry.Data.EffectiveVersion > 0 {
 		live := entry.Data.Effective
 		if live.Disabled {
-			return "", nil, ErrUnconfigured
+			return "", ErrUnconfigured
 		}
 		model = live.Fast
 		if structured || scope.Source == "zabbix" || scope.Source == "alertmanager" || scope.Source == "webhook" {
 			model = live.Accurate
 		}
+	}
+	return model, nil
+}
+
+func applyWorkspace(ctx context.Context, scope Scope, model string, record []byte, structured bool) (string, any, error) {
+	model, err := effectiveModel(ctx, scope, model, structured)
+	if err != nil {
+		return "", nil, err
+	}
+	state, _ := ctx.Value(runtimeKey{}).(runtime)
+	if state.workspace == nil {
+		return model, json.RawMessage(record), nil
 	}
 	if scope.Source == "wiki" || scope.Source == JavaRuntimeSource {
 		return model, json.RawMessage(record), nil
