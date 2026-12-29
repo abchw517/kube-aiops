@@ -86,13 +86,18 @@ func (a javaSessionRoutes) investigate(w http.ResponseWriter, r *http.Request, a
 		respondJavaInvestigationError(w, err)
 		return
 	}
-	deadline := time.Now().Add(holmes.ChatTimeout)
+	policy, err := holmes.EffectiveTimeoutPolicy(r.Context())
+	if err != nil {
+		respondJavaInvestigationError(w, err)
+		return
+	}
+	deadline := time.Now().Add(policy.Data.SyncTimeout())
 	for _, item := range items {
 		if item.ExpiresAt.Before(deadline) {
 			deadline = item.ExpiresAt
 		}
 	}
-	ctx, cancel := context.WithDeadline(r.Context(), deadline)
+	ctx, cancel := context.WithDeadline(holmes.WithTimeoutPolicy(r.Context(), policy), deadline)
 	defer cancel()
 	scope := holmes.Scope{Source: holmes.JavaRuntimeSource, SourceID: session.Target.Cluster, Cluster: session.Target.Cluster, Namespace: session.Target.Namespace}
 	lines, err := a.sessionBusinesses(r.Context(), actor, session, catalog.JavaSessionInvestigate)

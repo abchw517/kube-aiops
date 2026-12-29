@@ -526,6 +526,8 @@
 
 ## AI 服务管理
 
+**调查超时设置**　TestTimeoutPolicyValidation 覆盖默认、数值范围及联动约束；TestTimeoutPolicyPersistenceSnapshotAndAudit 验证持久化、版本冲突、重复无变更、审计失败回滚、旧任务快照；TestSlotPoolLiveCapacityAndDrain 验证降容不取消、升容即时可用；TestZabbixRCAUsesClaimedTimeoutPolicy 验证真实认领 SQL 租约与工作线程时限共用快照。TestManagedIdentityBootstrap 验证非管理员、未登录、跨域拒绝、异常参数及审计记录。前端验证输入范围、默认值、版本及空态。现场服务、真实模型与集群未主动访问。
+
 <a id="ai-gateway-101"></a>
 
 ### SM-UT101 · 网关与工作区回归

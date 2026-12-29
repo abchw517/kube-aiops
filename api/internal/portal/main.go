@@ -182,7 +182,7 @@ func Run() {
 	}
 
 	if managed != nil || os.Getenv("HOLMES_BINDINGS_FILE") != "" {
-		writeTimeout = max(writeTimeout, 55*time.Second)
+		writeTimeout = max(writeTimeout, time.Duration(holmes.MaxSyncSeconds+15)*time.Second)
 	}
 	handler, err = apidocs.Wrap(handler, cfg.APIDocsEnabled, docsAccess(bundle))
 	if err != nil {
@@ -311,7 +311,13 @@ func configureIdentityHandler(ctx context.Context, bundle *security.Bundle, stor
 			}
 			return holmes.Scope{Source: "incident", SourceID: i.Scope.ClusterID, Environment: i.Scope.EnvironmentID, Business: i.Scope.BusinessID, Cluster: i.Scope.ClusterID, Namespace: i.Scope.Namespace}
 		}
+		incidents.TimeoutPolicy = func(ctx context.Context) (holmes.Entry[holmes.TimeoutPolicy], error) {
+			return holmes.LoadTimeoutPolicy(ctx, workspace)
+		}
 		incidents.ModelAvailable = func(i incident.Incident) bool {
+			if _, err := holmes.LoadTimeoutPolicy(ctx, workspace); err != nil {
+				return false
+			}
 			return holmes.HasBinding(holmes.WithWorkspace(ctx, workspace, nil), scopeFor(i))
 		}
 		incidents.Model = func(ctx context.Context, i incident.Incident, prompt string, data []byte) (string, error) {

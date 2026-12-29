@@ -73,6 +73,7 @@ const sections = [
   ["models", "第三方模型接入"],
   ["routes", "智能路由"],
   ["gateway", "网关设置"],
+  ["timeouts", "调查超时设置"],
 ] as const;
 export const tabs = () =>
   `<nav class="service-nav" aria-label="AI 服务配置">${sections.map(([id, label]) => `<button type="button" data-service-tab="${id}">${label}</button>`).join("")}</nav>`;

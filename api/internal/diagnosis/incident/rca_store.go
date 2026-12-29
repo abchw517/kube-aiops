@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/abchw517/kube-aiops/api/internal/holmes"
 )
 
 const rcaColumns = `id,incident_id,actor,observation,snapshots,state,version,created_at,started_at,finished_at,error_code,lease,policy_id,policy_version`
@@ -301,15 +303,24 @@ func (s *Store) claimRun(ctx context.Context) (rcaJob, error) {
 	return s.claimLane(ctx, allLanes)
 }
 func (s *Store) claimLane(ctx context.Context, lane queueLane) (rcaJob, error) {
+	return s.claimLaneWithPolicy(ctx, lane, holmes.Entry[holmes.TimeoutPolicy]{Data: holmes.DefaultTimeoutPolicy()})
+}
+
+func (s *Store) claimLaneWithPolicy(ctx context.Context, lane queueLane, policy holmes.Entry[holmes.TimeoutPolicy]) (rcaJob, error) {
+	if err := policy.Data.Validate(); err != nil {
+		return rcaJob{}, err
+	}
 	now := nowUTC()
 	if lane != botLane {
 		if err := s.expireRuns(ctx, now); err != nil {
 			return rcaJob{}, err
 		}
 	}
-	return readJob(s.db.QueryRowContext(ctx, `UPDATE diagnostic_rca_run SET state='running',started_at=?,lease=?,lease_until=?,version=version+1
+	job, err := readJob(s.db.QueryRowContext(ctx, `UPDATE diagnostic_rca_run SET state='running',started_at=?,lease=?,lease_until=?,version=version+1
 		WHERE id=(SELECT id FROM diagnostic_rca_run WHERE state='queued' `+lane.filter(true)+` ORDER BY created_at,id LIMIT 1) AND state='queued'
-		RETURNING `+rcaColumns, now.UnixMilli(), rand.Text(), now.Add(3*time.Minute).UnixMilli()))
+		RETURNING `+rcaColumns, now.UnixMilli(), rand.Text(), now.Add(policy.Data.LeaseTimeout()).UnixMilli()))
+	job.TimeoutPolicy = policy
+	return job, err
 }
 
 func insertConclusion(ctx context.Context, tx *sql.Tx, id, actor string, version int64, result RCAConclusion, now time.Time) error {

@@ -11,6 +11,7 @@ import { escapeHtml as h, formatTimestamp } from "../../components/html.ts";
 type Link = (evidence: string) => string;
 export const failures: Record<string, string> = {
 	comparison_unsupported: "当前模型未返回候选结构。可取消多候选选项后重试。",
+	task_timeout: "后台诊断任务超过配置的时限。已保留证据，可核对调查策略后重试。",
 	model_timeout: "Holmes 或上游模型请求超时。已保留现场证据；核对服务及网关超时后，可按原参数重试。",
 	model_unavailable: "模型调查未完成（旧版或未分类错误）。请核对当前告警范围的 Holmes 绑定及服务日志。",
 	model_unconfigured: "当前告警范围未配置有效的分析模型，或已停用。请在 AI 服务中核对已发布的范围绑定。",
@@ -167,7 +168,7 @@ export function boardView(
 				? "分析已超时，请核对模型服务状态后重试。"
 				: "未能生成诊断结论。请核对现场证据、模型服务及范围绑定。")
 		: busy
-			? "后台正在分析本次证据（最长约 2 分 30 秒），可离开页面，结果会自动更新。"
+			? "后台正在分析本次证据，按已生效的调查超时策略执行。可离开页面，结果会自动更新。"
 			: conclusion?.judgment ||
 				(missing
 					? "未获得近 30 分钟的 Zabbix 数值指标，请核对触发器关联项和采集权限。"
@@ -184,6 +185,7 @@ export function boardView(
 		!needsProof &&
 		[
 			"model_timeout",
+			"task_timeout",
 			"lease_expired",
 			"invalid_model_response",
 			"model_unavailable",

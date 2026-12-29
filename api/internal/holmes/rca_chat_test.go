@@ -49,12 +49,14 @@ func TestRCAChatTimeBudgetAndCancellation(t *testing.T) {
 }
 
 func TestBackgroundChatSlotBounded(t *testing.T) {
-	for range cap(active) {
-		active <- struct{}{}
+	for range DefaultConcurrency {
+		if err := acquireChatSlot(t.Context(), 0); err != nil {
+			t.Fatal(err)
+		}
 	}
 	defer func() {
-		for len(active) > 0 {
-			<-active
+		for range DefaultConcurrency {
+			active.release()
 		}
 	}()
 	var failure *ChatError
@@ -72,7 +74,7 @@ func TestBackgroundChatSlotBounded(t *testing.T) {
 	released := make(chan struct{})
 	go func() {
 		time.Sleep(10 * time.Millisecond)
-		<-active
+		active.release()
 		close(released)
 	}()
 	if err := acquireChatSlot(t.Context(), time.Second); err != nil {
