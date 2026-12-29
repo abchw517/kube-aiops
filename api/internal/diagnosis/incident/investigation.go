@@ -176,6 +176,9 @@ func (s *Server) startInvestigation(w http.ResponseWriter, r *http.Request, p id
 }
 
 func (s *Store) acceptInvestigation(ctx context.Context, p identity.Principal, key string, a alertRef, item Incident) (investigation, error) {
+	return s.acceptFrom(ctx, p, key, a, item, false)
+}
+func (s *Store) acceptFrom(ctx context.Context, p identity.Principal, key string, a alertRef, item Incident, bot bool) (investigation, error) {
 	var x investigation
 	occ := occurrenceKey(a, item)
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -208,6 +211,11 @@ func (s *Store) acceptInvestigation(ctx context.Context, p identity.Principal, k
 		return x, err
 	}
 	if n > 0 {
+		if bot {
+			if _, err = tx.ExecContext(ctx, "INSERT INTO diagnostic_bot_origin(incident_id) VALUES(?)", item.ID); err != nil {
+				return x, err
+			}
+		}
 		item, err = insert(ctx, tx, item)
 		if err != nil {
 			return x, err
@@ -242,10 +250,18 @@ func (s *Server) getInvestigation(w http.ResponseWriter, r *http.Request, p iden
 }
 
 func (s *Server) runInvestigations(ctx context.Context) {
+	if s.bot != nil || s.smart != nil {
+		go s.investigationLane(ctx, botLane)
+		s.investigationLane(ctx, consoleLane)
+		return
+	}
+	s.investigationLane(ctx, allLanes)
+}
+func (s *Server) investigationLane(ctx context.Context, lane queueLane) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for ctx.Err() == nil {
-		if s.processInvestigation(ctx) {
+		if s.processInvestigationLane(ctx, lane) {
 			continue
 		}
 		select {
@@ -257,12 +273,15 @@ func (s *Server) runInvestigations(ctx context.Context) {
 }
 
 func (s *Server) processInvestigation(parent context.Context) bool {
+	return s.processInvestigationLane(parent, allLanes)
+}
+func (s *Server) processInvestigationLane(parent context.Context, lane queueLane) bool {
 	var id, incidentID, occ string
 	var raw, actor []byte
 	lease := rand.Text()
 	now := nowUTC()
 	err := s.Store.db.QueryRowContext(parent, `UPDATE diagnostic_investigation SET state='collecting',lease=?,lease_until=?
- WHERE id=(SELECT id FROM diagnostic_investigation WHERE state IN ('pending','collecting') AND lease_until<=? ORDER BY created LIMIT 1)
+ WHERE id=(SELECT id FROM diagnostic_investigation WHERE state IN ('pending','collecting') AND lease_until<=? `+lane.filter(false)+` ORDER BY created LIMIT 1)
  RETURNING id,incident_id,occurrence,alert,actor`, lease, now.Add(time.Minute).UnixMilli(), now.UnixMilli()).Scan(&id, &incidentID, &occ, &raw, &actor)
 	if err != nil {
 		return false

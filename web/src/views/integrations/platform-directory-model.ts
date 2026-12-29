@@ -35,6 +35,7 @@ export const states: Record<string, string> = {
 };
 export const phases: Record<string, string> = {
 	created: "故障已登记",
+	rca_expired: "RCA 租约超时",
 	rca_completed: "RCA 任务结束",
 	rca_reviewed: "RCA 已复核",
 	rca_receipt: "处置回执已更新",
@@ -60,6 +61,78 @@ const configured = (count: number) =>
 	count > 0 ? `配置 ${count} 条范围绑定` : "未配置";
 const cliHeader =
 	"go build -o .build/kube-aiops ./api/cmd/kube-aiops\nexport KUBE_AIOPS_URL=https://aiops.example.invalid\nexport KUBE_AIOPS_TOKEN_FILE=/run/secrets/aiops/mcp-token";
+
+function renderBot(s: IntegrationStatus) {
+	const b = s.smartBot;
+	const labels: Record<string, string> = {
+		...states,
+		accepted: "企微已受理",
+		unknown: "回执未知",
+		failed: "发送失败",
+		expired: "已过期",
+		superseded: "已合并",
+		queued: "待处理",
+		analyzing: "文本分析中",
+		waiting: "调查中",
+		blocked: "已拦截",
+		done: "已处理",
+	};
+	const recent = s.botDeliveries ?? [];
+	return (
+		section(
+			"企业微信智能机器人",
+			`<div class="incident-filter-actions"><strong>${b ? (b.connected ? "长连接已认证" : "尚未连接") : "未配置智能机器人"}</strong><button type="button" class="button secondary" data-bot-refresh>刷新状态</button>${btn("#/admin/operations", "操作审计")}</div>
+ ${
+		b
+			? `<p>收件 ${b.receive ? "开启" : "关闭"}　·　回传 ${b.send ? "开启" : "关闭"}　·　正在处理 ${b.queued ?? 0} 条　·　最早等待 ${b.oldest ?? 0} 秒</p>
+ <p>近 24 小时 · 企微已受理 ${b.delivered ?? 0} 个请求的回复　·　首次受理 P95 ${b.delivered ? `${b.p95 ?? 0} 秒` : "暂无样本"}　·　需核对 ${b.attention ?? 0} 条</p>
+ <p>已绑定 ${b.users ?? 0} 人、${b.rooms ?? 0} 个群，${b.summaries ?? 0} 个群可接收限时摘要。文本分析已绑定 ${b.textScopes ?? 0} 个范围。</p>`
+			: "<p>通过 DIAGNOSTIC_WECOM_AIBOT_FILE 挂载智能机器人配置。使用前核对企微可使用范围、平台账号与群授权。</p>"
+ }
+ <p>引用一条文本告警并 @ 机器人，或直接发送脱敏日志。若群内可见范围不明，仅发送通用提示。调查不会执行生产变更。</p>
+ <details><summary>查看示例与脱敏预览</summary><p>分析 zabbix:src:237　·　进度 调查ID</p><p>合成示例，不发送消息</p><pre>数据库连接超时 password=******
+→ 模型输入　数据库连接等待超时、连接超时
+→ 受限群　已收到请求，请由发起人登录控制台查看。</pre></details>`,
+		) +
+		section(
+			"最近收件与回传",
+			`<p>最近 30 条 · 企微受理不代表用户已读。回执未知时先核对原会话，再决定是否重发。</p><p role="status" data-bot-status></p>${recent.length ? "" : "暂无记录"}`,
+		) +
+		(recent.length
+			? table(
+					["接收时间", "追踪号", "阶段", "状态", "尝试次数", "操作"],
+					recent.map((r) => [
+						h(new Date(r.received * 1000).toLocaleString("zh-CN")),
+						h(r.trace),
+						r.kind === "final"
+							? "分析结果"
+							: r.kind === "accepted"
+								? "受理提示"
+								: r.kind === "progress"
+									? "进度提示"
+									: "收件",
+						h(labels[r.state] ?? "未知"),
+						String(r.attempts),
+						b?.send &&
+						r.kind === "final" &&
+						["failed", "unknown"].includes(r.state) &&
+						r.attempts < 5 &&
+						Date.now() / 1000 - r.received < 1800
+							? `<button class="button secondary" type="button" data-bot-retry="${h(r.id)}" data-attempt="${r.attempts}">仅重发结果</button>`
+							: "—",
+					]),
+				)
+			: "") +
+		section(
+			"自建应用私聊与固定群通知",
+			`<p>${s.botConfigured ? "自建应用回调配置已加载" : "尚未加载自建应用回调配置"}。该状态不代表连通性。DIAGNOSTIC_WECOM_BOT_FILE 只接收绑定账号私聊指令。</p>` +
+				copyCode("/api/v1/webhooks/wecom\n分析 告警ID\n进度 调查ID") +
+				btn("#/admin/notification-channels", "固定群通知配置") +
+				" " +
+				btn(deliveryPath, "通知投递记录"),
+		)
+	);
+}
 
 export function renderIntegrationDirectory(
 	path: IntegrationPath,
@@ -123,21 +196,7 @@ export function renderIntegrationDirectory(
 				);
 			break;
 		case "#/ai/bot":
-			content =
-				section(
-					"企业微信机器人",
-					`<p>${s.botConfigured ? "自建应用回调配置已加载" : "尚未加载自建应用回调配置"}；该状态不代表企业微信连通性。</p><p>通过 DIAGNOSTIC_WECOM_BOT_FILE 配置加密回调、绑定用户、环境和业务。当前仅支持绑定账号私聊；群聊 @、自由文本日志排查和异步推送仍待开发。</p>`,
-				) +
-				section(
-					"回调地址及私聊指令",
-					copyCode("/api/v1/webhooks/wecom\n分析 告警ID\n进度 调查ID"),
-				) +
-				section(
-					"通知与签收",
-					btn("#/admin/notification-channels", "查看企业微信外发配置") +
-						" " +
-						btn(deliveryPath, "查看投递记录"),
-				);
+			content = renderBot(s);
 			break;
 		case "#/admin/notification-channels":
 			content =
@@ -217,13 +276,23 @@ export function renderIntegrationDirectory(
 
 const positive = (value: string | null, max: number, fallback: number) => {
 	const n = Number(value);
-	return /^\d+$/.test(value ?? "") && Number.isSafeInteger(n) && n >= 1 && n <= max ? n : fallback;
+	return /^\d+$/.test(value ?? "") &&
+		Number.isSafeInteger(n) &&
+		n >= 1 &&
+		n <= max
+		? n
+		: fallback;
 };
 export function deliveryParams(hash: string): ListDeliveriesParams {
 	const query = new URLSearchParams(hash.split("?")[1]);
-	const pick = <K extends keyof ListDeliveriesParams>(key: K, values: Record<string, string>) => {
+	const pick = <K extends keyof ListDeliveriesParams>(
+		key: K,
+		values: Record<string, string>,
+	) => {
 		const v = query.get(key) ?? "";
-		return Object.hasOwn(values, v) ? v as ListDeliveriesParams[K] : undefined;
+		return Object.hasOwn(values, v)
+			? (v as ListDeliveriesParams[K])
+			: undefined;
 	};
 	return {
 		page: positive(query.get("page"), 2147483647, 1),
@@ -234,7 +303,11 @@ export function deliveryParams(hash: string): ListDeliveriesParams {
 	};
 }
 
-export const deliveryHref = (p: ListDeliveriesParams, page: number, limit: number) => {
+export const deliveryHref = (
+	p: ListDeliveriesParams,
+	page: number,
+	limit: number,
+) => {
 	const q = new URLSearchParams({ page: String(page), limit: String(limit) });
 	for (const key of ["channel", "state", "ack"] as const)
 		if (p[key]) q.set(key, p[key]);
@@ -242,17 +315,39 @@ export const deliveryHref = (p: ListDeliveriesParams, page: number, limit: numbe
 };
 
 export function deliveryReturn(query: string): string {
-    const p = deliveryParams(`${deliveryPath}?${query}`);
-    return deliveryHref(p, p.page ?? 1, p.limit ?? 10);
+	const p = deliveryParams(`${deliveryPath}?${query}`);
+	return deliveryHref(p, p.page ?? 1, p.limit ?? 10);
 }
 
 export function investigationCommand(args: string[]): string | undefined {
-    const [source, sourceId, id, time, request] = args;
-    const safe = (value: string | undefined, max: number) => value && value.length <= max && value !== "." && value !== ".." && /^[A-Za-z0-9_.:-]+$/.test(value);
-    if (args.length !== 5 || (source !== "webhook" && source !== "alertmanager") ||
-        !safe(sourceId,253) || !safe(id,253) || !safe(request,128) || !time) return;
-    const match = /^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(time);
-    if (!match || !Number.isFinite(Date.parse(time)) ||
-        new Date(`${match[1]}T00:00:00Z`).toISOString().slice(0,10) !== match[1]) return;
-    return ".build/kube-aiops investigate " + args.map(value => `'${value}'`).join(" ");
+	const [source, sourceId, id, time, request] = args;
+	const safe = (value: string | undefined, max: number) =>
+		value &&
+		value.length <= max &&
+		value !== "." &&
+		value !== ".." &&
+		/^[A-Za-z0-9_.:-]+$/.test(value);
+	if (
+		args.length !== 5 ||
+		(source !== "webhook" && source !== "alertmanager") ||
+		!safe(sourceId, 253) ||
+		!safe(id, 253) ||
+		!safe(request, 128) ||
+		!time
+	)
+		return;
+	const match =
+		/^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(
+			time,
+		);
+	if (
+		!match ||
+		!Number.isFinite(Date.parse(time)) ||
+		new Date(`${match[1]}T00:00:00Z`).toISOString().slice(0, 10) !== match[1]
+	)
+		return;
+	return (
+		".build/kube-aiops investigate " +
+		args.map((value) => `'${value}'`).join(" ")
+	);
 }

@@ -343,6 +343,7 @@ func (a *Admin) RecordOperation(ctx context.Context, actor, action, risk, target
 // RecordDiagnosticOperation stores an incident mutation atomically with its timeline.
 func RecordDiagnosticOperation(ctx context.Context, tx *sql.Tx, actor, action, target string) error {
 	label := map[string]string{
+		"bot_view": "查看企微机器人投递记录", "bot_event": "企微机器人消息", "bot_denied": "企微机器人请求拒绝",
 		"archive_imported": "导入历史诊断",
 		"created":          "创建故障", "updated": "更新故障", "correlated": "采集故障证据",
 		"merged": "归并故障", "merged_into": "接收归并故障", "split": "拆分故障", "split_created": "创建拆分故障",
@@ -356,6 +357,20 @@ func RecordDiagnosticOperation(ctx context.Context, tx *sql.Tx, actor, action, t
 	switch action {
 	case "datasource_deleted", "zabbix_source_deleted", "observability.delete":
 		risk = "高"
+	}
+	if action == "bot_denied" || action == "bot_event" {
+		result := "成功"
+		for _, phase := range strings.Split(target, " · ") {
+			switch phase {
+			case "denied", "access_changed", "rate_limited", "binding_conflict", "blocked", "not_available", "binding":
+				result = "拒绝"
+			case "expired", "unreadable", "failed", "unavailable":
+				result = "失败"
+			case "unknown", "inference_unknown":
+				result = "待核对"
+			}
+		}
+		return writeOperation(ctx, tx, operation{Actor: actor, Action: label, Risk: risk, Target: target, Result: result})
 	}
 	if action == "rca_rejected" {
 		return writeOperation(ctx, tx, operation{Actor: actor, Action: "RCA 请求未完成", Result: "失败", Risk: risk, Target: target})

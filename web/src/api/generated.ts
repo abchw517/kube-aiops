@@ -1,5 +1,5 @@
 // Code generated from api/openapi.yaml by tools/openapi/contract.py. DO NOT EDIT.
-// Contract source SHA-256 groups: 1b56c13b 8b66e45c 9df76eb4 8470a379 04f9ac49 deac78b7 4c00d255 0c4c0c10
+// Contract source SHA-256 groups: fdf46b11 ee8ef280 d8ebd245 5d9275f9 32ffee9b fcd4745c 394e45e7 ef8a433e
 
 export interface JavaSessionTTLRule {
   "level": "global" | "environment" | "cluster" | "application" | "namespace" | "default";
@@ -762,11 +762,22 @@ export interface DeliveryAck {
   "acknowledged": boolean;
 }
 
+export interface BotDeliveryItem {
+  "id": string;
+  "trace": string;
+  "kind": string;
+  "state": string;
+  "attempts": number;
+  "received": number;
+}
+
 export interface IntegrationStatus {
   "tools": Record<string, number>;
   "channels": Record<string, number>;
   "runtimeEvidence": boolean;
   "botConfigured": boolean;
+  "smartBot"?: Record<string, number>;
+  "botDeliveries"?: Array<BotDeliveryItem>;
   "relay": "local" | "mysql" | "postgres";
   "incidentStorage": string;
 }
@@ -1487,6 +1498,11 @@ export interface GetIncidentOverviewParams {
   "to"?: string;
 }
 
+export interface RetryBotDeliveryParams {
+  "deliveryId": string;
+  "If-Match": string;
+}
+
 export interface ListDeliveriesParams {
   "page"?: number;
   "limit"?: number;
@@ -2093,6 +2109,13 @@ export class KubeAIOpsApiClient {
     const queryString = query.toString();
     if (queryString) path += `?${queryString}`;
     return this.request<IncidentOverview>(path);
+  }
+
+  async retryBotDelivery(params: RetryBotDeliveryParams): Promise<DeliveryAck> {
+    let path = `/api/v1/diagnostics/bot-deliveries/${encodeURIComponent(String(params["deliveryId"]))}/retry`;
+    const headers: Record<string, string> = {};
+    headers["If-Match"] = String(params["If-Match"]);
+    return this.request<DeliveryAck>(path, { method: "POST", headers });
   }
 
   async getIntegrationStatus(): Promise<IntegrationStatus> {

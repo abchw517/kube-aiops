@@ -415,6 +415,37 @@ paths:
           schema:
             type: string
             format: date-time
+  /api/v1/diagnostics/bot-deliveries/{deliveryId}/retry:
+    post:
+      tags: [Incidents]
+      operationId: retryBotDelivery
+      summary: Requeue a reconciled failed bot reply without rerunning analysis
+      security:
+        - PortalSession: []
+      parameters:
+        - {name: deliveryId, in: path, required: true, schema: {type: string}}
+        - {name: If-Match, in: header, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Retry queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryAck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Already reconciled or expired
+        '412':
+          description: Attempt changed
+        '428':
+          description: Attempt required
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/diagnostics/integration-status:
     get:
       tags: [Incidents]
@@ -5953,6 +5984,16 @@ components:
       required: [acknowledged]
       properties:
         acknowledged: {type: boolean}
+    BotDeliveryItem:
+      type: object
+      required: [id, trace, kind, state, attempts, received]
+      properties:
+        id: {type: string}
+        trace: {type: string}
+        kind: {type: string}
+        state: {type: string}
+        attempts: {type: integer}
+        received: {type: integer, format: int64}
     IntegrationStatus:
       type: object
       required: [tools, channels, runtimeEvidence, botConfigured, relay, incidentStorage]
@@ -5965,6 +6006,12 @@ components:
           additionalProperties: {type: integer}
         runtimeEvidence: {type: boolean}
         botConfigured: {type: boolean}
+        smartBot:
+          type: object
+          additionalProperties: {type: integer}
+        botDeliveries:
+          type: array
+          items: {$ref: '#/components/schemas/BotDeliveryItem'}
         relay: {type: string, enum: [local, mysql, postgres]}
         incidentStorage: {type: string}
     DeliveryEntry:

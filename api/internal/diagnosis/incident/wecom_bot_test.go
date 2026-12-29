@@ -79,6 +79,15 @@ func TestExternalAndWeCom(t *testing.T) {
 		return m.Content
 	}
 	send("1", "分析 alert", true)
+	if _, err := f.db.DB.Exec("CREATE TRIGGER fail_investigation BEFORE INSERT ON diagnostic_investigation BEGIN SELECT RAISE(ABORT,'fixture'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if msg := send("1", "分析 alert", false); !strings.Contains(msg, "无法处理") {
+		t.Fatal(msg)
+	}
+	if _, err := f.db.DB.Exec("DROP TRIGGER fail_investigation"); err != nil {
+		t.Fatal(err)
+	}
 	answer := send("1", "分析 alert", false)
 	if !strings.Contains(answer, "已受理") || send("1", "分析 alert", false) != "" {
 		t.Fatal(answer)

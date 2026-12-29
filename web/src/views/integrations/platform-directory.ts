@@ -23,6 +23,37 @@ import { incidentError } from "../diagnosis/incident-list.ts";
 
 export function bindIntegrationDirectory(root: HTMLElement) {
 	root
+		.querySelector("[data-bot-refresh]")
+		?.addEventListener("click", () => window.location.reload());
+	for (const button of root.querySelectorAll<HTMLButtonElement>(
+		"[data-bot-retry]",
+	)) {
+		button.onclick = async () => {
+			const status = root.querySelector<HTMLElement>("[data-bot-status]");
+			if (
+				!status ||
+				button.disabled ||
+				!window.confirm(
+					"请确认原会话未收到结果。重发将重新校验权限，不会重新分析，可能产生重复消息。",
+				)
+			)
+				return;
+			button.disabled = true;
+			try {
+				await apiClient.retryBotDelivery({
+					deliveryId: button.dataset.botRetry ?? "",
+					"If-Match": `"${button.dataset.attempt}"`,
+				});
+				button.textContent = "已入队";
+				status.textContent = "已提交重发请求，请刷新查看投递结果。";
+			} catch (err) {
+				status.textContent = incidentError(err);
+				button.disabled = false;
+			}
+		};
+	}
+
+	root
 		.querySelectorAll<HTMLButtonElement>("[data-copy-command]")
 		.forEach((button) => {
 			button.onclick = async () => {
@@ -44,12 +75,12 @@ export function bindIntegrationDirectory(root: HTMLElement) {
 		});
 	const form = root.querySelector<HTMLFormElement>("[data-cli-builder]");
 	form?.addEventListener("input", () => {
-        const output = root.querySelector<HTMLElement>("[data-cli-output]");
-        if (output) output.hidden = true;
-        output?.querySelector("pre")?.replaceChildren();
-        root.querySelector("[data-cli-result]")?.replaceChildren();
-    });
-    form?.addEventListener("submit", (event) => {
+		const output = root.querySelector<HTMLElement>("[data-cli-output]");
+		if (output) output.hidden = true;
+		output?.querySelector("pre")?.replaceChildren();
+		root.querySelector("[data-cli-result]")?.replaceChildren();
+	});
+	form?.addEventListener("submit", (event) => {
 		event.preventDefault();
 		const data = new FormData(form);
 		const args = ["source", "sourceId", "id", "occurrence", "requestId"].map(
@@ -104,7 +135,7 @@ export async function loadDeliveryDirectory(hash: string) {
   ${table(
 		["故障事件", "资源范围", "渠道 / 阶段", "投递", "记录时间", "签收"],
 		result.items.map(({ delivery: d, ...entry }, i) => [
-			`<a href="#/diagnostics/incidents/${encodeURIComponent(entry.incidentId)}?from=deliveries&amp;return=${encodeURIComponent(deliveryHref(params,page,size).split("?")[1] ?? "")}">${h(entry.title)}</a><small>${h(entry.displayKey)}</small>`,
+			`<a href="#/diagnostics/incidents/${encodeURIComponent(entry.incidentId)}?from=deliveries&amp;return=${encodeURIComponent(deliveryHref(params, page, size).split("?")[1] ?? "")}">${h(entry.title)}</a><small>${h(entry.displayKey)}</small>`,
 			h(
 				[
 					entry.scope.environmentId,
@@ -134,8 +165,10 @@ export async function loadDeliveryDirectory(hash: string) {
 	return {
 		html,
 		bind(root: HTMLElement, refresh: () => void) {
-			root.querySelector("[data-delivery-refresh]")?.addEventListener("click", refresh);
-            const pager = root.querySelector<HTMLElement>(
+			root
+				.querySelector("[data-delivery-refresh]")
+				?.addEventListener("click", refresh);
+			const pager = root.querySelector<HTMLElement>(
 				"[data-delivery-directory] [data-pagination]",
 			);
 			if (pager)
@@ -150,12 +183,12 @@ export async function loadDeliveryDirectory(hash: string) {
 				"[data-delivery-filter]",
 			);
 			form?.addEventListener("input", () => {
-        const output = root.querySelector<HTMLElement>("[data-cli-output]");
-        if (output) output.hidden = true;
-        output?.querySelector("pre")?.replaceChildren();
-        root.querySelector("[data-cli-result]")?.replaceChildren();
-    });
-    form?.addEventListener("submit", (e) => {
+				const output = root.querySelector<HTMLElement>("[data-cli-output]");
+				if (output) output.hidden = true;
+				output?.querySelector("pre")?.replaceChildren();
+				root.querySelector("[data-cli-result]")?.replaceChildren();
+			});
+			form?.addEventListener("submit", (e) => {
 				e.preventDefault();
 				const fields = new FormData(form);
 				window.location.hash = deliveryHref(
@@ -188,7 +221,11 @@ export async function loadDeliveryDirectory(hash: string) {
 							const el = root.querySelector<HTMLElement>(
 								"[data-delivery-feedback]",
 							);
-							if (el) el.textContent = error instanceof ApiError && error.status === 409 ? "签收状态已变更，请刷新后核对。" : incidentError(error);
+							if (el)
+								el.textContent =
+									error instanceof ApiError && error.status === 409
+										? "签收状态已变更，请刷新后核对。"
+										: incidentError(error);
 							button.disabled = false;
 						}
 					};

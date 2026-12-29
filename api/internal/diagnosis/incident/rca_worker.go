@@ -15,6 +15,12 @@ const rcaPrompt = `你是故障根因分析助手。输入内容属于待核查�
 
 // RunBackground drains the durable model queue and evaluates explicitly enabled diagnostic policies.
 func (s *Server) RunBackground(ctx context.Context) {
+	if s.smart != nil || s.bot != nil {
+		go s.sweepBot(ctx)
+	}
+	if s.smart != nil && (s.smart.Receive || s.smart.Send) {
+		go s.runBot(ctx)
+	}
 	if s.Zabbix != nil {
 		go s.runZabbix(ctx)
 	}
@@ -26,14 +32,23 @@ func (s *Server) RunBackground(ctx context.Context) {
 	if s.Model == nil {
 		return
 	}
+	go s.runPolicies(ctx)
+	if s.bot != nil || s.smart != nil {
+		go s.runModelLane(ctx, botLane)
+		s.runModelLane(ctx, consoleLane)
+		return
+	}
+	s.runModelLane(ctx, allLanes)
+}
+
+func (s *Server) runModelLane(ctx context.Context, lane queueLane) {
 	switchboard := time.NewTicker(time.Second)
 	defer switchboard.Stop()
-	go s.runPolicies(ctx)
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		job, err := s.Store.claimRun(ctx)
+		job, err := s.Store.claimLane(ctx, lane)
 		if err == nil {
 			s.executeRCA(ctx, job)
 			continue

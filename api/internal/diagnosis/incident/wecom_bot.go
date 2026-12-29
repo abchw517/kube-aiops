@@ -39,6 +39,7 @@ type wecomBot struct {
 	Encoding string       `json:"encodingAESKey"`
 	Users    []botBinding `json:"users"`
 	key      []byte
+	bindings map[string]botBinding
 	operator BotOperator
 }
 
@@ -54,12 +55,12 @@ func (s *Server) LoadWeComBot(path string, resolve BotOperator) error {
 	if err != nil || len(key) != 32 {
 		return invalidConfig
 	}
-	seen := map[string]bool{}
+	b.bindings = map[string]botBinding{}
 	for _, u := range b.Users {
-		if !validID(u.User) || !validID(u.Account) || !validID(u.Environment) || !validID(u.Business) || seen[u.User] {
+		if !validID(u.User) || !validID(u.Account) || !validID(u.Environment) || !validID(u.Business) || b.bindings[u.User].User != "" {
 			return invalidConfig
 		}
-		seen[u.User] = true
+		b.bindings[u.User] = u
 	}
 	b.key, b.operator = key, resolve
 	s.bot = &b
@@ -170,34 +171,40 @@ func (s *Server) handleBot(w http.ResponseWriter, r *http.Request) {
 	reply := "尚未绑定有效的运维账号，请联系管理员。"
 	ctx, cancel := context.WithTimeout(r.Context(), 3800*time.Millisecond)
 	defer cancel()
-	for _, u := range b.Users {
-		if u.User != msg.FromUserName {
-			continue
-		}
+	if u, ok := b.bindings[msg.FromUserName]; ok {
 		actor, e := b.operator(ctx, u.Account)
-		if e != nil {
-			break
-		}
-		key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{b.Corp, b.Agent, u.User, msg.MsgId}, "\x00"))))
-		_, _ = s.Store.db.ExecContext(ctx, "DELETE FROM diagnostic_bot_message WHERE received<?", now-900)
-		result, e := s.Store.db.ExecContext(ctx, "INSERT OR IGNORE INTO diagnostic_bot_message VALUES(?,?)", key, now)
-		if e != nil {
-			http.Error(w, "unavailable", 503)
-			return
-		}
-		if n, _ := result.RowsAffected(); n != 1 {
-			w.WriteHeader(200)
-			return
-		}
-		parts := strings.Fields(msg.Content)
-		reply = "发送「分析 告警ID」创建调查，或「进度 调查ID」查询当前结果。"
-		if len(parts) == 2 && validID(parts[1]) {
-			reply, e = s.BotQuery(ctx, actor, u.Environment, u.Business, parts[0], parts[1], key)
-			if e != nil {
-				reply = "无法处理。请核对账号权限、业务范围及活动告警 ID。"
+		if e == nil {
+			key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{b.Corp, b.Agent, u.User, msg.MsgId}, "\x00"))))
+			var seen bool
+			if err := s.Store.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM diagnostic_bot_message WHERE id=?)", key).Scan(&seen); err != nil {
+				http.Error(w, "unavailable", 503)
+				return
+			}
+			if seen {
+				w.WriteHeader(200)
+				return
+			}
+			parts := strings.Fields(msg.Content)
+			reply = "发送「分析 告警ID」创建调查，或「进度 调查ID」查询当前结果。"
+			if len(parts) == 2 && validID(parts[1]) {
+				reply, e = s.BotQuery(ctx, actor, u.Environment, u.Business, parts[0], parts[1], key)
+				if e != nil {
+					reply = "无法处理。请核对账号权限、业务范围及活动告警 ID。"
+				}
+			}
+			// Dedup only completed work. Concurrent attempts also share the transactional investigation key.
+			if e == nil {
+				result, err := s.Store.db.ExecContext(ctx, "INSERT OR IGNORE INTO diagnostic_bot_message VALUES(?,?)", key, now)
+				if err != nil {
+					http.Error(w, "unavailable", 503)
+					return
+				}
+				if n, _ := result.RowsAffected(); n == 0 {
+					w.WriteHeader(200)
+					return
+				}
 			}
 		}
-		break
 	}
 	plain, _ := xml.Marshal(botText{ToUserName: msg.FromUserName, FromUserName: b.Corp, CreateTime: now, MsgType: "text", Content: reply})
 	encrypted, e := b.encrypt(plain)
