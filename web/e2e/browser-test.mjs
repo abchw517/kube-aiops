@@ -162,8 +162,10 @@ try {
     await assertDOM(cdp, 'document.querySelector("[name=rcaTaskSeconds]").value==="150" && document.querySelector("[data-timeout-save]").disabled', "Discard did not restore the live policy");
     await cdp.send("Runtime.evaluate", {expression:`document.querySelector("[name=syncSeconds]").value="90";document.querySelector("[name=syncSeconds]").dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("[data-timeout-save]").click()`});
     await assertDOM(cdp, 'document.querySelector("[data-timeout-version]").textContent==="版本 v1" && document.querySelector("[data-timeout-save]").disabled', "Timeout policy did not save");
-    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-timeout-reload]").click()'});
-    await assertDOM(cdp, 'document.querySelector("[data-timeout-version]")?.textContent==="版本 v1" && document.querySelector("[name=syncSeconds]")?.value==="90" && document.querySelector("[data-timeout-save]").disabled', "Saved timeout policy did not read back");
+    // A reload first awaits the session lookup. The previous form can still match
+    // the saved values during that interval; require a freshly rendered form.
+    await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-timeout-form]").dataset.e2eBeforeReload="true";document.querySelector("[data-timeout-reload]").click()'});
+    await assertDOM(cdp, 'Boolean(document.querySelector("[data-timeout-form]:not([data-e2e-before-reload])")) && !document.querySelector("[data-service-panel=timeouts]").hidden && document.querySelector("[data-timeout-version]")?.textContent==="版本 v1" && document.querySelector("[name=syncSeconds]")?.value==="90" && document.querySelector("[data-timeout-save]").disabled && !document.querySelector("[data-timeout-default]").disabled', "Saved timeout policy did not read back");
     await cdp.send("Runtime.evaluate", {expression:'document.querySelector("[data-timeout-default]").click()'});
     await assertDOM(cdp, 'document.querySelector("[name=syncSeconds]").value==="45" && document.querySelector("[data-timeout-version]").textContent==="版本 v1" && !document.querySelector("[data-timeout-save]").disabled', "Restoring defaults must only change the draft");
     await cdp.send("Runtime.evaluate", {expression:`document.querySelector("[data-timeout-discard]").click();document.querySelector('[data-service-tab="bindings"]').click()`});
