@@ -386,7 +386,7 @@ P1，依赖 T04、T05、T07。更新平台动作目录和 Wiki 读入口，分�
 
 ## AI 服务管理
 
-**调查超时设置**　复用 holmes_workspace、现有 AI 管理员权限同源校验、operation_audit 事务。GET/POST /api/v1/admin/ai-services?action=timeout-policy 读取/保存版本及策略。共享 Chat/ChatRCA 与 Java 复用超时解析，RCA 认领及执行共用同一策略快照，动态 slotPool 控制并发。同步 HTTPRoute 后端 130s / 请求 135s，API 写响应预算至少 135s。内置模型网关的 42s 转发/18s 首包限制仍为独立限制。
+**调查超时设置**　复用 holmes_workspace、现有 AI 管理员权限同源校验、operation_audit 事务。GET/POST /api/v1/admin/ai-services?action=timeout-policy 读取/保存版本及策略。共享 Chat/ChatRCA 与 Java 复用超时解析，RCA 认领及执行共用同一策略快照，动态 slotPool 控制并发。同步 HTTPRoute 后端 130s / 请求 135s，API 写响应预算至少 135s。内置模型网关的 42s 转发/18s 首包限制仍为独立限制。 本轮仅调整 web/src/views/ai/timeout-policy.ts、独立 timeout-policy.css 和 AI 服务交互原型，保留接口、鉴权及审计；新增字段错误定位单测，以及模拟 API 浏览器回归（时间约束、恢复默认、放弃修改、保存与回读）。
 
 <a id="ai-gateway-101"></a>
 
