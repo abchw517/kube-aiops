@@ -1876,7 +1876,7 @@ async function assertRemainingDiagnosticPages(cdp) {
   await assertDOM(cdp, `location.hash.includes("rca?severity=P1") && !!document.querySelector("[data-rca-directory] [data-incident-rca]")`,
     "RCA list lost event filter");
   await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("[data-incident-rca]").click()' });
-  await assertText(cdp, text => text.includes("发起分析") && text.includes("运行记录"), "RCA page did not load");
+  await assertText(cdp, text => text.includes("诊断概览") && text.includes("运行记录"), "RCA page did not load");
   await cdp.send("Runtime.evaluate",{expression:`document.querySelector('[data-step="0"]').click();document.querySelector("[data-preview-tree]").click();document.querySelector("[data-rule-panel]").open=true`});
   await assertDOM(cdp,`document.querySelector("[data-tree-output] [data-hit=true]")?.textContent.includes("就绪检查") && !!document.querySelector("[data-editor] [data-test]")`,"P0 or editor missing");
   await cdp.send("Runtime.evaluate",{expression:`document.querySelector("[data-editor] [data-test]").click()`});
@@ -1888,9 +1888,12 @@ async function assertRemainingDiagnosticPages(cdp) {
     form.requestSubmit();
   })()` });
   await assertText(cdp, (text) => text.includes("探针失败需要核查容器状态") && text.includes("已核对发布记录"), "RCA result missing");
+  await assertDOM(cdp,`!document.querySelector('[data-pane="3"]').hidden && document.querySelector('[data-pane="1"]').hidden`,"RCA summary should be the primary view");
+  await cdp.send("Runtime.evaluate",{expression:`document.querySelector('[data-step="4"]').click()`});
   await assertText(cdp, text => text.includes("消费积压") && text.includes("不计入支持度"),"RCA context not shown");
+  await cdp.send("Runtime.evaluate",{expression:`document.querySelector('[data-step="1"]').click()`});
   await assertDOM(cdp, `document.querySelector("[data-rca-extensions]")?.textContent.includes("Kafka") &&
-    document.querySelector("[data-comparison]")?.textContent.includes("支持度 50")`, "RCA comparison or extension slots missing");
+    document.querySelector("[data-candidate]")?.innerText.includes("支持度 50")`, "RCA comparison or extension slots missing");
   await cdp.send("Runtime.evaluate", {expression: `(() => {
     const form = document.querySelector("[data-rca-review]");
     form.elements.reason.value = "已对照探针路径";
@@ -1905,7 +1908,7 @@ async function assertRemainingDiagnosticPages(cdp) {
     form.querySelector("[data-release-copy]").click();
     if (!form.elements.after.value.includes("未触发") || form.elements.outcome.value !== "unknown") return;
     for (const [k,v] of Object.entries({ticket:"CHG-12",actual:"已复核路径",rollback:"无",
-       startedAt:"2025-10-10T09:00",endedAt:"2025-10-10T09:30",outcome:"verified"})) form.elements[k].value = v;
+       startedAt:new Date(Date.now()-60000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),endedAt:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),outcome:"verified"})) form.elements[k].value = v;
     form.requestSubmit();
   })()`});
   await assertText(cdp, text => text.includes("人工验证通过") && text.includes("CHG-12") && text.includes("未触发"), "Receipt was not rendered");
@@ -2247,11 +2250,13 @@ async function assertRemainingDiagnosticPages(cdp) {
   }
 
   const hostClick=expression=>cdp.send("Runtime.evaluate",{expression});
-  await assertDOM(cdp,'document.querySelector("[data-host-choice]")?.selectedOptions[0].textContent.includes("WIN-01")',"Missing Zabbix host selector");
+  await assertDOM(cdp,'!!document.querySelector(".record-actions [data-alert-investigate]")',"Missing Zabbix row action");
   await hostClick('document.querySelector(".wf-entry").click()');
   await assertDOM(cdp, 'document.querySelector(".wf-intro")?.innerText.includes("P2") && !!document.querySelector("[data-host-choice]")',"Missing workflow entry");
-  await hostClick('document.querySelector(".overview-host [data-alert-investigate]").click()');
+  await assertDOM(cdp,`!!document.querySelector(".record-actions [data-alert-investigate]") && !document.querySelector(".recent-title [data-alert-investigate]")`,"One-click must stay in the actions column");
+  await hostClick('document.querySelector(".record-actions [data-alert-investigate]").click()');
   await assertDOM(cdp,'location.hash.includes("z-host/rca?run=z-run") && document.querySelector(".host-investigation")?.textContent.includes("#511")',"Host alarm did not reach RCA");
+  await assertDOM(cdp,`document.querySelector(".portal-sidebar").getBoundingClientRect().width>0 && document.querySelector(".wf-result").getBoundingClientRect().width>0`,"Global navigation or RCA summary not visible");
   await hostClick(`document.querySelector("[data-open-cases]").click(); document.querySelector('[data-step="0"]').click();document.querySelector("[data-preview-tree]").click()`);
   await assertDOM(cdp,`document.querySelector("[data-tree-output]")?.textContent.includes("内存压力") && document.querySelector("[data-host-cases]").textContent.includes("暂无匹配")`,"Host evidence or recall missing");
   await assertDOM(cdp,`!!document.querySelector('[data-branch][aria-pressed=true]') && !!document.querySelector('[data-branch-info]:not([hidden]) .wf-ref')`,"Selected branch lost its evidence");
@@ -2261,7 +2266,7 @@ async function assertRemainingDiagnosticPages(cdp) {
   await assertDOM(cdp,'!!document.querySelector("[data-rca-receipt]")',"Host review did not unlock receipt");
   await hostClick(`(() => {
     const f=document.querySelector("[data-rca-receipt]");
-    for(const [key,value] of Object.entries({ticket:"CHG-511",actual:"人工核对",before:"92%",after:"60%",rollback:"无",startedAt:"2025-10-10T09:00",endedAt:"2025-10-10T09:30",outcome:"verified"}))f.elements[key].value=value;
+    for(const [key,value] of Object.entries({ticket:"CHG-511",actual:"人工核对",before:"92%",after:"60%",rollback:"无",startedAt:new Date(Date.now()-60000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),endedAt:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),outcome:"verified"}))f.elements[key].value=value;
     f.requestSubmit();
   })()`);
   await assertText(cdp,text=>text.includes("已保存主机复盘") && text.includes("CHG-511"),"Host receipt not saved");

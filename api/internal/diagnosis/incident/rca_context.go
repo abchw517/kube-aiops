@@ -35,9 +35,12 @@ func (s *Server) SavedConclusion(ctx context.Context, p identity.Principal, id, 
 	if err = evidenceCurrent(ctx, tx, j); err != nil {
 		return i, RCARevision{}, err
 	}
-	revisions, err := runRevisions(ctx, tx, run)
+	revisions, err := recentRevisions(ctx, tx, run, 1)
 	if err != nil || len(revisions) == 0 {
 		return i, RCARevision{}, ErrNotFound
+	}
+	if c := revisions[0].Conclusion.Comparison; c != nil && !receiptInWindow(c.Receipt, i.FirstSeen) {
+		c.Receipt = nil
 	}
 	return i, revisions[0], nil
 }

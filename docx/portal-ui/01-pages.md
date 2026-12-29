@@ -8,7 +8,7 @@
 
 总览选择器展示级别、主机、标题和事件号。告警中心可按事件号检索。诊断助手可跳转到指定来源与告警。
 
-入口 `#/diagnostics?source=zabbix&workflow=1` 展示主机选择器和已有事件链接。进入 RCA 后，左侧导航与顶部标签同步，窄屏可横向切换。嵌入式调查保留原页面结构。
+诊断总览和左侧迭代路线都可进入调查。完整页面只保留诊断概览、证据与决策树、复核与处置、影响与质量、调查记录五个页签。桌面概览左侧展示判断与现场证据，右侧展示进度与关联调查。窄屏上下排列。嵌入式调查保留原页面结构。
 
 [PC-D113](design.md#zabbix-113) · [PC-R113](00-prd.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-T113](04-development-tasks.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 

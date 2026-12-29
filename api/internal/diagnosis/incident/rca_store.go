@@ -58,7 +58,10 @@ type queryRows interface {
 }
 
 func runRevisions(ctx context.Context, db queryRows, id string) ([]RCARevision, error) {
-	rows, err := db.QueryContext(ctx, "SELECT version,actor,at,conclusion FROM diagnostic_rca_revision WHERE run_id=? ORDER BY version DESC LIMIT 50", id)
+	return recentRevisions(ctx, db, id, 50)
+}
+func recentRevisions(ctx context.Context, db queryRows, id string, limit int) ([]RCARevision, error) {
+	rows, err := db.QueryContext(ctx, "SELECT version,actor,at,conclusion FROM diagnostic_rca_revision WHERE run_id=? ORDER BY version DESC LIMIT ?", id, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -239,14 +242,73 @@ func (s *Store) queueRun(ctx context.Context, i Incident, who taskActor, key, di
 	return j.RCATask, tx.Commit()
 }
 
+// A recovered lease must leave the same transactional timeline as a normal finish.
+func (s *Store) expireRuns(ctx context.Context, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `UPDATE diagnostic_rca_run SET state='timed_out',error_code='lease_expired',finished_at=?,version=version+1
+ WHERE id IN (SELECT id FROM diagnostic_rca_run WHERE state='running' AND lease_until<=? LIMIT 32) RETURNING incident_id,id`, now.UnixMilli(), now.UnixMilli())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var expired [][2]string
+	for rows.Next() {
+		var row [2]string
+		if err = rows.Scan(&row[0], &row[1]); err != nil {
+			return err
+		}
+		expired = append(expired, row)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, row := range expired {
+		if err = s.recordRun(ctx, tx, row[0], "system", "rca_expired", row[1]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// The first creator owns the workload class. Later subscriptions cannot move
+// console requests into the bot lane, nor can a manual retry inherit that lane.
+type queueLane uint8
+
+const (
+	allLanes queueLane = iota
+	consoleLane
+	botLane
+)
+
+func (lane queueLane) filter(run bool) string {
+	if lane == allLanes {
+		return ""
+	}
+	test := "incident_id IN (SELECT incident_id FROM diagnostic_bot_origin)"
+	if run {
+		test = "request_key LIKE 'investigation-%' AND " + test
+	}
+	if lane == consoleLane {
+		return " AND NOT (" + test + ")"
+	}
+	return " AND (" + test + ")"
+}
 func (s *Store) claimRun(ctx context.Context) (rcaJob, error) {
+	return s.claimLane(ctx, allLanes)
+}
+func (s *Store) claimLane(ctx context.Context, lane queueLane) (rcaJob, error) {
 	now := nowUTC()
-	if _, err := s.db.ExecContext(ctx, `UPDATE diagnostic_rca_run SET state='timed_out',error_code='lease_expired',finished_at=?,version=version+1
-		WHERE state='running' AND lease_until<=?`, now.UnixMilli(), now.UnixMilli()); err != nil {
-		return rcaJob{}, err
+	if lane != botLane {
+		if err := s.expireRuns(ctx, now); err != nil {
+			return rcaJob{}, err
+		}
 	}
 	return readJob(s.db.QueryRowContext(ctx, `UPDATE diagnostic_rca_run SET state='running',started_at=?,lease=?,lease_until=?,version=version+1
-		WHERE id=(SELECT id FROM diagnostic_rca_run WHERE state='queued' ORDER BY created_at,id LIMIT 1) AND state='queued'
+		WHERE id=(SELECT id FROM diagnostic_rca_run WHERE state='queued' `+lane.filter(true)+` ORDER BY created_at,id LIMIT 1) AND state='queued'
 		RETURNING `+rcaColumns, now.UnixMilli(), rand.Text(), now.Add(3*time.Minute).UnixMilli()))
 }
 

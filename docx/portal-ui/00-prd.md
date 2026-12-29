@@ -8,7 +8,7 @@
 
 优先展示当前范围未恢复的严重告警，由用户选择并发起分析。查询账号保留查看入口。
 
-从诊断控制台左侧的「迭代路线」进入，按 P0、P1、P2 切换。页面始终展示当前事件、主机、取证范围和调查阶段。无权限时不展示对应提交按钮。
+标题只用于查看内容。可调查的告警统一在操作列显示「一键分析」，按来源和权限提供详情、AI 调查与助手。最近诊断默认展示搜索和级别按钮，更多筛选提供来源与状态。未恢复主机选择器仅在 Zabbix 专项视图展示。
 
 [PC-D113](design.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-F113](02-features.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-T113](04-development-tasks.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 

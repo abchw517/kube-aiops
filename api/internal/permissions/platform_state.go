@@ -343,11 +343,12 @@ func (a *Admin) RecordOperation(ctx context.Context, actor, action, risk, target
 // RecordDiagnosticOperation stores an incident mutation atomically with its timeline.
 func RecordDiagnosticOperation(ctx context.Context, tx *sql.Tx, actor, action, target string) error {
 	label := map[string]string{
+		"bot_view": "查看企微机器人投递记录", "bot_event": "企微机器人消息", "bot_denied": "企微机器人请求拒绝",
 		"archive_imported": "导入历史诊断",
 		"created":          "创建故障", "updated": "更新故障", "correlated": "采集故障证据",
 		"merged": "归并故障", "merged_into": "接收归并故障", "split": "拆分故障", "split_created": "创建拆分故障",
 		"decision_published": "发布诊断决策树", "topology_changed": "维护故障拓扑", "rca_queued": "启动根因分析", "rca_completed": "完成根因分析",
-		"rca_canceled": "取消根因分析", "rca_reviewed": "评审候选根因", "rca_receipt": "记录处置结果", "rca_saved": "保存根因分析结论", "signal_received": "接收连接器信号",
+		"rca_expired": "RCA 租约超时", "rca_canceled": "取消根因分析", "rca_reviewed": "评审候选根因", "rca_receipt": "记录处置结果", "rca_saved": "保存根因分析结论", "signal_received": "接收连接器信号",
 		"datasource_saved": "维护诊断数据源", "datasource_deleted": "删除资产数据源",
 		"zabbix_source_saved": "维护 Zabbix 数据源", "zabbix_source_deleted": "删除 Zabbix 数据源",
 		"observability.delete": "删除观测数据源", "datasource_checked": "测试诊断数据源", "policy_saved": "维护诊断策略",
@@ -356,6 +357,23 @@ func RecordDiagnosticOperation(ctx context.Context, tx *sql.Tx, actor, action, t
 	switch action {
 	case "datasource_deleted", "zabbix_source_deleted", "observability.delete":
 		risk = "高"
+	}
+	if action == "bot_denied" || action == "bot_event" {
+		result := "成功"
+		for _, phase := range strings.Split(target, " · ") {
+			switch phase {
+			case "denied", "access_changed", "rate_limited", "binding_conflict", "blocked", "not_available", "binding":
+				result = "拒绝"
+			case "expired", "unreadable", "failed", "unavailable":
+				result = "失败"
+			case "unknown", "inference_unknown":
+				result = "待核对"
+			}
+		}
+		return writeOperation(ctx, tx, operation{Actor: actor, Action: label, Risk: risk, Target: target, Result: result})
+	}
+	if action == "rca_rejected" {
+		return writeOperation(ctx, tx, operation{Actor: actor, Action: "RCA 请求未完成", Result: "失败", Risk: risk, Target: target})
 	}
 	return writeOperation(ctx, tx, operation{Actor: actor, Action: label, Risk: risk, Target: target})
 }

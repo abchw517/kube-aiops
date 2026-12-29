@@ -337,9 +337,25 @@ const confirmD=(title,body,cb,action='确认')=>drawer(title,note(body,'warn'),a
 const hero=(ic,title,stat,desc,metrics,actions)=>`<div class="panel section service"><div class="brandline"><span class="stamp">${I(ic,28)}</span><div><div class="row"><h2>${title}</h2>${stat}</div><small>${desc}</small></div></div><div class="met">${metrics.map(([v,k,f])=>btn('<strong>'+v+'</strong><span class="sub">'+k+'</span>',f)).join('')}</div><div class="actions">${actions}</div></div>`
 function pager(n,p,sz,fn){return `<div class="lower row between"><span>共 ${n} 条</span><div class="pager row">${sel('perPage',[5,10,15,20].map(x=>[x,x+' 条 / 页']),sz,fn+'(1,+this.value)')}${ib('上一页','left',fn+'('+(p-1)+')','',p<=1)}<span>${p} / ${Math.max(1,Math.ceil(n/sz))}</span>${ib('下一页','right',fn+'('+(p+1)+')','',p*sz>=n)}</div></div>`}
 function go(i){closeD();view=i;if(location.hash!==routes[i]){try{history.replaceState(null,'',routes[i])}catch{}}if(innerWidth<=1080)document.body.classList.remove('fold');render();scrollTo(0,0)}
+function wecomLab(){
+ if(!admin){toast('仅管理员可查看投递记录');return}
+ drawer('企微机器人 · 试点演练',note('合成数据 · 仅在浏览器中预览。长连接已认证，最近收件 1 条。')+
+ '<p>引用告警并 @ 机器人</p><select id="wcSample" aria-label="合成告警"><option value="log">数据库连接超时 · password=******</option><option value="zbx">Zabbix 事件 #237</option><option value="many">多条同名告警</option></select>'+
+ '<p><label><input id="wcRoom" type="checkbox"> 已核验全群可见范围，授权未过期</label></p><div class="section" id="wcAnswer" role="status"></div>'+
+ '<h3>最近回传</h3><p>追踪号 62ac31b4 · 最终回复 · <strong id="wcDelivery">回执未知</strong></p>'+
+ '<p><label><input id="wcCheck" type="checkbox"> 已核对原会话未收到回复</label></p>'+
+ '<button type="button" id="wcRetry" disabled>仅重发结果</button><p role="status" id="wcAudit">已调用模型 1 次 · 投递尝试 1 次</p>');
+ function preview(){
+  $('wcAnswer').textContent=!$('wcRoom').checked?'当前群仅接收通用提示，请由发起人通过已授权的私聊提交脱敏告警。':
+   {log:'文本初判 · 尚无现场证据。连接池可能出现等待，请核对活跃连接和等待时长。',zbx:'已复用调查 · 正在核对证据。完成后回传当前修订。',many:'无法唯一定位，请补充来源和告警编号。'}[$('wcSample').value];
+ }
+ $('wcRoom').onchange=$('wcSample').onchange=preview;preview();
+ $('wcCheck').onchange=()=>{$('wcRetry').disabled=!$('wcCheck').checked};
+ $('wcRetry').onclick=()=>{if(!$('wcCheck').checked)return;preview();$('wcDelivery').textContent='企微已受理';$('wcCheck').disabled=$('wcRetry').disabled=true;$('wcAudit').textContent='已复核权限 · 已调用模型 1 次 · 投递尝试 2 次';log('模拟重发企微结果','62ac31b4')};
+}
 function sideNav(){
 let nav=(i,k,t,c=0)=>btn(t+(c?'<span class="badgeNum">'+c+'</span>':''),'go('+i+')',k,'nav '+((i==1?view<4:view==i)?'sel':''))
-el('side',`<div class="sidehead row between"><h2>AI 服务</h2>${ib('收起导航','side','fold()')}</div><div class="group">服务管理</div>${nav(1,'cube','AI 服务配置')}${nav(4,'link',names[4])}${nav(5,'server',names[5])}<div class="separator"></div><div class="group">能力管理</div>${nav(6,'spark',names[6],skills.filter(x=>!x.status).length)}<div class="foot">${btn('操作记录','historyD()','clock','nav')}${btn('原型说明','help()','book','nav')}${btn('重置演示','resetDemo()','refresh','nav')}</div>`)
+el('side',`<div class="sidehead row between"><h2>AI 服务</h2>${ib('收起导航','side','fold()')}</div><div class="group">服务管理</div>${nav(1,'cube','AI 服务配置')}${nav(4,'link',names[4])}${nav(5,'server',names[5])}<div class="separator"></div><div class="group">能力管理</div>${nav(6,'spark',names[6],skills.filter(x=>!x.status).length)}${btn('企微机器人','wecomLab()','link','nav')}<div class="foot">${btn('操作记录','historyD()','clock','nav')}${btn('原型说明','help()','book','nav')}${btn('重置演示','resetDemo()','refresh','nav')}</div>`)
 }
 function render(){
 shell();$('pop').hidden=true

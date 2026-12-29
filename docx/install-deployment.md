@@ -1278,7 +1278,39 @@ MCP 客户端完成初始化后，可向 `/api/v1/mcp` 调用同一工具。它�
 {"corpId":"ww-example","agentId":"100001","token":"REPLACE_FROM_SECRET","encodingAESKey":"","users":[{"userId":"user1","accountId":"operator-id","environmentId":"prod","businessId":"orders"}]}
 ```
 
-在企微后台配置平台的 HTTPS `/api/v1/webhooks/wecom`。反向代理保留 GET 验证与 POST 密文 XML、原签名参数，避免记录回调正文和查询串。校验企业、应用、签名、时间和消息 ID，应用时钟须同步。当前仅支持已绑定账号私聊，输入「分析 告警ID」后，使用「进度 调查ID」获取状态、可用的候选原因、支持度和验证建议。只匹配前 20 条可见活动告警中的唯一 ID。重名或缺失时改用 CLI 或控制台。群聊 @、自由日志调查与异步主动推送仍待接入。
+在企微后台配置平台的 HTTPS `/api/v1/webhooks/wecom`。反向代理保留 GET 验证与 POST 密文 XML、原签名参数，避免记录回调正文和查询串。校验企业、应用、签名、时间和消息 ID，应用时钟须同步。当前仅支持已绑定账号私聊，输入「分析 告警ID」后，使用「进度 调查ID」获取状态、可用的候选原因、支持度和验证建议。按来源、授权范围和活动状态精确匹配。重复 ID 需补充来源和数据源。自建应用的 XML 回调、智能机器人长连接与固定群通知各用独立凭据。
+
+### 企业微信智能机器人长连接试点
+
+先在企微侧确认机器人可使用人员、试点群、长连接和主动回复能力。若客户端直接提示“不在可使用范围”，先核对企微授权和实际收件状态。未收到回调时平台无法受理消息。仅为一个 API 实例挂载只读 Secret，允许其访问 `wss://openws.work.weixin.qq.com`。保持 API 的 SQLite 数据卷持久化。当前单实例拥有连接，禁止两个进程争用同一机器人。
+
+在 API 容器中设置 `DIAGNOSTIC_WECOM_AIBOT_FILE=/run/secrets/aiops/wecom-aibot.json`。文件格式如下。示例占位符无法直接启动，需要填写实际值。`storageKey` 使用独立生成的 32 字节随机值，经标准 Base64 编码，可用 `openssl rand -base64 32` 在受控终端生成。不要提交密钥、聊天内容或真实账号到代码库。
+
+```json
+{
+  "botId": "replace-bot-id",
+  "secret": "<企微智能机器人密钥>",
+  "storageKey": "<32 字节密钥的 Base64 值>",
+  "receive": false,
+  "send": false,
+  "users": [
+    {"userId":"user1","accountId":"operator-id","environmentId":"prod","businessId":"orders"}
+  ],
+  "rooms": [
+    {"chatId":"replace-chat-id","environmentId":"prod","businessId":"orders"}
+  ],
+  "textScopes": [
+    {"environmentId":"prod","businessId":"orders","clusterId":"prod-east","namespace":"orders"}
+  ]
+}
+```
+
+1. 每个 userId 只能映射一个活动的非管理员平台账号及一组环境、业务。校验账号的告警来源、诊断创建和读取、取证、关联、RCA 运行及读取权限，并确认业务启用调查。群也须绑定相同范围。按需删除 rooms 或 textScopes 数组的内容。文本初判每个环境和业务只能指定一个已有集群和命名空间，使用该范围的 Holmes 事件分析绑定。
+2. 默认群内只回通用提示。仅当管理员已核验群内所有成员可看该业务摘要时，才在对应群对象上添加 `summaryUntil`，值为带时区的 RFC3339 到期时间。成员变动须立即撤销授权并重启。系统未实时同步群成员。控制台详情始终需要登录。
+3. 在试点范围打开 receive、send 并重启 API。进入 **AI 服务 → 企微机器人** 查看认证、收件、排队、投递与操作审计。已加载配置、已连接、企微已受理和用户已读是不同状态。仅开启 receive 仍会发起调查及模型调用。仅开启 send 可投递尚有效的待发结果。
+4. 使用合成告警验证。私聊发送 `分析 zabbix:src:237` 或引用一条含 `Zabbix 事件 #237` 的文本并 @ 机器人，使用 `进度 调查ID` 查询。无唯一告警时按提示补来源。独立日志如 `GetConnectionTimeoutException` 仅提取预设症状，未配置合规范围时无 AI 初判。正文和引用分别限制 4096 字节，图片和附件不做识别。禁止在聊天中执行生产操作。
+5. 消息进入 SQLite 后由有租约的工作进程处理。每分钟按用户、会话、业务、机器人分别限制为 10、40、80、120 条。触发限制或绑定不匹配时检查审计。明确的忙碌或配额错误最多自动尝试 3 次。未获确认须先核对原会话，管理员可在收件后 30 分钟内仅重发最终回复，累计不超过 5 次。重发再次校验权限与最新修订。
+6. 关闭两个开关并重启可暂停长连接。更换存储密钥前先停止收件并排空任务，否则旧载荷将无法解密。启用任一企微入口时每分钟清理，智能机器人加密载荷 30 分钟后失效，收发件记录保留约 24 小时，操作审计另按平台策略保留。回退前备份 SQLite 和 Secret，保留现有调查，移除新环境变量并恢复旧 API 与 Web 版本。
 
 ### 通知路由与费用控制
 

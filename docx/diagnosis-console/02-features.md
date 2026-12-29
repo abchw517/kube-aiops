@@ -10,6 +10,8 @@
 
 补采后回到证据选择，保留人工观察和比较选项。按当前时间过滤已恢复、未来和超过 30 分钟的读数。磁盘延迟与空间不足采用不同核查建议。历史复盘仅用于对照。
 
+失败且持有新鲜指标时可重试。过期、已恢复、已关闭、已合并和未授权状态不提供主机快捷重试。快捷入口仍走原 RCA 表单、证据校验和后端权限。回填继续由人工完成。
+
 [DC-D113](design.md#zabbix-113) · [DC-R113](00-prd.md#zabbix-113) · [DC-P113](01-pages.md#zabbix-113) · [DC-US113](03-user-stories.md#zabbix-113) · [DC-T113](04-development-tasks.md#zabbix-113) · [DC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 
 <a id="roadmap-112"></a>
@@ -314,3 +316,7 @@ GET /api/v1/diagnostics/java/operations 增加 page、limit 参数。传入任�
 GET /api/v1/diagnostics/incidents 支持 page 与 limit；view=topology 需编号分页且逐范围验证拓扑读权。旧 continue 保留兼容，二者不可混用。
 
 `origin` 匹配事件的建单来源，`source` 匹配关联信号。历史 `source=manual` 链接仍按人工建单处理。页码模式的 `counts` 与 `pagination.total` 只计入授权结果。
+
+## 一键调查与根因分析复核 · c607537 评审整改
+
+同一页面只合并正在执行的决策树读取。重新渲染任务时失效，历史列表不反序列化整份证据。临时错误按 1.5、3、6 秒退避，耗尽后提供人工刷新，权限错误停止轮询。后台租约过期与系统审计同事务提交，迟到结果不得覆盖终态。

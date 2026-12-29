@@ -8,7 +8,7 @@
 
 事件 RCA 的迭代路线增加切换 Zabbix 告警和召回验证。主机回填提示核对监控项前后变化，隐藏工作负载发布检查。
 
-P0 选择分支联动证据详情。P1 切换候选联动评审选项，过期候选无法直接采纳。P2 按当前事件请求采纳、验证、失败和回退统计。
+状态与下一步根据任务进度、证据时效和操作权限生成。没有分支快照时不展示空树。P0 对照证据，P1 对照候选与评审表单，P2 查看影响与质量。调查记录包含召回、规则、时间线和运行历史。
 
 [PC-D113](design.md#zabbix-113) · [PC-R113](00-prd.md#zabbix-113) · [PC-P113](01-pages.md#zabbix-113) · [PC-US113](03-user-stories.md#zabbix-113) · [PC-T113](04-development-tasks.md#zabbix-113) · [PC-UT113](05-unit-test-cases.md#zabbix-113) · [Zabbix 调查演练](../portal-ui/aiops-workspace.html#zabbix)
 

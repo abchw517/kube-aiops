@@ -351,14 +351,17 @@ func TestIncidentNumberedPagination(t *testing.T) {
 	}
 }
 
-func TestIntegrationStatusRedactsConfiguration(t *testing.T) {
-	f := newFixture(t)
+func (f fixture) enablePlatformAdmin() {
 	f.server.Authenticate = func(_ context.Context, r *http.Request) (identity.Principal, error) {
 		if r.Header.Get("X-Fixture-Account") == "admin" {
 			return identity.Principal{Subject: "admin", Provider: permissions.AdminProvider}, nil
 		}
 		return identity.Principal{Subject: "reader", Provider: "local"}, nil
 	}
+}
+func TestIntegrationStatusRedactsConfiguration(t *testing.T) {
+	f := newFixture(t)
+	f.enablePlatformAdmin()
 	scope := Scope{EnvironmentID: "hidden-environment", BusinessID: "hidden-business", ClusterID: "hidden-cluster", Namespace: "hidden-ns"}
 	f.server.bridges = []contextBridge{{Kind: "database", Scope: scope, Bearer: "secret-fixture", Endpoint: "https://internal.example.invalid"}}
 	f.server.Store.wecom = map[Scope]wecomRoute{scope: {Scope: scope, Endpoint: "secret-webhook"}}

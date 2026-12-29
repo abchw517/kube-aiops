@@ -3,6 +3,7 @@ package incident
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -99,8 +100,15 @@ func (s *Server) RCAAccess(ctx context.Context, p identity.Principal, i Incident
 	if caps["run"] {
 		caps["run"] = s.Model != nil && (s.ModelAvailable == nil || s.ModelAvailable(i))
 	}
+	if i.ZabbixSourceID() != "" && (caps["run"] || caps["review"]) {
+		if _, err := s.currentHostAlert(ctx, p, i); err != nil {
+			caps["hostUnavailable"] = true
+			caps["run"] = false
+		}
+	}
 	caps["compare"] = caps["run"] && s.CompareModel != nil && i.Status != Closed && i.MergedInto == ""
 	caps["review"] = caps["read"] && caps["review"]
+	caps["confirm"] = caps["review"] && !caps["hostUnavailable"] && i.MergedInto == "" && i.Status != Closed
 	caps["record"] = caps["review"] && caps["record"]
 	return caps
 }
@@ -119,7 +127,7 @@ func (s *Server) listRCA(w http.ResponseWriter, r *http.Request, p identity.Prin
 	if limit > 50 {
 		limit = 50
 	}
-	query := "SELECT " + rcaColumns + " FROM diagnostic_rca_run WHERE incident_id=?"
+	query := `SELECT id,incident_id,json_extract(CAST(actor AS TEXT),'$.subject'),state,version,created_at,started_at,finished_at,error_code,policy_id,policy_version,EXISTS(SELECT 1 FROM diagnostic_rca_comparison WHERE run_id=diagnostic_rca_run.id) FROM diagnostic_rca_run WHERE incident_id=?`
 	args := []any{i.ID}
 	if after.ID != "" {
 		query += " AND (created_at,id)<(?,?)"
@@ -132,7 +140,10 @@ func (s *Server) listRCA(w http.ResponseWriter, r *http.Request, p identity.Prin
 	defer rows.Close()
 	page := Page[RCATask]{Items: []RCATask{}}
 	for rows.Next() {
-		j, err := readJob(rows)
+		var j RCATask
+		var created int64
+		var started, finished sql.NullInt64
+		err := rows.Scan(&j.ID, &j.IncidentID, &j.Actor, &j.State, &j.Version, &created, &started, &finished, &j.ErrorCode, &j.PolicyID, &j.PolicyVersion, &j.Compare)
 		if err != nil {
 			return err
 		}
@@ -141,10 +152,10 @@ func (s *Server) listRCA(w http.ResponseWriter, r *http.Request, p identity.Prin
 			page.Pagination.Continue = encodeCursor(cursor{ID: last.ID, Time: last.CreatedAt.UnixMilli(), From: key})
 			break
 		}
-		// The task detail rechecks references before returning any evidence or observation.
-		j.Observation = ""
-		j.Evidence = nil
-		page.Items = append(page.Items, j.RCATask)
+		j.CreatedAt = time.UnixMilli(created).UTC()
+		j.StartedAt, j.FinishedAt = nullableTime(started), nullableTime(finished)
+		j.Revisions = []RCARevision{}
+		page.Items = append(page.Items, j)
 	}
 	if err = rows.Err(); err != nil {
 		return err
@@ -178,6 +189,9 @@ func (s *Server) getRCA(w http.ResponseWriter, r *http.Request, p identity.Princ
 	defer tx.Rollback()
 	j, err = readRun(ctx, tx, j.IncidentID, j.ID)
 	if err != nil {
+		return err
+	}
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM diagnostic_rca_comparison WHERE run_id=?)", j.ID).Scan(&j.Compare); err != nil {
 		return err
 	}
 	switch err := evidenceCurrent(ctx, tx, j); {

@@ -155,3 +155,37 @@
 .recent-workspace .filters { padding:0; }
 .recent-workspace [data-rca-options] > summary { font-weight:650; }
 .recent-workspace [data-rca-options] > form { margin-top:8px; }
+
+/* Keep the source index and action position stable across filters and pages. */
+.overview-records.recent-workspace { container-type:inline-size; }
+.overview-records .recent-list .filters { display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px }
+.overview-records .filters input[type=search] { flex:1 1 240px }
+.overview-records .filters #recent-extra:not([hidden]) { display:flex;gap:10px;flex:1 0 100%;flex-wrap:wrap }
+.overview-records #recent-extra select { width:min(180px,100%) }
+.recent-levels { display:flex;gap:2px;background:var(--surface-soft);border:1px solid var(--line);border-radius:var(--section-radius);padding:2px }
+.recent-levels button { min-height:28px;font-size:13px;border:1px solid transparent;border-radius:var(--control-radius);padding:0 14px;background:transparent }
+.recent-levels button:hover,.recent-workspace .recent-levels button[aria-pressed=true] { background:var(--surface);color:var(--accent);border-color:var(--accent-line) }
+.overview-records .recent-list :is(.record,.table-head) { grid-template-columns:minmax(0,1.8fr) minmax(118px,.6fr) minmax(0,1fr) 98px 105px 258px;gap:12px;padding-inline:12px }
+.overview-records .recent-list .table-head { padding-block:10px }
+.overview-records .recent-list .record { min-height:64px;padding-block:10px }
+.overview-records .recent-list .record-actions { flex-wrap:nowrap;gap:6px;white-space:nowrap }
+.overview-records .record .record-actions .btn { font-size:13px;min-height:32px }
+.overview-records .record .record-actions > :first-child { background:var(--accent-soft);color:var(--accent-hover);font-size:13px;min-height:32px;padding:4px 10px;min-width:86px;border:1px solid var(--accent-line);font-weight:600;border-radius:var(--control-radius);justify-content:center }
+.overview-records .record .record-actions > :first-child:hover:enabled { background:var(--accent);border-color:var(--accent);color:white }
+.overview-records .record .record-actions .record-agent { color:var(--muted) }
+.overview-records .recent-list .problem { font-size:14px;line-height:1.55 }
+.overview-records .record .pill { font-size:12px }
+.unified-overview[aria-busy=true] [data-alert-investigate] { cursor:wait;opacity:.65 }
+@container (max-width:1080px) {
+ .overview-records .recent-list :is(.table-head,.record) { grid-template-columns:minmax(0,1.5fr) 114px minmax(0,1fr) 90px 88px 248px;gap:7px;padding-inline:6px }
+ .overview-records .recent-list .record-actions { gap:3px }
+}
+@container (max-width:900px) {
+ .overview-records .recent-list .table-head { display:none }
+ .overview-records .recent-list .record { grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding-block:14px }
+ .overview-records .record :is(.recent-title,.recent-target,.chips) { grid-column:1/-1 }
+ .overview-records .record .time { text-align:right }
+ .overview-records .record .time small { display:inline;margin-left:5px }
+ .overview-records .record .record-actions { grid-column:1/-1;flex-wrap:wrap;gap:6px }
+ .overview-records .filters input[type=search] { flex-basis:100% }
+}

@@ -3,6 +3,7 @@ package incident
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ const base = "/api/v1/diagnostics"
 type Server struct {
 	relay                *relay
 	bot                  *wecomBot
+	smart                *smartBot
 	RuntimeEvidence      func(context.Context, identity.Principal, Incident, time.Time) []ContextFact
 	MCPContext           func(context.Context, Incident, string, string, map[string]any) ([]byte, error)
 	InvestigationEnabled func(Scope) bool
@@ -81,6 +83,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	s.registerPolicy(mux)
 	mux.HandleFunc("GET /api/v1/diagnostics/overview", s.protect(s.overview))
 	mux.HandleFunc("GET /api/v1/diagnostics/deliveries", s.protect(s.deliveryDirectory))
+	mux.HandleFunc("POST /api/v1/diagnostics/bot-deliveries/{deliveryId}/retry", s.protect(s.retryBotDelivery))
 	mux.HandleFunc("GET /api/v1/diagnostics/integration-status", s.protect(s.integrationStatus))
 	mux.HandleFunc("GET /api/v1/diagnostics/incidents", s.protect(s.list))
 	mux.HandleFunc("POST /api/v1/diagnostics/incidents", s.protect(s.create))
@@ -111,6 +114,30 @@ func (s *Server) protect(handle operation) http.HandlerFunc {
 			}
 		}
 		if err := handle(w, r, p); err != nil {
+			botRetry := strings.Contains(r.Pattern, "/bot-deliveries/")
+			if r.Method != http.MethodGet && (strings.Contains(r.Pattern, "/rca-runs") || botRetry) && s.Store.audit != nil {
+				reason := "failed"
+				switch {
+				case errors.Is(err, ErrForbidden), errors.Is(err, ErrNotFound):
+					reason = "denied"
+				case errors.Is(err, ErrVersion), errors.Is(err, ErrConflict):
+					reason = "conflict"
+				}
+				target := r.Pattern + " · " + reason
+				for _, key := range []string{"id", "runId"} {
+					if v := r.PathValue(key); validID(v) && len(v) <= 40 {
+						target += " · " + v
+					}
+				}
+				action := "rca_rejected"
+				if botRetry {
+					action = "bot_denied"
+					target += " · retry=" + botHash(r.PathValue("deliveryId"))[:12] + " · denied"
+				}
+				if e := s.Store.auditAttempt(r.Context(), p.Subject, action, target); e != nil {
+					slog.Warn("diagnostic rejection audit unavailable")
+				}
+			}
 			writeFailure(w, err)
 		}
 	}

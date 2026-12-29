@@ -95,6 +95,11 @@ func TestComparisonWorkflow(t *testing.T) {
 		t.Fatal("unknown became verified")
 	}
 	a.Receipt.Outcome = "verified"
+	a.Receipt.EndedAt = now.Add(-365 * 24 * time.Hour)
+	start := a.Receipt.StartedAt
+	a.Receipt.StartedAt = a.Receipt.EndedAt.Add(-time.Minute)
+	edit(5, a, 400)
+	a.Receipt.StartedAt = start
 	a.Receipt.EndedAt = now.Add(time.Hour)
 	edit(5, a, 400)
 	a.Receipt.EndedAt = now

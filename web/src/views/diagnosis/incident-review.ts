@@ -1,3 +1,4 @@
+import {fresh as withinWindow} from "./rca-actions.ts";
 import {decisionView} from "./incident-decision.ts";
 import { releasePanel } from "./release-check.ts";
 import type { EvidenceExtension, RCAComparison, RCAReceipt, RCATask, RCAWorkflowInput } from "../../api/generated.ts";
@@ -15,24 +16,29 @@ export function integrationSlots(slots: EvidenceExtension[] = []): string {
 const outcomes = { verified: "人工验证通过", unknown: "待验证", failed: "验证失败", rolled_back: "已回退" };
 const decisions = { confirm: "已确认", return: "已退回补证", inconclusive: "未确认根因" };
 
-function reviewForm(x: RCAComparison, job: RCATask): string {
+function reviewForm(x: RCAComparison, job: RCATask, inBoard: boolean,confirm=true): string {
   const now = Date.now();
-  const fresh = x.candidates.filter(c => [...c.support,...c.against].every(id => {
-    const at = Date.parse(job.evidence.find(e => e.id === id)?.observedAt ?? "");
-    return at <= now && now-at <= 1800000;
+  const fresh = !confirm ? [] : x.candidates.filter(c => [...c.support,...c.against].every(id => {
+    const e=job.evidence.find(e=>e.id===id);
+    return !!e && e.state!=="resolved" && withinWindow(e.observedAt,now);
   }));
   const options = fresh.map((c) => `<option value="${h(c.id)}">${h(c.id)} · ${h(c.title)}</option>`).join("");
   return `<form data-rca-review>
     ${fresh.length<x.candidates.length?"<p>已移除证据过期或不可用的采纳选项，请补采后重新分析。</p>":""}
-    <div class="incident-form-grid">
+    ${inBoard ? `<fieldset class="wf-choices"><legend>评审决定</legend>
+      ${options ? '<label><input type="radio" name="decision" value="confirm" checked>确认候选</label>' : ""}
+      <label><input type="radio" name="decision" value="return" ${options ? "" : "checked"}>退回补证</label>
+      <label><input type="radio" name="decision" value="inconclusive">无结论</label>
+    </fieldset>
+    ${options ? `<label data-confirm-only>采纳方案<select name="candidateId" ${x.candidates.length===1?"hidden":""}>${options}</select>${x.candidates.length===1 ? `<strong>${h(fresh[0]?.title)}</strong>` : ""}</label>` : ""}` : `<div class="incident-form-grid">
       <label>评审决定<select name="decision">
         ${options ? '<option value="confirm">确认候选</option>' : ""}
         <option value="return">退回补证</option><option value="inconclusive">无结论</option></select></label>
       ${options ? `<label data-confirm-only>采纳方案<select name="candidateId">${options}</select></label>` : ""}
-    </div>
+    </div>`}
     ${options ? '<label data-confirm-only>修订判断（选填）<textarea name="judgment" rows="2" maxlength="530" placeholder="留空使用候选标题"></textarea></label>' : ""}
     <label>评审依据<textarea required name="reason" rows="3" maxlength="530" placeholder="说明采纳理由、反证或待补充的证据"></textarea></label>
-    <p data-form-status role="status">确认只保存判断，不会执行变更。</p>
+    <p data-form-status role="status">提交仅保存评审，不执行生产变更。</p>
     <button class="button primary" type="submit">提交评审</button></form>`;
 }
 
@@ -55,7 +61,7 @@ function receiptForm(previous?: RCAReceipt, host = false): string {
   </form>`;
 }
 
-export function comparisonMarkup(x: RCAComparison, job: RCATask, caps: Record<string,boolean>, link: (id: string)=>string, embedded: boolean, stale: boolean): string {
+export function comparisonMarkup(x: RCAComparison, job: RCATask, caps: Record<string,boolean>, link: (id: string)=>string, embedded: boolean, stale: boolean, inBoard = false): string {
   const { review, receipt } = x;
   const refs = (ids: string[]) => ids.map(id => {
     const e = job.evidence.find(item => item.id === id);
@@ -74,16 +80,17 @@ export function comparisonMarkup(x: RCAComparison, job: RCATask, caps: Record<st
   const needReceipt = review?.decision === "confirm" && (!receipt || receipt.outcome === "unknown");
   return `<section class="rca-review" data-comparison>
     ${x.decision && (embedded || stale) ? decisionView(x.decision,job.evidence,link,embedded) : ""}
-    <h3>候选根因 · ${x.candidates.length} 项</h3>
+    ${inBoard ? "" : `    <h3>候选根因 · ${x.candidates.length} 项</h3>
     <p>${h(x.rule)} · 按本次证据快照排序。支持度不代表发生概率。当前仅采用间接机制依据，最高 80 分。${x.rejected ? `已排除 ${x.rejected} 项不合格候选。` : ""}</p>
     ${cards || "<p>当前证据不足。请补采同一资源的现场证据，再发起分析。</p>"}
+`}
     <h3>人工评审与处置</h3>
     ${review ? `<p>${decisions[review.decision]} · ${h(review.actor)} · ${formatTimestamp(review.at)}</p><p>${h(review.reason)}</p>` : ""}
     ${receipt ? `<p>${outcomes[receipt.outcome]} · ${h(receipt.ticket)} · ${h(job.revisions[0]?.actor)}</p>
       <p>${formatTimestamp(receipt.startedAt)} 至 ${formatTimestamp(receipt.endedAt)}</p>
       <p>${h(receipt.actual)}</p><p>指标变化　${h(receipt.before)} → ${h(receipt.after)}</p><p>回退情况　${h(receipt.rollback)}</p>` : ""}
     ${stale ? "<p>历史版本、已变更或已关闭事件的记录只读。</p>" :
-      !review ? (caps.review ? reviewForm(x,job) : "<p>当前账号仅可查看候选。</p>") :
+      !review ? (caps.review ? reviewForm(x,job,inBoard,caps.confirm!==false) : "<p>当前账号仅可查看候选。</p>") :
       needReceipt ? (caps.record ? receiptForm(receipt,job.evidence.some(e=>e.source==="zabbix")) : "<p>回填需要评审和故障更新权限。</p>") :
       receipt?.outcome === "verified" && job.evidence.some(e=>e.source==="zabbix") ? "<p>已保存主机复盘，后续同主机同标题告警可召回验证。</p>" :
       receipt?.outcome === "verified" ? "<p>可在完整 RCA 页面通过相关知识创建复盘草稿。</p>" :

@@ -39,6 +39,7 @@ type RCARevision struct {
 }
 
 type RCATask struct {
+	Compare       bool          `json:"compare"`
 	ContextFacts  []ContextFact `json:"contextFacts,omitempty"`
 	ID            string        `json:"id"`
 	IncidentID    string        `json:"incidentId"`

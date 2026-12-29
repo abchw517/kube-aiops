@@ -59,6 +59,7 @@ export function bindDecisionEditor(
 	client: KubeAIOpsApiClient,
 	ev: IncidentEvidence[],
 	link: (id: string) => string,
+	tree?: { get: () => Promise<DecisionCatalog>; invalidate: () => void },
 ) {
 	const panel = root.querySelector<HTMLDetailsElement>("[data-rule-panel]");
 	const body = panel?.querySelector<HTMLElement>("[data-editor]");
@@ -142,6 +143,7 @@ export function bindDecisionEditor(
 							body: { rules, reason },
 						});
 						if (!body.isConnected) return;
+						tree?.invalidate();
 						start?.dispatchEvent(new Event("change"));
 						show({
 							...data,
@@ -214,7 +216,7 @@ export function bindDecisionEditor(
 		loaded = true;
 		body.textContent = "正在读取范围内规则…";
 		try {
-			show(await client.getDecisionTree({ id }));
+			show(await (tree?.get() ?? client.getDecisionTree({ id })));
 		} catch {
 			body.textContent = "无法获取版本，请核对权限后重新展开。";
 			loaded = false;

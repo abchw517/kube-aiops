@@ -25,7 +25,7 @@ const deliverySchema = `CREATE TABLE IF NOT EXISTS diagnostic_delivery(
  CREATE INDEX IF NOT EXISTS delivery_directory ON diagnostic_delivery(created DESC,id DESC);
  CREATE INDEX IF NOT EXISTS delivery_due ON diagnostic_delivery(state,due);`
 
-var phases = map[string]string{"created": "故障已登记", "rca_completed": "RCA 任务结束", "rca_reviewed": "RCA 已复核", "rca_receipt": "处置回执已更新"}
+var phases = map[string]string{"created": "故障已登记", "rca_expired": "RCA 租约超时", "rca_completed": "RCA 任务结束", "rca_reviewed": "RCA 已复核", "rca_receipt": "处置回执已更新"}
 
 type Delivery struct {
 	Channel  string     `json:"channel"`
